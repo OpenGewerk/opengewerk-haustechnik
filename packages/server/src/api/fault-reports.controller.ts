@@ -53,7 +53,7 @@ import {
 } from '@opengewerk/haustechnik-domain'
 import {
   AcceptsBody,
-  bodyBytesOf,
+  bodyReads,
   CurrentIdentity,
   Database,
   FILE_STORE,
@@ -104,7 +104,7 @@ const missing = 'Diese Störmeldung gibt es nicht oder nicht in Ihren Bereichen.
 const missingCategory = 'Diese Kategorie gibt es nicht oder nicht mehr.'
 
 /** The request a body is read from, as the foundation reads it. */
-type BodyRequest = Parameters<typeof bodyBytesOf>[0]
+type BodyRequest = Parameters<typeof bodyReads.read>[0]
 
 type ReportId = (typeof faultReports.$inferSelect)['id']
 type CategoryId = (typeof faultCategories.$inferSelect)['id']
@@ -356,7 +356,9 @@ export class FaultReportsController {
       throw new BadRequestException(malformed)
     }
 
-    const body = await bodyBytesOf(request, largestFileBytes)
+    // Within what the account, its operator and the instance may hold at
+    // once, cut off when it stalls or falls behind its pace.
+    const body = await bodyReads.read(request, largestFileBytes)
 
     if (body === null) {
       throw new PayloadTooLargeException(fileSizeProblem(largestFileBytes + 1) ?? undefined)

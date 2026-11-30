@@ -43,7 +43,7 @@ import {
   AcceptsBody,
   accountsOf,
   beforeItsEnd,
-  bodyBytesOf,
+  bodyReads,
   CurrentIdentity,
   Database,
   FILE_STORE,
@@ -67,7 +67,7 @@ import { RequiresPermission } from './authorization.js'
 import { type Asking, refuse } from './places.js'
 
 /** The request a body is read from, as the foundation reads it. */
-type BodyRequest = Parameters<typeof bodyBytesOf>[0]
+type BodyRequest = Parameters<typeof bodyReads.read>[0]
 
 const missing = 'Diese Qualifikation gibt es nicht.'
 const missingKind = 'Diese Art der Qualifikation gibt es nicht oder nicht mehr.'
@@ -242,7 +242,9 @@ export class QualificationsController {
       throw new BadRequestException(malformed)
     }
 
-    const body = await bodyBytesOf(request, largestFileBytes)
+    // Within what the account, its operator and the instance may hold at
+    // once, cut off when it stalls or falls behind its pace.
+    const body = await bodyReads.read(request, largestFileBytes)
 
     if (body === null) {
       throw new PayloadTooLargeException(fileSizeProblem(largestFileBytes + 1) ?? undefined)

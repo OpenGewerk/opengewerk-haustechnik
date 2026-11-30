@@ -33,7 +33,7 @@ import {
   AcceptsBody,
   type AddressedRequest,
   addressForLimits,
-  bodyBytesOf,
+  bodyReads,
   Database,
   FILE_STORE,
   type FileStorage,
@@ -62,7 +62,7 @@ import { confirmationHash } from '../notifications/outside-answers.js'
 import { fieldsOf, refuse } from './places.js'
 
 /** The request a body is read from, as the foundation reads it, with its address. */
-type BodyRequest = Parameters<typeof bodyBytesOf>[0] & AddressedRequest
+type BodyRequest = Parameters<typeof bodyReads.read>[0] & AddressedRequest
 
 type CategoryId = (typeof faultCategories.$inferSelect)['id']
 type ReportId = (typeof faultReports.$inferSelect)['id']
@@ -414,7 +414,13 @@ export class OutsideReportsController {
       )
     }
 
-    const body = await bodyBytesOf(request, outsideReportRules.photoBytes)
+    // Nobody signed in: the photo counts for the operator of the slip and
+    // the address it came from, under keys of their own, so that a slow
+    // sender from outside keeps neither the staff nor other senders out.
+    const body = await bodyReads.read(request, outsideReportRules.photoBytes, {
+      tenant: slip.tenantId,
+      account: addressForLimits(request),
+    })
 
     if (body === null) {
       throw new PayloadTooLargeException(
