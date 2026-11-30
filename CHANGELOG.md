@@ -7,6 +7,23 @@ die Versionsnummern folgen der [Semantischen Versionierung](https://semver.org/l
 
 ## [Unreleased]
 
+## [0.2.8] - 2026-11-30
+
+Diese Fassung bringt das Fundament von OpenGewerk 0.10.0 mit dessen Korrekturen aus 0.9.0 und 0.10.0 und schließt
+eine eigene Lücke: Fotos zu Störmeldungen, Nachweise zu Qualifikationen, die Prüfung eines PDFs und das Foto zu einer
+Meldung von außen lagen ganz im Speicher, bevor etwas sie prüfte, und für das Foto von außen genügte der Code eines
+Etiketts. Jetzt liest die Haustechnik sie wie das Fundament in begrenzter Menge, mit Tempo und Wartezeit. Welche
+Fassungen betroffen waren, steht im Advisory.
+
+Fachlich beurteilen die Prüfungen der elektrischen Anlage Isolation und Auslösezeit jetzt nach dem Stromkreis: Ein
+Stromkreis nennt seine Nennspannung und ob sein RCD selektiv ist, und die wiederkehrende Prüfung beurteilt die
+Isolation in Fassung 3 nach Tabelle 11 der DGUV Information 203-072. Ein Vorgang, der mit einer älteren Fassung
+angelegt ist, bleibt bei ihr. Der Server löscht abgelaufene Sitzungen jetzt von selbst, und die Formulare der
+Anlagen und Orte überschreiben beim Speichern keine Änderung mehr, die inzwischen von woanders kam.
+
+Aktualisiert wird wie bei jeder Fassung, vorher gesichert, und weiter von Hand: Das Update aus dem Bereich der
+Instanz bindet die Haustechnik noch nicht ein (#631). Die Migration `0118_foundation_0_9_0` kommt dazu.
+
 Vor dem Update: Die Haustechnik braucht mit dem Fundament 0.9.0 Docker Engine 28.3.3 oder neuer, `sh docker/start.sh` bricht mit einer älteren ab, auch nach dem Rückspielen einer Sicherung. Vor 28.0.0 erreichen Rechner im selben Netz Ports, die nur auf `127.0.0.1` liegen, und 28.2.0 bis 28.3.2 öffnen sie nach einem Neuladen von firewalld wieder (CVE-2025-54388). Außerdem nimmt `setup.sh`, das `start.sh` aufruft, eine `.env` nicht mehr an, die Docker Compose anders liest als die Skripte, etwa mit `export` vor einem Namen, einem Leerzeichen vor dem `=` oder einem Namen, der zweimal dasteht; die Meldung nennt die Zeile (opengewerk/opengewerk#996).
 
 Und `TRUSTED_ORIGINS` nimmt `http://` nur noch für `localhost`, `127.0.0.1` und `[::1]` an, dazu keinen Namen mit einem Punkt am Ende, keinen Port, den Browser sperren, und keinen Eintrag mit Benutzer oder Passwort vor dem Namen (opengewerk/opengewerk#984). Mit einer solchen Adresse bricht das Update schon im Schritt `migrate` ab, die Datenbank bleibt auf dem Stand davor, und die Instanz startet erst wieder, wenn die Adresse passt: `http://` zu einer anderen Maschine wird `https://`, ein Punkt am Ende fällt weg, ein gesperrter Port weicht am Proxy und in `TRUSTED_ORIGINS` einem anderen. Steht `TRUSTED_ORIGINS` auch in der Umgebung der Shell, gilt dieser Wert vor der `.env` und ist dort ebenso zu ändern. Muss die Adresse wechseln, erfasst vorher niemand mehr etwas, und jedes Gerät sendet unter der alten Adresse, was bei ihm wartet, Messwerte und Unterschriften eingeschlossen. Den Postausgang hält der Browser je Adresse, unter der neuen sieht das Gerät ihn nicht mehr.
