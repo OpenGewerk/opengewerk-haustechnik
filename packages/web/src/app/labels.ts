@@ -6,10 +6,13 @@ import {
   type RecordState,
 } from '@opengewerk/haustechnik-domain'
 import {
+  accountTurn,
+  AnsweredForAnotherAccount,
   maybeText,
   request,
   RequestRefused,
   refusalOf,
+  stillTurn,
   text,
   useRecords,
   useRelated,
@@ -124,6 +127,10 @@ export function printShelfLabels(
 
 /** Asks a route for a PDF of labels, and says what it refused with. */
 async function pdfOfLabels(path: string, body: object): Promise<Blob> {
+  // An answer that comes after another account took the page over reaches
+  // no screen, as with every request of the foundation
+  // (opengewerk/opengewerk#1151).
+  const turn = accountTurn()
   const response = await fetch(path, {
     method: 'POST',
     credentials: 'include',
@@ -145,12 +152,22 @@ async function pdfOfLabels(path: string, body: object): Promise<Blob> {
     // signed in. The own sentence only where the answer brings none.
     const refused = refusalOf(response.status, answer)
 
+    if (!stillTurn(turn)) {
+      throw new AnsweredForAnotherAccount()
+    }
+
     throw typeof answer?.message === 'string' || Array.isArray(answer?.message)
       ? refused
       : new RequestRefused(response.status, 'Der Druck ist nicht gelungen.', answer)
   }
 
-  return response.blob()
+  const file = await response.blob()
+
+  if (!stillTurn(turn)) {
+    throw new AnsweredForAnotherAccount()
+  }
+
+  return file
 }
 
 /**

@@ -1,13 +1,21 @@
 import { otherAccountSignedIn } from '@opengewerk/haustechnik-domain'
-import { isOtherAccount, refusalOf } from '@opengewerk/platform-web/sync'
+import { AnsweredForAnotherAccount, isOtherAccount, refusalOf } from '@opengewerk/platform-web/sync'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { printLabels, printShelfLabels } from './labels.js'
 
+/** How often another account took the page over, as the foundation counts it. */
+const turns = vi.hoisted(() => ({ now: 0 }))
+
 vi.mock('@opengewerk/platform-web/sync', async (original) => {
   const sync = await original<typeof import('@opengewerk/platform-web/sync')>()
 
-  return { ...sync, refusalOf: vi.fn(sync.refusalOf) }
+  return {
+    ...sync,
+    refusalOf: vi.fn(sync.refusalOf),
+    accountTurn: () => turns.now,
+    stillTurn: (turn: number) => turn === turns.now,
+  }
 })
 import { evidencePdfAddress, fetchPdf, roundPdfAddress } from './prints.js'
 
@@ -25,11 +33,19 @@ let asked: { readonly path: string; readonly init: RequestInit | undefined }[]
 /** What the server answers instead of a PDF, where a test says. */
 let refusing: { readonly status: number; readonly body: string } | null = null
 
+/** Whether another account takes the page over while the request is on its way. */
+let takenOver = false
+
 beforeEach(() => {
   asked = []
   refusing = null
+  takenOver = false
   vi.stubGlobal('fetch', (path: string, init?: RequestInit) => {
     asked.push({ path, init })
+
+    if (takenOver) {
+      turns.now += 1
+    }
 
     return Promise.resolve(
       refusing === null
@@ -111,5 +127,31 @@ describe('a PDF the server refuses', () => {
     await expect(
       printLabels({ what: 'blank', propertyId: 'p-1', count: 4 }, 'sheet', 1),
     ).rejects.toThrow('Der Druck ist nicht gelungen.')
+  })
+})
+
+describe('a PDF that comes after another account took the page over', () => {
+  const fetches = [
+    ['of an evidence', () => fetchPdf(evidencePdfAddress('e-1'))],
+    ['of labels', () => printLabels({ what: 'blank', propertyId: 'p-1', count: 4 }, 'sheet', 1)],
+  ] as const
+
+  it.each(fetches)('%s reaches no screen', async (_, fetching) => {
+    takenOver = true
+
+    await expect(fetching()).rejects.toBeInstanceOf(AnsweredForAnotherAccount)
+  })
+
+  it.each(fetches)('%s reaches no screen as a refusal either', async (_, fetching) => {
+    takenOver = true
+    refusing = {
+      status: 403,
+      body: JSON.stringify({
+        statusCode: 403,
+        message: 'Dieser Nachweis liegt nicht in Ihrem Bereich.',
+      }),
+    }
+
+    await expect(fetching()).rejects.toBeInstanceOf(AnsweredForAnotherAccount)
   })
 })
