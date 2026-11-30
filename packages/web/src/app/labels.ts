@@ -6,9 +6,13 @@ import {
   type RecordState,
 } from '@opengewerk/haustechnik-domain'
 import {
+  accountTurn,
+  AnsweredForAnotherAccount,
   maybeText,
   request,
   RequestRefused,
+  refusalOf,
+  stillTurn,
   text,
   useRecords,
   useRelated,
@@ -123,6 +127,10 @@ export function printShelfLabels(
 
 /** Asks a route for a PDF of labels, and says what it refused with. */
 async function pdfOfLabels(path: string, body: object): Promise<Blob> {
+  // An answer that comes after another account took the page over reaches
+  // no screen, as with every request of the foundation
+  // (opengewerk/opengewerk#1151).
+  const turn = accountTurn()
   const response = await fetch(path, {
     method: 'POST',
     credentials: 'include',
@@ -139,13 +147,27 @@ async function pdfOfLabels(path: string, body: object): Promise<Blob> {
 
   if (!response.ok) {
     const answer = (await response.json().catch(() => null)) as { message?: unknown } | null
-    const message =
-      typeof answer?.message === 'string' ? answer.message : 'Der Druck ist nicht gelungen.'
+    // As every request of the foundation refuses: a sentence of Nest without
+    // one of its own in German, and a page that hears of another account
+    // signed in. The own sentence only where the answer brings none.
+    const refused = refusalOf(response.status, answer)
 
-    throw new RequestRefused(response.status, message, answer)
+    if (!stillTurn(turn)) {
+      throw new AnsweredForAnotherAccount()
+    }
+
+    throw typeof answer?.message === 'string' || Array.isArray(answer?.message)
+      ? refused
+      : new RequestRefused(response.status, 'Der Druck ist nicht gelungen.', answer)
   }
 
-  return response.blob()
+  const file = await response.blob()
+
+  if (!stillTurn(turn)) {
+    throw new AnsweredForAnotherAccount()
+  }
+
+  return file
 }
 
 /**

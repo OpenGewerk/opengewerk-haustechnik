@@ -1,4 +1,11 @@
-import { RequestRefused, workingInHeaders } from '@opengewerk/platform-web/sync'
+import {
+  accountTurn,
+  AnsweredForAnotherAccount,
+  RequestRefused,
+  refusalOf,
+  stillTurn,
+  workingInHeaders,
+} from '@opengewerk/platform-web/sync'
 
 /**
  * The PDF of an evidence and of a round (#111, section 2.6 of the concept),
@@ -21,6 +28,10 @@ export function roundPdfAddress(roundId: string): string {
 
 /** The PDF at one of the addresses above, or the sentence the server refused it with. */
 export async function fetchPdf(address: string): Promise<Blob> {
+  // An answer that comes after another account took the page over reaches
+  // no screen, as with every request of the foundation
+  // (opengewerk/opengewerk#1151).
+  const turn = accountTurn()
   const response = await fetch(address, {
     credentials: 'include',
     // An evidence names people and places of an operator: past the HTTP cache
@@ -31,13 +42,27 @@ export async function fetchPdf(address: string): Promise<Blob> {
 
   if (!response.ok) {
     const answer = (await response.json().catch(() => null)) as { message?: unknown } | null
-    const message =
-      typeof answer?.message === 'string' ? answer.message : 'Das PDF ist nicht gelungen.'
+    // As every request of the foundation refuses: a sentence of Nest without
+    // one of its own in German, and a page that hears of another account
+    // signed in. The own sentence only where the answer brings none.
+    const refused = refusalOf(response.status, answer)
 
-    throw new RequestRefused(response.status, message, answer)
+    if (!stillTurn(turn)) {
+      throw new AnsweredForAnotherAccount()
+    }
+
+    throw typeof answer?.message === 'string' || Array.isArray(answer?.message)
+      ? refused
+      : new RequestRefused(response.status, 'Das PDF ist nicht gelungen.', answer)
   }
 
-  return response.blob()
+  const file = await response.blob()
+
+  if (!stillTurn(turn)) {
+    throw new AnsweredForAnotherAccount()
+  }
+
+  return file
 }
 
 /** The ending of a file of each kind the server hands out here, for the name it is saved under. */

@@ -1,5 +1,7 @@
 import { randomBytes } from 'node:crypto'
 import { mkdtempSync, rmSync } from 'node:fs'
+import { request as httpRequest, type Server } from 'node:http'
+import type { AddressInfo } from 'node:net'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
@@ -25,6 +27,8 @@ import {
   type WorkOrderDetails,
 } from '@opengewerk/haustechnik-domain'
 import {
+  bodiesWait,
+  bodyReads,
   Database,
   FileStore,
   type MailTransport,
@@ -804,6 +808,52 @@ describe('the page of a label without an account', () => {
       ).toBeNull()
     } finally {
       limits.mockRestore()
+    }
+  })
+
+  it('reads a photo for the operator and the address it comes from, so that a slow one makes only that address wait', async () => {
+    await switched(true).expect(200)
+
+    const code = await labelOn(north, 'north', { room: north.room })
+    const stalled = (await reportedOver(code, { photo: true })).receipt.photo ?? ''
+    const again = (await reportedOver(code, { photo: true })).receipt.photo ?? ''
+    const elsewhere = (await reportedOver(code, { photo: true })).receipt.photo ?? ''
+    const slow = anAddress()
+    const before = bodyReads.limits
+    const server = app.getHttpServer() as Server
+
+    bodyReads.limits = { ...before, quietMs: 300, waitAfterCutMs: 60_000 }
+    await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve))
+
+    const { port } = server.address() as AddressInfo
+    const held = httpRequest({
+      host: '127.0.0.1',
+      port,
+      method: 'PUT',
+      path: `/fault-reports/by-label/${code}/photo/${stalled}`,
+      headers: {
+        'content-type': 'application/octet-stream',
+        'content-length': '1000',
+        ...from(slow),
+      },
+    })
+
+    held.on('error', () => undefined)
+    held.write(Buffer.alloc(10, 0x50))
+
+    try {
+      // Ten bytes and then silence: cut off after 300 ms.
+      await new Promise((resolve) => setTimeout(resolve, 800))
+
+      // That address waits, another sends its photo meanwhile.
+      const told = await photoOf(code, again, png).set(from(slow)).expect(429)
+
+      expect((told.body as { message?: string }).message).toBe(bodiesWait)
+      await photoOf(code, elsewhere, png).set(from(anAddress())).expect(204)
+    } finally {
+      held.destroy()
+      bodyReads.limits = before
+      await new Promise((resolve) => server.close(resolve))
     }
   })
 

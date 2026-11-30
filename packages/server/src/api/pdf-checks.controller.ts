@@ -19,7 +19,7 @@ import {
 } from '@opengewerk/haustechnik-domain'
 import {
   AcceptsBody,
-  bodyBytesOf,
+  bodyReads,
   CurrentIdentity,
   Database,
   instanceCertificates,
@@ -38,7 +38,7 @@ import { instanceSignatureOf } from '../prints/check.js'
 import { RequiresPermission } from './authorization.js'
 import type { Asking } from './places.js'
 
-type BodyRequest = Parameters<typeof bodyBytesOf>[0]
+type BodyRequest = Parameters<typeof bodyReads.read>[0]
 
 /**
  * "PDF prüfen" (#457, section 2.6 of the concept): a PDF somebody lays before
@@ -61,7 +61,9 @@ export class PdfChecksController {
   @RequiresPermission('evidence.read')
   @AcceptsBody([pdfCheckType], pdfCheckWords.wrongType)
   async check(@CurrentIdentity() identity: Asking, @Req() request: BodyRequest): Promise<PdfCheck> {
-    const body = await bodyBytesOf(request, largestFileBytes)
+    // Within what the account, its operator and the instance may hold at
+    // once, cut off when it stalls or falls behind its pace.
+    const body = await bodyReads.read(request, largestFileBytes)
 
     if (body === null) {
       throw new PayloadTooLargeException(pdfCheckWords.tooLarge)
