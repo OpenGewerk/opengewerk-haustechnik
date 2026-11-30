@@ -1,6 +1,14 @@
+import { otherAccountSignedIn } from '@opengewerk/haustechnik-domain'
+import { isOtherAccount, refusalOf } from '@opengewerk/platform-web/sync'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { printLabels, printShelfLabels } from './labels.js'
+
+vi.mock('@opengewerk/platform-web/sync', async (original) => {
+  const sync = await original<typeof import('@opengewerk/platform-web/sync')>()
+
+  return { ...sync, refusalOf: vi.fn(sync.refusalOf) }
+})
 import { evidencePdfAddress, fetchPdf, roundPdfAddress } from './prints.js'
 
 /**
@@ -14,13 +22,22 @@ import { evidencePdfAddress, fetchPdf, roundPdfAddress } from './prints.js'
 
 let asked: { readonly path: string; readonly init: RequestInit | undefined }[]
 
+/** What the server answers instead of a PDF, where a test says. */
+let refusing: { readonly status: number; readonly body: string } | null = null
+
 beforeEach(() => {
   asked = []
+  refusing = null
   vi.stubGlobal('fetch', (path: string, init?: RequestInit) => {
     asked.push({ path, init })
 
     return Promise.resolve(
-      new Response(new Blob(['%PDF'], { type: 'application/pdf' }), { status: 200 }),
+      refusing === null
+        ? new Response(new Blob(['%PDF'], { type: 'application/pdf' }), { status: 200 })
+        : new Response(refusing.body, {
+            status: refusing.status,
+            headers: { 'content-type': 'application/json' },
+          }),
     )
   })
 })
@@ -48,5 +65,51 @@ describe('a PDF the application fetches', () => {
       ['/labels/print/blank', 'POST', 'no-store'],
       ['/stores/s-1/labels/print', 'POST', 'no-store'],
     ])
+  })
+})
+
+describe('a PDF the server refuses', () => {
+  const fetches = [
+    ['of an evidence', () => fetchPdf(evidencePdfAddress('e-1'))],
+    ['of labels', () => printLabels({ what: 'blank', propertyId: 'p-1', count: 4 }, 'sheet', 1)],
+  ] as const
+
+  it.each(fetches)('%s says in German what Nest says in English', async (_, fetching) => {
+    refusing = {
+      status: 500,
+      body: JSON.stringify({ statusCode: 500, message: 'Internal Server Error' }),
+    }
+
+    await expect(fetching()).rejects.toThrow('Auf dem Server ist ein Fehler aufgetreten.')
+  })
+
+  // refusalOf of the foundation tells whoever listens for another account
+  // signed in (the provider of the queries asks again who is signed in).
+  it.each(fetches)(
+    '%s refuses through the foundation when another account signed in',
+    async (_, fetching) => {
+      const answer = {
+        statusCode: 409,
+        message: 'Angemeldet ist ein anderes Konto.',
+        code: otherAccountSignedIn,
+      }
+
+      refusing = { status: 409, body: JSON.stringify(answer) }
+      vi.mocked(refusalOf).mockClear()
+
+      const refused: unknown = await fetching().catch((error: unknown) => error)
+
+      expect(refusalOf).toHaveBeenCalledWith(409, answer)
+      expect(isOtherAccount(refused)).toBe(true)
+    },
+  )
+
+  it('keeps its own sentence where the answer brings none', async () => {
+    refusing = { status: 502, body: '<html>Bad Gateway</html>' }
+
+    await expect(fetchPdf(evidencePdfAddress('e-1'))).rejects.toThrow('Das PDF ist nicht gelungen.')
+    await expect(
+      printLabels({ what: 'blank', propertyId: 'p-1', count: 4 }, 'sheet', 1),
+    ).rejects.toThrow('Der Druck ist nicht gelungen.')
   })
 })

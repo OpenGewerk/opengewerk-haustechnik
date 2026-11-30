@@ -9,6 +9,7 @@ import {
   maybeText,
   request,
   RequestRefused,
+  refusalOf,
   text,
   useRecords,
   useRelated,
@@ -139,10 +140,14 @@ async function pdfOfLabels(path: string, body: object): Promise<Blob> {
 
   if (!response.ok) {
     const answer = (await response.json().catch(() => null)) as { message?: unknown } | null
-    const message =
-      typeof answer?.message === 'string' ? answer.message : 'Der Druck ist nicht gelungen.'
+    // As every request of the foundation refuses: a sentence of Nest without
+    // one of its own in German, and a page that hears of another account
+    // signed in. The own sentence only where the answer brings none.
+    const refused = refusalOf(response.status, answer)
 
-    throw new RequestRefused(response.status, message, answer)
+    throw typeof answer?.message === 'string' || Array.isArray(answer?.message)
+      ? refused
+      : new RequestRefused(response.status, 'Der Druck ist nicht gelungen.', answer)
   }
 
   return response.blob()

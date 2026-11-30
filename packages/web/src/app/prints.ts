@@ -1,4 +1,4 @@
-import { RequestRefused, workingInHeaders } from '@opengewerk/platform-web/sync'
+import { RequestRefused, refusalOf, workingInHeaders } from '@opengewerk/platform-web/sync'
 
 /**
  * The PDF of an evidence and of a round (#111, section 2.6 of the concept),
@@ -31,10 +31,14 @@ export async function fetchPdf(address: string): Promise<Blob> {
 
   if (!response.ok) {
     const answer = (await response.json().catch(() => null)) as { message?: unknown } | null
-    const message =
-      typeof answer?.message === 'string' ? answer.message : 'Das PDF ist nicht gelungen.'
+    // As every request of the foundation refuses: a sentence of Nest without
+    // one of its own in German, and a page that hears of another account
+    // signed in. The own sentence only where the answer brings none.
+    const refused = refusalOf(response.status, answer)
 
-    throw new RequestRefused(response.status, message, answer)
+    throw typeof answer?.message === 'string' || Array.isArray(answer?.message)
+      ? refused
+      : new RequestRefused(response.status, 'Das PDF ist nicht gelungen.', answer)
   }
 
   return response.blob()
