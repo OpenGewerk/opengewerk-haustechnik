@@ -7,6 +7,10 @@ die Versionsnummern folgen der [Semantischen Versionierung](https://semver.org/l
 
 ## [Unreleased]
 
+### Geändert
+
+- Das Review der Organisation steht auf `5d6e762` von OpenGewerk/.github (OpenGewerk/.github#66, OpenGewerk/.github#70, OpenGewerk/.github#71, OpenGewerk/.github#58, OpenGewerk/.github#61, OpenGewerk/.github#65). Seine Befunde stehen jetzt als Threads an den Zeilen des Pull Requests, und der nächste Lauf schließt sie selbst, sobald sie behoben sind. Es misst den Pull Request an seiner Beschreibung und den Issues, die er schließt (nicht an Issues, die jemand von außerhalb der Organisation geschrieben hat oder die in einem fremden Repository liegen; die nennt der Bericht nur), lässt vorher semgrep und gitleaks über die geänderten Dateien laufen und arbeitet nach der Methodik von Strix: Beweis vor Befund, ein Abschluss für jeden Kandidaten, Severity erst danach. Das Ergebnis ist die Prüfung `PR-Security-Review`; ohne API-Guthaben endet sie neutral statt rot. Der Aufruf gibt dafür `checks: write`, `issues: read` und `contents: write` frei; schreiben darf nur der Job, der veröffentlicht, um die Threads früherer Läufe zu schließen. Warum: Seit dem 17.11.2026 startete die Shell des Reviews nicht mehr, weil `ubuntu-latest` auf Ubuntu 26.04 wechselte, und jedes Review lief nur lesend; Befunde ließen sich bisher nur im Bericht verfolgen.
+
 ## [0.2.8] - 2026-11-30
 
 Diese Fassung bringt das Fundament von OpenGewerk 0.10.0 mit dessen Korrekturen aus 0.9.0 und 0.10.0 und schließt
