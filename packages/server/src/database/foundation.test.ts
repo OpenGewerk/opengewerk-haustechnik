@@ -100,6 +100,9 @@ describe('the foundation in this database', () => {
           ...['inverters', 'pv_strings'].map((table) => `${table}.structure_follows_deletion`),
           // A role of the operator's own neither leads nor holds a right of the Leitung (#534).
           'tenant_roles.tenant_roles_lead_alone',
+          // A conflict that comes about a record gone after its retention
+          // keeps nothing of it (GHSA-98cv-mr3p-h5p6, migration 0120).
+          'sync_conflicts.conflicts_of_emptied_records_kept_empty',
         ],
         columns: [
           'deadlines.duty_id',

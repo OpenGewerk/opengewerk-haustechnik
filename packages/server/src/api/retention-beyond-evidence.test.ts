@@ -16,6 +16,7 @@ import {
 } from '@opengewerk/haustechnik-domain'
 import { Database, FileStore, newId } from '@opengewerk/platform-server'
 import { sql } from 'drizzle-orm'
+import { PgDialect } from 'drizzle-orm/pg-core'
 import type { Pool } from 'pg'
 import request from 'supertest'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
@@ -818,6 +819,250 @@ describe('the pass of the deadlines', () => {
     expect(await one('select booked_by from stock_movements where id = $1', [young.id])).toEqual({
       booked_by: 'u-site',
     })
+  })
+})
+
+/**
+ * The conflicts of the sync about what goes after its retention
+ * (GHSA-98cv-mr3p-h5p6): a conflict keeps values of its record, what a device
+ * wanted, what it had seen and what the server had. Once the record goes or is
+ * emptied, its conflicts keep nothing of it, those from before and those that
+ * come after; a conflict about any other record keeps its values.
+ */
+describe('the conflicts of the sync of what goes after its retention', () => {
+  const full = {
+    fields: ['remark'],
+    wanted: { remark: 'Tür bei Frau Huber klemmt' },
+    seen: { remark: 'Tür bei Frau Huber schleift' },
+    found: { remark: 'Tür ersetzt' },
+  }
+  const none = { fields: [], wanted: {}, seen: {}, found: {} }
+
+  /**
+   * A conflict about a record, put in past the application, or written in a
+   * transaction of a person as the sync writes it.
+   */
+  async function conflictAbout(entity: string, recordId: string, userId?: string): Promise<string> {
+    const values = sql`(${tenant}, ${newId()}, ${entity}, ${recordId}, 'changed_elsewhere', array['remark'],
+                        ${JSON.stringify(full.wanted)}::jsonb, ${JSON.stringify(full.seen)}::jsonb,
+                        ${JSON.stringify(full.found)}::jsonb, 'tablet-a', now())`
+    const statement = sql`insert into sync_conflicts
+        (tenant_id, operation_id, entity, record_id, reason, fields, wanted, seen, found, device_id, recorded_at)
+      values ${values} returning id`
+
+    if (userId === undefined) {
+      const query = new PgDialect().sqlToQuery(statement)
+
+      return (await one<{ id: string }>(query.sql, query.params)).id
+    }
+
+    return database.forTenant({ tenantId: tenant, userId }, async (tx) => {
+      const { rows } = await tx.execute<{ id: string }>(statement)
+
+      return rows[0]?.id ?? ''
+    })
+  }
+
+  async function keptOf(conflictId: string) {
+    return one('select fields, wanted, seen, found from sync_conflicts where id = $1', [conflictId])
+  }
+
+  it('keep nothing of an activity emptied, of what it removed and of its documents, and those of another stay', async () => {
+    const emptied = await closedInspection(place.assetNorth, '2019-05-01', 'Prüfung Konflikte')
+    const other = await closedInspection(place.assetNorth, '2019-05-01', 'Prüfung bleibt')
+    const answer = async (activityId: string) =>
+      (
+        await one<{ id: string }>(
+          `insert into activity_answers (tenant_id, property_id, area_id, activity_id, field_key, result, remark)
+           select tenant_id, property_id, area_id, id, 'door', 'not_ok', 'Tür bei Frau Huber schleift'
+             from activities where id = $1
+           returning id`,
+          [activityId],
+        )
+      ).id
+    const answerEmptied = await answer(emptied)
+    const answerOther = await answer(other)
+    const document = await one<{ id: string }>(
+      `insert into attachments (tenant_id, property_id, area_id, activity_id, title)
+       select tenant_id, property_id, area_id, id, 'Foto bei Frau Huber' from activities where id = $1
+       returning id`,
+      [emptied],
+    )
+
+    const before = {
+      activity: await conflictAbout('activities', emptied),
+      answer: await conflictAbout('activity_answers', answerEmptied),
+      document: await conflictAbout('attachments', document.id),
+      other: await conflictAbout('activities', other),
+      otherAnswer: await conflictAbout('activity_answers', answerOther),
+    }
+
+    expect((await emptyActivities('u-lead', [emptied])).status).toBe(201)
+
+    expect(await keptOf(before.activity)).toEqual(none)
+    expect(await keptOf(before.answer)).toEqual(none)
+    expect(await keptOf(before.document)).toEqual(none)
+    expect(await keptOf(before.other)).toEqual(full)
+    expect(await keptOf(before.otherAnswer)).toEqual(full)
+
+    // One that comes after, from a device that was away, keeps nothing of the
+    // answer the emptying removed, also from a person who sees only the south;
+    // one about the answer of the other stays whole.
+    expect(await keptOf(await conflictAbout('activity_answers', answerEmptied, 'u-site'))).toEqual(
+      none,
+    )
+    expect(await keptOf(await conflictAbout('activities', emptied, 'u-south'))).toEqual(none)
+    expect(await keptOf(await conflictAbout('activity_answers', answerOther, 'u-site'))).toEqual(
+      full,
+    )
+
+    // Nor from a person whose access is limited to another property (#339).
+    const elsewhere = await one<{ id: string }>(
+      `insert into properties (tenant_id, area_id, name, street, postal_code, city, federal_state)
+       select tenant_id, area_id, 'Werkhof Süd', street, postal_code, city, federal_state
+         from properties where id = $1
+       returning id`,
+      [place.property],
+    )
+
+    await admin.query(
+      'insert into member_limit_properties (tenant_id, user_id, property_id) values ($1, $2, $3)',
+      [tenant, 'u-site', elsewhere.id],
+    )
+
+    try {
+      expect(await keptOf(await conflictAbout('activities', emptied, 'u-site'))).toEqual(none)
+    } finally {
+      await admin.query('delete from member_limit_properties where user_id = $1', ['u-site'])
+    }
+
+    // Nor of one the device makes in it now, which names the activity.
+    const made = await database.forTenant({ tenantId: tenant, userId: 'u-site' }, async (tx) => {
+      const { rows } = await tx.execute<{ id: string }>(
+        sql`insert into sync_conflicts
+              (tenant_id, operation_id, entity, record_id, reason, fields, wanted, seen, found, device_id, recorded_at)
+            values (${tenant}, ${newId()}, 'activity_answers', ${newId()}, 'changed_elsewhere', array['remark'],
+                    ${JSON.stringify({ ...full.wanted, activityId: emptied })}::jsonb, '{}'::jsonb, '{}'::jsonb,
+                    'tablet-a', now())
+            returning id`,
+      )
+
+      return rows[0]?.id ?? ''
+    })
+
+    expect(await keptOf(made)).toEqual(none)
+    // The person of the transaction is the one it was, afterwards.
+    expect(
+      await database.forTenant({ tenantId: tenant, userId: 'u-south' }, async (tx) => {
+        await tx.execute(
+          sql`select public.record_emptied_after_retention(${tenant}, 'activities', ${emptied}, '{}')`,
+        )
+
+        const { rows } = await tx.execute<{ person: string; areas: string }>(
+          sql`select current_setting('app.user_id', true) as person,
+                     coalesce(current_setting('app.all_areas', true), '') as areas`,
+        )
+
+        return rows[0]
+      }),
+    ).toEqual({ person: 'u-south', areas: '' })
+  })
+
+  it('keep nothing of a defect emptied and of its photo', async () => {
+    const { id, photo } = await remediedDefect(place.assetNorth, '2019-06-01')
+    const before = {
+      defect: await conflictAbout('defects', id),
+      photo: await conflictAbout('attachments', photo),
+    }
+    const other = await remediedDefect(place.assetNorth, '2025-06-01')
+    const stays = await conflictAbout('defects', other.id)
+
+    expect((await emptyDefects('u-lead', [id])).status).toBe(201)
+
+    expect(await keptOf(before.defect)).toEqual(none)
+    expect(await keptOf(before.photo)).toEqual(none)
+    expect(await keptOf(stays)).toEqual(full)
+    expect(await keptOf(await conflictAbout('attachments', photo, 'u-site'))).toEqual(none)
+  })
+
+  it('keep nothing of a task the pass removes, nor of the person at a reading and a material it lets go', async () => {
+    const task = async (doneOn: string) =>
+      (
+        await one<{ id: string }>(
+          `insert into tasks (tenant_id, property_id, area_id, title, due_on, assignee_user_id, status, done_on)
+           select tenant_id, id, area_id, 'Schlüssel bei Frau Huber holen', '2024-01-01', 'u-site', 'done', $2
+             from properties where id = $1
+           returning id`,
+          [place.property, doneOn],
+        )
+      ).id
+    const old = await task('2024-05-01')
+    const young = await task('2026-05-01')
+    const meter = await one<{ id: string }>(
+      `insert into assets (tenant_id, property_id, area_id, building_id, kind, name)
+       select tenant_id, property_id, area_id, building_id, 'probe.meter', 'Zähler Konflikte' from assets where id = $1
+       returning id`,
+      [place.assetNorth],
+    )
+    const reading = async (on: string) =>
+      (
+        await one<{ id: string }>(
+          `insert into meter_readings (tenant_id, property_id, area_id, asset_id, key_date, read_on, value_milli,
+                                       source, recorded_by)
+           select tenant_id, property_id, area_id, id, $2, $2, 1000, 'by_hand', 'u-site' from assets where id = $1
+           returning id`,
+          [meter.id, on],
+        )
+      ).id
+    const oldReading = await reading('2022-01-01')
+    const youngReading = await reading('2025-06-01')
+    const order = await one<{ id: string }>(
+      `insert into activities (tenant_id, property_id, area_id, asset_id, kind, title)
+       select tenant_id, property_id, area_id, id, 'work_order', 'Dichtung tauschen' from assets where id = $1
+       returning id`,
+      [place.assetNorth],
+    )
+    const material = await one<{ id: string }>(
+      `insert into work_order_materials (tenant_id, property_id, area_id, activity_id, activity_kind, store_id,
+                                         article_id, quantity_milli, taken_at, taken_by)
+       select a.tenant_id, a.property_id, a.area_id, a.id, 'work_order', s.id, r.id, 1000, '2022-02-01', 'u-site'
+         from activities a, stores s, articles r where a.id = $1 and s.tenant_id = a.tenant_id and r.tenant_id = a.tenant_id
+       returning id`,
+      [order.id],
+    )
+    const before = {
+      old: await conflictAbout('tasks', old),
+      young: await conflictAbout('tasks', young),
+      oldReading: await conflictAbout('meter_readings', oldReading),
+      youngReading: await conflictAbout('meter_readings', youngReading),
+      material: await conflictAbout('work_order_materials', material.id),
+    }
+
+    await removeAfterRetention(database, tenant)
+
+    expect(await keptOf(before.old)).toEqual(none)
+    expect(await keptOf(before.young)).toEqual(full)
+    expect(await keptOf(before.oldReading)).toEqual(none)
+    expect(await keptOf(before.youngReading)).toEqual(full)
+    expect(await keptOf(before.material)).toEqual(none)
+    // And after: the task is gone, the reading has no person.
+    expect(await keptOf(await conflictAbout('tasks', old, 'u-site'))).toEqual(none)
+    expect(await keptOf(await conflictAbout('meter_readings', oldReading, 'u-site'))).toEqual(none)
+    expect(await keptOf(await conflictAbout('meter_readings', youngReading, 'u-site'))).toEqual(
+      full,
+    )
+    // A task that never was, as one a device made and the server refused, and a
+    // reading that never named a person keep what the device sent.
+    expect(await keptOf(await conflictAbout('tasks', newId(), 'u-site'))).toEqual(full)
+
+    const unnamed = await one<{ id: string }>(
+      `insert into meter_readings (tenant_id, property_id, area_id, asset_id, key_date, read_on, value_milli, source)
+       select tenant_id, property_id, area_id, id, '2021-01-01', '2021-01-01', 900, 'by_hand' from assets where id = $1
+       returning id`,
+      [meter.id],
+    )
+
+    expect(await keptOf(await conflictAbout('meter_readings', unnamed.id, 'u-site'))).toEqual(full)
   })
 })
 
