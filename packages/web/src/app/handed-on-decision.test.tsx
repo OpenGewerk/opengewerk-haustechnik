@@ -4,6 +4,7 @@ import { afterEach, describe, expect, it } from 'vitest'
 
 import { afterEachSiteTest, mountSite, schoolServer } from '../site/test-site.js'
 import { handedOnWords } from './handed-on-decision.js'
+import { signatureDecisionWords } from './signature-decision.js'
 
 /**
  * A round the office gave to another person while the device was away
@@ -100,7 +101,15 @@ describe('a round given to another person while the device was away (#559)', () 
         fields: [],
         wanted: { remark: 'Tür klemmt' },
       }),
-      // A defect missing its record is no round: the card of the foundation.
+      // The signature of an inspection the device holds no more: the same
+      // card, which names no round where it does not know the kind.
+      missing({
+        id: 'k-inspection',
+        entity: 'activity_signatures',
+        recordId: 'as-2',
+        wanted: { activityId: 'ac-gone', role: 'signer' },
+      }),
+      // A defect missing its record is no activity: the card of the foundation.
       missing({ id: 'k-defect', entity: 'defects', recordId: 'df-1', fields: [], wanted: {} }),
       // Nor is an answer missing for another field than its round.
       missing({
@@ -116,10 +125,15 @@ describe('a round given to another person while the device was away (#559)', () 
 
     await mountSite('/konflikte', { server })
 
-    // One card for the round, with all three that came back of it.
+    // One card for the round, with all three that came back of it, and one for
+    // the inspection, under the words for an activity the device holds no more.
     await waitFor(() => {
-      expect(screen.getAllByText(handedOnWords.reason)).toHaveLength(1)
+      expect(screen.getAllByText(handedOnWords.reason)).toHaveLength(2)
     })
-    expect(screen.getAllByRole('button', { name: handedOnWords.noted })).toHaveLength(1)
+    expect(screen.getAllByRole('button', { name: handedOnWords.noted })).toHaveLength(2)
+    // Neither activity is on the device any more: no kind and no title it
+    // does not know.
+    expect(screen.getAllByText(handedOnWords.title)).toHaveLength(2)
+    expect(screen.queryByText(signatureDecisionWords.gone)).toBeNull()
   })
 })

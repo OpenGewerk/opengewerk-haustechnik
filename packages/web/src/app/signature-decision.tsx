@@ -16,6 +16,10 @@ import { useState } from 'react'
  * the one that was signed. Neither is a field to pick a version of, as the
  * card of the foundation offers, so this one says what happened and what
  * comes next: the first is taken note of, the second is signed again.
+ * Since the foundation of OpenGewerk 0.11.0 a signature whose activity the
+ * device holds no more goes to the card of that activity (#662), with what
+ * else came back of it; the words for an activity gone stay for a conflict
+ * whose values were emptied after the retention of its activity.
  */
 
 export const signatureDecisionWords = {

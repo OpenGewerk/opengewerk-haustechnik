@@ -8,34 +8,35 @@ import { DecisionFrame, maybeText, useRecords, useSync } from '@opengewerk/platf
 import { useState } from 'react'
 
 /**
- * A round this device holds no more, most often because the office gave it to
- * another person while the device was away (#559): what the device still held
- * of it, answers, a change or the signature, the server did not take. Since
- * the foundation of OpenGewerk 0.11.0 the server answers that the record is
- * missing to the device, before it could name the person of the round, so the
- * card says what is likely, not what is certain (#662): a lost area or an
- * activity emptied after its retention give the same answer. There is nothing
- * to choose, as the card of the foundation would offer it; this one says what
- * happened, once for the round with everything that came back of it, and is
- * taken note of.
+ * An activity this device holds no more, a round the office gave to another
+ * person while the device was away (#559) or one the office removed: what the
+ * device still held of it, answers, a change or the signature, the server did
+ * not take. Since the foundation of OpenGewerk 0.11.0 the server answers that
+ * the record is missing to the device in either case, and on purpose does not
+ * say which, nor whether an area went or the activity was emptied after its
+ * retention (#662). So the card says what may have happened, and names the
+ * kind and title of the activity only where the device still holds it. There
+ * is nothing to choose, as the card of the foundation would offer it; this
+ * one says what happened, once for the activity with everything that came
+ * back of it, and is taken note of.
  */
 
 export const handedOnWords = {
   kind: 'Vorgang',
-  title: 'Rundgang',
+  title: 'Nicht mehr auf diesem Gerät',
   reason:
-    'Dieses Gerät hält den Vorgang nicht mehr, etwa weil das Büro den Rundgang einer anderen Person gegeben hat. Was hier noch nicht übertragen war, hat der Server nicht angenommen.',
+    'Dieses Gerät hält diesen Vorgang nicht mehr, etwa weil das Büro ihn einer anderen Person gegeben oder entfernt hat. Was hier noch nicht übertragen war, hat der Server nicht angenommen.',
   noted: 'Zur Kenntnis genommen',
   notDecided: 'Die Entscheidung ließ sich nicht übertragen. Ohne Verbindung geht das nicht.',
 } as const
 
-/** What of a round comes back missing: the round itself, and what hangs on it. */
+/** What of an activity comes back missing: the activity itself, and what hangs on it. */
 const partsOfARound = ['activity_answers', 'activity_signatures'] as const
 
 /**
  * Whether the server refused a change because the round has another person
- * now, as it said before 0.11.0, or because the device holds the round no
- * more: the round itself missing, or what hangs on it missing its round.
+ * now, as it said before 0.11.0, or because the device holds the activity no
+ * more: the activity itself missing, or what hangs on it missing its activity.
  */
 export function isHandedOnConflict(conflict: SyncConflict): boolean {
   if (conflict.reason === 'changed_elsewhere') {
