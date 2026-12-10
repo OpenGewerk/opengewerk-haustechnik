@@ -5312,5 +5312,35 @@ describe('the conflicts of what went after its retention, from before 0120', () 
         )
       ).rows,
     ).toEqual([{ seen: {}, found: {} }])
+
+    // Taken back and applied again, the update leaves a conflict marked as out
+    // of the sight of its person as it is.
+    await revertMigration(admin, '0120_conflicts_emptied_after_retention')
+    // The runner applies what its history does not name; the rollback alone
+    // leaves the line of 0120 in it.
+    await admin.query(
+      'delete from drizzle.__drizzle_migrations where id = (select max(id) from drizzle.__drizzle_migrations)',
+    )
+    expect(await functionNames(admin)).not.toContain('conflict_marks_for')
+
+    await admin.query(
+      `insert into sync_conflicts
+         (tenant_id, operation_id, entity, record_id, reason, fields, wanted, seen, found, kept_marks, device_id,
+          recorded_at)
+       values ($1, $2, 'activities', $3, 'changed_elsewhere', array['remark'],
+               '{"remark": "Tür bei Frau Huber klemmt"}', '{}', '{}', array['out_of_sight'], 'tablet-b', now())`,
+      [tenant.id, newId(), emptied],
+    )
+    await runMigrations(ownerDatabaseUrl())
+
+    expect(await functionNames(admin)).toContain('conflict_marks_for')
+    expect(
+      (
+        await admin.query<{ wanted: object; kept_marks: string[] }>(
+          'select wanted, kept_marks from sync_conflicts where tenant_id = $1 and device_id = $2',
+          [tenant.id, 'tablet-b'],
+        )
+      ).rows,
+    ).toEqual([{ wanted: { remark: 'Tür bei Frau Huber klemmt' }, kept_marks: ['out_of_sight'] }])
   })
 })

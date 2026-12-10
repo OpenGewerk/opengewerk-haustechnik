@@ -16,7 +16,7 @@
 --   device wanted to hang it on, and then that one is noted with it
 --   (`parent:<table>:<id>`). Otherwise `out_of_sight`.
 -- - Only a held conflict is ever emptied, now and at every later emptying or
---   run (`record_emptied_after_retention`): an
+--   run, in the sight of every area (`record_emptied_after_retention`): an
 --   activity or a defect that was emptied; a record the emptying of an
 --   activity deletes, which goes on no other way (#409), once it is gone; a
 --   version of a document, which only the purge of its document deletes, and
@@ -143,6 +143,7 @@ BEGIN
 	RETURN CASE WHEN area ~* uuid_shape AND property ~* uuid_shape
 	             AND (public.session_sees_all_areas() OR area::uuid = ANY (public.session_areas()))
 	             AND (public.session_limit_properties() IS NULL OR property::uuid = ANY (public.session_limit_properties()))
+	             AND public.session_limit_asset_kinds() IS NULL
 	            THEN ARRAY['held'] ELSE ARRAY['out_of_sight'] END;
 END;
 $$;--> statement-breakpoint
@@ -199,9 +200,15 @@ AS $$
 	                                   WHERE v.tenant_id = p_tenant AND v.attachment_id = t.id))
 $$;--> statement-breakpoint
 -- Whether the record of a held conflict went or was emptied after its
--- retention (see above), read in the sight of the transaction: the person of
--- a held conflict sees its record, and the update reads as the owner.
--- `p_marks` is what the conflict noted; null for one from before them.
+-- retention (see above), in every area, which it puts back afterwards, as the
+-- emptying itself does. The limits of an access from outside are asked as the
+-- conflict is written (`conflict_marks_for`), and an emptying is confirmed by
+-- whoever leads, who has none:
+-- an emptying confirmed by somebody who sees one area asks the held conflicts
+-- of others as well, and a row out of their sight is not one that went. For
+-- a record never made it asks only the record noted with the conflict, which
+-- its person saw. `p_marks` is what the conflict noted; null for one from
+-- before them.
 CREATE FUNCTION "record_emptied_after_retention"(p_tenant uuid, p_entity text, p_record uuid, p_values jsonb, p_marks text[]) RETURNS boolean
 	LANGUAGE plpgsql
 	SET search_path = pg_catalog, public, pg_temp
@@ -212,10 +219,13 @@ DECLARE
 	attachment uuid;
 	there boolean := false;
 	emptied boolean := false;
+	areas text := current_setting('app.all_areas', true);
 BEGIN
 	IF NOT public.emptied_after_retention_kind(p_entity) THEN
 		RETURN false;
 	END IF;
+
+	PERFORM set_config('app.all_areas', 'on', true);
 
 	EXECUTE format('SELECT EXISTS (SELECT 1 FROM public.%I WHERE tenant_id = $1 AND id = $2)', p_entity)
 	   INTO there USING p_tenant, p_record;
@@ -272,6 +282,8 @@ BEGIN
 		    AND EXISTS (SELECT 1 FROM public.stock_movements s
 		                 WHERE s.tenant_id = p_tenant AND s.id = p_record AND s.booked_by IS NULL)
 		    AND public.logged_as_made(p_tenant, p_entity, p_record, 'booked_by'));
+
+	PERFORM set_config('app.all_areas', coalesce(areas, ''), true);
 
 	RETURN emptied;
 END;
@@ -391,7 +403,9 @@ GRANT EXECUTE ON FUNCTION "marked_parent_emptied"(uuid, text[]) TO "opengewerk_a
 GRANT EXECUTE ON FUNCTION "named_parent_emptied"(uuid, text, jsonb) TO "opengewerk_app";--> statement-breakpoint
 GRANT EXECUTE ON FUNCTION "record_emptied_after_retention"(uuid, text, uuid, jsonb, text[]) TO "opengewerk_app";--> statement-breakpoint
 GRANT EXECUTE ON FUNCTION "hold_writes_of_the_tenant"(uuid) TO "opengewerk_app";--> statement-breakpoint
--- The conflicts of the emptyings before this version, which have no marks.
+-- The conflicts of the emptyings before this version, which have no marks;
+-- one that has them, as after this migration was taken back and applied
+-- again, is asked as the triggers ask it.
 -- An installation migrates as the owner of the tables, under FORCE, where the
 -- update would meet no row and take every row it reads for one that is gone:
 -- the tables it reads and writes go without FORCE for it and get it back
@@ -417,9 +431,10 @@ ALTER TABLE "tasks" NO FORCE ROW LEVEL SECURITY;--> statement-breakpoint
 ALTER TABLE "meter_readings" NO FORCE ROW LEVEL SECURITY;--> statement-breakpoint
 ALTER TABLE "stock_movements" NO FORCE ROW LEVEL SECURITY;--> statement-breakpoint
 UPDATE "sync_conflicts" c
-   SET "fields" = '{}', "wanted" = '{}'::jsonb, "seen" = '{}'::jsonb, "found" = '{}'::jsonb, "kept_marks" = NULL, "updated_at" = now()
+   SET "fields" = '{}', "wanted" = '{}'::jsonb, "seen" = '{}'::jsonb, "found" = '{}'::jsonb, "updated_at" = now()
  WHERE (c."fields" <> '{}' OR c."wanted" <> '{}'::jsonb OR c."seen" <> '{}'::jsonb OR c."found" <> '{}'::jsonb)
-   AND public.record_emptied_after_retention(c."tenant_id", c."entity", c."record_id", c."wanted", NULL);--> statement-breakpoint
+   AND NOT ('out_of_sight' = ANY (coalesce(c."kept_marks", '{}')))
+   AND public.record_emptied_after_retention(c."tenant_id", c."entity", c."record_id", c."wanted", c."kept_marks");--> statement-breakpoint
 ALTER TABLE "stock_movements" FORCE ROW LEVEL SECURITY;--> statement-breakpoint
 ALTER TABLE "meter_readings" FORCE ROW LEVEL SECURITY;--> statement-breakpoint
 ALTER TABLE "tasks" FORCE ROW LEVEL SECURITY;--> statement-breakpoint

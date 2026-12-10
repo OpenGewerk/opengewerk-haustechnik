@@ -941,6 +941,20 @@ describe('the conflicts of the sync of what goes after its retention', () => {
       await admin.query('delete from member_limit_properties where user_id = $1', ['u-site'])
     }
 
+    // Nor for an access limited to kinds of asset, which sees no answer.
+    await admin.query(
+      'insert into member_limit_asset_kinds (tenant_id, user_id, asset_kind) values ($1, $2, $3)',
+      [tenant, 'u-site', 'probe.elevator'],
+    )
+
+    try {
+      expect(
+        await keptOf(await conflictAbout('activity_answers', answerEmptied, 'u-site')),
+      ).toEqual(full)
+    } finally {
+      await admin.query('delete from member_limit_asset_kinds where user_id = $1', ['u-site'])
+    }
+
     // Nor of one the device makes in it now, which names the activity: written
     // as the sync writes a create that finds no record, with every field of
     // what the device saw and of what the server has as null. Whoever does not
@@ -1108,6 +1122,31 @@ describe('the conflicts of the sync of what goes after its retention', () => {
     })
     expect((await emptyActivities('u-lead', [activity])).status).toBe(201)
     expect(await keptOf(refused)).toEqual(none)
+  })
+
+  it('keep what they hold when somebody who sees another area confirms an emptying', async () => {
+    const north = await closedInspection(place.assetNorth, '2025-05-01', 'Prüfung Nord bleibt')
+    const answerNorth = await answerIn(north)
+    const held = await conflictAbout('activity_answers', answerNorth, 'u-site')
+    const southOld = await closedInspection(place.assetSouth, '2019-05-01', 'Prüfung Süd geleert')
+
+    expect((await emptyActivities('u-south', [southOld])).status).toBe(201)
+    expect(await keptOf(held)).toEqual(full)
+
+    // The areas of the transaction are what they were, afterwards.
+    expect(
+      await database.forTenant({ tenantId: tenant, userId: 'u-south' }, async (tx) => {
+        await tx.execute(
+          sql`select public.record_emptied_after_retention(${tenant}, 'activities', ${north}, '{}', null)`,
+        )
+
+        const { rows } = await tx.execute<{ areas: string }>(
+          sql`select coalesce(current_setting('app.all_areas', true), '') as areas`,
+        )
+
+        return rows[0]
+      }),
+    ).toEqual({ areas: '' })
   })
 
   it('say nothing about a record out of the sight of the person, emptied, kept or never there', async () => {
