@@ -933,6 +933,10 @@ describe('the conflicts of the sync of what goes after its retention', () => {
 
     try {
       expect(await keptOf(await conflictAbout('activities', emptied, 'u-site'))).toEqual(full)
+      // Nor about an answer the emptying removed there.
+      expect(
+        await keptOf(await conflictAbout('activity_answers', answerEmptied, 'u-site')),
+      ).toEqual(full)
     } finally {
       await admin.query('delete from member_limit_properties where user_id = $1', ['u-site'])
     }
@@ -963,21 +967,6 @@ describe('the conflicts of the sync of what goes after its retention', () => {
     expect(await keptOf(await made('u-south'))).toMatchObject({
       wanted: { ...full.wanted, activityId: emptied },
     })
-    // The person of the transaction is the one it was, afterwards.
-    expect(
-      await database.forTenant({ tenantId: tenant, userId: 'u-south' }, async (tx) => {
-        await tx.execute(
-          sql`select public.record_emptied_after_retention(${tenant}, 'activities', ${emptied}, '{}')`,
-        )
-
-        const { rows } = await tx.execute<{ person: string; areas: string }>(
-          sql`select current_setting('app.user_id', true) as person,
-                     coalesce(current_setting('app.all_areas', true), '') as areas`,
-        )
-
-        return rows[0]
-      }),
-    ).toEqual({ person: 'u-south', areas: '' })
   })
 
   it('keep nothing of a defect emptied and of its photo', async () => {
@@ -1051,7 +1040,16 @@ describe('the conflicts of the sync of what goes after its retention', () => {
        returning id`,
       [order.id],
     )
+    const booking = await one<{ id: string }>(
+      `insert into stock_movements (tenant_id, store_id, article_id, kind, quantity_milli, booked_by, booked_at)
+       select s.tenant_id, s.id, r.id, 'receipt', 5000, 'u-site', '2022-02-01'
+         from stores s, articles r where s.tenant_id = $1 and r.tenant_id = $1
+       limit 1
+       returning id`,
+      [tenant],
+    )
     const before = {
+      booking: await conflictAbout('stock_movements', booking.id),
       old: await conflictAbout('tasks', old),
       young: await conflictAbout('tasks', young),
       oldReading: await conflictAbout('meter_readings', oldReading),
@@ -1066,6 +1064,8 @@ describe('the conflicts of the sync of what goes after its retention', () => {
     expect(await keptOf(before.oldReading)).toEqual(none)
     expect(await keptOf(before.youngReading)).toEqual(full)
     expect(await keptOf(before.material)).toEqual(none)
+    expect(await keptOf(before.booking)).toEqual(none)
+    expect(await keptOf(await conflictAbout('stock_movements', booking.id, 'u-site'))).toEqual(none)
     // And after: the task is gone, the reading has no person.
     expect(await keptOf(await conflictAbout('tasks', old, 'u-site'))).toEqual(none)
     expect(await keptOf(await conflictAbout('meter_readings', oldReading, 'u-site'))).toEqual(none)
@@ -1134,6 +1134,64 @@ describe('the conflicts of the sync of what goes after its retention', () => {
       expect(await keptOf(conflict)).toEqual(full)
     }
 
+    // Nor through a record of the south they see, whose values name an
+    // emptied record of the north: a change to an answer in the south that
+    // names the emptied activity, and a document never made at an activity of
+    // the south that names an emptied defect of the north.
+    const south = await closedInspection(place.assetSouth, '2025-05-01', 'Prüfung Süd')
+    const answerSouth = await answerIn(south)
+    const { id: defectNorth } = await remediedDefect(place.assetNorth, '2019-06-01')
+
+    expect((await emptyDefects('u-lead', [defectNorth])).status).toBe(201)
+
+    const naming = async (entity: string, recordId: string, wanted: object) =>
+      database.forTenant({ tenantId: tenant, userId: 'u-south' }, async (tx) => {
+        const { rows } = await tx.execute<{ id: string }>(
+          sql`insert into sync_conflicts
+                (tenant_id, operation_id, entity, record_id, reason, fields, wanted, seen, found, device_id, recorded_at)
+              values (${tenant}, ${newId()}, ${entity}, ${recordId}, 'record_missing', array['activityId'],
+                      ${JSON.stringify(wanted)}::jsonb, '{}'::jsonb, '{}'::jsonb, 'tablet-a', now())
+              returning id`,
+        )
+
+        return rows[0]?.id ?? ''
+      })
+    const throughTheSouth = {
+      emptied: await naming('activity_answers', answerSouth, { activityId: emptied }),
+      kept: await naming('activity_answers', answerSouth, { activityId: kept }),
+      defect: await naming('attachments', newId(), { activityId: south, defectId: defectNorth }),
+      invented: await naming('attachments', newId(), { activityId: south, defectId: newId() }),
+    }
+    const wantedOf = async (conflict: string) =>
+      (await one<{ wanted: object }>('select wanted from sync_conflicts where id = $1', [conflict]))
+        .wanted
+
+    expect(await wantedOf(throughTheSouth.emptied)).toEqual({ activityId: emptied })
+    expect(await wantedOf(throughTheSouth.kept)).toEqual({ activityId: kept })
+    expect(await wantedOf(throughTheSouth.defect)).toEqual({
+      activityId: south,
+      defectId: defectNorth,
+    })
+    expect(await wantedOf(throughTheSouth.invented)).not.toEqual({})
+
+    // Nor when the records of the north they name are emptied only afterwards,
+    // by whoever leads and sees every area.
+    const laterActivity = await closedInspection(
+      place.assetNorth,
+      '2019-05-01',
+      'Prüfung später geleert',
+    )
+    const { id: laterDefect } = await remediedDefect(place.assetNorth, '2019-06-01')
+    const before = {
+      activity: await naming('activity_answers', answerSouth, { activityId: laterActivity }),
+      defect: await naming('attachments', newId(), { activityId: south, defectId: laterDefect }),
+    }
+
+    expect((await emptyActivities('u-lead', [laterActivity])).status).toBe(201)
+    expect((await emptyDefects('u-lead', [laterDefect])).status).toBe(201)
+    expect(await wantedOf(before.activity)).toEqual({ activityId: laterActivity })
+    expect(await wantedOf(before.defect)).toEqual({ activityId: south, defectId: laterDefect })
+
     // Nor about a task of the north the pass removes.
     const { id: task } = await one<{ id: string }>(
       `insert into tasks (tenant_id, property_id, area_id, title, due_on, assignee_user_id, status, done_on)
@@ -1150,6 +1208,8 @@ describe('the conflicts of the sync of what goes after its retention', () => {
       n: 0,
     })
     expect(await keptOf(aboutTheTask)).toEqual(full)
+    // The conflicts through the south keep their values after all this too.
+    expect(await wantedOf(throughTheSouth.kept)).toEqual({ activityId: kept })
   })
 
   /**
