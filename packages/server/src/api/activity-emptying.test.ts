@@ -915,10 +915,22 @@ describe('a file an evidence names by its hash, when something else with the sam
       )
     }
 
+    // An answer without a photo, written with none in place of a list, names
+    // no file and does not stop the emptying.
     const legacy = await evidenceOf(duty.south, null, '2019-06-03', {
       files: [
         { sha256: alone, name: 'altbericht.pdf', mediaType: 'application/pdf' },
         { sha256: shared, name: 'anlage.pdf', mediaType: 'application/pdf' },
+      ],
+      answers: [
+        {
+          section: 'Sicht',
+          label: 'Kabine',
+          value: 'in Ordnung',
+          remark: null,
+          photo: null,
+          morePhotos: null,
+        },
       ],
     })
 

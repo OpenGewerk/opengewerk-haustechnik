@@ -84,18 +84,20 @@ BEGIN
 		RETURN NULL;
 	END IF;
 
+	-- Only what is an array is read, so that a value of another kind, which
+	-- names no file, does not stop the emptying.
 	FOR hash IN
 		SELECT DISTINCT named.sha256
 		  FROM (
 		        SELECT f.value ->> 'sha256' AS sha256
-		          FROM jsonb_array_elements(coalesce(old.state -> 'files', '[]'::jsonb)) AS f
+		          FROM jsonb_array_elements(CASE WHEN jsonb_typeof(old.state -> 'files') = 'array' THEN old.state -> 'files' ELSE '[]'::jsonb END) AS f
 		        UNION ALL
 		        SELECT a.value -> 'photo' ->> 'sha256'
-		          FROM jsonb_array_elements(coalesce(old.state -> 'answers', '[]'::jsonb)) AS a
+		          FROM jsonb_array_elements(CASE WHEN jsonb_typeof(old.state -> 'answers') = 'array' THEN old.state -> 'answers' ELSE '[]'::jsonb END) AS a
 		        UNION ALL
 		        SELECT p.value ->> 'sha256'
-		          FROM jsonb_array_elements(coalesce(old.state -> 'answers', '[]'::jsonb)) AS a,
-		               jsonb_array_elements(coalesce(a.value -> 'morePhotos', '[]'::jsonb)) AS p
+		          FROM jsonb_array_elements(CASE WHEN jsonb_typeof(old.state -> 'answers') = 'array' THEN old.state -> 'answers' ELSE '[]'::jsonb END) AS a,
+		               jsonb_array_elements(CASE WHEN jsonb_typeof(a.value -> 'morePhotos') = 'array' THEN a.value -> 'morePhotos' ELSE '[]'::jsonb END) AS p
 		       ) AS named
 		 WHERE named.sha256 IS NOT NULL
 	LOOP
