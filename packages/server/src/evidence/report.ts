@@ -381,6 +381,28 @@ export async function writeCollectiveReport(
     )
   }
 
+  // Every duty of its parts is held first, in one order, before its file is
+  // read under the lock of the naming (#622): a report or a correction of one
+  // of them holds its duty before it takes that lock as well, and neither
+  // waits for the other in a circle.
+  const held = await tx
+    .select({ dutyId: activityDuties.dutyId })
+    .from(activityDuties)
+    .where(
+      and(
+        eq(activityDuties.tenantId, context.tenantId),
+        inArray(
+          activityDuties.activityId,
+          parts.map((part) => part.id),
+        ),
+        isNull(activityDuties.deletedAt),
+      ),
+    )
+
+  for (const dutyId of [...new Set(held.map((line) => line.dutyId))].sort()) {
+    await holdTheDuty(tx, context.tenantId, dutyId as DutyId)
+  }
+
   const stored = await storedFile(tx, context, report.file.sha256)
 
   if (stored === null) {

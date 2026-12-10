@@ -897,6 +897,47 @@ describe('the report of a contractor for all its assets', () => {
       await one('select count(*)::int as n from evidence where duty_id = any($1)', [n.duties]),
     ).toEqual({ n: 0 })
   })
+
+  it('holds the duties of its parts before it locks anything else, as a report or a correction holds its duty first (#622)', async () => {
+    const h = await byAContractor('Haus H')
+    const holder = await admin.connect()
+    const other = await admin.connect()
+    let answered = false
+
+    // As a correction of an evidence of the second duty holds it.
+    await holder.query('begin')
+    await holder.query('select id from duties where id = $1 for no key update', [h.duties[1]])
+
+    const answer = http()
+      .post(`/collectives/${h.collective}/report`)
+      .set(testIdentityHeader, by('u-site'))
+      .send(reportOf(h.parts))
+      .then((response) => {
+        answered = true
+
+        return response
+      })
+
+    try {
+      await new Promise((resolve) => setTimeout(resolve, 1000))
+      expect(answered).toBe(false)
+
+      // What the correction takes next, after its duty: the report waiting
+      // for the duty holds none of it, so nothing waits in a circle.
+      await other.query('begin')
+      await other.query("set local lock_timeout = '3s'")
+      await other.query('select public.lock_sync_counter($1), public.lock_audit_chain($1)', [
+        tenant,
+      ])
+    } finally {
+      await other.query('commit')
+      other.release()
+      await holder.query('commit')
+      holder.release()
+    }
+
+    expect((await answer).status).toBe(201)
+  })
 })
 
 describe('the report of a contractor at a collective activity of the own people', () => {

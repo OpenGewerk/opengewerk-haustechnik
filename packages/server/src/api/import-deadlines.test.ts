@@ -801,6 +801,56 @@ describe('taking a list of running deadlines over', () => {
     ).toEqual([{ withdrawn: true }])
   })
 
+  it('waits for whoever takes files, and is refused once a file of it went in the meantime (#622)', async () => {
+    const tenant = await tenantWith()
+
+    await stockIn(tenant)
+
+    const report = await sentAhead(tenant, 'aufzug-2023.pdf')
+    const holder = await admin.connect()
+    let answered = false
+
+    // As an emptying after the retention holds it while it asks whether
+    // anything names a file, and then takes the file.
+    await holder.query('begin')
+    await holder.query('select public.lock_sync_counter($1), public.lock_audit_chain($1)', [
+      tenant.id,
+    ])
+
+    const answer = taken(tenant, {
+      ...list(line({ performedOn: daysAgo(400), nextDueOn: daysAhead(200), file: report.name })),
+      files: [report],
+    }).then((response) => {
+      answered = true
+
+      return response
+    })
+
+    try {
+      await new Promise((resolve) => setTimeout(resolve, 1000))
+      expect(answered).toBe(false)
+
+      await holder.query("select set_config('app.taking_file', $1, true)", [
+        `${tenant.id}/${report.sha256}`,
+      ])
+      await holder.query('delete from files where tenant_id = $1 and sha256 = $2', [
+        tenant.id,
+        report.sha256,
+      ])
+    } finally {
+      await holder.query('commit')
+      holder.release()
+    }
+
+    const refused = await answer
+
+    expect(refused.status).toBe(409)
+    expect(refused.body).toMatchObject({
+      message:
+        'Die Datei „aufzug-2023.pdf“ ist nicht auf dem Server. Wählen Sie die Dateien noch einmal.',
+    })
+  })
+
   it('holds a duty that stands before it locks anything else, as a report or a correction holds it first (#622)', async () => {
     const tenant = await tenantWith()
     const first = await stockIn(tenant)
