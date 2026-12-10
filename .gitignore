@@ -42,3 +42,8 @@ Thumbs.db
 
 # Graphify
 graphify-out/
+
+# The lock of a running start (start.sh of the foundation).
+docker/.start.lock
+docker/.start.lock.d/
+docker/.start.lock.flock

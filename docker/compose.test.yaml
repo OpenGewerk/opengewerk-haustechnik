@@ -22,7 +22,13 @@ name: opengewerk-haustechnik-test
 
 services:
   postgres:
-    image: postgres:18-alpine
+    image: postgres:19-alpine
+    # In memory, not in the volume the image asks for: an anonymous volume
+    # outlives a new image of the container, and the next major version of
+    # PostgreSQL refuses the cluster of the one before in it
+    # (opengewerk/opengewerk#1197).
+    tmpfs:
+      - /var/lib/postgresql
     container_name: opengewerk-haustechnik-test-db
     environment:
       POSTGRES_USER: haustechnik

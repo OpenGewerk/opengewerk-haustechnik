@@ -269,7 +269,7 @@ jobs:
     # package at.
     services:
       postgres:
-        image: postgres:18-alpine
+        image: postgres:19-alpine
         env:
           POSTGRES_USER: haustechnik
           POSTGRES_PASSWORD: haustechnik
@@ -287,7 +287,7 @@ jobs:
       # on one database each would empty the schema under the other, and one
       # after the other they took twelve of the job's thirteen minutes.
       postgres-foundation:
-        image: postgres:18-alpine
+        image: postgres:19-alpine
         env:
           POSTGRES_USER: haustechnik
           POSTGRES_PASSWORD: haustechnik
@@ -434,7 +434,7 @@ jobs:
     # would not reach it there.
     services:
       postgres:
-        image: postgres:18-alpine
+        image: postgres:19-alpine
         env:
           POSTGRES_USER: haustechnik
           POSTGRES_PASSWORD: haustechnik

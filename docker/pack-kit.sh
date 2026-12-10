@@ -51,7 +51,7 @@ git -C "$root" archive HEAD -- docker LICENSE \
 # the compose file names for a build. The compose file, the names and the
 # tests of the foundation belong to the other application and stay out.
 git -C "$root/upstream/opengewerk" archive HEAD -- \
-  docker/start.sh docker/setup.sh docker/postgres-init docker/backup |
+  docker/start.sh docker/setup.sh docker/postgres-init docker/postgres-upgrade docker/backup |
   tar -x -C "$work/$name/upstream/opengewerk"
 
 sh "$root/upstream/opengewerk/docker/kit-images.sh" "$work/$name/docker/compose.yaml" HAUSTECHNIK "$version" "$@"
