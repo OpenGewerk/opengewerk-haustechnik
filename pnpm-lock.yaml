@@ -163,7 +163,7 @@ settings:
   excludeLinksFromLockfile: false
 
 overrides:
-  minimatch@>=7.0.0 <11.0.8: 11.0.12
+  minimatch@>=7.0.0 <11.0.10: 11.0.12
   glob@>=9.0.0 <14.0.6: 15.0.3
   esbuild@<0.25.0: 0.25.12
   '@rollup/plugin-node-resolve>deepmerge': '-'
