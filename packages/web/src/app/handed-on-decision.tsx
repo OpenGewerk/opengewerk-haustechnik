@@ -8,30 +8,68 @@ import { DecisionFrame, maybeText, useRecords, useSync } from '@opengewerk/platf
 import { useState } from 'react'
 
 /**
- * A round the office gave to another person while this device was away
- * (#559): what the device still held of it, answers, a change or the
- * signature, the server did not take, and it names the person of the round
- * as the field that changed. There is nothing to choose, as the card of the
- * foundation would offer it; this one says what happened, once for the round
- * with everything that came back of it, and is taken note of.
+ * An activity this device holds no more, a round the office gave to another
+ * person while the device was away (#559) or one the office removed: what the
+ * device still held of it, answers, a change or the signature, the server did
+ * not take. Since the foundation of OpenGewerk 0.11.0 the server answers that
+ * the record is missing to the device in either case, and on purpose does not
+ * say which, nor whether an area went or the activity was emptied after its
+ * retention (#662). So the card says what may have happened, and names the
+ * kind and title of the activity only where the device still holds it. There
+ * is nothing to choose, as the card of the foundation would offer it; this
+ * one says what happened, once for the activity with everything that came
+ * back of it, and is taken note of.
  */
 
 export const handedOnWords = {
   kind: 'Vorgang',
-  title: 'Rundgang',
+  title: 'Nicht mehr auf diesem Gerät',
   reason:
+    'Dieses Gerät hält diesen Vorgang nicht mehr, etwa weil das Büro ihn einer anderen Person gegeben oder entfernt hat. Was hier noch nicht übertragen war, hat der Server nicht angenommen.',
+  handedOn:
     'Das Büro hat diesen Rundgang einer anderen Person gegeben, bevor das Gerät übertragen hat. Was hier noch nicht übertragen war, hat der Server nicht angenommen.',
   noted: 'Zur Kenntnis genommen',
   notDecided: 'Die Entscheidung ließ sich nicht übertragen. Ohne Verbindung geht das nicht.',
 } as const
 
-/** Whether the server refused a change because the round has another person now. */
-export function isHandedOnConflict(conflict: SyncConflict): boolean {
+/** What of an activity comes back missing: the activity itself, and what hangs on it. */
+const partsOfARound = ['activity_answers', 'activity_signatures'] as const
+
+/**
+ * Whether the server said the round has another person now. It still does
+ * where the device holds the round all the same, as for whoever answers for
+ * it or sees every area, and then the card says so for certain.
+ */
+function saysHandedOn(conflict: SyncConflict): boolean {
   return (
     conflict.reason === 'changed_elsewhere' &&
     conflict.fields.length === 1 &&
     conflict.fields[0] === 'performerUserId'
   )
+}
+
+/**
+ * Whether the server refused a change because the round has another person
+ * now, or because the device holds the activity no more: the activity itself
+ * missing, or what hangs on it missing the activity it names. One that names
+ * none, as a removal of an answer already sent, is no part of an activity the
+ * card could name, and stays with the card of the foundation.
+ */
+export function isHandedOnConflict(conflict: SyncConflict): boolean {
+  if (conflict.reason === 'changed_elsewhere') {
+    return saysHandedOn(conflict)
+  }
+
+  if (conflict.reason !== 'record_missing') {
+    return false
+  }
+
+  return conflict.entity === 'activities'
+    ? conflict.fields.length === 0
+    : (partsOfARound as readonly string[]).includes(conflict.entity) &&
+        conflict.fields.length === 1 &&
+        conflict.fields[0] === 'activityId' &&
+        roundOf(conflict) !== null
 }
 
 /** The round a conflict of that kind is about. */
@@ -70,7 +108,7 @@ export function HandedOnDecision({ conflicts }: { readonly conflicts: readonly S
         round === undefined ? handedOnWords.kind : activityKindLabel[round['kind'] as ActivityKind]
       }
       title={maybeText(round ?? null, 'title') ?? handedOnWords.title}
-      reason={handedOnWords.reason}
+      reason={conflicts.some(saysHandedOn) ? handedOnWords.handedOn : handedOnWords.reason}
     >
       {trouble ? (
         <p role="alert" className="font-semibold text-conflict">
