@@ -11,7 +11,7 @@ DROP TRIGGER IF EXISTS "emptying_empties_conflicts" ON "evidence_emptyings";--> 
 DROP FUNCTION IF EXISTS "emptying_empties_conflicts"();--> statement-breakpoint
 DROP TRIGGER IF EXISTS "conflicts_of_emptied_records_kept_empty" ON "sync_conflicts";--> statement-breakpoint
 DROP FUNCTION IF EXISTS "conflict_of_emptied_record_kept_empty"();--> statement-breakpoint
+DROP FUNCTION IF EXISTS "hold_writes_of_the_tenant"(uuid);--> statement-breakpoint
 DROP FUNCTION IF EXISTS "record_emptied_after_retention"(uuid, text, uuid, jsonb);--> statement-breakpoint
-DROP FUNCTION IF EXISTS "made_and_logged"(uuid, text, uuid);--> statement-breakpoint
-DROP FUNCTION IF EXISTS "logged_or_named_parent"(uuid, text, uuid, text, jsonb, text);--> statement-breakpoint
-DROP FUNCTION IF EXISTS "logged_when_made"(uuid, text, uuid, text);
+DROP FUNCTION IF EXISTS "logged_as_made"(uuid, text, uuid, text);--> statement-breakpoint
+DROP FUNCTION IF EXISTS "named_record"(jsonb, text);

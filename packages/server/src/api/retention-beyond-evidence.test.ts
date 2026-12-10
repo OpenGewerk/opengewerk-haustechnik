@@ -936,21 +936,30 @@ describe('the conflicts of the sync of what goes after its retention', () => {
       await admin.query('delete from member_limit_properties where user_id = $1', ['u-site'])
     }
 
-    // Nor of one the device makes in it now, which names the activity.
-    const made = await database.forTenant({ tenantId: tenant, userId: 'u-site' }, async (tx) => {
-      const { rows } = await tx.execute<{ id: string }>(
-        sql`insert into sync_conflicts
-              (tenant_id, operation_id, entity, record_id, reason, fields, wanted, seen, found, device_id, recorded_at)
-            values (${tenant}, ${newId()}, 'activity_answers', ${newId()}, 'changed_elsewhere', array['remark'],
-                    ${JSON.stringify({ ...full.wanted, activityId: emptied })}::jsonb, '{}'::jsonb, '{}'::jsonb,
-                    'tablet-a', now())
-            returning id`,
-      )
+    // Nor of one the device makes in it now, which names the activity: written
+    // as the sync writes a create that finds no record, with every field of
+    // what the device saw and of what the server has as null. Whoever does not
+    // see the activity keeps what their device sent, as for any activity out
+    // of their sight, and learns nothing about it from the list.
+    const made = (userId: string) =>
+      database.forTenant({ tenantId: tenant, userId }, async (tx) => {
+        const { rows } = await tx.execute<{ id: string }>(
+          sql`insert into sync_conflicts
+                (tenant_id, operation_id, entity, record_id, reason, fields, wanted, seen, found, device_id, recorded_at)
+              values (${tenant}, ${newId()}, 'activity_answers', ${newId()}, 'record_missing', array['activityId'],
+                      ${JSON.stringify({ ...full.wanted, activityId: emptied })}::jsonb,
+                      ${JSON.stringify({ remark: null, activityId: null })}::jsonb,
+                      ${JSON.stringify({ activityId: null })}::jsonb, 'tablet-a', now())
+              returning id`,
+        )
 
-      return rows[0]?.id ?? ''
+        return rows[0]?.id ?? ''
+      })
+
+    expect(await keptOf(await made('u-site'))).toEqual(none)
+    expect(await keptOf(await made('u-south'))).toMatchObject({
+      wanted: { ...full.wanted, activityId: emptied },
     })
-
-    expect(await keptOf(made)).toEqual(none)
     // The person of the transaction is the one it was, afterwards.
     expect(
       await database.forTenant({ tenantId: tenant, userId: 'u-south' }, async (tx) => {
@@ -1063,6 +1072,169 @@ describe('the conflicts of the sync of what goes after its retention', () => {
     )
 
     expect(await keptOf(await conflictAbout('meter_readings', unnamed.id, 'u-site'))).toEqual(full)
+  })
+
+  /**
+   * Two transactions at once (review of GHSA-98cv-mr3p-h5p6): the first holds
+   * what it wrote open until `release` is called, the second starts once the
+   * first has written. Whether the second waited for the first is what
+   * `waited` says, read a moment after it started.
+   */
+  async function atOnce<T>(
+    first: (tx: Parameters<Parameters<Database['forTenant']>[1]>[0]) => Promise<unknown>,
+    firstOf: { userId?: string; pass?: boolean },
+    second: () => Promise<T>,
+  ): Promise<{ waited: boolean; result: T }> {
+    let release = () => {}
+    const held = new Promise<void>((resolve) => {
+      release = resolve
+    })
+    let wrote = () => {}
+    const written = new Promise<void>((resolve) => {
+      wrote = resolve
+    })
+    const opened = database.forTenant(
+      firstOf.userId === undefined
+        ? { tenantId: tenant, reason: 'probe' }
+        : { tenantId: tenant, userId: firstOf.userId },
+      async (tx) => {
+        if (firstOf.pass) {
+          await tx.execute(sql`select set_config('app.deadline_run', 'on', true)`)
+          await tx.execute(sql`select set_config('app.all_areas', 'on', true)`)
+        }
+
+        await first(tx)
+        wrote()
+        await held
+      },
+    )
+
+    await written
+
+    let done = false
+    const after = second().then((result) => {
+      done = true
+
+      return result
+    })
+
+    await new Promise((resolve) => setTimeout(resolve, 400))
+
+    const waited = !done
+
+    release()
+    await opened
+
+    return { waited, result: await after }
+  }
+
+  async function answerIn(activityId: string): Promise<string> {
+    return (
+      await one<{ id: string }>(
+        `insert into activity_answers (tenant_id, property_id, area_id, activity_id, field_key, result, remark)
+         select tenant_id, property_id, area_id, id, 'door', 'not_ok', 'Tür bei Frau Huber schleift'
+           from activities where id = $1
+         returning id`,
+        [activityId],
+      )
+    ).id
+  }
+
+  /** A task done in 2024, which the pass removes; deleting it writes nothing into the log. */
+  async function oldTask(): Promise<string> {
+    return (
+      await one<{ id: string }>(
+        `insert into tasks (tenant_id, property_id, area_id, title, due_on, assignee_user_id, status, done_on)
+         select tenant_id, id, area_id, 'Schlüssel bei Frau Huber holen', '2024-01-01', 'u-site', 'done', '2024-05-01'
+           from properties where id = $1
+         returning id`,
+        [place.property],
+      )
+    ).id
+  }
+
+  it('keep nothing when a device writes one while an emptying is not committed yet', async () => {
+    const activity = await closedInspection(place.assetNorth, '2019-05-01', 'Prüfung zugleich')
+    const answer = await answerIn(activity)
+    const { waited, result } = await atOnce(
+      (tx) =>
+        tx.execute(
+          sql`insert into activity_emptyings (tenant_id, property_id, area_id, activity_id, confirmed_by)
+              select tenant_id, property_id, area_id, id, 'u-lead' from activities where id = ${activity}`,
+        ),
+      { userId: 'u-lead' },
+      () => conflictAbout('activity_answers', answer, 'u-site'),
+    )
+
+    expect(waited).toBe(true)
+    expect(await keptOf(result)).toEqual(none)
+  })
+
+  it('keep nothing when an emptying comes while a conflict is not committed yet', async () => {
+    const activity = await closedInspection(place.assetNorth, '2019-05-01', 'Prüfung danach')
+    const answer = await answerIn(activity)
+    let conflict = ''
+    const { waited, result } = await atOnce(
+      async (tx) => {
+        const { rows } = await tx.execute<{ id: string }>(
+          sql`insert into sync_conflicts
+                (tenant_id, operation_id, entity, record_id, reason, fields, wanted, seen, found, device_id, recorded_at)
+              values (${tenant}, ${newId()}, 'activity_answers', ${answer}, 'changed_elsewhere', array['remark'],
+                      ${JSON.stringify(full.wanted)}::jsonb, ${JSON.stringify(full.seen)}::jsonb,
+                      ${JSON.stringify(full.found)}::jsonb, 'tablet-a', now())
+              returning id`,
+        )
+
+        conflict = rows[0]?.id ?? ''
+      },
+      { userId: 'u-site' },
+      () => emptyActivities('u-lead', [activity]),
+    )
+
+    expect(waited).toBe(true)
+    expect(result.status).toBe(201)
+    expect(await keptOf(conflict)).toEqual(none)
+  })
+
+  it('keep nothing when a device writes one while the pass removes a task', async () => {
+    const task = await oldTask()
+    const { waited, result } = await atOnce(
+      (tx) => tx.execute(sql`delete from tasks where id = ${task}`),
+      { pass: true },
+      () => conflictAbout('tasks', task, 'u-site'),
+    )
+
+    expect(waited).toBe(true)
+    expect(await keptOf(result)).toEqual(none)
+  })
+
+  it('keep nothing when the pass removes a task while a conflict is not committed yet', async () => {
+    const task = await oldTask()
+    let conflict = ''
+    const { waited } = await atOnce(
+      async (tx) => {
+        const { rows } = await tx.execute<{ id: string }>(
+          sql`insert into sync_conflicts
+                (tenant_id, operation_id, entity, record_id, reason, fields, wanted, seen, found, device_id, recorded_at)
+              values (${tenant}, ${newId()}, 'tasks', ${task}, 'changed_elsewhere', array['remark'],
+                      ${JSON.stringify(full.wanted)}::jsonb, ${JSON.stringify(full.seen)}::jsonb,
+                      ${JSON.stringify(full.found)}::jsonb, 'tablet-a', now())
+              returning id`,
+        )
+
+        conflict = rows[0]?.id ?? ''
+      },
+      { userId: 'u-site' },
+      () =>
+        database.forTenant({ tenantId: tenant, reason: 'probe' }, async (tx) => {
+          await tx.execute(sql`select set_config('app.deadline_run', 'on', true)`)
+          await tx.execute(sql`select set_config('app.all_areas', 'on', true)`)
+          await tx.execute(sql`delete from tasks where id = ${task}`)
+        }),
+    )
+
+    expect(waited).toBe(true)
+    expect(await keptOf(conflict)).toEqual(none)
   })
 })
 

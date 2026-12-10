@@ -8,13 +8,20 @@
 -- out of sight, but the information under Art. 15 GDPR read them on.
 --
 -- - `record_emptied_after_retention`: whether a record of the sync went or was
---   emptied after its retention. An activity or a defect that was emptied, a
---   record of an emptied activity (found by its activity as the change log
---   wrote it when the record was made, since the emptying deleted most of
---   them, or as the conflict names it), a document purged with its versions,
---   a task the run removed, a reading or material whose person was forgotten.
---   It reads in every area and without the limits of an access from outside,
---   and puts both back afterwards, as the emptying itself does.
+--   emptied after its retention. An activity or a defect that was emptied; a
+--   record the emptying of an activity deletes, which goes on no other way
+--   (#409), once it is gone; a version of a document, which only the purge of
+--   its document deletes, and the document purged; a task, which only the run
+--   deletes; a reading or material whose person the run forgot. A record that
+--   was never made, as one a device made and the server refused, counts by
+--   the activity, defect, work order or document the device wanted it to hang
+--   on, asked in the sight of the person who sent it: whether such a record
+--   out of their sight was emptied is nothing they learn from the list of
+--   their conflicts. Whether a record was made, and
+--   with a person, the change log tells by its entries alone, not by their
+--   values, which whoever leads may black out. It reads in every area and
+--   without the limits of an access from outside, and puts both back
+--   afterwards, as the emptying itself does.
 -- - Every emptying confirmed empties the conflicts of what it emptied, its
 --   documents purged with it included, once per statement. A task the run
 --   removes, and a reading or material whose person is forgotten, empty their
@@ -22,40 +29,32 @@
 -- - A conflict written about such a record afterwards keeps nothing either.
 --   It stays, open or resolved, as one about a record the person no longer
 --   sees: without fields and values, so that it can be closed.
+-- - A conflict and a removal written at the same moment wait for each other:
+--   each takes the counter of the sync and the chain of the log first, in the
+--   order every logged change takes them (opengewerk#914), and an emptying
+--   confirmed holds them already with the line its confirmation writes into
+--   the log. Whichever comes second reads what the first committed.
 --
 -- The update empties the conflicts of the emptyings before it, as the owner
 -- of the tables, under NO FORCE for the statement.
--- What the change log wrote of a column as the record was made.
-CREATE FUNCTION "logged_when_made"(p_tenant uuid, p_table text, p_record uuid, p_column text) RETURNS text
+CREATE FUNCTION "named_record"(p_values jsonb, p_field text) RETURNS uuid
 	LANGUAGE sql
-	STABLE
+	IMMUTABLE
 	SET search_path = pg_catalog, public, pg_temp
 AS $$
-	SELECT e.new_value
-	  FROM public.audit_entries e
-	 WHERE e.tenant_id = p_tenant AND e.table_name = p_table AND e.record_id = p_record
-	   AND e.operation = 'insert' AND e.field = p_column
-	 ORDER BY e.sequence
-	 LIMIT 1
+	SELECT CASE WHEN p_values ->> p_field ~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
+	            THEN (p_values ->> p_field)::uuid END
 $$;--> statement-breakpoint
--- The record a record hangs on, as the change log wrote it, or as the values of
--- a conflict name it where the log has none (a record that was never made).
-CREATE FUNCTION "logged_or_named_parent"(p_tenant uuid, p_table text, p_record uuid, p_column text, p_values jsonb, p_field text) RETURNS uuid
-	LANGUAGE sql
-	STABLE
-	SET search_path = pg_catalog, public, pg_temp
-AS $$
-	SELECT CASE WHEN f.parent ~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$' THEN f.parent::uuid END
-	  FROM (SELECT coalesce(public.logged_when_made(p_tenant, p_table, p_record, p_column), p_values ->> p_field) AS parent) AS f
-$$;--> statement-breakpoint
-CREATE FUNCTION "made_and_logged"(p_tenant uuid, p_table text, p_record uuid) RETURNS boolean
+-- Whether the change log wrote the record as made, and with a value in the
+-- column where one is named. An entry stays when its value is blacked out.
+CREATE FUNCTION "logged_as_made"(p_tenant uuid, p_table text, p_record uuid, p_column text DEFAULT NULL) RETURNS boolean
 	LANGUAGE sql
 	STABLE
 	SET search_path = pg_catalog, public, pg_temp
 AS $$
 	SELECT EXISTS (SELECT 1 FROM public.audit_entries e
 	                WHERE e.tenant_id = p_tenant AND e.table_name = p_table AND e.record_id = p_record
-	                  AND e.operation = 'insert')
+	                  AND e.operation = 'insert' AND (p_column IS NULL OR e.field = p_column))
 $$;--> statement-breakpoint
 CREATE FUNCTION "record_emptied_after_retention"(p_tenant uuid, p_entity text, p_record uuid, p_values jsonb) RETURNS boolean
 	LANGUAGE plpgsql
@@ -65,8 +64,14 @@ DECLARE
 	areas text := current_setting('app.all_areas', true);
 	person text := current_setting('app.user_id', true);
 	activity uuid;
+	defect uuid;
 	attachment uuid;
-	emptied boolean;
+	named_activity uuid;
+	named_defect uuid;
+	named_work_order uuid;
+	named_attachment uuid;
+	there boolean;
+	emptied boolean := false;
 BEGIN
 	-- In every area and without the limits of the person, which hang on them.
 	PERFORM set_config('app.all_areas', 'on', true);
@@ -74,60 +79,94 @@ BEGIN
 
 	IF p_entity = 'activities' THEN
 		activity := p_record;
-	ELSIF p_entity = 'work_order_decisions' THEN
-		SELECT w.activity_id INTO activity
-		  FROM public.work_orders w
-		 WHERE w.tenant_id = p_tenant
-		   AND w.id = public.logged_or_named_parent(p_tenant, p_entity, p_record, 'work_order_id', p_values, 'workOrderId');
-	ELSIF p_entity IN ('activity_duties', 'activity_answers', 'activity_signatures', 'work_orders',
-	                   'work_order_participants', 'work_order_notes', 'work_order_materials',
-	                   'service_reports', 'briefings', 'work_permits', 'attachments') THEN
-		activity := public.logged_or_named_parent(p_tenant, p_entity, p_record, 'activity_id', p_values, 'activityId');
-	END IF;
-
-	IF p_entity = 'attachments' THEN
+	ELSIF p_entity = 'defects' THEN
+		defect := p_record;
+	ELSIF p_entity = 'activity_duties' THEN
+		SELECT d.activity_id INTO activity FROM public.activity_duties d WHERE d.tenant_id = p_tenant AND d.id = p_record;
+	ELSIF p_entity = 'work_orders' THEN
+		SELECT w.activity_id INTO activity FROM public.work_orders w WHERE w.tenant_id = p_tenant AND w.id = p_record;
+	ELSIF p_entity = 'attachments' THEN
 		attachment := p_record;
-	ELSIF p_entity = 'attachment_versions' THEN
-		attachment := public.logged_or_named_parent(p_tenant, p_entity, p_record, 'attachment_id', p_values, 'attachmentId');
+		SELECT t.activity_id, t.defect_id INTO activity, defect
+		  FROM public.attachments t WHERE t.tenant_id = p_tenant AND t.id = p_record;
+
+		IF NOT FOUND THEN
+			named_activity := public.named_record(p_values, 'activityId');
+			named_defect := public.named_record(p_values, 'defectId');
+		END IF;
+	ELSIF p_entity IN ('activity_answers', 'activity_signatures', 'work_order_decisions', 'work_order_participants',
+	                   'work_order_notes', 'work_order_materials', 'service_reports', 'briefings', 'work_permits',
+	                   'attachment_versions', 'tasks') THEN
+		-- One of these goes on one way only: with the emptying of its activity
+		-- (#409), with the purge of its document (0099), or with the run (0101).
+		EXECUTE format('SELECT EXISTS (SELECT 1 FROM public.%I WHERE tenant_id = $1 AND id = $2)', p_entity)
+		   INTO there USING p_tenant, p_record;
+
+		IF NOT there THEN
+			IF public.logged_as_made(p_tenant, p_entity, p_record) THEN
+				emptied := true;
+			ELSIF p_entity = 'work_order_decisions' THEN
+				named_work_order := public.named_record(p_values, 'workOrderId');
+			ELSIF p_entity = 'attachment_versions' THEN
+				named_attachment := public.named_record(p_values, 'attachmentId');
+			ELSIF p_entity <> 'tasks' THEN
+				named_activity := public.named_record(p_values, 'activityId');
+			END IF;
+		END IF;
 	END IF;
 
-	emptied :=
-		EXISTS (SELECT 1 FROM public.activities a
-		         WHERE a.tenant_id = p_tenant AND a.id = activity AND a.emptied_at IS NOT NULL)
-		OR (p_entity = 'defects'
-		    AND EXISTS (SELECT 1 FROM public.defects d
-		                 WHERE d.tenant_id = p_tenant AND d.id = p_record AND d.emptied_at IS NOT NULL))
-		OR (p_entity = 'attachments'
-		    AND EXISTS (SELECT 1 FROM public.defects d
-		                 WHERE d.tenant_id = p_tenant AND d.emptied_at IS NOT NULL
-		                   AND d.id = public.logged_or_named_parent(p_tenant, p_entity, p_record, 'defect_id', p_values, 'defectId')))
+	emptied := emptied
+		OR EXISTS (SELECT 1 FROM public.activities a
+		            WHERE a.tenant_id = p_tenant AND a.id = activity AND a.emptied_at IS NOT NULL)
+		OR EXISTS (SELECT 1 FROM public.defects d
+		            WHERE d.tenant_id = p_tenant AND d.id = defect AND d.emptied_at IS NOT NULL)
 		-- A document purged keeps its row, marked as deleted, and loses every
 		-- version; nothing else takes a version away (0099).
-		OR (attachment IS NOT NULL
-		    AND EXISTS (SELECT 1 FROM public.attachments t
-		                 WHERE t.tenant_id = p_tenant AND t.id = attachment AND t.deleted_at IS NOT NULL
-		                   AND NOT EXISTS (SELECT 1 FROM public.attachment_versions v
-		                                    WHERE v.tenant_id = p_tenant AND v.attachment_id = t.id)))
-		OR (p_entity = 'attachment_versions'
-		    AND NOT EXISTS (SELECT 1 FROM public.attachment_versions v WHERE v.tenant_id = p_tenant AND v.id = p_record)
-		    AND public.made_and_logged(p_tenant, p_entity, p_record))
-		-- A task goes only with the run, a year after it was done (0101).
-		OR (p_entity = 'tasks'
-		    AND NOT EXISTS (SELECT 1 FROM public.tasks k WHERE k.tenant_id = p_tenant AND k.id = p_record)
-		    AND public.made_and_logged(p_tenant, p_entity, p_record))
+		OR EXISTS (SELECT 1 FROM public.attachments t
+		            WHERE t.tenant_id = p_tenant AND t.id = attachment AND t.deleted_at IS NOT NULL
+		              AND NOT EXISTS (SELECT 1 FROM public.attachment_versions v
+		                               WHERE v.tenant_id = p_tenant AND v.attachment_id = t.id))
 		OR (p_entity = 'meter_readings'
 		    AND EXISTS (SELECT 1 FROM public.meter_readings r
 		                 WHERE r.tenant_id = p_tenant AND r.id = p_record AND r.recorded_by IS NULL)
-		    AND public.logged_when_made(p_tenant, p_entity, p_record, 'recorded_by') IS NOT NULL)
+		    AND public.logged_as_made(p_tenant, p_entity, p_record, 'recorded_by'))
 		OR (p_entity = 'work_order_materials'
 		    AND EXISTS (SELECT 1 FROM public.work_order_materials m
 		                 WHERE m.tenant_id = p_tenant AND m.id = p_record AND m.taken_by IS NULL)
-		    AND public.logged_when_made(p_tenant, p_entity, p_record, 'taken_by') IS NOT NULL);
+		    AND public.logged_as_made(p_tenant, p_entity, p_record, 'taken_by'));
 
 	PERFORM set_config('app.user_id', coalesce(person, ''), true);
 	PERFORM set_config('app.all_areas', coalesce(areas, ''), true);
 
+	-- What a record that was never made names, in the sight of the person
+	-- again: an emptied activity, defect or document they do not see counts
+	-- as one that was not.
+	emptied := emptied
+		OR EXISTS (SELECT 1 FROM public.activities a
+		            WHERE a.tenant_id = p_tenant AND a.emptied_at IS NOT NULL
+		              AND (a.id = named_activity
+		                   OR a.id = (SELECT w.activity_id FROM public.work_orders w
+		                               WHERE w.tenant_id = p_tenant AND w.id = named_work_order)))
+		OR EXISTS (SELECT 1 FROM public.defects d
+		            WHERE d.tenant_id = p_tenant AND d.id = named_defect AND d.emptied_at IS NOT NULL)
+		OR EXISTS (SELECT 1 FROM public.attachments t
+		            WHERE t.tenant_id = p_tenant AND t.id = named_attachment AND t.deleted_at IS NOT NULL
+		              AND NOT EXISTS (SELECT 1 FROM public.attachment_versions v
+		                               WHERE v.tenant_id = p_tenant AND v.attachment_id = t.id));
+
 	RETURN emptied;
+END;
+$$;--> statement-breakpoint
+-- The counter of the sync and the chain of the log, for the tenant of the
+-- transaction; the owner of the tables, who migrates, waits for nobody.
+CREATE FUNCTION "hold_writes_of_the_tenant"(p_tenant uuid) RETURNS void
+	LANGUAGE plpgsql
+	SET search_path = pg_catalog, public, pg_temp
+AS $$
+BEGIN
+	IF p_tenant::text = nullif(current_setting('app.tenant_id', true), '') THEN
+		PERFORM public.file_naming_lock(p_tenant);
+	END IF;
 END;
 $$;--> statement-breakpoint
 -- A conflict that comes about such a record keeps nothing of it.
@@ -136,7 +175,9 @@ CREATE FUNCTION "conflict_of_emptied_record_kept_empty"() RETURNS trigger
 	SET search_path = pg_catalog, public, pg_temp
 AS $$
 BEGIN
-	IF public.record_emptied_after_retention(new.tenant_id, new.entity, new.record_id, new.wanted || new.seen || new.found) THEN
+	PERFORM public.hold_writes_of_the_tenant(new.tenant_id);
+
+	IF public.record_emptied_after_retention(new.tenant_id, new.entity, new.record_id, new.wanted) THEN
 		new.fields := '{}';
 		new.wanted := '{}'::jsonb;
 		new.seen := '{}'::jsonb;
@@ -161,7 +202,7 @@ BEGIN
 	   SET fields = '{}', wanted = '{}'::jsonb, seen = '{}'::jsonb, found = '{}'::jsonb, kept_marks = NULL, updated_at = now()
 	 WHERE c.tenant_id IN (SELECT DISTINCT n.tenant_id FROM confirmed n)
 	   AND (c.fields <> '{}' OR c.wanted <> '{}'::jsonb OR c.seen <> '{}'::jsonb OR c.found <> '{}'::jsonb)
-	   AND public.record_emptied_after_retention(c.tenant_id, c.entity, c.record_id, c.wanted || c.seen || c.found);
+	   AND public.record_emptied_after_retention(c.tenant_id, c.entity, c.record_id, c.wanted);
 
 	RETURN NULL;
 END;
@@ -183,6 +224,8 @@ CREATE FUNCTION "conflicts_emptied_with_their_record"() RETURNS trigger
 	SET search_path = pg_catalog, public, pg_temp
 AS $$
 BEGIN
+	PERFORM public.hold_writes_of_the_tenant(old.tenant_id);
+
 	UPDATE public.sync_conflicts c
 	   SET fields = '{}', wanted = '{}'::jsonb, seen = '{}'::jsonb, found = '{}'::jsonb, kept_marks = NULL, updated_at = now()
 	 WHERE c.tenant_id = old.tenant_id AND c.entity = tg_table_name AND c.record_id = old.id;
@@ -200,28 +243,46 @@ CREATE TRIGGER "conflicts_emptied_with_their_record" AFTER UPDATE OF "taken_by" 
 	EXECUTE FUNCTION "conflicts_emptied_with_their_record"();--> statement-breakpoint
 -- The conflicts of the emptyings before this version. An installation
 -- migrates as the owner of the tables, under FORCE, where the update would
--- meet no row: the tables it reads and writes go without FORCE for it and get
--- it back right after. The change log the owner reads through its policy for
+-- meet no row and take every row it reads for one that is gone: the tables it
+-- reads and writes go without FORCE for it and get it back right after. The change log the owner reads through its policy for
 -- the trigger.
 ALTER TABLE "sync_conflicts" NO FORCE ROW LEVEL SECURITY;--> statement-breakpoint
 ALTER TABLE "activities" NO FORCE ROW LEVEL SECURITY;--> statement-breakpoint
 ALTER TABLE "defects" NO FORCE ROW LEVEL SECURITY;--> statement-breakpoint
+ALTER TABLE "activity_duties" NO FORCE ROW LEVEL SECURITY;--> statement-breakpoint
 ALTER TABLE "work_orders" NO FORCE ROW LEVEL SECURITY;--> statement-breakpoint
+ALTER TABLE "activity_answers" NO FORCE ROW LEVEL SECURITY;--> statement-breakpoint
+ALTER TABLE "activity_signatures" NO FORCE ROW LEVEL SECURITY;--> statement-breakpoint
+ALTER TABLE "work_order_decisions" NO FORCE ROW LEVEL SECURITY;--> statement-breakpoint
+ALTER TABLE "work_order_participants" NO FORCE ROW LEVEL SECURITY;--> statement-breakpoint
+ALTER TABLE "work_order_notes" NO FORCE ROW LEVEL SECURITY;--> statement-breakpoint
+ALTER TABLE "work_order_materials" NO FORCE ROW LEVEL SECURITY;--> statement-breakpoint
+ALTER TABLE "service_reports" NO FORCE ROW LEVEL SECURITY;--> statement-breakpoint
+ALTER TABLE "briefings" NO FORCE ROW LEVEL SECURITY;--> statement-breakpoint
+ALTER TABLE "work_permits" NO FORCE ROW LEVEL SECURITY;--> statement-breakpoint
 ALTER TABLE "attachments" NO FORCE ROW LEVEL SECURITY;--> statement-breakpoint
 ALTER TABLE "attachment_versions" NO FORCE ROW LEVEL SECURITY;--> statement-breakpoint
 ALTER TABLE "tasks" NO FORCE ROW LEVEL SECURITY;--> statement-breakpoint
 ALTER TABLE "meter_readings" NO FORCE ROW LEVEL SECURITY;--> statement-breakpoint
-ALTER TABLE "work_order_materials" NO FORCE ROW LEVEL SECURITY;--> statement-breakpoint
 UPDATE "sync_conflicts" c
    SET "fields" = '{}', "wanted" = '{}'::jsonb, "seen" = '{}'::jsonb, "found" = '{}'::jsonb, "kept_marks" = NULL, "updated_at" = now()
  WHERE (c."fields" <> '{}' OR c."wanted" <> '{}'::jsonb OR c."seen" <> '{}'::jsonb OR c."found" <> '{}'::jsonb)
-   AND public.record_emptied_after_retention(c."tenant_id", c."entity", c."record_id", c."wanted" || c."seen" || c."found");--> statement-breakpoint
-ALTER TABLE "work_order_materials" FORCE ROW LEVEL SECURITY;--> statement-breakpoint
+   AND public.record_emptied_after_retention(c."tenant_id", c."entity", c."record_id", c."wanted");--> statement-breakpoint
 ALTER TABLE "meter_readings" FORCE ROW LEVEL SECURITY;--> statement-breakpoint
 ALTER TABLE "tasks" FORCE ROW LEVEL SECURITY;--> statement-breakpoint
 ALTER TABLE "attachment_versions" FORCE ROW LEVEL SECURITY;--> statement-breakpoint
 ALTER TABLE "attachments" FORCE ROW LEVEL SECURITY;--> statement-breakpoint
+ALTER TABLE "work_permits" FORCE ROW LEVEL SECURITY;--> statement-breakpoint
+ALTER TABLE "briefings" FORCE ROW LEVEL SECURITY;--> statement-breakpoint
+ALTER TABLE "service_reports" FORCE ROW LEVEL SECURITY;--> statement-breakpoint
+ALTER TABLE "work_order_materials" FORCE ROW LEVEL SECURITY;--> statement-breakpoint
+ALTER TABLE "work_order_notes" FORCE ROW LEVEL SECURITY;--> statement-breakpoint
+ALTER TABLE "work_order_participants" FORCE ROW LEVEL SECURITY;--> statement-breakpoint
+ALTER TABLE "work_order_decisions" FORCE ROW LEVEL SECURITY;--> statement-breakpoint
+ALTER TABLE "activity_signatures" FORCE ROW LEVEL SECURITY;--> statement-breakpoint
+ALTER TABLE "activity_answers" FORCE ROW LEVEL SECURITY;--> statement-breakpoint
 ALTER TABLE "work_orders" FORCE ROW LEVEL SECURITY;--> statement-breakpoint
+ALTER TABLE "activity_duties" FORCE ROW LEVEL SECURITY;--> statement-breakpoint
 ALTER TABLE "defects" FORCE ROW LEVEL SECURITY;--> statement-breakpoint
 ALTER TABLE "activities" FORCE ROW LEVEL SECURITY;--> statement-breakpoint
 ALTER TABLE "sync_conflicts" FORCE ROW LEVEL SECURITY;
