@@ -1,0 +1,13 @@
+-- The database of the foundation 0.11.0 (opengewerk 0.10.0 to 0.11.0), as the
+-- migration 0175 of the repository opengewerk brings it to the
+-- Handwerkersoftware; every application follows the blocks with a migration
+-- of its own (ADR 0010 there).
+--
+-- - What the application noted about what a conflict of the sync keeps of the
+--   device (`kept_marks`, `SyncApplication.conflictMarks`), measured once as
+--   the conflict is written, so that the list need not read the values again.
+--   This application notes nothing yet, and the column stays null.
+--
+-- **Fits the version before it**: the column takes null, and the older
+-- version writes and asks no marks. No row is touched.
+ALTER TABLE "sync_conflicts" ADD COLUMN "kept_marks" text[];

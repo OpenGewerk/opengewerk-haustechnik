@@ -503,6 +503,7 @@ describe('an answer in the block of a circuit, as the sync takes it (#350)', () 
         },
         current: null,
         sender: {} as never,
+        sees: () => undefined,
       }),
     )
   }

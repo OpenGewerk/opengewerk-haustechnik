@@ -587,6 +587,31 @@ describe('a document filed from a device', () => {
     expect(await own(firm.bytes)).toEqual([applied, missing])
   })
 
+  it('names a file only from a version its device holds (GHSA-m49h-rvxr-5rh4)', async () => {
+    const missing = { outcome: 'conflict', reason: 'record_missing', fields: ['sha256'] }
+    // A document at the property, filed by the lead: the database lets the
+    // technician read it, a device without the right to read documents holds
+    // none of them.
+    const lead = await filed(by('management'), { propertyId: place.property })
+    const own = (header: string) => {
+      const document = newId<'attachment'>()
+
+      return outcomes(header, [
+        operation('attachments', 'create', document, {
+          title: 'Foto am Hausanschluss',
+          propertyId: place.property,
+        }),
+        versionOf(document, lead.bytes).sent,
+      ])
+    }
+
+    expect(lead.outcomes).toEqual([applied, applied])
+    // Without that right its hash opens nothing, and is answered as one never stored.
+    expect(await own(without('technician', 'document.read'))).toEqual([applied, missing])
+    // With it, the version is in sight of the device, and the file may be named.
+    expect(await own(by('technician'))).toEqual([applied, applied])
+  })
+
   it('is told in the sentence of the form what the rules of domain refuse, with the operation named', async () => {
     const header = by('technician')
     const refusal = async (values: Readonly<Record<string, SyncValue>>) => {
