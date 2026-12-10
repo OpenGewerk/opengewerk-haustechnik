@@ -22,7 +22,9 @@ RUN corepack enable
 # Manifests first, everything else after. When only source changes, the
 # install layer stays cached. The three packages of the foundation are listed
 # by name because the workspace takes them from the submodule.
-COPY pnpm-workspace.yaml pnpm-lock.yaml package.json turbo.json tsconfig.base.json ./
+# .pnpmfile.cjs reads better-auth without its peer on vitest (#648); the
+# lockfile carries its checksum, and a frozen install without it fails.
+COPY pnpm-workspace.yaml pnpm-lock.yaml package.json turbo.json tsconfig.base.json .pnpmfile.cjs ./
 COPY upstream/opengewerk/packages/platform/domain/package.json upstream/opengewerk/packages/platform/domain/
 COPY upstream/opengewerk/packages/platform/server/package.json upstream/opengewerk/packages/platform/server/
 COPY upstream/opengewerk/packages/platform/web/package.json upstream/opengewerk/packages/platform/web/
