@@ -9,20 +9,27 @@
 -- - `application_file_named_by_a_value` answers the question the foundation
 --   asks before a file goes for good (`file_named_by_a_value`, 0117), with
 --   the chain of the log of the tenant locked: an evidence of the tenant
---   names the file. An evidence emptied before, or in this very transaction
---   (`evidence_emptying_of`), names nothing, so its own files still go.
+--   that is not emptied names the file.
 -- - The question runs as the owner, from the triggers that take the files,
---   so the owner reads `evidence` and `evidence_emptyings`
---   (`readable_by_the_owner`). Their policies of the areas and the limits
---   are for the application alone: the answer holds for every evidence of
---   the tenant, whoever confirmed the emptying and whatever they see.
+--   so the owner reads `evidence` (`readable_by_the_owner`). Its policies of
+--   the areas and the limits are for the application alone: the answer holds
+--   for every evidence of the tenant, whoever confirmed the emptying and
+--   whatever they see.
 -- - `evidence_named_files` carries the containment the question asks, so
 --   that it reads no state but those that name the hash.
 -- - The prints of an evidence and its PDFs with a higher signature
 --   (`print_takes_its_file`, 0106) ask the same before they take their row.
+-- - An evidence emptied after its retention takes the files it named along,
+--   unless something else still names them, by a key or by a value
+--   (`evidence_takes_its_named_files`): a file it kept from going when the
+--   record that held it by a key was emptied goes with the last evidence
+--   that names it, and so does a file only the evidence ever named. The
+--   certificate of a report (#552), which its evidence still names while
+--   the emptying takes the document, goes here as well. The trigger asks
+--   for the emptying in its body and not in a condition on a column, so
+--   that taking back an earlier migration does not meet it.
 CREATE INDEX "evidence_named_files" ON "evidence" USING gin ("state" jsonb_path_ops);--> statement-breakpoint
 CREATE POLICY "readable_by_the_owner" ON "evidence" AS PERMISSIVE FOR SELECT TO current_user USING (true);--> statement-breakpoint
-CREATE POLICY "readable_by_the_owner" ON "evidence_emptyings" AS PERMISSIVE FOR SELECT TO current_user USING (true);--> statement-breakpoint
 CREATE FUNCTION "application_file_named_by_a_value"(p_tenant uuid, p_hash text) RETURNS boolean
 	LANGUAGE sql
 	STABLE
@@ -38,7 +45,6 @@ AS $$
 		             jsonb_build_object('photo', jsonb_build_object('sha256', p_hash))))
 		        OR e.state @> jsonb_build_object('answers', jsonb_build_array(
 		             jsonb_build_object('morePhotos', jsonb_build_array(jsonb_build_object('sha256', p_hash))))))
-		   AND NOT public.evidence_emptying_of(e.id)
 	)
 $$;--> statement-breakpoint
 REVOKE ALL ON FUNCTION "application_file_named_by_a_value"(uuid, text) FROM PUBLIC;--> statement-breakpoint
@@ -65,4 +71,51 @@ BEGIN
 
 	RETURN NULL;
 END;
-$$;
+$$;--> statement-breakpoint
+CREATE FUNCTION "evidence_takes_its_named_files"() RETURNS trigger
+	LANGUAGE plpgsql
+	SECURITY DEFINER
+	SET search_path = pg_catalog, public, pg_temp
+AS $$
+DECLARE
+	hash text;
+BEGIN
+	IF old.emptied_at IS NOT NULL OR new.emptied_at IS NULL THEN
+		RETURN NULL;
+	END IF;
+
+	FOR hash IN
+		SELECT DISTINCT named.sha256
+		  FROM (
+		        SELECT f.value ->> 'sha256' AS sha256
+		          FROM jsonb_array_elements(coalesce(old.state -> 'files', '[]'::jsonb)) AS f
+		        UNION ALL
+		        SELECT a.value -> 'photo' ->> 'sha256'
+		          FROM jsonb_array_elements(coalesce(old.state -> 'answers', '[]'::jsonb)) AS a
+		        UNION ALL
+		        SELECT p.value ->> 'sha256'
+		          FROM jsonb_array_elements(coalesce(old.state -> 'answers', '[]'::jsonb)) AS a,
+		               jsonb_array_elements(coalesce(a.value -> 'morePhotos', '[]'::jsonb)) AS p
+		       ) AS named
+		 WHERE named.sha256 IS NOT NULL
+	LOOP
+		CONTINUE WHEN public.file_named_by_a_value(old.tenant_id, hash);
+
+		PERFORM set_config('app.taking_file', old.tenant_id::text || '/' || hash, true);
+
+		BEGIN
+			DELETE FROM public.files WHERE tenant_id = old.tenant_id AND sha256 = hash;
+		EXCEPTION WHEN foreign_key_violation OR restrict_violation THEN
+			-- Another record still names the file, and it stays.
+			NULL;
+		END;
+	END LOOP;
+
+	PERFORM set_config('app.taking_file', '', true);
+
+	RETURN NULL;
+END;
+$$;--> statement-breakpoint
+REVOKE ALL ON FUNCTION "evidence_takes_its_named_files"() FROM PUBLIC;--> statement-breakpoint
+CREATE TRIGGER "evidence_takes_its_named_files" AFTER UPDATE ON "evidence"
+	FOR EACH ROW EXECUTE FUNCTION "evidence_takes_its_named_files"();

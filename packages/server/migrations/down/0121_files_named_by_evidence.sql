@@ -1,5 +1,7 @@
 -- Takes back 0121. Run as the superuser, like every rollback. A file that only
 -- an evidence names is no longer held by it.
+DROP TRIGGER IF EXISTS "evidence_takes_its_named_files" ON "evidence";--> statement-breakpoint
+DROP FUNCTION IF EXISTS "evidence_takes_its_named_files"();--> statement-breakpoint
 CREATE OR REPLACE FUNCTION "print_takes_its_file"() RETURNS trigger
 	LANGUAGE plpgsql
 	SECURITY DEFINER
@@ -21,6 +23,5 @@ BEGIN
 END;
 $$;--> statement-breakpoint
 DROP FUNCTION IF EXISTS "application_file_named_by_a_value"(uuid, text);--> statement-breakpoint
-DROP POLICY IF EXISTS "readable_by_the_owner" ON "evidence_emptyings";--> statement-breakpoint
 DROP POLICY IF EXISTS "readable_by_the_owner" ON "evidence";--> statement-breakpoint
 DROP INDEX IF EXISTS "evidence_named_files";

@@ -9,7 +9,9 @@ import {
   addDays,
   catalogueOf,
   type DutyEvidenceEntry,
+  type DutyId,
   type EmptiedEvidencePage,
+  type EvidenceId,
   type IsoDate,
   type RetentionProposals,
   type RoleKey,
@@ -32,6 +34,7 @@ import {
 import { leastState, nextEvidenceNumber } from '../database/test-evidence.js'
 import { runDeadlinesOf } from '../deadlines/engine.js'
 import { stateFingerprint } from '../evidence/fingerprint.js'
+import { writeEvidence } from '../evidence/write.js'
 import { dayInGermany } from '../today.js'
 import { ApiModule } from './api.module.js'
 import { as, testIdentities } from './test-identity.js'
@@ -758,6 +761,38 @@ describe('the retention of an evidence (#340)', () => {
       .set(testIdentityHeader, by('u-lead'))
       .send({ reason: 'Tag falsch.', performedOn: '2020-03-15', result: 'without_defects' })
       .expect(409)
+    // Also a correction that read the evidence before it was emptied, as the
+    // route does before its transaction, is refused when it writes (#668).
+    await expect(
+      database.forTenant({ tenantId: tenant, userId: 'u-lead' }, (tx) =>
+        writeEvidence(
+          tx,
+          {
+            tenantId: tenant,
+            writtenBy: 'u-lead',
+            at: new Date(),
+            catalogue,
+            nameOf: (userId) => userId,
+          },
+          {
+            dutyId: duty.years as DutyId,
+            activityId: null,
+            origin: 'report',
+            performedOn: '2020-03-15' as IsoDate,
+            result: 'without_defects',
+            resultReason: null,
+            performedBy: null,
+            examiner: { name: 'Erika Muster', organisation: 'Prüfstelle Süd' },
+            signatures: [],
+            files: [],
+            defects: [],
+            replaces: { evidenceId: proof.years1 as EvidenceId, reason: 'Tag falsch.' },
+          },
+        ),
+      ),
+    ).rejects.toThrow(
+      'Dieser Nachweis ist nach Ablauf der Aufbewahrung gelöscht und wird nicht berichtigt.',
+    )
     // And the shell stays as it is, for every role.
     await expect(
       admin.query('delete from evidence where id = $1', [proof.years1]),

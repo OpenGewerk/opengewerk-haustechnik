@@ -877,7 +877,7 @@ describe('a file an evidence names by its hash, when something else with the sam
 
       // In the south, which whoever confirms does not see; it names the bytes
       // of the document and of the print, and no key holds them.
-      await evidenceOf(duty.south, null, '2024-03-14', {
+      const south = await evidenceOf(duty.south, null, '2024-03-14', {
         ...naming(order.file),
         files: [
           ...((naming(order.file) as { files?: object[] }).files ?? []),
@@ -893,8 +893,48 @@ describe('a file an evidence names by its hash, when something else with the sam
         file: true,
         print: true,
       })
+
+      // Once that evidence is emptied as well, nothing names them any more.
+      await empty('u-south', [south]).expect(201)
+
+      expect({ file: await fileThere(order.file), print: await fileThere(print) }).toEqual({
+        file: false,
+        print: false,
+      })
     },
   )
+
+  it('goes with the evidence when no other record ever named it, and stays while one does', async () => {
+    const [alone, shared] = ['1', '2'].map((digit) => digit.repeat(64)) as [string, string]
+
+    for (const sha256 of [alone, shared]) {
+      await admin.query(
+        `insert into files (tenant_id, sha256, size_bytes, media_type)
+         values ($1, $2, 2048, 'application/pdf') on conflict do nothing`,
+        [tenant, sha256],
+      )
+    }
+
+    const legacy = await evidenceOf(duty.south, null, '2019-06-03', {
+      files: [
+        { sha256: alone, name: 'altbericht.pdf', mediaType: 'application/pdf' },
+        { sha256: shared, name: 'anlage.pdf', mediaType: 'application/pdf' },
+      ],
+    })
+
+    // A later evidence names one of them, and its retention has not ended.
+    await evidenceOf(duty.south, null, '2025-06-03', {
+      ...namings['a file of the evidence'](shared),
+      retention: { ...ended, years: 30 },
+    })
+
+    await empty('u-south', [legacy]).expect(201)
+
+    expect({ alone: await fileThere(alone), shared: await fileThere(shared) }).toEqual({
+      alone: false,
+      shared: true,
+    })
+  })
 
   it('goes once the evidence that named it is emptied as well', async () => {
     const order = await workOrder('Notruf prüfen, das Foto nennt nur der eigene Nachweis')

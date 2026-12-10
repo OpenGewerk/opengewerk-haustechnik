@@ -1,5 +1,5 @@
 {
-  "id": "00e8f922-833c-4d7c-86bd-22ae668e11da",
+  "id": "b6bcb6d9-df01-4824-9014-b9d549c689f6",
   "prevId": "17b63235-f0b4-4c70-88b5-2528686cab09",
   "version": "7",
   "dialect": "postgresql",
@@ -15764,15 +15764,6 @@
           ],
           "using": "((SELECT session_limit_properties()) IS NULL OR \"evidence_emptyings\".\"property_id\" = ANY ((SELECT session_limit_properties())::uuid[])) AND ((SELECT session_limit_asset_kinds()) IS NULL OR EXISTS (SELECT 1 FROM public.evidence e WHERE e.id = \"evidence_emptyings\".\"evidence_id\"))",
           "withCheck": "((SELECT session_limit_properties()) IS NULL OR \"evidence_emptyings\".\"property_id\" = ANY ((SELECT session_limit_properties())::uuid[])) AND ((SELECT session_limit_asset_kinds()) IS NULL OR EXISTS (SELECT 1 FROM public.evidence e WHERE e.id = \"evidence_emptyings\".\"evidence_id\"))"
-        },
-        "readable_by_the_owner": {
-          "name": "readable_by_the_owner",
-          "as": "PERMISSIVE",
-          "for": "SELECT",
-          "to": [
-            "current_user"
-          ],
-          "using": "true"
         }
       },
       "checkConstraints": {

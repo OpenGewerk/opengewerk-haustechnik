@@ -253,6 +253,8 @@ describe('the tables', () => {
           'the limits of the page of a label are counted for somebody without an account, who is in no tenant, across every process of the instance (#540): the function forgets every count older than an hour, tells whether once more is allowed under the hashes it is given and counts it; it hands out one yes or no and never a row, and the table it keeps them in is open to no other way',
         'print_takes_its_file()':
           'a print or a PDF with a higher signature goes only with its emptied evidence or activity, which the lock of its table lets through, and takes its row in files along as a version of a document does (#522); the application role may not delete in files, so the trigger runs as the owner, names for the lock of files exactly the file of the row that went, of the same tenant, and leaves it where another record still names it',
+        'evidence_takes_its_named_files()':
+          'an evidence emptied after its retention takes along the files its state named, unless a key or another evidence of the tenant that is not emptied still names them (#622); the application role may not delete in files, so the trigger runs as the owner, does nothing for any other update of an evidence, and names for the lock of files exactly each file of the row, of the same tenant',
       }),
     ).toEqual({
       unexplained: [],

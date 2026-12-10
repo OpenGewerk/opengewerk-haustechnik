@@ -327,9 +327,6 @@ export const evidenceEmptyings = pgTable(
     withinAreas(),
     // As far as its evidence is within the limits of an access from outside (#339).
     withinLimits(table.propertyId, kindOfItsEvidence(table.evidenceId)),
-    // So that the same question leaves out an evidence emptied in the very
-    // transaction (`evidence_emptying_of`, #622).
-    readableByTheOwner(),
     unique('evidence_emptyings_tenant_id_key').on(table.tenantId, table.id),
     // The area of what the row hangs on (ADR 0003, addendum of #306).
     foreignKey({
