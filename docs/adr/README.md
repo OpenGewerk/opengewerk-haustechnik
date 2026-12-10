@@ -17,7 +17,7 @@ OpenGewerk Haustechnik steht auf demselben Fundament wie die Handwerkersoftware.
 | [0006](https://github.com/OpenGewerk/opengewerk/blob/main/docs/adr/0006-auth-und-mandantenfaehigkeit.md) | Eingebaute Anmeldung über better-auth, Rollen und Rechte, Trennung in der Datenbank |
 | [0007](https://github.com/OpenGewerk/opengewerk/blob/main/docs/adr/0007-dateispeicher-dokumente-und-pdf.md) | Inhaltsadressierter Dateispeicher, PDF über Chromium in einem eigenen Container |
 | [0008](https://github.com/OpenGewerk/opengewerk/blob/main/docs/adr/0008-plugin-system-fuer-gewerke.md) | Fachliches als Datenpakete mit Tests |
-| [0009](https://github.com/OpenGewerk/opengewerk/blob/main/docs/adr/0009-werkzeuge-und-repo-struktur.md) | pnpm mit Turborepo, Node 24, TypeScript 7, Vitest, ESLint mit Prettier, PostgreSQL 18 |
+| [0009](https://github.com/OpenGewerk/opengewerk/blob/main/docs/adr/0009-werkzeuge-und-repo-struktur.md) | pnpm mit Turborepo, Node 24, TypeScript 7, Vitest, ESLint mit Prettier, PostgreSQL 19 (Nachtrag vom 08.12.2026) |
 | [0010](https://github.com/OpenGewerk/opengewerk/blob/main/docs/adr/0010-fundament-als-pakete.md) | Das Fundament als eigene Pakete, eingebunden als Git-Submodul auf einem festen Commit |
 
 Ein ADR in diesem Ordner entscheidet, was nur diese Anwendung betrifft. Braucht sie etwas anderes vom Fundament, wird es dort entschieden und geändert und hier der Stand angehoben.
