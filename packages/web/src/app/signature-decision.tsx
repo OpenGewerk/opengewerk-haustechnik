@@ -32,7 +32,7 @@ export const signatureDecisionWords = {
     'Die Seite hat sich geändert, seit sie unterschrieben wurde. Sie wird neu gezeigt und neu unterschrieben.',
   twice: 'Dieser Vorgang war schon unterschrieben. Diese Unterschrift wurde nicht angenommen.',
   person:
-    'Das Büro hat diesen Auftrag einer anderen Person gegeben, bevor das Gerät übertragen hat. Die Unterschrift wurde nicht angenommen.',
+    'Das Büro hat diesen Auftrag einer anderen Person gegeben oder niemandem mehr zugeteilt, bevor das Gerät übertragen hat. Die Unterschrift wurde nicht angenommen.',
   reason: (words: string) => `Grund im Büro: ${words}`,
   noted: 'Zur Kenntnis genommen',
   again: 'Neu unterschreiben',

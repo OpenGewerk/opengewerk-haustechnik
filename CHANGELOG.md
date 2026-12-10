@@ -24,7 +24,7 @@ die Versionsnummern folgen der [Semantischen Versionierung](https://semver.org/l
 
 ### Behoben
 
-- Die Karte „Unterschrift nicht angenommen“ nennt den richtigen Grund, wenn das Büro einen Auftrag inzwischen einer anderen Person gegeben hat (#665). Bisher sagte sie dann „Dieser Vorgang war schon unterschrieben“, weil sie bei dieser Antwort des Servers nur eine geänderte Seite erkannte. Warum: Die Person sollte lesen, was wirklich geschah, und wissen, dass jemand anderes den Auftrag abschließt.
+- Die Karte „Unterschrift nicht angenommen“ nennt den richtigen Grund, wenn das Büro einen Auftrag inzwischen einer anderen Person gegeben oder niemandem mehr zugeteilt hat (#665). Bisher sagte sie dann „Dieser Vorgang war schon unterschrieben“, weil sie bei dieser Antwort des Servers nur eine geänderte Seite erkannte. Warum: Die Person sollte lesen, was wirklich geschah, und wissen, dass jemand anderes den Auftrag abschließt.
 
 ## [0.2.8] - 2026-11-30
 
