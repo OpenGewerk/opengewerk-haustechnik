@@ -801,6 +801,51 @@ describe('taking a list of running deadlines over', () => {
     ).toEqual([{ withdrawn: true }])
   })
 
+  it('holds a duty that stands before it locks anything else, as a report or a correction holds it first (#622)', async () => {
+    const tenant = await tenantWith()
+    const first = await stockIn(tenant)
+    const standing = (
+      await made(by('technical_management', tenant), '/duties', {
+        assetId: first.asset,
+        kind: 'probe.elevator_main_test',
+        intervalMonths: 12,
+      })
+    )['id'] as string
+    const holder = await admin.connect()
+    const other = await admin.connect()
+    let answered = false
+
+    // As a correction of an evidence of the duty holds it.
+    await holder.query('begin')
+    await holder.query('select id from duties where id = $1 for no key update', [standing])
+
+    const answer = taken(tenant, list(line({ mark: 'AUF-1' }))).then((response) => {
+      answered = true
+
+      return response
+    })
+
+    try {
+      await new Promise((resolve) => setTimeout(resolve, 1000))
+      expect(answered).toBe(false)
+
+      // What the correction takes next, after its duty: the import waiting
+      // for the duty holds none of it, so nothing waits in a circle.
+      await other.query('begin')
+      await other.query("set local lock_timeout = '3s'")
+      await other.query('select public.lock_sync_counter($1), public.lock_audit_chain($1)', [
+        tenant.id,
+      ])
+    } finally {
+      await other.query('commit')
+      other.release()
+      await holder.query('commit')
+      holder.release()
+    }
+
+    expect((await answer).status).toBe(201)
+  })
+
   it('makes nothing of a list it took over before', async () => {
     const tenant = await tenantWith()
 

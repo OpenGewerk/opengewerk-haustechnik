@@ -615,6 +615,18 @@ export class ImportsController {
         throw new ConflictException(planChanged)
       }
 
+      // The duties that stand already are held first, all of them and in one
+      // order, as a report or a correction holds its duty before it writes:
+      // otherwise the import, which writes from here on, would hold what
+      // they wait for while it waits for a duty one of them holds.
+      for (const dutyId of [
+        ...new Set(
+          plan.create.evidence.flatMap((each) => ('id' in each.duty ? [each.duty.id] : [])),
+        ),
+      ].sort()) {
+        await holdTheDuty(tx, tenantId, dutyId as DutyId)
+      }
+
       // What a line names lies on the server, with the size the page saw,
       // sent by the person importing (#360): a hash of a file of another area
       // is answered like a file never sent. An evidence names its file in its
