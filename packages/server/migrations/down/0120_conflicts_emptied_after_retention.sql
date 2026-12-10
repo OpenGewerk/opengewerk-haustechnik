@@ -14,7 +14,7 @@ DROP FUNCTION IF EXISTS "conflict_of_emptied_record_kept_empty"();--> statement-
 DROP FUNCTION IF EXISTS "hold_writes_of_the_tenant"(uuid);--> statement-breakpoint
 DROP FUNCTION IF EXISTS "record_emptied_after_retention"(uuid, text, uuid, jsonb);--> statement-breakpoint
 DROP FUNCTION IF EXISTS "named_parent_emptied"(uuid, text, jsonb);--> statement-breakpoint
-DROP FUNCTION IF EXISTS "record_held_by_the_person"(uuid, text, uuid);--> statement-breakpoint
+DROP FUNCTION IF EXISTS "record_held_by_the_person"(uuid, text, uuid, jsonb);--> statement-breakpoint
 DROP FUNCTION IF EXISTS "logged_value"(uuid, text, uuid, text);--> statement-breakpoint
 DROP FUNCTION IF EXISTS "logged_as_made"(uuid, text, uuid, text);--> statement-breakpoint
 DROP FUNCTION IF EXISTS "named_record"(jsonb, text);

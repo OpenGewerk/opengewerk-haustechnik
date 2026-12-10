@@ -78,12 +78,13 @@ AS $$
 	 LIMIT 1
 $$;--> statement-breakpoint
 -- Whether the person of the transaction sees the record of a conflict: the
--- row in their areas and limits, or for a row that is not there for them, the
+-- row in their areas and limits; for a record that was never made, what the
+-- device wanted to hang it on; or for a row that is not there for them, the
 -- area and property the change log wrote as it was made, asked as the
 -- policies of the areas and limits ask them. A version of a document has no
 -- area of its own and follows its document. Anything else of the sync is held
 -- as before.
-CREATE FUNCTION "record_held_by_the_person"(p_tenant uuid, p_entity text, p_record uuid) RETURNS boolean
+CREATE FUNCTION "record_held_by_the_person"(p_tenant uuid, p_entity text, p_record uuid, p_values jsonb) RETURNS boolean
 	LANGUAGE plpgsql
 	SET search_path = pg_catalog, public, pg_temp
 AS $$
@@ -112,6 +113,19 @@ BEGIN
 
 	IF there THEN
 		RETURN true;
+	END IF;
+
+	-- A record that was never made is held where the person sees what the
+	-- device wanted to hang it on.
+	IF NOT public.logged_as_made(p_tenant, p_entity, p_record) THEN
+		RETURN EXISTS (SELECT 1 FROM public.activities a
+		                WHERE a.tenant_id = p_tenant AND a.id = public.named_record(p_values, 'activityId'))
+		    OR EXISTS (SELECT 1 FROM public.work_orders w
+		                WHERE w.tenant_id = p_tenant AND w.id = public.named_record(p_values, 'workOrderId'))
+		    OR EXISTS (SELECT 1 FROM public.defects d
+		                WHERE d.tenant_id = p_tenant AND d.id = public.named_record(p_values, 'defectId'))
+		    OR EXISTS (SELECT 1 FROM public.attachments t
+		                WHERE t.tenant_id = p_tenant AND t.id = public.named_record(p_values, 'attachmentId'));
 	END IF;
 
 	IF p_entity = 'attachment_versions' THEN
@@ -188,8 +202,7 @@ BEGIN
 		EXECUTE format('SELECT EXISTS (SELECT 1 FROM public.%I WHERE tenant_id = $1 AND id = $2)', p_entity)
 		   INTO there USING p_tenant, p_record;
 
-		-- A record that was never made is asked by what it names
-		-- (`named_parent_emptied`), in the sight of the person who sent it.
+		-- A record that was never made is asked by what it names, below.
 		IF NOT there AND public.logged_as_made(p_tenant, p_entity, p_record) THEN
 			emptied := true;
 		END IF;
@@ -213,7 +226,10 @@ BEGIN
 		OR (p_entity = 'work_order_materials'
 		    AND EXISTS (SELECT 1 FROM public.work_order_materials m
 		                 WHERE m.tenant_id = p_tenant AND m.id = p_record AND m.taken_by IS NULL)
-		    AND public.logged_as_made(p_tenant, p_entity, p_record, 'taken_by'));
+		    AND public.logged_as_made(p_tenant, p_entity, p_record, 'taken_by'))
+		-- A record that was never made, by what the device wanted to hang it
+		-- on; a conflict about one is held only where the person sees that.
+		OR public.named_parent_emptied(p_tenant, p_entity, p_values);
 
 	PERFORM set_config('app.user_id', coalesce(person, ''), true);
 	PERFORM set_config('app.all_areas', coalesce(areas, ''), true);
@@ -243,7 +259,7 @@ DECLARE
 BEGIN
 	PERFORM public.hold_writes_of_the_tenant(new.tenant_id);
 
-	IF public.record_held_by_the_person(new.tenant_id, new.entity, new.record_id) THEN
+	IF public.record_held_by_the_person(new.tenant_id, new.entity, new.record_id, new.wanted) THEN
 		new.kept_marks := ARRAY['held'];
 		emptied := public.record_emptied_after_retention(new.tenant_id, new.entity, new.record_id, new.wanted);
 	ELSE
@@ -342,8 +358,7 @@ ALTER TABLE "meter_readings" NO FORCE ROW LEVEL SECURITY;--> statement-breakpoin
 UPDATE "sync_conflicts" c
    SET "fields" = '{}', "wanted" = '{}'::jsonb, "seen" = '{}'::jsonb, "found" = '{}'::jsonb, "kept_marks" = NULL, "updated_at" = now()
  WHERE (c."fields" <> '{}' OR c."wanted" <> '{}'::jsonb OR c."seen" <> '{}'::jsonb OR c."found" <> '{}'::jsonb)
-   AND (public.record_emptied_after_retention(c."tenant_id", c."entity", c."record_id", c."wanted")
-        OR public.named_parent_emptied(c."tenant_id", c."entity", c."wanted"));--> statement-breakpoint
+   AND public.record_emptied_after_retention(c."tenant_id", c."entity", c."record_id", c."wanted");--> statement-breakpoint
 ALTER TABLE "meter_readings" FORCE ROW LEVEL SECURITY;--> statement-breakpoint
 ALTER TABLE "tasks" FORCE ROW LEVEL SECURITY;--> statement-breakpoint
 ALTER TABLE "attachment_versions" FORCE ROW LEVEL SECURITY;--> statement-breakpoint

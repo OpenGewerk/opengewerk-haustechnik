@@ -1086,6 +1086,30 @@ describe('the conflicts of the sync of what goes after its retention', () => {
     expect(await keptOf(await conflictAbout('meter_readings', unnamed.id, 'u-site'))).toEqual(full)
   })
 
+  it('keep nothing of a record the server refused at an activity once that activity is emptied', async () => {
+    const activity = await closedInspection(place.assetNorth, '2019-05-01', 'Prüfung abgelehnt')
+    // Written as the sync writes a create that finds no record, before the emptying.
+    const refused = await database.forTenant({ tenantId: tenant, userId: 'u-site' }, async (tx) => {
+      const { rows } = await tx.execute<{ id: string }>(
+        sql`insert into sync_conflicts
+              (tenant_id, operation_id, entity, record_id, reason, fields, wanted, seen, found, device_id, recorded_at)
+            values (${tenant}, ${newId()}, 'activity_answers', ${newId()}, 'record_missing', array['activityId'],
+                    ${JSON.stringify({ ...full.wanted, activityId: activity })}::jsonb,
+                    ${JSON.stringify({ remark: null, activityId: null })}::jsonb,
+                    ${JSON.stringify({ activityId: null })}::jsonb, 'tablet-a', now())
+            returning id`,
+      )
+
+      return rows[0]?.id ?? ''
+    })
+
+    expect(await keptOf(refused)).toMatchObject({
+      wanted: { ...full.wanted, activityId: activity },
+    })
+    expect((await emptyActivities('u-lead', [activity])).status).toBe(201)
+    expect(await keptOf(refused)).toEqual(none)
+  })
+
   it('say nothing about a record out of the sight of the person, emptied, kept or never there', async () => {
     const emptied = await closedInspection(place.assetNorth, '2019-05-01', 'Prüfung Norden geleert')
     const kept = await closedInspection(place.assetNorth, '2019-05-01', 'Prüfung Norden bleibt')
