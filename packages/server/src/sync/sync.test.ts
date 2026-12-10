@@ -2390,13 +2390,22 @@ describe('a signature from a device', () => {
         ),
         signature(toSign.activity, pageWith(toSign, [first])),
       ]
-      const handedOn = {
+      // The device no longer holds the round, so since OpenGewerk 0.11.0 the
+      // gate of the sync answers every operation on it as one on a record that
+      // is not there, before the check of the person of the round asks
+      // (opengewerk-haustechnik#662).
+      const gone = (fields: readonly string[]) => ({
         outcome: 'conflict',
-        reason: 'changed_elsewhere',
-        fields: ['performerUserId'],
-      }
+        reason: 'record_missing',
+        fields,
+      })
 
-      expect(await outcomes('u-tech', before)).toEqual(before.map(() => handedOn))
+      expect(await outcomes('u-tech', before)).toEqual([
+        gone(['activityId']),
+        gone(['activityId']),
+        gone([]),
+        gone(['activityId']),
+      ])
       expect(await signaturesOf(toSign.activity)).toEqual([])
 
       // The person after goes on from what the server holds.

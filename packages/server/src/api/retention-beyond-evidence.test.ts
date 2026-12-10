@@ -941,12 +941,12 @@ describe('the conflicts of the sync of what goes after its retention', () => {
     // what the device saw and of what the server has as null. Whoever does not
     // see the activity keeps what their device sent, as for any activity out
     // of their sight, and learns nothing about it from the list.
-    const made = (userId: string) =>
+    const made = (userId: string, entity = 'activity_answers') =>
       database.forTenant({ tenantId: tenant, userId }, async (tx) => {
         const { rows } = await tx.execute<{ id: string }>(
           sql`insert into sync_conflicts
                 (tenant_id, operation_id, entity, record_id, reason, fields, wanted, seen, found, device_id, recorded_at)
-              values (${tenant}, ${newId()}, 'activity_answers', ${newId()}, 'record_missing', array['activityId'],
+              values (${tenant}, ${newId()}, ${entity}, ${newId()}, 'record_missing', array['activityId'],
                       ${JSON.stringify({ ...full.wanted, activityId: emptied })}::jsonb,
                       ${JSON.stringify({ remark: null, activityId: null })}::jsonb,
                       ${JSON.stringify({ activityId: null })}::jsonb, 'tablet-a', now())
@@ -957,6 +957,8 @@ describe('the conflicts of the sync of what goes after its retention', () => {
       })
 
     expect(await keptOf(await made('u-site'))).toEqual(none)
+    expect(await keptOf(await made('u-site', 'activity_duties'))).toEqual(none)
+    expect(await keptOf(await made('u-site', 'work_orders'))).toEqual(none)
     expect(await keptOf(await made('u-south'))).toMatchObject({
       wanted: { ...full.wanted, activityId: emptied },
     })
@@ -1103,13 +1105,19 @@ describe('the conflicts of the sync of what goes after its retention', () => {
           await tx.execute(sql`select set_config('app.all_areas', 'on', true)`)
         }
 
-        await first(tx)
-        wrote()
+        try {
+          await first(tx)
+        } finally {
+          wrote()
+        }
+
         await held
       },
     )
 
-    await written
+    // A first transaction that fails says so here, instead of leaving the
+    // test to wait for a signal that never comes.
+    await Promise.race([written, opened])
 
     let done = false
     const after = second().then((result) => {

@@ -83,8 +83,16 @@ BEGIN
 		defect := p_record;
 	ELSIF p_entity = 'activity_duties' THEN
 		SELECT d.activity_id INTO activity FROM public.activity_duties d WHERE d.tenant_id = p_tenant AND d.id = p_record;
+
+		IF NOT FOUND THEN
+			named_activity := public.named_record(p_values, 'activityId');
+		END IF;
 	ELSIF p_entity = 'work_orders' THEN
 		SELECT w.activity_id INTO activity FROM public.work_orders w WHERE w.tenant_id = p_tenant AND w.id = p_record;
+
+		IF NOT FOUND THEN
+			named_activity := public.named_record(p_values, 'activityId');
+		END IF;
 	ELSIF p_entity = 'attachments' THEN
 		attachment := p_record;
 		SELECT t.activity_id, t.defect_id INTO activity, defect

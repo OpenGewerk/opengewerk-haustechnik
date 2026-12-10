@@ -400,10 +400,13 @@ describe('a task for somebody else', () => {
 
     expect(await outcomes('u-site', [task.sent])).toEqual([applied])
 
+    // A colleague's device does not hold the task, so it is answered as one
+    // that is not there (OpenGewerk 0.11.0), and nothing changes.
     const byColleague = operation('update', task.id, { status: 'done' }, { status: 'open' }, 1)
-    const answer = await send('u-other', [byColleague]).expect(400)
 
-    expect(answer.body).toMatchObject({ message: missingRight('task.assign') })
+    expect(await outcomes('u-other', [byColleague])).toEqual([
+      { outcome: 'conflict', reason: 'record_missing', fields: [] },
+    ])
     expect((await row(task.id))?.status).toBe('open')
 
     // Not even by who wrote it, once it went to somebody else and they may

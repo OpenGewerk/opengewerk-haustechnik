@@ -431,7 +431,14 @@ describe('a briefing and a permit for hot work', () => {
         permitOf(order.id, heating),
       ]),
     ).toEqual([applied, applied])
-    // So does whoever plans and hands out work.
+    // So does whoever plans and hands out work, on a device that holds the
+    // order: a device takes nothing on a record it does not hold (OpenGewerk
+    // 0.11.0), and the visit on site reads the order from the device.
+    await admin.query(
+      `insert into work_order_participants (tenant_id, property_id, area_id, activity_id, activity_kind, user_id)
+       select tenant_id, property_id, area_id, id, kind, 'u-site' from activities where id = $1`,
+      [order.id],
+    )
     expect(await outcomes(by('u-site'), [await briefingOf(order.id, heating)])).toEqual([applied])
 
     const { rows } = await admin.query<{ signed_by: string }>(
@@ -442,7 +449,13 @@ describe('a briefing and a permit for hot work', () => {
 
     expect(rows.map((row) => row.signed_by)).toEqual(['u-site', 'u-tech', 'u-tech'])
 
-    // Somebody else of the Haustechnik does neither.
+    // Somebody else of the Haustechnik does neither, also on a device that
+    // holds the order as one of the people working on it.
+    await admin.query(
+      `insert into work_order_participants (tenant_id, property_id, area_id, activity_id, activity_kind, user_id)
+       select tenant_id, property_id, area_id, id, kind, 'u-other' from activities where id = $1`,
+      [order.id],
+    )
     expect(
       await outcomes(by('u-other'), [
         await briefingOf(order.id, heating),
