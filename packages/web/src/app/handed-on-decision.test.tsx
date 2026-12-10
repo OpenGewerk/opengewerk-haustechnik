@@ -81,4 +81,45 @@ describe('a round given to another person while the device was away (#559)', () 
       expect(closed).toEqual(['k-answer', 'k-signature'])
     })
   })
+
+  it('is the same card when the device holds the round no more, since the foundation 0.11.0 (#662)', async () => {
+    const missing = (part: Partial<Omit<SyncConflict, 'id'>> & { readonly id: string }) =>
+      conflict({ reason: 'record_missing', fields: ['activityId'], ...part })
+    const waiting = [
+      missing({ id: 'k-answer', wanted: { activityId: 'ac-round', fieldKey: 'seal_intact' } }),
+      missing({
+        id: 'k-signature',
+        entity: 'activity_signatures',
+        recordId: 'as-1',
+        wanted: { activityId: 'ac-round', role: 'signer' },
+      }),
+      missing({
+        id: 'k-round',
+        entity: 'activities',
+        recordId: 'ac-round',
+        fields: [],
+        wanted: { remark: 'Tür klemmt' },
+      }),
+      // A defect missing its record is no round: the card of the foundation.
+      missing({ id: 'k-defect', entity: 'defects', recordId: 'df-1', fields: [], wanted: {} }),
+      // Nor is an answer missing for another field than its round.
+      missing({
+        id: 'k-field',
+        recordId: 'aa-3',
+        fields: ['remark'],
+        wanted: { activityId: 'ac-x' },
+      }),
+    ]
+    const server = Object.assign(schoolServer(), {
+      conflicts: () => Promise.resolve(waiting),
+    })
+
+    await mountSite('/konflikte', { server })
+
+    // One card for the round, with all three that came back of it.
+    await waitFor(() => {
+      expect(screen.getAllByText(handedOnWords.reason)).toHaveLength(1)
+    })
+    expect(screen.getAllByRole('button', { name: handedOnWords.noted })).toHaveLength(1)
+  })
 })
