@@ -3,7 +3,13 @@ import {
   evidenceOrigins,
   type StoredEvidenceState,
 } from '@opengewerk/haustechnik-domain'
-import { primaryId, reference, tenantIsolation, timestamps } from '@opengewerk/platform-server'
+import {
+  primaryId,
+  readableByTheOwner,
+  reference,
+  tenantIsolation,
+  timestamps,
+} from '@opengewerk/platform-server'
 import { memberships, tenantColumn } from '@opengewerk/platform-server/schema'
 import { sql } from 'drizzle-orm'
 import {
@@ -94,6 +100,11 @@ export const evidence = pgTable(
     withinAreas(),
     // Only the evidence of duties an access from outside is limited to (#339).
     withinLimits(table.propertyId, kindOfItsDuty(table.dutyId)),
+    // For the question whether an evidence names a file by its hash before
+    // the file goes for good (`application_file_named_by_a_value`, #622),
+    // which runs as the owner and looks past the areas and the limits.
+    readableByTheOwner(),
+    index('evidence_named_files').using('gin', table.state.op('jsonb_path_ops')),
     unique('evidence_tenant_id_key').on(table.tenantId, table.id),
     // What a row that hangs on it points at for its area (ADR 0003, addendum of #306).
     unique('evidence_area_key').on(table.tenantId, table.id, table.areaId),
@@ -316,6 +327,9 @@ export const evidenceEmptyings = pgTable(
     withinAreas(),
     // As far as its evidence is within the limits of an access from outside (#339).
     withinLimits(table.propertyId, kindOfItsEvidence(table.evidenceId)),
+    // So that the same question leaves out an evidence emptied in the very
+    // transaction (`evidence_emptying_of`, #622).
+    readableByTheOwner(),
     unique('evidence_emptyings_tenant_id_key').on(table.tenantId, table.id),
     // The area of what the row hangs on (ADR 0003, addendum of #306).
     foreignKey({

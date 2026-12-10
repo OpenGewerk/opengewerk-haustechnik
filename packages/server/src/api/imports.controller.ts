@@ -69,6 +69,7 @@ import {
   accountsOf,
   CurrentIdentity,
   Database,
+  lockFileNaming,
   mayNameFile,
   newId,
   tableBodyOf,
@@ -616,7 +617,11 @@ export class ImportsController {
 
       // What a line names lies on the server, with the size the page saw,
       // sent by the person importing (#360): a hash of a file of another area
-      // is answered like a file never sent.
+      // is answered like a file never sent. An evidence names its file in its
+      // state, by no key, so the naming is locked before the files are read
+      // (#622).
+      await lockFileNaming(tx, tenantId)
+
       const sent = new Map(chosen.map((file) => [file.name, file]))
       const stored = new Map<string, SentFile & { readonly mediaType: string }>()
       const held = async (sha256: string) => {

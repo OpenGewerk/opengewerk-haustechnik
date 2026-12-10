@@ -24,6 +24,7 @@ die Versionsnummern folgen der [Semantischen Versionierung](https://semver.org/l
 
 ### Behoben
 
+- Eine Datei, die ein Nachweis nur über ihre Prüfsumme nennt, bleibt erhalten, solange der Nachweis bleibt (#622). Das betrifft die Datei eines Berichts oder Imports und die Fotos seiner Antworten. Bisher hielt eine Datei nur, was über einen Schlüssel auf sie zeigt. Wurde ein Vorgang oder ein Mangel mit denselben Bytes nach seiner Aufbewahrung geleert, ging die Datei mit, und der Nachweis nannte eine Datei, die es nicht mehr gab. Dasselbe galt für die Drucke eines Nachweises. Jetzt fragt jeder dieser Wege vorher, ob ein Nachweis des Betreibers die Datei nennt, unabhängig davon, was die Person sieht, die das Leeren bestätigt (Migration `0121_files_named_by_evidence`). Ein Nachweis, der selbst geleert wird, hält seine Dateien nicht. Bericht und Import sperren das Nennen, bevor sie die Datei lesen, damit eine Datei nicht genau in diesem Moment geht. Eine Datei, die vor dieser Fassung schon gegangen ist, kommt nicht zurück. Warum: Ein Nachweis muss bis zum Ende seiner Aufbewahrung vollständig bleiben.
 - Die Karte „Unterschrift nicht angenommen“ nennt den richtigen Grund, wenn das Büro einen Auftrag inzwischen einer anderen Person gegeben oder niemandem mehr zugeteilt hat (#665). Bisher sagte sie dann „Dieser Vorgang war schon unterschrieben“, weil sie bei dieser Antwort des Servers nur eine geänderte Seite erkannte. Warum: Die Person sollte lesen, was wirklich geschah, und wissen, dass jemand anderes den Auftrag abschließt.
 
 ## [0.2.8] - 2026-11-30

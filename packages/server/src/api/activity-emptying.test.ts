@@ -49,6 +49,8 @@ const people: Readonly<Record<string, RoleKey>> = {
   'u-site': 'technician',
   // Leads, and sees the southern area alone.
   'u-south': 'management',
+  // Leads, and sees the northern area alone.
+  'u-north': 'management',
 }
 
 const catalogue = catalogueOf(probeCatalogueBundle)
@@ -68,6 +70,8 @@ const ended: StatedRetention = {
 /** The places: an asset in the north, one in a building with the southern area of its own. */
 const place = { property: '', north: '', south: '', assetNorth: '', assetSouth: '' }
 const duty = { north: '', south: '' }
+/** The work orders made so far, for a number of their own. */
+let orders = 0
 
 function http() {
   return request(app.getHttpServer())
@@ -103,12 +107,21 @@ async function logged(table: string, id: string): Promise<number> {
   )
 }
 
-/** An evidence of a duty in an activity, put in past the application, whose retention ended. */
-async function evidenceOf(dutyId: string, activityId: string, performedOn: string) {
+/**
+ * An evidence of a duty in an activity, put in past the application, whose
+ * retention ended, with what else its state says.
+ */
+async function evidenceOf(
+  dutyId: string,
+  activityId: string | null,
+  performedOn: string,
+  stated: object = {},
+) {
   const number = nextEvidenceNumber()
   const state = {
     ...leastState(number, performedOn as IsoDate, 'without_defects'),
     retention: ended,
+    ...stated,
   }
 
   return (
@@ -147,7 +160,7 @@ async function workOrder(title: string) {
      select tenant_id, property_id, area_id, id, 'work_order', $2, 'other', 'repair', 'normal'
        from activities where id = $1
      returning id`,
-    [id, `A-409-${title.length}`],
+    [id, `A-409-${title.length}-${(orders += 1)}`],
   )
 
   await admin.query(
@@ -385,6 +398,15 @@ beforeAll(async () => {
     tenant,
     'u-south',
     place.south,
+  ])
+  await admin.query('delete from member_all_areas where tenant_id = $1 and user_id = $2', [
+    tenant,
+    'u-north',
+  ])
+  await admin.query('insert into member_areas (tenant_id, user_id, area_id) values ($1, $2, $3)', [
+    tenant,
+    'u-north',
+    place.north,
   ])
 
   place.assetNorth = await made(`/buildings/${north}/assets`, {
@@ -787,5 +809,140 @@ describe('the activity behind an evidence deleted after the end of its retention
           ],
       ),
     ).not.toMatch(/emptied/)
+  })
+})
+
+/** The ways an evidence names a file in its state, by its hash. */
+const namings = {
+  'a file of the evidence': (sha256: string) => ({
+    files: [{ sha256, name: 'pruefbericht.pdf', mediaType: 'application/pdf' }],
+  }),
+  'the photo of an answer': (sha256: string) => ({
+    answers: [
+      {
+        section: 'Sicht',
+        label: 'Kabine',
+        value: 'in Ordnung',
+        remark: null,
+        photo: photoOf(sha256),
+      },
+    ],
+  }),
+  'a further photo of an answer': (sha256: string) => ({
+    answers: [
+      {
+        section: 'Sicht',
+        label: 'Kabine',
+        value: 'in Ordnung',
+        remark: null,
+        photo: photoOf('a'.repeat(64)),
+        morePhotos: [photoOf('b'.repeat(64)), photoOf(sha256)],
+      },
+    ],
+  }),
+} as const
+
+function photoOf(sha256: string) {
+  return { sha256, name: 'kabine.jpg', mediaType: 'image/jpeg' }
+}
+
+async function fileThere(sha256: string): Promise<boolean> {
+  return (
+    await one<{ there: boolean }>(
+      'select exists (select 1 from files where tenant_id = $1 and sha256 = $2) as there',
+      [tenant, sha256],
+    )
+  ).there
+}
+
+describe('a file an evidence names by its hash, when something else with the same bytes is emptied (#622)', () => {
+  it.each(Object.entries(namings))(
+    'stays while the evidence stays, named by %s, even past the areas of whoever confirms',
+    async (way, naming) => {
+      const order = await workOrder(`Kabinenlicht tauschen: ${way}`)
+      // The print of its evidence, of bytes nothing else prints, which a
+      // report filed at the south names as well.
+      const print = order.document.replaceAll('-', '').split('').reverse().join('').repeat(2)
+
+      await admin.query(
+        `insert into files (tenant_id, sha256, size_bytes, media_type)
+         values ($1, $2, 2048, 'application/pdf')`,
+        [tenant, print],
+      )
+      await admin.query(
+        `insert into prints (tenant_id, property_id, area_id, evidence_id, sha256)
+         select tenant_id, property_id, area_id, id, $2 from evidence where id = $1`,
+        [order.proof, print],
+      )
+
+      // In the south, which whoever confirms does not see; it names the bytes
+      // of the document and of the print, and no key holds them.
+      await evidenceOf(duty.south, null, '2024-03-14', {
+        ...naming(order.file),
+        files: [
+          ...((naming(order.file) as { files?: object[] }).files ?? []),
+          { sha256: print, name: 'protokoll.pdf', mediaType: 'application/pdf' },
+        ],
+      })
+
+      expect((await empty('u-north', [order.proof]).expect(201)).body).toEqual({ emptied: 1 })
+
+      expect(await count('attachment_versions', 'attachment_id', order.document)).toBe(0)
+      expect(await count('prints', 'evidence_id', order.proof)).toBe(0)
+      expect({ file: await fileThere(order.file), print: await fileThere(print) }).toEqual({
+        file: true,
+        print: true,
+      })
+    },
+  )
+
+  it('goes once the evidence that named it is emptied as well', async () => {
+    const order = await workOrder('Notruf prüfen, das Foto nennt nur der eigene Nachweis')
+    const named = await evidenceOf(
+      duty.north,
+      order.id,
+      '2020-03-14',
+      namings['the photo of an answer'](order.file),
+    )
+
+    await empty('u-north', [order.proof, named]).expect(201)
+
+    expect(await count('attachment_versions', 'attachment_id', order.document)).toBe(0)
+    expect(await fileThere(order.file)).toBe(false)
+  })
+
+  it('is held by no evidence of another tenant', async () => {
+    const order = await workOrder('Seil prüfen, und ein Nachweis anderswo nennt die Bytes')
+    const other = newId<'tenant'>()
+
+    await admin.query('insert into tenants (id, name) values ($1, $2)', [other, 'Nachbar'])
+    // Past the triggers of the application: a row of another tenant that
+    // names the same bytes, as nothing but the question reads it.
+    const number = nextEvidenceNumber()
+    const state = {
+      ...leastState(number, '2024-03-14' as IsoDate, 'without_defects'),
+      ...namings['a file of the evidence'](order.file),
+    }
+    const client = await admin.connect()
+
+    try {
+      await client.query('begin')
+      await client.query('set local session_replication_role = replica')
+      await client.query(
+        `insert into evidence (tenant_id, property_id, area_id, duty_id, performed_on, result, number, origin,
+                               examiner, examiner_organisation, written_by, state, fingerprint)
+         select $1, property_id, area_id, id, '2024-03-14', 'without_defects', $5, 'report',
+                'Erika Muster', 'Prüfstelle Süd', 'u-duties', $2, $3
+           from duties where id = $4`,
+        [other, JSON.stringify(state), stateFingerprint(state), duty.south, number],
+      )
+      await client.query('commit')
+    } finally {
+      client.release()
+    }
+
+    await empty('u-north', [order.proof]).expect(201)
+
+    expect(await fileThere(order.file)).toBe(false)
   })
 })
