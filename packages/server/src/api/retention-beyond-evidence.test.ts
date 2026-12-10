@@ -33,7 +33,7 @@ import { stateFingerprint } from '../evidence/fingerprint.js'
 import { removeAfterRetention } from '../retention/removal.js'
 import { deviceScope, pullScope } from '../sync/device-scope.js'
 import { ApiModule } from './api.module.js'
-import { as, testIdentities } from './test-identity.js'
+import { as, onDevice, testIdentities } from './test-identity.js'
 
 /**
  * What hangs on no evidence and its own retention (#412, section 2.6 of the
@@ -1147,6 +1147,67 @@ describe('the conflicts of the sync of what goes after its retention', () => {
         return rows[0]
       }),
     ).toEqual({ areas: '' })
+  })
+
+  it('hand the device the same list for a record out of its sight and an id nobody gave', async () => {
+    const northAnswer = await answerIn(
+      await closedInspection(place.assetNorth, '2025-05-01', 'Prüfung Norden Liste'),
+    )
+    const invented = newId()
+    // Both name an inspection of the south, which the person sees.
+    const southInspection = await closedInspection(
+      place.assetSouth,
+      '2025-05-01',
+      'Prüfung Süden Liste',
+    )
+
+    for (const recordId of [northAnswer, invented]) {
+      await database.forTenant({ tenantId: tenant, userId: 'u-south' }, (tx) =>
+        tx.execute(
+          sql`insert into sync_conflicts
+                (tenant_id, operation_id, entity, record_id, reason, fields, wanted, seen, found, device_id,
+                 user_id, recorded_at)
+              values (${tenant}, ${newId()}, 'activity_answers', ${recordId}, 'record_missing', array['remark'],
+                      ${JSON.stringify({ ...full.wanted, activityId: southInspection })}::jsonb, '{}'::jsonb, '{}'::jsonb,
+                      'tablet-south', 'u-south',
+                      now())`,
+        ),
+      )
+    }
+
+    // The marks of the sight differ, and stay in the database.
+    const marks = await admin.query<{ record_id: string; sight_marks: string[] }>(
+      'select record_id, sight_marks from sync_conflicts where device_id = $1 order by record_id',
+      ['tablet-south'],
+    )
+
+    expect(new Set(marks.rows.map((row) => JSON.stringify(row.sight_marks))).size).toBe(2)
+
+    const listed = (
+      await http()
+        .get('/sync/conflicts')
+        .set(testIdentityHeader, onDevice(by('u-south'), 'tablet-south'))
+        .expect(200)
+    ).body as Record<string, unknown>[]
+    const shownOf = (recordId: string) => {
+      const conflict = listed.find((each) => each['recordId'] === recordId) ?? {}
+      const {
+        id: _id,
+        operationId: _operation,
+        recordId: _record,
+        recordedAt: _at,
+        createdAt: _created,
+        updatedAt: _updated,
+        ...rest
+      } = conflict
+
+      return rest
+    }
+
+    expect(shownOf(northAnswer)).toEqual(shownOf(invented))
+    expect(Object.keys(shownOf(invented)).some((key) => key.toLowerCase().includes('sight'))).toBe(
+      false,
+    )
   })
 
   it('say nothing about a record out of the sight of the person, emptied, kept or never there', async () => {

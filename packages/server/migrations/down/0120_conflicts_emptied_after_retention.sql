@@ -1,7 +1,7 @@
 -- Takes back 0120. Run as the superuser, like every rollback. The values the
 -- update and the triggers took from the conflicts do not come back; they were
--- values of records that went after their retention. The marks the triggers
--- wrote stay in kept_marks, which 0119 brought and takes back.
+-- values of records that went after their retention. The marks of the sight
+-- go with their column.
 DROP TRIGGER IF EXISTS "conflicts_emptied_with_their_record" ON "stock_movements";--> statement-breakpoint
 DROP TRIGGER IF EXISTS "conflicts_emptied_with_their_record" ON "work_order_materials";--> statement-breakpoint
 DROP TRIGGER IF EXISTS "conflicts_emptied_with_their_record" ON "meter_readings";--> statement-breakpoint
@@ -21,4 +21,5 @@ DROP FUNCTION IF EXISTS "conflict_marks_for"(uuid, text, uuid, jsonb);--> statem
 DROP FUNCTION IF EXISTS "emptied_after_retention_kind"(text);--> statement-breakpoint
 DROP FUNCTION IF EXISTS "logged_value"(uuid, text, uuid, text);--> statement-breakpoint
 DROP FUNCTION IF EXISTS "logged_as_made"(uuid, text, uuid, text);--> statement-breakpoint
-DROP FUNCTION IF EXISTS "named_record"(jsonb, text);
+DROP FUNCTION IF EXISTS "named_record"(jsonb, text);--> statement-breakpoint
+ALTER TABLE "sync_conflicts" DROP COLUMN IF EXISTS "sight_marks";

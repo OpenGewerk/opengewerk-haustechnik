@@ -105,6 +105,9 @@ describe('the foundation in this database', () => {
           'sync_conflicts.conflicts_of_emptied_records_kept_empty',
         ],
         columns: [
+          // Whether the person of a conflict saw its record (GHSA-98cv-mr3p-h5p6,
+          // migration 0120), beside the marks of the foundation and never handed out.
+          'sync_conflicts.sight_marks',
           'deadlines.duty_id',
           'deadlines.defect_id',
           'deadlines.round_plan_id',

@@ -6,8 +6,8 @@
 -- - What the application noted about what a conflict of the sync keeps of the
 --   device (`kept_marks`, `SyncApplication.conflictMarks`), measured once as
 --   the conflict is written, so that the list need not read the values again.
---   This application notes in it from 0120 whether the person who sent a
---   conflict saw its record.
+--   This application notes nothing in it; its own marks stand in a column of
+--   their own (0120).
 --
 -- **Fits the version before it**: the column takes null, and the older
 -- version writes and asks no marks. No row is touched.

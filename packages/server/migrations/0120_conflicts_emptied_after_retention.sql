@@ -8,7 +8,7 @@
 -- out of sight, but the information under Art. 15 GDPR read them on.
 --
 -- - Each conflict notes as it is written whether the person who sent it sees
---   its record (`conflict_marks_for`, in `kept_marks`): `held` where they see
+--   its record (`conflict_marks_for`, in `sight_marks`): `held` where they see
 --   the row, or for a row that went, the area and property the change log
 --   wrote as it was made (a version of a document follows its document); for
 --   a record that was never made, as one a device made and the server
@@ -40,6 +40,12 @@
 --
 -- The update empties the conflicts of the emptyings before it, which have no
 -- marks, as the owner of the tables, under NO FORCE for the statement.
+-- The marks of the sight, in a column of their own beside those of the
+-- foundation. The foundation hands a conflict out with the columns its schema
+-- names, `kept_marks` among them; this one it does not know and never hands
+-- out, so the device does not learn from it whether a record out of its sight
+-- is there.
+ALTER TABLE "sync_conflicts" ADD COLUMN "sight_marks" text[];--> statement-breakpoint
 CREATE FUNCTION "named_record"(p_values jsonb, p_field text) RETURNS uuid
 	LANGUAGE sql
 	IMMUTABLE
@@ -309,10 +315,10 @@ AS $$
 BEGIN
 	PERFORM public.hold_writes_of_the_tenant(new.tenant_id);
 
-	new.kept_marks := public.conflict_marks_for(new.tenant_id, new.entity, new.record_id, new.wanted);
+	new.sight_marks := public.conflict_marks_for(new.tenant_id, new.entity, new.record_id, new.wanted);
 
-	IF 'held' = ANY (new.kept_marks)
-	   AND public.record_emptied_after_retention(new.tenant_id, new.entity, new.record_id, new.wanted, new.kept_marks) THEN
+	IF 'held' = ANY (new.sight_marks)
+	   AND public.record_emptied_after_retention(new.tenant_id, new.entity, new.record_id, new.wanted, new.sight_marks) THEN
 		new.fields := '{}';
 		new.wanted := '{}'::jsonb;
 		new.seen := '{}'::jsonb;
@@ -335,9 +341,9 @@ BEGIN
 	UPDATE public.sync_conflicts c
 	   SET fields = '{}', wanted = '{}'::jsonb, seen = '{}'::jsonb, found = '{}'::jsonb, updated_at = now()
 	 WHERE c.tenant_id IN (SELECT DISTINCT n.tenant_id FROM confirmed n)
-	   AND NOT ('out_of_sight' = ANY (coalesce(c.kept_marks, '{}')))
+	   AND NOT ('out_of_sight' = ANY (coalesce(c.sight_marks, '{}')))
 	   AND (c.fields <> '{}' OR c.wanted <> '{}'::jsonb OR c.seen <> '{}'::jsonb OR c.found <> '{}'::jsonb)
-	   AND public.record_emptied_after_retention(c.tenant_id, c.entity, c.record_id, c.wanted, c.kept_marks);
+	   AND public.record_emptied_after_retention(c.tenant_id, c.entity, c.record_id, c.wanted, c.sight_marks);
 
 	RETURN NULL;
 END;
@@ -365,7 +371,7 @@ BEGIN
 	UPDATE public.sync_conflicts c
 	   SET fields = '{}', wanted = '{}'::jsonb, seen = '{}'::jsonb, found = '{}'::jsonb, updated_at = now()
 	 WHERE c.tenant_id = old.tenant_id AND c.entity = tg_table_name AND c.record_id = old.id
-	   AND NOT ('out_of_sight' = ANY (coalesce(c.kept_marks, '{}')));
+	   AND NOT ('out_of_sight' = ANY (coalesce(c.sight_marks, '{}')));
 
 	RETURN NULL;
 END;
@@ -403,9 +409,8 @@ GRANT EXECUTE ON FUNCTION "marked_parent_emptied"(uuid, text[]) TO "opengewerk_a
 GRANT EXECUTE ON FUNCTION "named_parent_emptied"(uuid, text, jsonb) TO "opengewerk_app";--> statement-breakpoint
 GRANT EXECUTE ON FUNCTION "record_emptied_after_retention"(uuid, text, uuid, jsonb, text[]) TO "opengewerk_app";--> statement-breakpoint
 GRANT EXECUTE ON FUNCTION "hold_writes_of_the_tenant"(uuid) TO "opengewerk_app";--> statement-breakpoint
--- The conflicts of the emptyings before this version, which have no marks;
--- one that has them, as after this migration was taken back and applied
--- again, is asked as the triggers ask it.
+-- The conflicts of the emptyings before this version, which have no marks:
+-- the column comes with this migration and goes with its rollback.
 -- An installation migrates as the owner of the tables, under FORCE, where the
 -- update would meet no row and take every row it reads for one that is gone:
 -- the tables it reads and writes go without FORCE for it and get it back
@@ -433,8 +438,7 @@ ALTER TABLE "stock_movements" NO FORCE ROW LEVEL SECURITY;--> statement-breakpoi
 UPDATE "sync_conflicts" c
    SET "fields" = '{}', "wanted" = '{}'::jsonb, "seen" = '{}'::jsonb, "found" = '{}'::jsonb, "updated_at" = now()
  WHERE (c."fields" <> '{}' OR c."wanted" <> '{}'::jsonb OR c."seen" <> '{}'::jsonb OR c."found" <> '{}'::jsonb)
-   AND NOT ('out_of_sight' = ANY (coalesce(c."kept_marks", '{}')))
-   AND public.record_emptied_after_retention(c."tenant_id", c."entity", c."record_id", c."wanted", c."kept_marks");--> statement-breakpoint
+   AND public.record_emptied_after_retention(c."tenant_id", c."entity", c."record_id", c."wanted", NULL);--> statement-breakpoint
 ALTER TABLE "stock_movements" FORCE ROW LEVEL SECURITY;--> statement-breakpoint
 ALTER TABLE "meter_readings" FORCE ROW LEVEL SECURITY;--> statement-breakpoint
 ALTER TABLE "tasks" FORCE ROW LEVEL SECURITY;--> statement-breakpoint
