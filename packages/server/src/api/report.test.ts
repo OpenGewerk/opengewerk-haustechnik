@@ -29,6 +29,7 @@ import {
   connect,
   resetToMigrated,
   testIdentityHeader,
+  waitingForALock,
 } from '../database/test-database.js'
 import { dayInGermany } from '../today.js'
 import { ApiModule } from './api.module.js'
@@ -695,7 +696,7 @@ describe('two reports of one duty', () => {
       })
 
     try {
-      await new Promise((resolve) => setTimeout(resolve, 700))
+      await waitingForALock(admin)
       expect(answered).toBe(false)
     } finally {
       // Let go whatever happened, so that no later test runs in this transaction.
@@ -731,7 +732,7 @@ describe('the file of a report and an emptying at the same moment (#622)', () =>
       })
 
     try {
-      await new Promise((resolve) => setTimeout(resolve, 700))
+      await waitingForALock(admin)
       expect(answered).toBe(false)
 
       await holder.query("select set_config('app.taking_file', $1, true)", [`${small}/${sha256}`])

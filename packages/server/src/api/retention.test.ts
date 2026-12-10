@@ -30,6 +30,7 @@ import {
   connect,
   resetToMigrated,
   testIdentityHeader,
+  waitingForALock,
 } from '../database/test-database.js'
 import { leastState, nextEvidenceNumber } from '../database/test-evidence.js'
 import { runDeadlinesOf } from '../deadlines/engine.js'
@@ -756,7 +757,7 @@ describe('the retention of an evidence (#340)', () => {
       })
 
     try {
-      await new Promise((resolve) => setTimeout(resolve, 1000))
+      await waitingForALock(admin)
       expect(answered).toBe(false)
     } finally {
       letGo()

@@ -32,6 +32,7 @@ import {
   connect,
   resetToMigrated,
   testIdentityHeader,
+  waitingForALock,
 } from '../database/test-database.js'
 import { dayInGermany } from '../today.js'
 import { ApiModule } from './api.module.js'
@@ -919,7 +920,7 @@ describe('the report of a contractor for all its assets', () => {
       })
 
     try {
-      await new Promise((resolve) => setTimeout(resolve, 1000))
+      await waitingForALock(admin)
       expect(answered).toBe(false)
 
       // What the correction takes next, after its duty: the report waiting

@@ -35,6 +35,7 @@ import {
   connect,
   resetToMigrated,
   testIdentityHeader,
+  waitingForALock,
 } from '../database/test-database.js'
 import { runDeadlinesOf } from '../deadlines/engine.js'
 import { ApiModule } from './api.module.js'
@@ -827,7 +828,7 @@ describe('taking a list of running deadlines over', () => {
     })
 
     try {
-      await new Promise((resolve) => setTimeout(resolve, 1000))
+      await waitingForALock(admin)
       expect(answered).toBe(false)
 
       await holder.query("select set_config('app.taking_file', $1, true)", [
@@ -876,7 +877,7 @@ describe('taking a list of running deadlines over', () => {
     })
 
     try {
-      await new Promise((resolve) => setTimeout(resolve, 1000))
+      await waitingForALock(admin)
       expect(answered).toBe(false)
 
       // What the correction takes next, after its duty: the import waiting
