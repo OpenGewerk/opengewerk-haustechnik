@@ -29,6 +29,14 @@
 -- - A conflict written about such a record afterwards keeps nothing either.
 --   It stays, open or resolved, as one about a record the person no longer
 --   sees: without fields and values, so that it can be closed.
+-- - Each conflict notes as it is written whether the person who sent it sees
+--   its record (`held` in `kept_marks`): the record itself, or for a row that
+--   went, the activity, work order, document or property it hung on. Only
+--   such a conflict is emptied in the sight of every area, now and later.
+--   One about a record out of their sight (`out_of_sight`) is asked only in
+--   their sight and never emptied afterwards: it keeps what their device
+--   sent, and the list of their conflicts says nothing about a record they
+--   do not see, not whether it is there and not whether it was emptied.
 -- - A conflict and a removal written at the same moment wait for each other:
 --   each takes the counter of the sync and the chain of the log first, in the
 --   order every logged change takes them (opengewerk#914), and an emptying
@@ -56,6 +64,93 @@ AS $$
 	                WHERE e.tenant_id = p_tenant AND e.table_name = p_table AND e.record_id = p_record
 	                  AND e.operation = 'insert' AND (p_column IS NULL OR e.field = p_column))
 $$;--> statement-breakpoint
+-- What the change log wrote of a column as the record was made.
+CREATE FUNCTION "logged_value"(p_tenant uuid, p_table text, p_record uuid, p_column text) RETURNS text
+	LANGUAGE sql
+	STABLE
+	SET search_path = pg_catalog, public, pg_temp
+AS $$
+	SELECT e.new_value
+	  FROM public.audit_entries e
+	 WHERE e.tenant_id = p_tenant AND e.table_name = p_table AND e.record_id = p_record
+	   AND e.operation = 'insert' AND e.field = p_column
+	 ORDER BY e.sequence
+	 LIMIT 1
+$$;--> statement-breakpoint
+-- Whether the person of the transaction sees the record of a conflict: the
+-- row in their areas and limits, or for a row that is not there for them, the
+-- area and property the change log wrote as it was made, asked as the
+-- policies of the areas and limits ask them. A version of a document has no
+-- area of its own and follows its document. Anything else of the sync is held
+-- as before.
+CREATE FUNCTION "record_held_by_the_person"(p_tenant uuid, p_entity text, p_record uuid) RETURNS boolean
+	LANGUAGE plpgsql
+	SET search_path = pg_catalog, public, pg_temp
+AS $$
+DECLARE
+	there boolean;
+	area text;
+	property text;
+	document text;
+	uuid_shape constant text := '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$';
+BEGIN
+	IF p_entity NOT IN ('activities', 'defects', 'activity_duties', 'work_orders', 'attachments', 'activity_answers',
+	                    'activity_signatures', 'work_order_decisions', 'work_order_participants', 'work_order_notes',
+	                    'work_order_materials', 'service_reports', 'briefings', 'work_permits', 'attachment_versions',
+	                    'tasks', 'meter_readings') THEN
+		RETURN true;
+	END IF;
+
+	-- Only the application is narrowed by the policies; the owner of the
+	-- tables and an administrator see every row.
+	IF current_user <> 'opengewerk_app' THEN
+		RETURN true;
+	END IF;
+
+	EXECUTE format('SELECT EXISTS (SELECT 1 FROM public.%I WHERE tenant_id = $1 AND id = $2)', p_entity)
+	   INTO there USING p_tenant, p_record;
+
+	IF there THEN
+		RETURN true;
+	END IF;
+
+	IF p_entity = 'attachment_versions' THEN
+		document := public.logged_value(p_tenant, p_entity, p_record, 'attachment_id');
+
+		RETURN document ~* uuid_shape
+		   AND EXISTS (SELECT 1 FROM public.attachments t WHERE t.tenant_id = p_tenant AND t.id = document::uuid);
+	END IF;
+
+	area := public.logged_value(p_tenant, p_entity, p_record, 'area_id');
+	property := public.logged_value(p_tenant, p_entity, p_record, 'property_id');
+
+	RETURN area ~* uuid_shape AND property ~* uuid_shape
+	   AND (public.session_sees_all_areas() OR area::uuid = ANY (public.session_areas()))
+	   AND (public.session_limit_properties() IS NULL OR property::uuid = ANY (public.session_limit_properties()));
+END;
+$$;--> statement-breakpoint
+-- Whether what a conflict names as the record it hangs on was emptied, in the
+-- sight of the person of the transaction.
+CREATE FUNCTION "named_parent_emptied"(p_tenant uuid, p_entity text, p_values jsonb) RETURNS boolean
+	LANGUAGE sql
+	STABLE
+	SET search_path = pg_catalog, public, pg_temp
+AS $$
+	SELECT EXISTS (SELECT 1 FROM public.activities a
+	                WHERE a.tenant_id = p_tenant AND a.emptied_at IS NOT NULL
+	                  AND p_entity NOT IN ('activities', 'defects', 'tasks', 'meter_readings', 'attachment_versions')
+	                  AND (a.id = public.named_record(p_values, 'activityId')
+	                       OR a.id = (SELECT w.activity_id FROM public.work_orders w
+	                                   WHERE w.tenant_id = p_tenant AND w.id = public.named_record(p_values, 'workOrderId'))))
+	    OR EXISTS (SELECT 1 FROM public.defects d
+	                WHERE d.tenant_id = p_tenant AND d.emptied_at IS NOT NULL AND p_entity = 'attachments'
+	                  AND d.id = public.named_record(p_values, 'defectId'))
+	    OR EXISTS (SELECT 1 FROM public.attachments t
+	                WHERE t.tenant_id = p_tenant AND t.deleted_at IS NOT NULL AND p_entity = 'attachment_versions'
+	                  AND t.id = public.named_record(p_values, 'attachmentId')
+	                  AND NOT EXISTS (SELECT 1 FROM public.attachment_versions v
+	                                   WHERE v.tenant_id = p_tenant AND v.attachment_id = t.id))
+$$;--> statement-breakpoint
 CREATE FUNCTION "record_emptied_after_retention"(p_tenant uuid, p_entity text, p_record uuid, p_values jsonb) RETURNS boolean
 	LANGUAGE plpgsql
 	SET search_path = pg_catalog, public, pg_temp
@@ -66,10 +161,6 @@ DECLARE
 	activity uuid;
 	defect uuid;
 	attachment uuid;
-	named_activity uuid;
-	named_defect uuid;
-	named_work_order uuid;
-	named_attachment uuid;
 	there boolean;
 	emptied boolean := false;
 BEGIN
@@ -83,25 +174,12 @@ BEGIN
 		defect := p_record;
 	ELSIF p_entity = 'activity_duties' THEN
 		SELECT d.activity_id INTO activity FROM public.activity_duties d WHERE d.tenant_id = p_tenant AND d.id = p_record;
-
-		IF NOT FOUND THEN
-			named_activity := public.named_record(p_values, 'activityId');
-		END IF;
 	ELSIF p_entity = 'work_orders' THEN
 		SELECT w.activity_id INTO activity FROM public.work_orders w WHERE w.tenant_id = p_tenant AND w.id = p_record;
-
-		IF NOT FOUND THEN
-			named_activity := public.named_record(p_values, 'activityId');
-		END IF;
 	ELSIF p_entity = 'attachments' THEN
 		attachment := p_record;
 		SELECT t.activity_id, t.defect_id INTO activity, defect
 		  FROM public.attachments t WHERE t.tenant_id = p_tenant AND t.id = p_record;
-
-		IF NOT FOUND THEN
-			named_activity := public.named_record(p_values, 'activityId');
-			named_defect := public.named_record(p_values, 'defectId');
-		END IF;
 	ELSIF p_entity IN ('activity_answers', 'activity_signatures', 'work_order_decisions', 'work_order_participants',
 	                   'work_order_notes', 'work_order_materials', 'service_reports', 'briefings', 'work_permits',
 	                   'attachment_versions', 'tasks') THEN
@@ -110,16 +188,10 @@ BEGIN
 		EXECUTE format('SELECT EXISTS (SELECT 1 FROM public.%I WHERE tenant_id = $1 AND id = $2)', p_entity)
 		   INTO there USING p_tenant, p_record;
 
-		IF NOT there THEN
-			IF public.logged_as_made(p_tenant, p_entity, p_record) THEN
-				emptied := true;
-			ELSIF p_entity = 'work_order_decisions' THEN
-				named_work_order := public.named_record(p_values, 'workOrderId');
-			ELSIF p_entity = 'attachment_versions' THEN
-				named_attachment := public.named_record(p_values, 'attachmentId');
-			ELSIF p_entity <> 'tasks' THEN
-				named_activity := public.named_record(p_values, 'activityId');
-			END IF;
+		-- A record that was never made is asked by what it names
+		-- (`named_parent_emptied`), in the sight of the person who sent it.
+		IF NOT there AND public.logged_as_made(p_tenant, p_entity, p_record) THEN
+			emptied := true;
 		END IF;
 	END IF;
 
@@ -146,22 +218,6 @@ BEGIN
 	PERFORM set_config('app.user_id', coalesce(person, ''), true);
 	PERFORM set_config('app.all_areas', coalesce(areas, ''), true);
 
-	-- What a record that was never made names, in the sight of the person
-	-- again: an emptied activity, defect or document they do not see counts
-	-- as one that was not.
-	emptied := emptied
-		OR EXISTS (SELECT 1 FROM public.activities a
-		            WHERE a.tenant_id = p_tenant AND a.emptied_at IS NOT NULL
-		              AND (a.id = named_activity
-		                   OR a.id = (SELECT w.activity_id FROM public.work_orders w
-		                               WHERE w.tenant_id = p_tenant AND w.id = named_work_order)))
-		OR EXISTS (SELECT 1 FROM public.defects d
-		            WHERE d.tenant_id = p_tenant AND d.id = named_defect AND d.emptied_at IS NOT NULL)
-		OR EXISTS (SELECT 1 FROM public.attachments t
-		            WHERE t.tenant_id = p_tenant AND t.id = named_attachment AND t.deleted_at IS NOT NULL
-		              AND NOT EXISTS (SELECT 1 FROM public.attachment_versions v
-		                               WHERE v.tenant_id = p_tenant AND v.attachment_id = t.id));
-
 	RETURN emptied;
 END;
 $$;--> statement-breakpoint
@@ -182,15 +238,24 @@ CREATE FUNCTION "conflict_of_emptied_record_kept_empty"() RETURNS trigger
 	LANGUAGE plpgsql
 	SET search_path = pg_catalog, public, pg_temp
 AS $$
+DECLARE
+	emptied boolean;
 BEGIN
 	PERFORM public.hold_writes_of_the_tenant(new.tenant_id);
 
-	IF public.record_emptied_after_retention(new.tenant_id, new.entity, new.record_id, new.wanted) THEN
+	IF public.record_held_by_the_person(new.tenant_id, new.entity, new.record_id) THEN
+		new.kept_marks := ARRAY['held'];
+		emptied := public.record_emptied_after_retention(new.tenant_id, new.entity, new.record_id, new.wanted);
+	ELSE
+		new.kept_marks := ARRAY['out_of_sight'];
+		emptied := public.named_parent_emptied(new.tenant_id, new.entity, new.wanted);
+	END IF;
+
+	IF emptied THEN
 		new.fields := '{}';
 		new.wanted := '{}'::jsonb;
 		new.seen := '{}'::jsonb;
 		new.found := '{}'::jsonb;
-		new.kept_marks := NULL;
 	END IF;
 
 	RETURN new;
@@ -207,8 +272,9 @@ CREATE FUNCTION "emptying_empties_conflicts"() RETURNS trigger
 AS $$
 BEGIN
 	UPDATE public.sync_conflicts c
-	   SET fields = '{}', wanted = '{}'::jsonb, seen = '{}'::jsonb, found = '{}'::jsonb, kept_marks = NULL, updated_at = now()
+	   SET fields = '{}', wanted = '{}'::jsonb, seen = '{}'::jsonb, found = '{}'::jsonb, updated_at = now()
 	 WHERE c.tenant_id IN (SELECT DISTINCT n.tenant_id FROM confirmed n)
+	   AND NOT ('out_of_sight' = ANY (coalesce(c.kept_marks, '{}')))
 	   AND (c.fields <> '{}' OR c.wanted <> '{}'::jsonb OR c.seen <> '{}'::jsonb OR c.found <> '{}'::jsonb)
 	   AND public.record_emptied_after_retention(c.tenant_id, c.entity, c.record_id, c.wanted);
 
@@ -235,8 +301,9 @@ BEGIN
 	PERFORM public.hold_writes_of_the_tenant(old.tenant_id);
 
 	UPDATE public.sync_conflicts c
-	   SET fields = '{}', wanted = '{}'::jsonb, seen = '{}'::jsonb, found = '{}'::jsonb, kept_marks = NULL, updated_at = now()
-	 WHERE c.tenant_id = old.tenant_id AND c.entity = tg_table_name AND c.record_id = old.id;
+	   SET fields = '{}', wanted = '{}'::jsonb, seen = '{}'::jsonb, found = '{}'::jsonb, updated_at = now()
+	 WHERE c.tenant_id = old.tenant_id AND c.entity = tg_table_name AND c.record_id = old.id
+	   AND NOT ('out_of_sight' = ANY (coalesce(c.kept_marks, '{}')));
 
 	RETURN NULL;
 END;
@@ -275,7 +342,8 @@ ALTER TABLE "meter_readings" NO FORCE ROW LEVEL SECURITY;--> statement-breakpoin
 UPDATE "sync_conflicts" c
    SET "fields" = '{}', "wanted" = '{}'::jsonb, "seen" = '{}'::jsonb, "found" = '{}'::jsonb, "kept_marks" = NULL, "updated_at" = now()
  WHERE (c."fields" <> '{}' OR c."wanted" <> '{}'::jsonb OR c."seen" <> '{}'::jsonb OR c."found" <> '{}'::jsonb)
-   AND public.record_emptied_after_retention(c."tenant_id", c."entity", c."record_id", c."wanted");--> statement-breakpoint
+   AND (public.record_emptied_after_retention(c."tenant_id", c."entity", c."record_id", c."wanted")
+        OR public.named_parent_emptied(c."tenant_id", c."entity", c."wanted"));--> statement-breakpoint
 ALTER TABLE "meter_readings" FORCE ROW LEVEL SECURITY;--> statement-breakpoint
 ALTER TABLE "tasks" FORCE ROW LEVEL SECURITY;--> statement-breakpoint
 ALTER TABLE "attachment_versions" FORCE ROW LEVEL SECURITY;--> statement-breakpoint

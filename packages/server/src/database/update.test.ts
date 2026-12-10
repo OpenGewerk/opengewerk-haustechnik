@@ -5234,6 +5234,24 @@ describe('the conflicts of what went after its retention, from before 0120', () 
         [tenant.id, newId(), entity, recordId],
       )
 
+    // And one about an answer the device made in the emptied inspection and
+    // the server never took, which names the inspection.
+    const neverMade = newId()
+
+    await admin.query(
+      `insert into sync_conflicts
+         (tenant_id, operation_id, entity, record_id, reason, fields, wanted, seen, found, device_id, recorded_at)
+       values ($1, $2, 'activity_answers', $3, 'record_missing', array['activityId'], $4, $5, $6, 'tablet-a', now())`,
+      [
+        tenant.id,
+        newId(),
+        neverMade,
+        JSON.stringify({ activityId: emptied, remark: 'Tür bei Frau Huber klemmt' }),
+        JSON.stringify({ activityId: null, remark: null }),
+        JSON.stringify({ activityId: null }),
+      ],
+    )
+
     for (const [entity, recordId] of [
       ['activity_answers', answerEmptied],
       ['activities', emptied],
@@ -5270,6 +5288,10 @@ describe('the conflicts of what went after its retention, from before 0120', () 
       [answerKept]: full,
       [untouched]: full,
       [task]: full,
+      [neverMade]: {
+        fields: ['activityId'],
+        wanted: { activityId: emptied, remark: 'Tür bei Frau Huber klemmt' },
+      },
     })
 
     await runMigrations(ownerDatabaseUrl())
@@ -5280,6 +5302,7 @@ describe('the conflicts of what went after its retention, from before 0120', () 
       [answerKept]: full,
       [untouched]: full,
       [task]: none,
+      [neverMade]: none,
     })
     expect(
       (
