@@ -31,6 +31,8 @@ export const signatureDecisionWords = {
   changed:
     'Die Seite hat sich geändert, seit sie unterschrieben wurde. Sie wird neu gezeigt und neu unterschrieben.',
   twice: 'Dieser Vorgang war schon unterschrieben. Diese Unterschrift wurde nicht angenommen.',
+  person:
+    'Das Büro hat diesen Auftrag einer anderen Person gegeben, bevor das Gerät übertragen hat. Die Unterschrift wurde nicht angenommen.',
   reason: (words: string) => `Grund im Büro: ${words}`,
   noted: 'Zur Kenntnis genommen',
   again: 'Neu unterschreiben',
@@ -44,13 +46,19 @@ export function isSignatureConflict(conflict: SyncConflict): boolean {
 }
 
 /** What happened to a signature, by the answer of the server. */
-function whatHappened(conflict: SyncConflict): 'closed' | 'gone' | 'changed' | 'twice' {
+function whatHappened(conflict: SyncConflict): 'closed' | 'gone' | 'changed' | 'twice' | 'person' {
   if (conflict.reason === 'record_missing') {
     return 'gone'
   }
 
   if (conflict.reason === 'changed_elsewhere') {
-    return conflict.fields.includes('pageFingerprint') ? 'changed' : 'twice'
+    // The page changed, the order has another person who finishes it (#118,
+    // #665), or the signature came out of its turn.
+    if (conflict.fields.includes('pageFingerprint')) {
+      return 'changed'
+    }
+
+    return conflict.fields.includes('activityId') ? 'person' : 'twice'
   }
 
   return 'closed'

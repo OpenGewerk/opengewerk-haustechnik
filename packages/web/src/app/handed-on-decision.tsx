@@ -26,6 +26,8 @@ export const handedOnWords = {
   title: 'Nicht mehr auf diesem Gerät',
   reason:
     'Dieses Gerät hält diesen Vorgang nicht mehr, etwa weil das Büro ihn einer anderen Person gegeben oder entfernt hat. Was hier noch nicht übertragen war, hat der Server nicht angenommen.',
+  handedOn:
+    'Das Büro hat diesen Rundgang einer anderen Person gegeben, bevor das Gerät übertragen hat. Was hier noch nicht übertragen war, hat der Server nicht angenommen.',
   noted: 'Zur Kenntnis genommen',
   notDecided: 'Die Entscheidung ließ sich nicht übertragen. Ohne Verbindung geht das nicht.',
 } as const
@@ -34,13 +36,28 @@ export const handedOnWords = {
 const partsOfARound = ['activity_answers', 'activity_signatures'] as const
 
 /**
+ * Whether the server said the round has another person now. It still does
+ * where the device holds the round all the same, as for whoever answers for
+ * it or sees every area, and then the card says so for certain.
+ */
+function saysHandedOn(conflict: SyncConflict): boolean {
+  return (
+    conflict.reason === 'changed_elsewhere' &&
+    conflict.fields.length === 1 &&
+    conflict.fields[0] === 'performerUserId'
+  )
+}
+
+/**
  * Whether the server refused a change because the round has another person
- * now, as it said before 0.11.0, or because the device holds the activity no
- * more: the activity itself missing, or what hangs on it missing its activity.
+ * now, or because the device holds the activity no more: the activity itself
+ * missing, or what hangs on it missing the activity it names. One that names
+ * none, as a removal of an answer already sent, is no part of an activity the
+ * card could name, and stays with the card of the foundation.
  */
 export function isHandedOnConflict(conflict: SyncConflict): boolean {
   if (conflict.reason === 'changed_elsewhere') {
-    return conflict.fields.length === 1 && conflict.fields[0] === 'performerUserId'
+    return saysHandedOn(conflict)
   }
 
   if (conflict.reason !== 'record_missing') {
@@ -51,7 +68,8 @@ export function isHandedOnConflict(conflict: SyncConflict): boolean {
     ? conflict.fields.length === 0
     : (partsOfARound as readonly string[]).includes(conflict.entity) &&
         conflict.fields.length === 1 &&
-        conflict.fields[0] === 'activityId'
+        conflict.fields[0] === 'activityId' &&
+        roundOf(conflict) !== null
 }
 
 /** The round a conflict of that kind is about. */
@@ -90,7 +108,7 @@ export function HandedOnDecision({ conflicts }: { readonly conflicts: readonly S
         round === undefined ? handedOnWords.kind : activityKindLabel[round['kind'] as ActivityKind]
       }
       title={maybeText(round ?? null, 'title') ?? handedOnWords.title}
-      reason={handedOnWords.reason}
+      reason={conflicts.some(saysHandedOn) ? handedOnWords.handedOn : handedOnWords.reason}
     >
       {trouble ? (
         <p role="alert" className="font-semibold text-conflict">
