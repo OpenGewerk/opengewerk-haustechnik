@@ -123,6 +123,22 @@ async function refusalOf(
   return 'written'
 }
 
+/** A record made through its route, whose id the answer gives. */
+async function made(
+  path: string,
+  body: object,
+  method: 'post' | 'patch' = 'post',
+  userId = 'u-duties',
+) {
+  const answer = await http()[method](path).set(testIdentityHeader, by(userId)).send(body)
+
+  if (answer.status >= 300) {
+    throw new Error(`${path}: ${JSON.stringify(answer.body)}`)
+  }
+
+  return answer.body.id as string
+}
+
 /**
  * An inspection at an asset, closed as not performed on a day the owner
  * writes, as for a row from before; with a note in its duty and a document.
@@ -252,21 +268,6 @@ beforeAll(async () => {
 
   app = built.createNestApplication()
   await app.init()
-
-  const made = async (
-    path: string,
-    body: object,
-    method: 'post' | 'patch' = 'post',
-    userId = 'u-duties',
-  ) => {
-    const answer = await http()[method](path).set(testIdentityHeader, by(userId)).send(body)
-
-    if (answer.status >= 300) {
-      throw new Error(`${path}: ${JSON.stringify(answer.body)}`)
-    }
-
-    return answer.body.id as string
-  }
 
   place.property = await made('/properties', {
     name: 'Werkhof Nord',
@@ -1103,25 +1104,33 @@ describe('the conflicts of the sync of what goes after its retention', () => {
   it('keep nothing of a record the server refused at an activity once that activity is emptied', async () => {
     const activity = await closedInspection(place.assetNorth, '2019-05-01', 'Prüfung abgelehnt')
     // Written as the sync writes a create that finds no record, before the emptying.
-    const refused = await database.forTenant({ tenantId: tenant, userId: 'u-site' }, async (tx) => {
-      const { rows } = await tx.execute<{ id: string }>(
-        sql`insert into sync_conflicts
+    const refusedAs = (entity: string) =>
+      database.forTenant({ tenantId: tenant, userId: 'u-site' }, async (tx) => {
+        const { rows } = await tx.execute<{ id: string }>(
+          sql`insert into sync_conflicts
               (tenant_id, operation_id, entity, record_id, reason, fields, wanted, seen, found, device_id, recorded_at)
-            values (${tenant}, ${newId()}, 'activity_answers', ${newId()}, 'record_missing', array['activityId'],
+            values (${tenant}, ${newId()}, ${entity}, ${newId()}, 'record_missing', array['activityId'],
                     ${JSON.stringify({ ...full.wanted, activityId: activity })}::jsonb,
                     ${JSON.stringify({ remark: null, activityId: null })}::jsonb,
                     ${JSON.stringify({ activityId: null })}::jsonb, 'tablet-a', now())
             returning id`,
-      )
+        )
 
-      return rows[0]?.id ?? ''
-    })
+        return rows[0]?.id ?? ''
+      })
+    const refused = await refusedAs('activity_answers')
+    // A task the emptying of its activity does not remove keeps what the device
+    // sent, as a conflict from before this version does.
+    const refusedTask = await refusedAs('tasks')
 
     expect(await keptOf(refused)).toMatchObject({
       wanted: { ...full.wanted, activityId: activity },
     })
     expect((await emptyActivities('u-lead', [activity])).status).toBe(201)
     expect(await keptOf(refused)).toEqual(none)
+    expect(await keptOf(refusedTask)).toMatchObject({
+      wanted: { ...full.wanted, activityId: activity },
+    })
   })
 
   it('keep what they hold when somebody who sees another area confirms an emptying', async () => {
@@ -1139,14 +1148,122 @@ describe('the conflicts of the sync of what goes after its retention', () => {
         await tx.execute(
           sql`select public.record_emptied_after_retention(${tenant}, 'activities', ${north}, '{}', null)`,
         )
+        await tx.execute(
+          sql`select public.conflict_marks_for(${tenant}, 'activities', ${north}, '{}')`,
+        )
 
-        const { rows } = await tx.execute<{ areas: string }>(
-          sql`select coalesce(current_setting('app.all_areas', true), '') as areas`,
+        const { rows } = await tx.execute<{ areas: string; limits: string }>(
+          sql`select coalesce(current_setting('app.all_areas', true), '') as areas,
+                     coalesce(current_setting('app.all_limits', true), '') as limits`,
         )
 
         return rows[0]
       }),
-    ).toEqual({ areas: '' })
+    ).toEqual({ areas: '', limits: '' })
+  })
+
+  it('keep what they hold when somebody who leads within one property confirms an emptying', async () => {
+    // Whoever leads may also be an auditor, limited to one property.
+    const other = await made('/properties', {
+      name: 'Werkhof West',
+      areaId: place.north,
+      street: 'Probeweg 2',
+      postalCode: '68535',
+      city: 'Edingen-Neckarhausen',
+      federalState: 'DE-BW',
+    })
+    const hall = await made(`/properties/${other}/buildings`, {
+      name: 'Halle West',
+      kinds: ['school'],
+    })
+    const asset = await made(`/buildings/${hall}/assets`, {
+      kind: 'probe.elevator',
+      name: 'Aufzug West',
+    })
+    const answerWest = await answerIn(
+      await closedInspection(asset, '2025-05-01', 'Prüfung West bleibt'),
+    )
+    const held = await conflictAbout('activity_answers', answerWest, 'u-site')
+    const old = await closedInspection(
+      place.assetNorth,
+      '2019-05-01',
+      'Prüfung Werkhof Nord geleert',
+    )
+
+    await admin.query(
+      'insert into member_limit_properties (tenant_id, user_id, property_id) values ($1, $2, $3)',
+      [tenant, 'u-lead', place.property],
+    )
+
+    try {
+      expect((await emptyActivities('u-lead', [old])).status).toBe(201)
+    } finally {
+      await admin.query(
+        'delete from member_limit_properties where tenant_id = $1 and user_id = $2',
+        [tenant, 'u-lead'],
+      )
+    }
+
+    expect(await keptOf(held)).toEqual(full)
+  })
+
+  it('say nothing about a record that moved out of the sight of the person, there or gone', async () => {
+    // A hall of the south, with an inspection and its answer, moves to the north.
+    const hall = await made(`/properties/${place.property}/buildings`, {
+      name: 'Halle 3',
+      kinds: ['school'],
+    })
+
+    await made(`/buildings/${hall}`, { ownAreaId: place.south }, 'patch', 'u-lead')
+    const asset = await made(`/buildings/${hall}/assets`, {
+      kind: 'probe.elevator',
+      name: 'Aufzug Halle 3',
+    })
+    const moved = await closedInspection(asset, '2019-05-01', 'Prüfung umgezogen')
+    const answer = await answerIn(moved)
+
+    await made(`/buildings/${hall}`, { ownAreaId: place.north }, 'patch', 'u-lead')
+
+    const marksOf = async (conflict: string) =>
+      (
+        await one<{ sight_marks: string[] }>(
+          'select sight_marks from sync_conflicts where id = $1',
+          [conflict],
+        )
+      ).sight_marks
+
+    // The inspection is there, out of the sight of whoever sees the south.
+    const there = await conflictAbout('activities', moved, 'u-south')
+
+    expect(await marksOf(there)).toEqual(['out_of_sight'])
+
+    expect((await emptyActivities('u-lead', [moved])).status).toBe(201)
+
+    // Its answer went with the emptying, in the area it had as it went.
+    const gone = await conflictAbout('activity_answers', answer, 'u-south')
+
+    expect(await marksOf(gone)).toEqual(['out_of_sight'])
+
+    // Nor a row whose area changed past the change log, as an update of the
+    // owner without its triggers would.
+    const unlogged = await closedInspection(
+      place.assetSouth,
+      '2019-05-01',
+      'Prüfung ohne Protokoll',
+    )
+
+    await admin.query('begin')
+    await admin.query('set local session_replication_role = replica')
+    await admin.query('update activities set area_id = $1 where id = $2', [place.north, unlogged])
+    await admin.query('commit')
+
+    const past = await conflictAbout('activities', unlogged, 'u-south')
+
+    expect(await marksOf(past)).toEqual(['out_of_sight'])
+
+    for (const conflict of [there, gone, past]) {
+      expect(await keptOf(conflict)).toEqual(full)
+    }
   })
 
   it('hand the device the same list for a record out of its sight and an id nobody gave', async () => {
@@ -1190,7 +1307,9 @@ describe('the conflicts of the sync of what goes after its retention', () => {
         .expect(200)
     ).body as Record<string, unknown>[]
     const shownOf = (recordId: string) => {
-      const conflict = listed.find((each) => each['recordId'] === recordId) ?? {}
+      const conflict = listed.find((each) => each['recordId'] === recordId)
+
+      expect(conflict).toBeDefined()
       const {
         id: _id,
         operationId: _operation,
@@ -1199,7 +1318,7 @@ describe('the conflicts of the sync of what goes after its retention', () => {
         createdAt: _created,
         updatedAt: _updated,
         ...rest
-      } = conflict
+      } = conflict ?? {}
 
       return rest
     }

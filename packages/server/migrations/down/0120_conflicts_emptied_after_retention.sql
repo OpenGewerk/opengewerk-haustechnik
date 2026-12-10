@@ -22,4 +22,25 @@ DROP FUNCTION IF EXISTS "emptied_after_retention_kind"(text);--> statement-break
 DROP FUNCTION IF EXISTS "logged_value"(uuid, text, uuid, text);--> statement-breakpoint
 DROP FUNCTION IF EXISTS "logged_as_made"(uuid, text, uuid, text);--> statement-breakpoint
 DROP FUNCTION IF EXISTS "named_record"(jsonb, text);--> statement-breakpoint
-ALTER TABLE "sync_conflicts" DROP COLUMN IF EXISTS "sight_marks";
+ALTER TABLE "sync_conflicts" DROP COLUMN IF EXISTS "sight_marks";--> statement-breakpoint
+DROP INDEX IF EXISTS "sync_conflicts_record_idx";--> statement-breakpoint
+CREATE OR REPLACE FUNCTION "session_limit_properties"() RETURNS uuid[]
+	LANGUAGE sql
+	STABLE
+	SET search_path = pg_catalog, public, pg_temp
+AS $$
+	SELECT CASE WHEN count(*) = 0 THEN NULL ELSE array_agg(l.property_id) END
+	  FROM public.member_limit_properties l
+	 WHERE l.tenant_id = nullif(current_setting('app.tenant_id', true), '')::uuid
+	   AND l.user_id = nullif(current_setting('app.user_id', true), '')
+$$;--> statement-breakpoint
+CREATE OR REPLACE FUNCTION "session_limit_asset_kinds"() RETURNS text[]
+	LANGUAGE sql
+	STABLE
+	SET search_path = pg_catalog, public, pg_temp
+AS $$
+	SELECT CASE WHEN count(*) = 0 THEN NULL ELSE array_agg(l.asset_kind) END
+	  FROM public.member_limit_asset_kinds l
+	 WHERE l.tenant_id = nullif(current_setting('app.tenant_id', true), '')::uuid
+	   AND l.user_id = nullif(current_setting('app.user_id', true), '')
+$$;

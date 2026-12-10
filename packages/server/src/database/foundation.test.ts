@@ -219,6 +219,9 @@ describe('the foundation in this database', () => {
           'pv_modules.pv_modules_on_a_string_of_their_asset',
         ],
         indexes: [
+          // The conflicts about one record, which migration 0120 asks at every
+          // removal after retention.
+          'sync_conflicts.sync_conflicts_record_idx',
           'deadlines.deadlines_duty_idx',
           'deadlines.deadlines_defect_idx',
           'deadlines.deadlines_round_plan_idx',

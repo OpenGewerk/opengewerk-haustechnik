@@ -10,11 +10,14 @@
 -- - Each conflict notes as it is written whether the person who sent it sees
 --   its record (`conflict_marks_for`, in `sight_marks`): `held` where they see
 --   the row, or for a row that went, the area and property the change log
---   wrote as it was made (a version of a document follows its document); for
---   a record that was never made, as one a device made and the server
---   refused, where they see the activity, work order, defect or document the
---   device wanted to hang it on, and then that one is noted with it
---   (`parent:<table>:<id>`). Otherwise `out_of_sight`.
+--   last wrote of it, those it had as it went (a version of a document
+--   follows its document). A row that is there out of their sight, as after
+--   its building moved to another area, is out of it. For a record that was
+--   never made, as one a device made and the server refused, held where they
+--   see the activity, work order, defect or document the device wanted to hang
+--   it on, for the kinds whose emptying removes it with that one, and then
+--   that one is noted with it (`parent:<table>:<id>`). Otherwise
+--   `out_of_sight`.
 -- - Only a held conflict is ever emptied, now and at every later emptying or
 --   run, in the sight of every area (`record_emptied_after_retention`): an
 --   activity or a defect that was emptied; a record the emptying of an
@@ -46,6 +49,34 @@
 -- out, so the device does not learn from it whether a record out of its sight
 -- is there.
 ALTER TABLE "sync_conflicts" ADD COLUMN "sight_marks" text[];--> statement-breakpoint
+-- The limits of an access from outside (0070), which a transaction may set
+-- aside like its areas (`app.all_limits`, as `app.all_areas`): the functions
+-- of this migration do so to ask whether a record is there at all, and put
+-- them back afterwards. Nothing else sets it.
+CREATE OR REPLACE FUNCTION "session_limit_properties"() RETURNS uuid[]
+	LANGUAGE sql
+	STABLE
+	SET search_path = pg_catalog, public, pg_temp
+AS $$
+	SELECT CASE WHEN count(*) = 0 THEN NULL ELSE array_agg(l.property_id) END
+	  FROM public.member_limit_properties l
+	 WHERE l.tenant_id = nullif(current_setting('app.tenant_id', true), '')::uuid
+	   AND l.user_id = nullif(current_setting('app.user_id', true), '')
+	   AND coalesce(current_setting('app.all_limits', true), '') <> 'on'
+$$;--> statement-breakpoint
+CREATE OR REPLACE FUNCTION "session_limit_asset_kinds"() RETURNS text[]
+	LANGUAGE sql
+	STABLE
+	SET search_path = pg_catalog, public, pg_temp
+AS $$
+	SELECT CASE WHEN count(*) = 0 THEN NULL ELSE array_agg(l.asset_kind) END
+	  FROM public.member_limit_asset_kinds l
+	 WHERE l.tenant_id = nullif(current_setting('app.tenant_id', true), '')::uuid
+	   AND l.user_id = nullif(current_setting('app.user_id', true), '')
+	   AND coalesce(current_setting('app.all_limits', true), '') <> 'on'
+$$;--> statement-breakpoint
+-- What a conflict asks quickly: the conflicts about one record.
+CREATE INDEX "sync_conflicts_record_idx" ON "sync_conflicts" USING btree ("tenant_id","entity","record_id");--> statement-breakpoint
 CREATE FUNCTION "named_record"(p_values jsonb, p_field text) RETURNS uuid
 	LANGUAGE sql
 	IMMUTABLE
@@ -65,7 +96,8 @@ AS $$
 	                WHERE e.tenant_id = p_tenant AND e.table_name = p_table AND e.record_id = p_record
 	                  AND e.operation = 'insert' AND (p_column IS NULL OR e.field = p_column))
 $$;--> statement-breakpoint
--- What the change log wrote of a column as the record was made.
+-- What the change log last wrote of a column, as the record was made or
+-- changed: the area a row had as it went, not the one it was made in.
 CREATE FUNCTION "logged_value"(p_tenant uuid, p_table text, p_record uuid, p_column text) RETURNS text
 	LANGUAGE sql
 	STABLE
@@ -74,8 +106,8 @@ AS $$
 	SELECT e.new_value
 	  FROM public.audit_entries e
 	 WHERE e.tenant_id = p_tenant AND e.table_name = p_table AND e.record_id = p_record
-	   AND e.operation = 'insert' AND e.field = p_column
-	 ORDER BY e.sequence
+	   AND e.operation IN ('insert', 'update') AND e.field = p_column
+	 ORDER BY e.sequence DESC
 	 LIMIT 1
 $$;--> statement-breakpoint
 -- The kinds of record of the sync whose conflicts a removal after retention
@@ -99,6 +131,8 @@ CREATE FUNCTION "conflict_marks_for"(p_tenant uuid, p_entity text, p_record uuid
 AS $$
 DECLARE
 	there boolean;
+	areas text;
+	limits text;
 	area text;
 	property text;
 	document text;
@@ -115,20 +149,41 @@ BEGIN
 		RETURN ARRAY['held'];
 	END IF;
 
+	-- A row that is there, out of the sight of the person, is out of it,
+	-- whatever the change log wrote of its area. Asked in every area and
+	-- without the limits of an access, which are put back afterwards.
+	areas := current_setting('app.all_areas', true);
+	limits := current_setting('app.all_limits', true);
+	PERFORM set_config('app.all_areas', 'on', true);
+	PERFORM set_config('app.all_limits', 'on', true);
+	EXECUTE format('SELECT EXISTS (SELECT 1 FROM public.%I WHERE tenant_id = $1 AND id = $2)', p_entity)
+	   INTO there USING p_tenant, p_record;
+	PERFORM set_config('app.all_areas', coalesce(areas, ''), true);
+	PERFORM set_config('app.all_limits', coalesce(limits, ''), true);
+
+	IF there THEN
+		RETURN ARRAY['out_of_sight'];
+	END IF;
+
 	-- Never made: held by the first record it names that the person sees,
-	-- and by that one alone.
+	-- and by that one alone, for the kinds an emptying of that one removes
+	-- (as `named_parent_emptied` asks the conflicts from before the marks).
 	IF NOT public.logged_as_made(p_tenant, p_entity, p_record) THEN
-		IF EXISTS (SELECT 1 FROM public.activities a
-		            WHERE a.tenant_id = p_tenant AND a.id = public.named_record(p_values, 'activityId')) THEN
+		IF p_entity NOT IN ('activities', 'defects', 'tasks', 'meter_readings', 'stock_movements', 'attachment_versions')
+		   AND EXISTS (SELECT 1 FROM public.activities a
+		                WHERE a.tenant_id = p_tenant AND a.id = public.named_record(p_values, 'activityId')) THEN
 			RETURN ARRAY['held', 'parent:activities:' || public.named_record(p_values, 'activityId')];
-		ELSIF EXISTS (SELECT 1 FROM public.work_orders w
-		               WHERE w.tenant_id = p_tenant AND w.id = public.named_record(p_values, 'workOrderId')) THEN
+		ELSIF p_entity NOT IN ('activities', 'defects', 'tasks', 'meter_readings', 'stock_movements', 'attachment_versions')
+		      AND EXISTS (SELECT 1 FROM public.work_orders w
+		                   WHERE w.tenant_id = p_tenant AND w.id = public.named_record(p_values, 'workOrderId')) THEN
 			RETURN ARRAY['held', 'parent:work_orders:' || public.named_record(p_values, 'workOrderId')];
-		ELSIF EXISTS (SELECT 1 FROM public.defects d
-		               WHERE d.tenant_id = p_tenant AND d.id = public.named_record(p_values, 'defectId')) THEN
+		ELSIF p_entity = 'attachments'
+		      AND EXISTS (SELECT 1 FROM public.defects d
+		                   WHERE d.tenant_id = p_tenant AND d.id = public.named_record(p_values, 'defectId')) THEN
 			RETURN ARRAY['held', 'parent:defects:' || public.named_record(p_values, 'defectId')];
-		ELSIF EXISTS (SELECT 1 FROM public.attachments t
-		               WHERE t.tenant_id = p_tenant AND t.id = public.named_record(p_values, 'attachmentId')) THEN
+		ELSIF p_entity = 'attachment_versions'
+		      AND EXISTS (SELECT 1 FROM public.attachments t
+		                   WHERE t.tenant_id = p_tenant AND t.id = public.named_record(p_values, 'attachmentId')) THEN
 			RETURN ARRAY['held', 'parent:attachments:' || public.named_record(p_values, 'attachmentId')];
 		END IF;
 
@@ -207,11 +262,12 @@ AS $$
 $$;--> statement-breakpoint
 -- Whether the record of a held conflict went or was emptied after its
 -- retention (see above), in every area, which it puts back afterwards, as the
--- emptying itself does. The limits of an access from outside are asked as the
--- conflict is written (`conflict_marks_for`), and an emptying is confirmed by
--- whoever leads, who has none:
--- an emptying confirmed by somebody who sees one area asks the held conflicts
--- of others as well, and a row out of their sight is not one that went. For
+-- emptying itself does, and without the limits of an access from outside,
+-- which whoever leads may have beside the role of an auditor: an emptying
+-- confirmed by somebody who sees one area or one property asks the held
+-- conflicts of others as well, and a row out of their sight is not one that
+-- went. Whether the person of a conflict saw its record is asked as it is
+-- written (`conflict_marks_for`). For
 -- a record never made it asks only the record noted with the conflict, which
 -- its person saw. `p_marks` is what the conflict noted; null for one from
 -- before them.
@@ -226,12 +282,14 @@ DECLARE
 	there boolean := false;
 	emptied boolean := false;
 	areas text := current_setting('app.all_areas', true);
+	limits text := current_setting('app.all_limits', true);
 BEGIN
 	IF NOT public.emptied_after_retention_kind(p_entity) THEN
 		RETURN false;
 	END IF;
 
 	PERFORM set_config('app.all_areas', 'on', true);
+	PERFORM set_config('app.all_limits', 'on', true);
 
 	EXECUTE format('SELECT EXISTS (SELECT 1 FROM public.%I WHERE tenant_id = $1 AND id = $2)', p_entity)
 	   INTO there USING p_tenant, p_record;
@@ -290,6 +348,7 @@ BEGIN
 		    AND public.logged_as_made(p_tenant, p_entity, p_record, 'booked_by'));
 
 	PERFORM set_config('app.all_areas', coalesce(areas, ''), true);
+	PERFORM set_config('app.all_limits', coalesce(limits, ''), true);
 
 	RETURN emptied;
 END;
