@@ -117,7 +117,7 @@ Anhang B nennt jedes Feld der Datenbank, das auf eine Person zeigt. Dieser Absch
 - **Zusage:** Jede Person sieht unter „Konto“ die Geräte, auf denen sie angemeldet ist, und meldet sie dort ab. Die Geräte eines anderen Kontos sieht sie nicht und meldet sie nicht ab. [K3, B42, B43]
 - Die Leitung sieht unter „Zugänge“, auf welchen Geräten eine Person bei diesem Betreiber angemeldet ist, seit wann und bis wann, und kann ein Gerät abmelden. [K9, B49]
 - Jede Anmeldung bei einem Betreiber und jede Abmeldung steht als Zeile fest: wer, welches Gerät, Beginn, Ende, Weg der Anmeldung. Diese Zeilen stehen auch im Änderungsprotokoll. [K9, B45]
-- Ein Konflikt beim Abgleich hält das Gerät und die Person, deren Änderung es war. Nur diese Person sieht ihn und entscheidet ihn, auf einem geteilten Gerät also nicht die nächste, die sich dort anmeldet, und die Werte darin nur, solange sie den Datensatz sieht. [K9]
+- Ein Konflikt beim Abgleich hält das Gerät und die Person, deren Änderung es war. Nur diese Person sieht ihn und entscheidet ihn, auf einem geteilten Gerät also nicht die nächste, die sich dort anmeldet, und die Werte darin nur, solange sie den Datensatz sieht. Geht der Datensatz nach Ablauf seiner Aufbewahrung, wird er geleert oder vergisst der Lauf die Person daran, behält auch der Konflikt keinen seiner Werte, sofern die Person den Datensatz sah, als der Konflikt entstand; sonst behält er nur, was ihr Gerät geschickt hat. [K9]
 - Die Liste „Zugänge“ zeigt je Person die Rollen, ob sie gesperrt ist, wann sie zuletzt bei diesem Betreiber angemeldet war, ob ein zweiter Faktor eingerichtet ist und ob es einen Passkey gibt. [K7, B48]
 
 ### 3.4 Zuständigkeit und Zuteilung

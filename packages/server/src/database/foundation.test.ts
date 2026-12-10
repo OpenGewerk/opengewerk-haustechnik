@@ -100,8 +100,14 @@ describe('the foundation in this database', () => {
           ...['inverters', 'pv_strings'].map((table) => `${table}.structure_follows_deletion`),
           // A role of the operator's own neither leads nor holds a right of the Leitung (#534).
           'tenant_roles.tenant_roles_lead_alone',
+          // A conflict that comes about a record gone after its retention
+          // keeps nothing of it (GHSA-98cv-mr3p-h5p6, migration 0120).
+          'sync_conflicts.conflicts_of_emptied_records_kept_empty',
         ],
         columns: [
+          // Whether the person of a conflict saw its record (GHSA-98cv-mr3p-h5p6,
+          // migration 0120), beside the marks of the foundation and never handed out.
+          'sync_conflicts.sight_marks',
           'deadlines.duty_id',
           'deadlines.defect_id',
           'deadlines.round_plan_id',
@@ -213,6 +219,9 @@ describe('the foundation in this database', () => {
           'pv_modules.pv_modules_on_a_string_of_their_asset',
         ],
         indexes: [
+          // The conflicts about one record, which migration 0120 asks at every
+          // removal after retention.
+          'sync_conflicts.sync_conflicts_record_idx',
           'deadlines.deadlines_duty_idx',
           'deadlines.deadlines_defect_idx',
           'deadlines.deadlines_round_plan_idx',

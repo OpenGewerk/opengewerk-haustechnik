@@ -767,3 +767,80 @@ describe('the retention of an evidence (#340)', () => {
     ).rejects.toMatchObject({ code: 'HT009' })
   })
 })
+
+/**
+ * The conflicts of the sync about the activity of an evidence emptied and
+ * what the emptying removed of it (GHSA-98cv-mr3p-h5p6): they keep nothing of
+ * them, those from before and those that come after.
+ */
+describe('the conflicts of the sync about an evidence emptied', () => {
+  it('keep nothing of its activity and its answers', async () => {
+    const { rows: started } = await admin.query<{ id: string }>(
+      `insert into activities (tenant_id, property_id, area_id, asset_id, kind, title, status,
+                               closing_reason, responsible_user_id, ended_on)
+       select tenant_id, property_id, area_id, asset_id, 'inspection', 'Prüfung Konflikte', 'not_performed',
+              'Anlage außer Betrieb, Herr Maier informiert.', 'u-duties', '2020-03-14'
+         from duties where id = $1
+       returning id`,
+      [duty.years],
+    )
+    const activity = started[0]?.id ?? ''
+    const { rows: given } = await admin.query<{ id: string }>(
+      `insert into activity_answers (tenant_id, property_id, area_id, activity_id, field_key, result, remark)
+       select tenant_id, property_id, area_id, id, 'door', 'not_ok', 'Tür bei Frau Huber schleift'
+         from activities where id = $1
+       returning id`,
+      [activity],
+    )
+    const answer = given[0]?.id ?? ''
+    const number = nextEvidenceNumber()
+    const state = {
+      ...leastState(number, '2020-03-14' as IsoDate, 'without_defects'),
+      retention: retainedYears(1),
+    }
+    const { rows: written } = await admin.query<{ id: string }>(
+      `insert into evidence (tenant_id, property_id, area_id, duty_id, activity_id, performed_on, result, number,
+                             origin, examiner, examiner_organisation, written_by, state, fingerprint)
+       select tenant_id, property_id, area_id, id, $2, '2020-03-14', 'without_defects', $3, 'report',
+              'Erika Muster', 'Prüfstelle Süd', 'u-duties', $4, $5
+         from duties where id = $1
+       returning id`,
+      [duty.years, activity, number, JSON.stringify(state), stateFingerprint(state)],
+    )
+    const conflictAbout = async (entity: string, recordId: string) =>
+      (
+        await admin.query<{ id: string }>(
+          `insert into sync_conflicts
+             (tenant_id, operation_id, entity, record_id, reason, fields, wanted, seen, found, device_id, recorded_at)
+           values ($1, $2, $3, $4, 'changed_elsewhere', array['remark'], '{"remark": "Tür bei Frau Huber klemmt"}',
+                   '{"remark": "Tür bei Frau Huber schleift"}', '{"remark": "Tür ersetzt"}', 'tablet-a', now())
+           returning id`,
+          [tenant, newId(), entity, recordId],
+        )
+      ).rows[0]?.id ?? ''
+    const keptOf = async (conflictId: string) =>
+      (
+        await admin.query('select fields, wanted, seen, found from sync_conflicts where id = $1', [
+          conflictId,
+        ])
+      ).rows[0]
+    const ofActivity = await conflictAbout('activities', activity)
+    const ofAnswer = await conflictAbout('activity_answers', answer)
+
+    await http()
+      .post('/settings/evidence-retention/emptyings')
+      .set(testIdentityHeader, by('u-lead'))
+      .send({ evidenceIds: [written[0]?.id] })
+      .expect(201)
+
+    const none = { fields: [], wanted: {}, seen: {}, found: {} }
+
+    expect(await keptOf(ofActivity)).toEqual(none)
+    expect(await keptOf(ofAnswer)).toEqual(none)
+    expect(
+      (await admin.query('select count(*)::int as n from activity_answers where id = $1', [answer]))
+        .rows[0],
+    ).toEqual({ n: 0 })
+    expect(await keptOf(await conflictAbout('activity_answers', answer))).toEqual(none)
+  })
+})

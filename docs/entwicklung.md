@@ -29,7 +29,7 @@ pnpm run test
 
 Die Prüfungen laufen über Turborepo und damit über alle Pakete, die des Fundaments eingeschlossen; dieselben Schritte laufen in der CI. `pnpm run check:toolchain` vergleicht die Fassungen der Werkzeuge mit denen des Fundaments, dazu die der Abhängigkeiten, die ein Paket hier und ein Paket des Fundaments beide laden. Warum das Repository so aufgebaut ist, steht in [ADR 0001](adr/0001-stack-und-fundament.md).
 
-Ein Teil der Tests braucht ein PostgreSQL 18 und leert es vor jedem Lauf. Dafür gibt es eine eigene Testdatenbank auf Port 5434, die `docker/compose.test.yaml` startet. `pnpm run test` an der Wurzel richtet jedes Paket auf sie aus, auch die des Fundaments, die sonst die Testdatenbank ihres eigenen Repositorys suchen. Einzelne Pakete also über die Wurzel prüfen, `pnpm run test --filter=<paket>`, oder `DATABASE_URL` selbst setzen. Der Name der Datenbank muss auf `_test` enden, sonst lehnen die Tests sie ab.
+Ein Teil der Tests braucht ein PostgreSQL 19 und leert es vor jedem Lauf. Dafür gibt es eine eigene Testdatenbank auf Port 5434, die `docker/compose.test.yaml` startet. `pnpm run test` an der Wurzel richtet jedes Paket auf sie aus, auch die des Fundaments, die sonst die Testdatenbank ihres eigenen Repositorys suchen. Einzelne Pakete also über die Wurzel prüfen, `pnpm run test --filter=<paket>`, oder `DATABASE_URL` selbst setzen. Der Name der Datenbank muss auf `_test` enden, sonst lehnen die Tests sie ab.
 
 | Paket | Inhalt |
 | --- | --- |
@@ -119,7 +119,7 @@ PREVIEW_ROLE=technician PREVIEW_AREA=Nord pnpm run preview
 Die Datenbank liest die Vorschau aus `PREVIEW_DATABASE_URL` und nie aus `DATABASE_URL`, ihr Name endet auf `_preview`, und sie liegt auf diesem Rechner; der Port kommt aus `PREVIEW_PORT`. Die Vorschau steht unter `packages/server/src/preview/` und kommt weder in `dist` noch in das Abbild. Gegen sie läuft auch die Prüfung "Breiten und Auflösungen", die jede Seite beider Einstiege bei jeder Breite von 320 bis 3840 Pixeln hell und dunkel misst:
 
 ```bash
-docker run -d --rm --name widths-browser -p 127.0.0.1:3998:3000 -e TOKEN=probe -e TIMEOUT=1800000 ghcr.io/browserless/chromium:v2.64.4@sha256:cee2fee0b7c92dfb70f0ab0738801a358b8548e5fdb954d5ca9315e459d11a71
+docker run -d --rm --name widths-browser -p 127.0.0.1:3998:3000 -e TOKEN=probe -e TIMEOUT=1800000 ghcr.io/browserless/chromium:v2.65.0@sha256:784631e25cb9648655e7d559c22be917e7e849db496b0f1761520522be2a9208
 WIDTHS_BROWSER="ws://127.0.0.1:3998?token=probe" WIDTHS_ADDRESS=http://host.docker.internal:23800 pnpm --filter @opengewerk/haustechnik-web run widths
 ```
 

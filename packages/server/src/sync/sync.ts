@@ -5,11 +5,12 @@ import {
   recordRulesCheck,
   type ServerSync,
   serverSync,
+  sightOver,
   type SyncCheck,
   type SyncCheckContext,
   syncTables,
 } from '@opengewerk/platform-server'
-import { and, eq, getTableColumns, isNotNull, isNull, or } from 'drizzle-orm'
+import { and, eq, getTableColumns, getTableName, isNotNull, isNull, or } from 'drizzle-orm'
 import type { PgColumn } from 'drizzle-orm/pg-core'
 
 import { assignNumber } from '../database/number-ranges.js'
@@ -97,11 +98,17 @@ const versionFile: Check = attachmentVersionFiles([versionsOnAPlace()])
  * with a right of its own (`readable`), which a place of the sync does not
  * ask, so its files are not named from here; whoever lays one of them over
  * another document sends the file again.
+ *
+ * Only a version the device holds, of a document it holds (GHSA-m49h-rvxr-5rh4):
+ * a hash read anywhere opens no file of a document the device was never
+ * handed, and is answered as one never stored. The sight is asked by the id
+ * of no record (`sightOver`), so a record made in the same transmission does
+ * not take it off.
  */
 function versionsOnAPlace(): FilePlace {
   const { attachments, attachmentVersions: versions } = schema
 
-  return async (tx, sha256) => {
+  return async (tx, sha256, sight) => {
     const [named] = await tx
       .select({ id: versions.id })
       .from(versions)
@@ -114,6 +121,8 @@ function versionsOnAPlace(): FilePlace {
           isNull(attachments.deletedAt),
           isNotNull(attachments.propertyId),
           or(eq(versions.sha256, sha256), eq(versions.previewSha256, sha256)),
+          sightOver(sight, getTableName(attachments)),
+          sightOver(sight, getTableName(versions)),
         ),
       )
       .limit(1)

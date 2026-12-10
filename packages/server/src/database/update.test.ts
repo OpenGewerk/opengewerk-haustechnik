@@ -5152,3 +5152,165 @@ describe('the database of the foundation 0.8.0 from 0117', () => {
     expect(await functionNames(admin)).not.toContain('session_fits_its_credentials')
   })
 })
+
+/**
+ * The conflicts of the sync about what went after its retention
+ * (GHSA-98cv-mr3p-h5p6). An emptying before 0120 left them standing with
+ * the values of the records it removed; the update empties them as the owner,
+ * and leaves every other conflict as it is.
+ */
+describe('the conflicts of what went after its retention, from before 0120', () => {
+  /** The migrations an installation carried before 0120. */
+  const before = 120
+
+  it('are emptied by the update, and those of every other record stay', async () => {
+    await runMigrations(ownerDatabaseUrl(), kept(migrationsFolderUpTo(before)))
+
+    const tenant = { id: newId<'tenant'>() }
+
+    await admin.query('insert into tenants (id, name) values ($1, $2)', [
+      tenant.id,
+      'Wohnbau Nord eG',
+    ])
+    await members(tenant, { 'user-lead': { roles: ['management'] } })
+
+    const { rows: made } = await admin.query<{ id: string; area_id: string }>(
+      `insert into properties (tenant_id, area_id, name, street, postal_code, city, federal_state)
+       select $1, id, 'Schulzentrum', 'Musterweg 1', '00001', 'Beispielstadt', 'DE-BW'
+         from areas where tenant_id = $1
+       returning id, area_id`,
+      [tenant.id],
+    )
+    const property = made[0]
+    const { rows: built } = await admin.query<{ id: string }>(
+      `insert into buildings (tenant_id, property_id, area_id, name, kinds)
+       values ($1, $2, $3, 'Schulhaus', '{school}') returning id`,
+      [tenant.id, property?.id, property?.area_id],
+    )
+    const { rows: stood } = await admin.query<{ id: string }>(
+      `insert into assets (tenant_id, property_id, area_id, building_id, kind, name)
+       values ($1, $2, $3, $4, 'probe.elevator', 'Aufzug') returning id`,
+      [tenant.id, property?.id, property?.area_id, built[0]?.id],
+    )
+    // Two inspections that ended in 2019, an answer in each; the first is emptied.
+    const inspection = async () =>
+      (
+        await admin.query<{ id: string }>(
+          `insert into activities (tenant_id, property_id, area_id, asset_id, kind, title, status,
+                                   closing_reason, responsible_user_id, ended_on)
+           values ($1, $2, $3, $4, 'inspection', 'Sichtkontrolle', 'not_performed',
+                   'Anlage außer Betrieb, Herr Maier informiert.', 'user-lead', '2019-05-01')
+           returning id`,
+          [tenant.id, property?.id, property?.area_id, stood[0]?.id],
+        )
+      ).rows[0]?.id as string
+    const answered = async (activityId: string) =>
+      (
+        await admin.query<{ id: string }>(
+          `insert into activity_answers (tenant_id, property_id, area_id, activity_id, field_key, result, remark)
+           values ($1, $2, $3, $4, 'door', 'not_ok', 'Tür bei Frau Huber schleift') returning id`,
+          [tenant.id, property?.id, property?.area_id, activityId],
+        )
+      ).rows[0]?.id as string
+    const emptied = await inspection()
+    const untouched = await inspection()
+    const answerEmptied = await answered(emptied)
+    const answerKept = await answered(untouched)
+    // A task done in 2020, removed by the pass before the update.
+    const { rows: tasks } = await admin.query<{ id: string }>(
+      `insert into tasks (tenant_id, property_id, area_id, title, due_on, assignee_user_id, status, done_on)
+       values ($1, $2, $3, 'Schlüssel bei Frau Huber holen', '2020-01-01', 'user-lead', 'done', '2020-05-01')
+       returning id`,
+      [tenant.id, property?.id, property?.area_id],
+    )
+    const task = tasks[0]?.id as string
+    const conflictAbout = (entity: string, recordId: string) =>
+      admin.query(
+        `insert into sync_conflicts
+           (tenant_id, operation_id, entity, record_id, reason, fields, wanted, seen, found, device_id, recorded_at)
+         values ($1, $2, $3, $4, 'changed_elsewhere', array['remark'],
+                 '{"remark": "Tür bei Frau Huber klemmt"}', '{"remark": "Tür bei Frau Huber schleift"}',
+                 '{"remark": "Tür ersetzt"}', 'tablet-a', now())`,
+        [tenant.id, newId(), entity, recordId],
+      )
+
+    // And one about an answer the device made in the emptied inspection and
+    // the server never took, which names the inspection.
+    const neverMade = newId()
+
+    await admin.query(
+      `insert into sync_conflicts
+         (tenant_id, operation_id, entity, record_id, reason, fields, wanted, seen, found, device_id, recorded_at)
+       values ($1, $2, 'activity_answers', $3, 'record_missing', array['activityId'], $4, $5, $6, 'tablet-a', now())`,
+      [
+        tenant.id,
+        newId(),
+        neverMade,
+        JSON.stringify({ activityId: emptied, remark: 'Tür bei Frau Huber klemmt' }),
+        JSON.stringify({ activityId: null, remark: null }),
+        JSON.stringify({ activityId: null }),
+      ],
+    )
+
+    for (const [entity, recordId] of [
+      ['activity_answers', answerEmptied],
+      ['activities', emptied],
+      ['activity_answers', answerKept],
+      ['activities', untouched],
+      ['tasks', task],
+    ] as const) {
+      await conflictAbout(entity, recordId)
+    }
+
+    await admin.query(
+      `insert into activity_emptyings (tenant_id, property_id, area_id, activity_id, confirmed_by)
+       values ($1, $2, $3, $4, 'user-lead')`,
+      [tenant.id, property?.id, property?.area_id, emptied],
+    )
+    await admin.query('delete from tasks where id = $1', [task])
+
+    // Before the update, all five still hold their values.
+    const valuesOf = async () =>
+      Object.fromEntries(
+        (
+          await admin.query<{ record_id: string; fields: string[]; wanted: object }>(
+            'select record_id, fields, wanted from sync_conflicts where tenant_id = $1',
+            [tenant.id],
+          )
+        ).rows.map((row) => [row.record_id, { fields: row.fields, wanted: row.wanted }]),
+      )
+    const full = { fields: ['remark'], wanted: { remark: 'Tür bei Frau Huber klemmt' } }
+    const none = { fields: [], wanted: {} }
+
+    expect(await valuesOf()).toEqual({
+      [answerEmptied]: full,
+      [emptied]: full,
+      [answerKept]: full,
+      [untouched]: full,
+      [task]: full,
+      [neverMade]: {
+        fields: ['activityId'],
+        wanted: { activityId: emptied, remark: 'Tür bei Frau Huber klemmt' },
+      },
+    })
+
+    await runMigrations(ownerDatabaseUrl())
+
+    expect(await valuesOf()).toEqual({
+      [answerEmptied]: none,
+      [emptied]: none,
+      [answerKept]: full,
+      [untouched]: full,
+      [task]: none,
+      [neverMade]: none,
+    })
+    expect(
+      (
+        await admin.query(
+          `select seen, found from sync_conflicts where tenant_id = $1 and record_id = $2`,
+          [tenant.id, answerEmptied],
+        )
+      ).rows,
+    ).toEqual([{ seen: {}, found: {} }])
+  })
+})
