@@ -263,11 +263,30 @@ describe('the statutory public holidays of a plan (#200)', () => {
     await waitFor(() => {
       expect(written).toHaveLength(1)
     })
-    expect(written[0]).toMatchObject({
+    // Only what changed goes out (#671).
+    expect(written[0]).toEqual({
       method: 'PATCH',
       path: `/round-plans/${daily.id}`,
       body: { skipHolidays: true },
     })
+  })
+
+  it('sends nothing where nothing in the plan changed (#671)', async () => {
+    answerToWrite = () => ({
+      status: 400,
+      body: { message: 'Es fehlt, was am Plan geändert werden soll.' },
+    })
+    signedIn('site_management', withHolidays)
+    await mountOffice(`/rundgaenge/plaene/${daily.id}`, server, everything)
+    await screen.findByRole('button', { name: 'Speichern' })
+
+    press('Speichern')
+    await act(async () => {
+      await Promise.resolve()
+    })
+
+    expect(written).toEqual([])
+    expect(screen.queryByText('Es fehlt, was am Plan geändert werden soll.')).toBeNull()
   })
 
   it('are not offered where the catalogue holds none for the state of the property', async () => {
@@ -277,7 +296,10 @@ describe('the statutory public holidays of a plan (#200)', () => {
     const mounted = await mountOffice(`/rundgaenge/plaene/${daily.id}`, server, everything)
 
     // Offered in Baden-Württemberg, so the catalogue is on the device; then the property moves.
-    await screen.findByRole('checkbox', { name: /Gesetzliche Feiertage auslassen/ })
+    // Ticked before it moves: not sent while it is not offered, and sent once it is again (#671).
+    fireEvent.click(
+      await screen.findByRole('checkbox', { name: /Gesetzliche Feiertage auslassen/ }),
+    )
     server.put('properties', { ...station, federalState: 'DE-HE' })
     await act(async () => {
       await mounted.client.synchronise()
@@ -286,11 +308,25 @@ describe('the statutory public holidays of a plan (#200)', () => {
       expect(screen.queryByRole('checkbox', { name: /Gesetzliche Feiertage auslassen/ })).toBeNull()
     })
 
+    // Something to send: a plan where nothing changed sends nothing (#671).
+    type('Vorlauf', '2')
     press('Speichern')
     await waitFor(() => {
       expect(written).toHaveLength(1)
     })
     expect(written[0]?.body).not.toHaveProperty('skipHolidays')
+
+    server.put('properties', station)
+    await act(async () => {
+      await mounted.client.synchronise()
+    })
+    await screen.findByRole('checkbox', { name: /Gesetzliche Feiertage auslassen/ })
+    await screen.findByRole('button', { name: 'Speichern' })
+    press('Speichern')
+    await waitFor(() => {
+      expect(written).toHaveLength(2)
+    })
+    expect(written[1]?.body).toEqual({ skipHolidays: true })
   })
 })
 
@@ -571,6 +607,36 @@ describe('a plan that runs', () => {
       { method: 'PATCH', path: `/round-plans/${daily.id}`, body: { resting: true } },
       { method: 'PATCH', path: `/round-plans/${daily.id}`, body: { endsOn: addDays(on, 3) } },
     ])
+  })
+
+  it('keeps an end once set when the calendar changes after it (#671)', async () => {
+    answerToWrite = () => ({ status: 200, body: { id: daily.id } })
+    await mountOffice(`/rundgaenge/plaene/${daily.id}`, server, everything)
+    await screen.findByRole('button', { name: 'Speichern' })
+
+    press('Beenden')
+
+    const dialog = await screen.findByRole('dialog', { name: 'Plan beenden' })
+
+    fireEvent.change(within(dialog).getByLabelText('Letzter Durchgang am'), {
+      target: { value: addDays(on, 3) },
+    })
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Beenden' }))
+    await waitFor(() => {
+      expect(written).toHaveLength(1)
+    })
+
+    await screen.findByRole('button', { name: 'Speichern' })
+    // The form shows the end it was given.
+    expect((screen.getByLabelText(/^Bis/) as HTMLInputElement).value).toBe(addDays(on, 3))
+    type('Vorlauf', '2')
+    press('Speichern')
+    await waitFor(() => {
+      expect(written).toHaveLength(2)
+    })
+    expect(written[1]?.body).toMatchObject({ rhythm: 'daily', leadDays: 2 })
+    expect(written[1]?.body).not.toHaveProperty('endsOn')
+    expect(written[1]?.body).not.toHaveProperty('startsOn')
   })
 
   it('removes a plan entered by mistake after asking, and goes back to the plans (#320)', async () => {

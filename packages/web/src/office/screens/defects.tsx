@@ -103,6 +103,7 @@ import { NarrowedToBuilding } from '../narrowed-to-building.js'
 import { RegisterFilter } from '../register-filter.js'
 import { asTableAddress } from '../table-address.js'
 import { workOrderPlaces, workOrderStartSearch } from '../work-order-addresses.js'
+import { changedFields } from '../../app/changed-fields.js'
 
 export const defectWords = {
   // A defect whose content went after the end of its retention (#412), the board
@@ -1113,6 +1114,12 @@ function KeepForm({
   const [description, setDescription] = useState(defect.description)
   const [defectClass, setDefectClass] = useState(defect.defectClass ?? '')
   const [dueOn, setDueOn] = useState(defect.dueOn ?? '')
+  // The defect as the dialog opened with it: what it sends is what differs (#671).
+  const [opened] = useState(() => ({
+    description: defect.description.trim(),
+    defectClass: defect.defectClass ?? null,
+    dueOn: defect.dueOn ?? null,
+  }))
   const [problems, setProblems] = useState<Readonly<Record<string, string>>>({})
   const [trouble, setTrouble] = useState<string | null>(null)
   const [working, setWorking] = useState(false)
@@ -1133,10 +1140,20 @@ function KeepForm({
       return
     }
 
+    // A class and its day go together: a class sent alone takes the default
+    // day of its class on the server, and the day the dialog shows is kept.
+    const changes = changedFields(values, opened, [['defectClass', 'dueOn']])
+
+    if (Object.keys(changes).length === 0) {
+      onDone()
+
+      return
+    }
+
     setWorking(true)
 
     try {
-      const result = await askAt(client, 'PATCH', `/defects/${defect.id}`, defect.id, values)
+      const result = await askAt(client, 'PATCH', `/defects/${defect.id}`, defect.id, changes)
 
       if (result.outcome === 'refused') {
         setTrouble(refusalFor(result))
