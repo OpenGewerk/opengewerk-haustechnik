@@ -61,11 +61,14 @@ das Gebäude an. Liegenschaft, Gebäude und Geschoss stehen deshalb in jeder Zei
 | Kürzel des Gebäudes | | Kürzel, Gebäudekürzel, Gebäude-Nr., Gebäudenummer | höchstens 20 Zeichen |
 | Gebäudeart | | Gebäudearten, Art des Gebäudes | eine Gebäudeart, mehrere durch Semikolon getrennt; sonst gilt die Wahl im ersten Schritt |
 | Baujahr des Gebäudes | | Baujahr | Jahr, vierstellig |
+| Brutto-Grundfläche des Gebäudes | | BGF, Brutto-Grundfläche, Bruttogrundfläche | Quadratmeter nach DIN 277, etwa 1.480 oder 1480,25; eine Einheit dahinter darf stehen |
+| Nettoraumfläche des Gebäudes | | NRF, Nettoraumfläche, Netto-Raumfläche, NRF Gebäude | Quadratmeter nach DIN 277, der Bezug für den Verbrauch je m² |
 | Geschoss | | Etage, Stockwerk | Bezeichnung des Geschosses |
 | Ebene | | Geschossnummer, Ebene als Zahl | ganze Zahl, 0 ist das Erdgeschoss |
 | Raumnummer | | Raum-Nr., Raumnr, Raum Nr, Raum | höchstens 30 Zeichen |
 | Raumbezeichnung | | Raumname, Bezeichnung des Raums | höchstens 120 Zeichen |
 | Nutzung | | Raumnutzung, Nutzungsart | höchstens 120 Zeichen |
+| Fläche des Raums | | Fläche, Fläche m², Raumfläche, Fläche (m²) | Quadratmeter, etwa 38,2; eine Zeile mit Fläche nennt ihren Raum mit Nummer oder Bezeichnung |
 
 Was dabei gilt:
 

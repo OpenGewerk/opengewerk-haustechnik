@@ -3,7 +3,6 @@ import { addMonths, type IsoDate } from '@opengewerk/platform-domain'
 import type { MeterUnit } from './meter.js'
 import {
   type ConsumptionInput,
-  consumptionByKeyDate,
   meterFigure,
   meterRestsOn,
   outlierDefaults,
@@ -89,16 +88,17 @@ export function outlierOf(
     return null
   }
 
-  const consumptions = consumptionByKeyDate(input)
-  // A period counts where it was consumed, without a replacement of its meter and without a rest.
-  // Its days are those between the two readings, which its consumption is
-  // read over, not those between their key dates: a reading taken a few
-  // weeks before its key date would otherwise count the wrong days.
+  const factorOfTheMeter = input.conversionFactor ?? 1
+  // A period counts without a replacement of its meter and without a rest.
+  // Its days and its consumption are those between the two readings, not
+  // between their key dates: a reading taken a few weeks before its key date
+  // would otherwise count the wrong days, and a rest between the key dates
+  // that is not between the readings would hide what was consumed. Without a
+  // replacement, the consumption is the difference of the two readings.
   const usual = (from: (typeof readings)[number], to: (typeof readings)[number]) => {
-    const consumption = consumptions.get(to.keyDate)
     const days = daysFrom(from.readOn, to.readOn)
 
-    if (consumption?.kind !== 'consumed' || days.length === 0) {
+    if (days.length === 0) {
       return null
     }
 
@@ -111,7 +111,7 @@ export function outlierOf(
       return null
     }
 
-    return { milli: consumption.milli, days: days.length }
+    return { milli: (to.valueMilli - from.valueMilli) * factorOfTheMeter, days: days.length }
   }
 
   const latest = usual(before, last)

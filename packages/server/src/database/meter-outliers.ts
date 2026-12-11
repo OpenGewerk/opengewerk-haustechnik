@@ -10,7 +10,7 @@ import {
   validReadings,
 } from '@opengewerk/haustechnik-domain'
 import type { TenantTransaction } from '@opengewerk/platform-server'
-import { and, gte, inArray, isNotNull, isNull, sql } from 'drizzle-orm'
+import { and, gte, inArray, isNotNull, isNull, or, sql } from 'drizzle-orm'
 
 import { dayInGermany } from '../today.js'
 import { heldOf, operatorKeyDay } from './meter-standing.js'
@@ -49,7 +49,8 @@ export async function recordMeterOutliers(tx: TenantTransaction, now: Date): Pro
   const recent = await tx
     .selectDistinct({ assetId: meterReadings.assetId })
     .from(meterReadings)
-    .where(and(gte(meterReadings.createdAt, since), isNull(meterReadings.deletedAt)))
+    // A reading taken away lately counts as well, as when a round is opened again.
+    .where(or(gte(meterReadings.createdAt, since), gte(meterReadings.deletedAt, since)))
   const changed = [
     ...(await tx
       .select({ assetId: meterPoints.assetId })
@@ -95,20 +96,30 @@ export async function recordMeterOutliers(tx: TenantTransaction, now: Date): Pro
       conversionFactor: held.point?.conversionFactor ?? null,
     }
     const factor = outlierFactorOf(held.point)
-    const found = outlierOf(input, factor)
-    // A period long past is no hint, as when a history is taken over from a
-    // list: what it found is told only while it can still be acted on.
-    const recentEnough = (keyDate: IsoDate) => keyDate >= earliest
+    // Every key date of the last two months, not only the last: a smaller
+    // multiple can make an earlier one an outlier. A period long past is no
+    // hint, as when a history is taken over from a list: what it found is
+    // told only while it can still be acted on.
+    const recentKeyDates = [
+      ...new Set(
+        input.readings
+          .map((reading) => reading.keyDate as IsoDate)
+          .filter((keyDate) => keyDate >= earliest),
+      ),
+    ]
 
-    // A figure the hint cannot keep, a consumption times a large factor of a
-    // transformer, is no hint: the pass of every other deadline goes on.
-    if (
-      found !== null &&
-      recentEnough(found.keyDate) &&
-      [found.milli, found.perDayMilli, found.meanPerDayMilli].every(
-        (figure) => figure >= 0 && figure <= meterLimits.valueMilli,
-      )
-    ) {
+    for (const found of recentKeyDates.map((keyDate) => outlierOf(input, factor, keyDate))) {
+      // A figure the hint cannot keep, a consumption times a large factor of a
+      // transformer, is no hint: the pass of every other deadline goes on.
+      if (
+        found === null ||
+        ![found.milli, found.perDayMilli, found.meanPerDayMilli].every(
+          (figure) => figure >= 0 && figure <= meterLimits.valueMilli,
+        )
+      ) {
+        continue
+      }
+
       await tx
         .insert(meterOutliers)
         .values({

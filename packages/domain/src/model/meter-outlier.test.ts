@@ -154,6 +154,32 @@ describe('the days of a period (#651)', () => {
   })
 })
 
+describe('a rest of a period (#651)', () => {
+  it('counts where it lies between the readings, not where it lies between their key dates', () => {
+    const at = (keyDate: string, readOn: string, valueMilli: number) => ({
+      keyDate: day(keyDate),
+      readOn: day(readOn),
+      valueMilli,
+    })
+    // About a thousandth a day, then 4 a day from the 10th to the 31st of
+    // August; the rest in September lies between the key dates of that
+    // period, not between its readings.
+    const readings = [
+      at('2026-02-01', '2026-02-01', 0),
+      at('2026-03-01', '2026-03-01', 28_000),
+      at('2026-04-01', '2026-04-01', 59_000),
+      at('2026-05-01', '2026-05-01', 89_000),
+      at('2026-06-01', '2026-06-01', 120_000),
+      at('2026-07-01', '2026-07-01', 150_000),
+      at('2026-09-01', '2026-08-10', 190_000),
+      at('2026-10-01', '2026-08-31', 274_000),
+    ]
+    const rest = { startsOn: day('2026-09-01'), endsOn: day('2026-09-30') }
+
+    expect(outlierOf({ ...nothing, readings, pauses: [rest] })).not.toBeNull()
+  })
+})
+
 describe('the multiple a measuring point names (#651)', () => {
   it('is 1,1 to 100 with one place after the comma, twice the mean where none is named', () => {
     expect([1.1, 2, 2.5, 100].every(isOutlierFactor)).toBe(true)

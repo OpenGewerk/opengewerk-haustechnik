@@ -1098,6 +1098,71 @@ describe('an outlier at a measuring point (#651)', () => {
     expect(await hints(meter)).toEqual([{ key_date: monthsBack(2), seen: true, withdrawn: true }])
   })
 
+  it('finds an earlier key date of the last two months once the multiple gets smaller (#651)', async () => {
+    const { building } = await buildingIn()
+    const meter = await meterIn(building, 'WZ-68')
+    let value = 4_000_000
+
+    // 50 a month, 75 in the month before the last, 50 in the last.
+    for (let back = 8; back >= 0; back -= 1) {
+      value += back === 8 ? 0 : back === 1 ? 75_000 : 50_000
+      await admin.query(
+        `insert into meter_readings (tenant_id, property_id, area_id, asset_id, key_date, read_on,
+                                     value_milli, source)
+         select tenant_id, property_id, area_id, id, $2, $2, $3, 'by_hand' from assets where id = $1`,
+        [meter, monthsBack(back), value],
+      )
+    }
+
+    await pass()
+    expect(await hints(meter)).toEqual([])
+
+    await send('put', `/meters/${meter}`, { outlierFactor: 1.1 }).expect(200)
+    await pass()
+    expect(await hints(meter)).toEqual([{ key_date: monthsBack(1), seen: false, withdrawn: false }])
+  })
+
+  it('takes back a hint seen already once its reading is taken away, as by a round opened again (#651)', async () => {
+    const { building } = await buildingIn()
+    const meter = await meterIn(building, 'WZ-69')
+
+    for (let back = 8; back >= 0; back -= 1) {
+      await admin.query(
+        `insert into meter_readings (tenant_id, property_id, area_id, asset_id, key_date, read_on,
+                                     value_milli, source, created_at)
+         select tenant_id, property_id, area_id, id, $2, $2, $3, 'by_hand',
+                now() - interval '60 days' from assets where id = $1`,
+        [meter, monthsBack(back), 4_000_000 + (8 - back) * 50_000 + (back === 0 ? 80_000 : 0)],
+      )
+    }
+
+    await admin.query(
+      `insert into meter_outliers (tenant_id, property_id, area_id, asset_id, key_date, since, days,
+                                   milli, per_day_milli, mean_per_day_milli, factor_tenths, seen_at)
+       select tenant_id, property_id, area_id, id, $2, $3, 30, 130000, 4333, 1600, 20,
+              now() - interval '50 days' from assets where id = $1`,
+      [meter, current, monthsBack(1)],
+    )
+    // The round of the last reading is opened again today, which takes the
+    // reading away as the trigger of the round does it (0103).
+    const client = await admin.connect()
+
+    try {
+      await client.query('begin')
+      await client.query("set local session_replication_role = 'replica'")
+      await client.query(
+        'update meter_readings set deleted_at = now() where asset_id = $1 and key_date = $2',
+        [meter, current],
+      )
+      await client.query('commit')
+    } finally {
+      client.release()
+    }
+    await pass()
+
+    expect(await hints(meter)).toEqual([{ key_date: current, seen: true, withdrawn: true }])
+  })
+
   it('takes back a hint seen already once a correction shows none, and it stays seen (#651)', async () => {
     const { building } = await buildingIn()
     const meter = await jumped(building, 'WZ-61')

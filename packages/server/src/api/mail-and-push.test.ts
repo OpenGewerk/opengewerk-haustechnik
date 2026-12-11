@@ -347,9 +347,12 @@ describe('push on the devices of a person', () => {
       expect(await offered(person)).toEqual([...pushOccasions])
     }
 
-    // The role Haustechnik accepts no faults, and the Melder hears of its own reports alone.
+    // The role Haustechnik accepts no faults and cares for no meters (#651), and
+    // the Melder hears of its own reports alone.
     expect(await offered('u-tech')).toEqual(
-      pushOccasions.filter((occasion) => occasion !== 'fault_received'),
+      pushOccasions.filter(
+        (occasion) => occasion !== 'fault_received' && occasion !== 'meter_outlier',
+      ),
     )
     expect(await offered('u-melder')).toEqual(['fault_answered'])
   })
