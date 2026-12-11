@@ -250,7 +250,7 @@ describe('the words of the change log in the office', () => {
       buildings: 'mit seinen Schließzeiten',
       rooms: 'mit seinen Etiketten',
       assets:
-        'mit ihrem Lebenszyklus, dem, was sie versorgt, ihren Etiketten, ihren Verteilern, ihren Wechselrichtern und bei einem Zähler seinen Ständen',
+        'mit ihrem Lebenszyklus, dem, was sie versorgt, ihren Etiketten, ihren Verteilern, ihren Wechselrichtern und bei einem Zähler seinen Ständen und Ausreißern',
       // The electrical structure below a low-voltage installation (#349).
       distribution_boards: 'mit seinen Feldern und Stromkreisen',
       circuits: 'mit seinen Betriebsmitteln',
@@ -280,6 +280,8 @@ describe('the words of the change log in the office', () => {
         { table: 'meter_readings', column: 'asset_id' },
         { table: 'meter_exchanges', column: 'asset_id' },
         { table: 'meter_pauses', column: 'asset_id' },
+        // And the hints on its outliers (#651).
+        { table: 'meter_outliers', column: 'asset_id' },
         // A low-voltage installation with its boards (#349).
         { table: 'distribution_boards', column: 'asset_id' },
         // A PV installation with its inverters (#461).

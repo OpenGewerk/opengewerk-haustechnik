@@ -58,7 +58,7 @@ const placesFile: TableFile = {
     },
   ],
 }
-const placesMapping = { property: 0, building: 1, floor: 2, roomNumber: 3 }
+const placesMapping = { property: 0, building: 1, floor: 2, roomNumber: 3, roomArea: 4 }
 
 /** A list of assets: five lines and four words for what they are, one of them written in two ways. */
 const assetsFile: TableFile = {
@@ -348,7 +348,7 @@ describe('the import of places', () => {
     expect(screen.getByText('3 Zeilen · Kopfzeile in Zeile 1')).toBeTruthy()
     expect(button('Andere Datei')).toBeTruthy()
 
-    // A column with its first value and the field it was given; "Fläche" is no field and stays out.
+    // A column with its first value and the field it was given; "Fläche" is the area of the room (#649).
     expect(rowsOf(columnsTable).map(([name, sample]) => [name, sample])).toEqual([
       ['Liegenschaft', 'Schulzentrum'],
       ['Haus', 'Schulhaus'],
@@ -360,7 +360,7 @@ describe('the import of places', () => {
       ['Liegenschaft', 'Haus', 'Etage', 'Raum-Nr.', 'Fläche'].map(
         (column) => select(`Feld für ${column}`).value,
       ),
-    ).toEqual(['property', 'building', 'floor', 'roomNumber', ''])
+    ).toEqual(['property', 'building', 'floor', 'roomNumber', 'roomArea'])
     expect(button('Weiter zur Vorschau').disabled).toBe(false)
   })
 
