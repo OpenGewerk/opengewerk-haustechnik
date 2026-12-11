@@ -941,6 +941,45 @@ describe('an outlier at a measuring point (#651)', () => {
     expect(await hints(huge)).toEqual([])
   })
 
+  it('marks seen with the newest hint every open one before it, and keeps none with a figure below nought (#651)', async () => {
+    const { building } = await buildingIn()
+    const twice = await jumped(building, 'WZ-58')
+    const { rows } = await admin.query<{ tenant_id: string; property_id: string; area_id: string }>(
+      'select tenant_id, property_id, area_id from assets where id = $1',
+      [twice],
+    )
+    const at = rows[0]
+
+    await pass()
+    // An open hint of the month before, as a pass wrote it then.
+    await admin.query(
+      `insert into meter_outliers (tenant_id, property_id, area_id, asset_id, key_date, since, days,
+                                   milli, per_day_milli, mean_per_day_milli, factor_tenths)
+       values ($1, $2, $3, $4, $5, $6, 30, 120000, 4000, 1600, 20)`,
+      [at?.tenant_id, at?.property_id, at?.area_id, twice, monthsBack(1), monthsBack(2)],
+    )
+
+    const newest = (await pageOf(twice)).outlier?.id ?? ''
+
+    await send('put', `/meters/${twice}/outliers/${newest}/seen`).expect(200)
+    expect((await hints(twice)).map((each) => each.seen)).toEqual([true, true])
+
+    // Falling readings, written behind every check: the pass keeps no hint and goes on.
+    const falling = await meterIn(building, 'WZ-59')
+
+    for (let back = 8; back >= 0; back -= 1) {
+      await admin.query(
+        `insert into meter_readings (tenant_id, property_id, area_id, asset_id, key_date, read_on,
+                                     value_milli, source)
+         select tenant_id, property_id, area_id, id, $2, $2, $3, 'by_hand' from assets where id = $1`,
+        [falling, monthsBack(back), back === 0 ? 900_000 : 800_000 - (8 - back) * 50_000],
+      )
+    }
+
+    await expect(pass()).resolves.toBeUndefined()
+    expect(await hints(falling)).toEqual([])
+  })
+
   it('says nothing of a period long past, as of a history taken over from a list (#651)', async () => {
     const { building } = await buildingIn()
     const old = await meterIn(building, 'WZ-57')

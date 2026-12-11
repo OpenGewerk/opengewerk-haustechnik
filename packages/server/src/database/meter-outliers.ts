@@ -72,7 +72,7 @@ export async function recordMeterOutliers(tx: TenantTransaction, now: Date): Pro
       found !== null &&
       recentEnough(found.keyDate) &&
       [found.milli, found.perDayMilli, found.meanPerDayMilli].every(
-        (figure) => figure <= meterLimits.valueMilli,
+        (figure) => figure >= 0 && figure <= meterLimits.valueMilli,
       )
     ) {
       await tx

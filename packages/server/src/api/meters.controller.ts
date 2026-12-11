@@ -58,7 +58,7 @@ import {
   tableFormatOf,
   type TenantTransaction,
 } from '@opengewerk/platform-server'
-import { and, asc, eq, inArray, isNotNull, isNull } from 'drizzle-orm'
+import { and, asc, eq, inArray, isNotNull, isNull, lte } from 'drizzle-orm'
 
 import { CATALOGUE } from '../catalogue.js'
 import {
@@ -707,22 +707,26 @@ export class MetersController {
         throw new NotFoundException(missingOutlier)
       }
 
-      const [marked] = await tx
-        .update(meterOutliers)
-        .set({ seenAt: new Date(), updatedAt: new Date() })
-        .where(
-          and(
-            eq(meterOutliers.id, outlierId as never),
-            eq(meterOutliers.assetId, held.asset.id),
-            isNull(meterOutliers.seenAt),
-            isNull(meterOutliers.withdrawnAt),
-          ),
-        )
-        .returning({ id: meterOutliers.id })
+      const open = and(
+        eq(meterOutliers.assetId, held.asset.id),
+        isNull(meterOutliers.seenAt),
+        isNull(meterOutliers.withdrawnAt),
+      )
+      const [named] = await tx
+        .select({ keyDate: meterOutliers.keyDate })
+        .from(meterOutliers)
+        .where(and(eq(meterOutliers.id, outlierId as never), open))
 
-      if (marked === undefined) {
+      if (named === undefined) {
         throw new NotFoundException(missingOutlier)
       }
+
+      // The one shown and every open one before it: whoever saw the newest
+      // saw the consumption that led up to it.
+      await tx
+        .update(meterOutliers)
+        .set({ seenAt: new Date(), updatedAt: new Date() })
+        .where(and(open, lte(meterOutliers.keyDate, named.keyDate)))
     })
 
     return this.page(identity, id)
