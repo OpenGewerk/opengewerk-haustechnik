@@ -6810,7 +6810,7 @@
       "checkConstraints": {
         "place_moves_kind_known": {
           "name": "place_moves_kind_known",
-          "value": "\"place_moves\".\"kind\" in ('room', 'asset', 'building', 'label', 'property')"
+          "value": "\"place_moves\".\"kind\" in ('room', 'asset', 'asset_kind', 'building', 'label', 'property')"
         }
       },
       "isRLSEnabled": false

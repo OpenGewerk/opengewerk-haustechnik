@@ -30,7 +30,7 @@ export const placeMoves = pgTable(
     unique('place_moves_tenant_id_key').on(table.tenantId, table.id),
     check(
       'place_moves_kind_known',
-      sql`${table.kind} in ('room', 'asset', 'building', 'label', 'property')`,
+      sql`${table.kind} in ('room', 'asset', 'asset_kind', 'building', 'label', 'property')`,
     ),
     index('place_moves_tenant_idx').on(table.tenantId, table.createdAt),
   ],

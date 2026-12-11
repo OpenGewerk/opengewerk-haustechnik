@@ -3072,6 +3072,10 @@ describe('what a device holds', () => {
         admin.query('update rooms set floor_id = $2 where id = $1', [at.room, upstairs]),
       ),
     ).toBe(1)
+    // A changed kind is counted for an auditor alone (#693): it sends the
+    // devices of the Haustechnik back to nothing.
+    const beforeTheKind = await narrowedFor('u-tech', large)
+
     expect(
       await counted(() =>
         admin.query('update assets set kind = $2 where id = $1', [
@@ -3080,6 +3084,7 @@ describe('what a device holds', () => {
         ]),
       ),
     ).toBe(1)
+    expect((await narrowedFor('u-tech', large))['assets']).toBe(beforeTheKind['assets'])
     // A property in another area, with nothing in it: its duties and contacts follow.
     const bare = (
       await http()

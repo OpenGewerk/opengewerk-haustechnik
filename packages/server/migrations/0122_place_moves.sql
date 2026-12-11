@@ -19,7 +19,8 @@
 --   that leaves another one behind may take that one out of the sight of an
 --   auditor from outside, whose rooms and floors are those holding an asset
 --   of the kinds of the access (#339).
--- - An asset whose kind changes counts as well: it may leave those limits.
+-- - An asset whose kind changes counts as well, as `asset_kind`: it may leave
+--   those limits, and only the value of an auditor names it.
 -- - A property counts when its area changes: what hangs on it alone follows,
 --   while a building of an area of its own may keep it in sight.
 -- - A label counts when its area or property changes: one of a sheet takes the
@@ -40,7 +41,7 @@ CREATE TABLE "place_moves" (
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
 	"updated_at" timestamp with time zone DEFAULT now() NOT NULL,
 	CONSTRAINT "place_moves_tenant_id_key" UNIQUE("tenant_id","id"),
-	CONSTRAINT "place_moves_kind_known" CHECK ("place_moves"."kind" in ('room', 'asset', 'building', 'label', 'property'))
+	CONSTRAINT "place_moves_kind_known" CHECK ("place_moves"."kind" in ('room', 'asset', 'asset_kind', 'building', 'label', 'property'))
 );
 --> statement-breakpoint
 ALTER TABLE "place_moves" ENABLE ROW LEVEL SECURITY;--> statement-breakpoint
@@ -55,15 +56,20 @@ CREATE FUNCTION "place_moved"() RETURNS trigger
 AS $$
 BEGIN
 	IF tg_argv[0] = 'asset' THEN
-		-- An asset leaves the sight of an auditor from outside also when its
-		-- kind changes to one outside the limits of the access (#339).
 		INSERT INTO public.place_moves (tenant_id, kind)
 		SELECT DISTINCT n.tenant_id, 'asset'
 		  FROM moved_to n JOIN moved_from o ON o.id = n.id
 		 WHERE o.area_id IS DISTINCT FROM n.area_id OR o.property_id IS DISTINCT FROM n.property_id
 		    OR o.building_id IS DISTINCT FROM n.building_id
-		    OR (o.room_id IS NOT NULL AND o.room_id IS DISTINCT FROM n.room_id)
-		    OR o.kind IS DISTINCT FROM n.kind;
+		    OR (o.room_id IS NOT NULL AND o.room_id IS DISTINCT FROM n.room_id);
+		-- An asset leaves the sight of an auditor from outside also when its
+		-- kind changes to one outside the limits of the access (#339). That
+		-- counts for an auditor alone: a kind corrected while taking stock
+		-- sends no other device back to the start.
+		INSERT INTO public.place_moves (tenant_id, kind)
+		SELECT DISTINCT n.tenant_id, 'asset_kind'
+		  FROM moved_to n JOIN moved_from o ON o.id = n.id
+		 WHERE o.kind IS DISTINCT FROM n.kind;
 	ELSIF tg_argv[0] = 'property' THEN
 		-- A property in another area takes what hangs on it alone along, a
 		-- duty without an asset or a contact, while a building of an area of

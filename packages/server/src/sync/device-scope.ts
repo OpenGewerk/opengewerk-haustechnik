@@ -59,12 +59,21 @@ export interface DeviceScope {
    * on: without this the device kept it, with everything that hangs on it.
    */
   readonly placesMoved?: string
+  /** The same with the assets whose kind changed, for an auditor from outside (#693). */
+  readonly placesAndKindsMoved?: string
   /**
    * A fingerprint over the limits of an access from outside (#339), the
    * properties and the kinds of assets, empty for an access without limits.
    * An auditor whose limits narrow lets go of what lies beyond them.
    */
   readonly limits?: string
+  /**
+   * A fingerprint over the rooms and floors an access with limits sees (#695):
+   * those holding an asset of its kinds. One that comes into sight because
+   * such an asset comes to it changes nothing of itself, and only this tells
+   * the device. Empty for an access without limits.
+   */
+  readonly limitedPlaces?: string
 }
 
 /**
@@ -101,13 +110,21 @@ export async function deviceScope(
   // How many rooms, assets, buildings, properties and labels moved to another place or area, and
   // the last time one did (#616). The moves lie in no area: what moved out of sight
   // is exactly what the person no longer reads.
-  const { rows: moves } = await tx.execute<{ count: string; latest: string | null }>(
-    sql`select count(*)::text as count, max(created_at)::text as latest from place_moves`,
-  )
-  const placesMoved =
-    moves[0] === undefined || moves[0].count === '0'
+  // A changed kind of an asset counts for an auditor alone, whose limits name kinds.
+  const movesOf = async (withKinds: boolean) => {
+    const { rows } = await tx.execute<{ count: string; latest: string | null }>(
+      withKinds
+        ? sql`select count(*)::text as count, max(created_at)::text as latest from place_moves`
+        : sql`select count(*)::text as count, max(created_at)::text as latest from place_moves
+               where kind <> 'asset_kind'`,
+    )
+
+    return rows[0] === undefined || rows[0].count === '0'
       ? ''
-      : fingerprintOf([`count:${moves[0].count}`, `latest:${moves[0].latest ?? ''}`])
+      : fingerprintOf([`count:${rows[0].count}`, `latest:${rows[0].latest ?? ''}`])
+  }
+  const placesMoved = await movesOf(false)
+  const placesAndKindsMoved = await movesOf(true)
   // The limits of an access from outside (#339), as the policies read them.
   const { rows: limited } = await tx.execute<{ properties: string | null; kinds: string | null }>(
     sql`select array_to_string((select session_limit_properties())::text[], ',') as properties,
@@ -121,6 +138,15 @@ export async function deviceScope(
       : fingerprintOf([
           `properties:${sorted(limited[0].properties)}`,
           `kinds:${sorted(limited[0].kinds)}`,
+        ])
+
+  // The rooms and floors within the limits, as the policies show them (#695).
+  const limitedPlaces =
+    limits === ''
+      ? ''
+      : fingerprintOf([
+          `rooms:${fingerprintOf((await tx.execute<{ id: string }>(sql`select id from rooms order by id`)).rows.map((row) => row.id))}`,
+          `floors:${fingerprintOf((await tx.execute<{ id: string }>(sql`select id from floors order by id`)).rows.map((row) => row.id))}`,
         ])
 
   if (seen[0]?.every === true) {
@@ -141,7 +167,9 @@ export async function deviceScope(
       emptied,
       tasksRemoved,
       placesMoved,
+      placesAndKindsMoved,
       limits,
+      limitedPlaces,
     }
   }
 
@@ -170,7 +198,9 @@ export async function deviceScope(
     emptied,
     tasksRemoved,
     placesMoved,
+    placesAndKindsMoved,
     limits,
+    limitedPlaces,
     propertyIds: await ids(sql`select id from properties order by id`),
     buildingIds: await ids(sql`select id from buildings order by id`),
     activityIds,
@@ -435,9 +465,12 @@ export function pullScope(scope: DeviceScope, reads: PullRights): PullScope {
             `buildings:${fingerprintOf(scope.buildingIds)}`,
           ]),
       ...(scope.limits === undefined || scope.limits === '' ? [] : [`limits:${scope.limits}`]),
-      ...(scope.placesMoved === undefined || scope.placesMoved === ''
+      ...(scope.limitedPlaces === undefined || scope.limitedPlaces === ''
         ? []
-        : [`moved:${scope.placesMoved}`]),
+        : [`places:${scope.limitedPlaces}`]),
+      ...(scope.placesAndKindsMoved === undefined || scope.placesAndKindsMoved === ''
+        ? []
+        : [`moved:${scope.placesAndKindsMoved}`]),
     ].join(':')
 
     return {

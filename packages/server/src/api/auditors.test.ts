@@ -716,6 +716,72 @@ describe('an auditor from outside', () => {
     }
   })
 
+  it('gains a room an asset of its kind comes to for the first time (#695)', async () => {
+    await limit('u-auditor', [place.school], ['probe.elevator'])
+
+    const { rows } = await admin.query<{
+      building_id: string
+      property_id: string
+      area_id: string
+    }>('select building_id, property_id, area_id from assets where id = $1', [place.schoolElevator])
+    const at = rows[0]!
+    const { rows: floor } = await admin.query<{ id: string }>(
+      `insert into floors (tenant_id, property_id, area_id, building_id, name, level)
+       values ($1, $2, $3, $4, 'Probe', 7) returning id`,
+      [tenant, at.property_id, at.area_id, at.building_id],
+    )
+    const { rows: room } = await admin.query<{ id: string }>(
+      `insert into rooms (tenant_id, property_id, area_id, building_id, floor_id, number)
+       values ($1, $2, $3, $4, $5, 'P.1') returning id`,
+      [tenant, at.property_id, at.area_id, at.building_id, floor[0]!.id],
+    )
+    const first = (
+      await http().get('/sync?since=0').set(testIdentityHeader, by('u-auditor')).expect(200)
+    ).body as {
+      cursor: number
+      narrowed: Record<string, string>
+      changes: { entity: string; rows: { id: string }[] }[]
+    }
+    const asset = (
+      await admin.query<{ id: string }>(
+        `insert into assets (tenant_id, property_id, area_id, building_id, kind, name)
+         values ($1, $2, $3, $4, 'probe.elevator', 'Probeaufzug') returning id`,
+        [tenant, at.property_id, at.area_id, at.building_id],
+      )
+    ).rows[0]!.id
+    const mid = (
+      await http()
+        .get(`/sync?since=${String(first.cursor)}`)
+        .set(testIdentityHeader, by('u-auditor'))
+        .expect(200)
+    ).body as typeof first
+
+    await admin.query('update assets set room_id = $2 where id = $1', [asset, room[0]!.id])
+
+    const later = (
+      await http()
+        .get(`/sync?since=${String(mid.cursor)}`)
+        .set(testIdentityHeader, by('u-auditor'))
+        .expect(200)
+    ).body as typeof first
+    const roomsIn = (answer: typeof first) =>
+      (answer.changes.find((change) => change.entity === 'rooms')?.rows ?? []).map((row) => row.id)
+
+    // Not in sight before, and the room itself did not change: only the
+    // value tells the device to ask for its places again, and then it comes.
+    expect(roomsIn(first)).not.toContain(room[0]!.id)
+    expect(later.narrowed['rooms']).not.toBe(mid.narrowed['rooms'])
+
+    const again = (
+      await http().get('/sync?since=0').set(testIdentityHeader, by('u-auditor')).expect(200)
+    ).body as typeof first
+
+    expect(roomsIn(again)).toContain(room[0]!.id)
+    await admin.query('delete from assets where id = $1', [asset])
+    await admin.query('delete from rooms where id = $1', [room[0]!.id])
+    await admin.query('delete from floors where id = $1', [floor[0]!.id])
+  })
+
   it('names its own limits and last day for the note above the register', async () => {
     await limit('u-auditor', [place.school], ['probe.elevator'])
     await admin.query("update memberships set last_day = $1 where user_id = 'u-auditor'", [
