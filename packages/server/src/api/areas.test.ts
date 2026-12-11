@@ -23,6 +23,7 @@ import {
   writtenPlaceholders,
   writtenValues,
 } from '../database/test-evidence.js'
+import { heldAggregate, placesHeldBy } from '../sync/device-scope.js'
 import { dayInGermany } from '../today.js'
 import { ApiModule } from './api.module.js'
 import { as, testIdentities } from './test-identity.js'
@@ -726,8 +727,18 @@ describe('the areas of somebody who works for the tenant', () => {
         )
       ).rows.map((row) => row.id)
     // The places are named by the properties and the buildings a person sees (#306).
+    // And by the rooms and the assets there (#616).
+    const heldIn = async (areaId: string) => {
+      const { rows } = await admin.query<{ rooms: string; assets: string }>(
+        `select (select ${heldAggregate} from rooms where tenant_id = $1 and area_id = $2) as rooms,
+                (select ${heldAggregate} from assets where tenant_id = $1 and area_id = $2) as assets`,
+        [large, areaId],
+      )
+
+      return placesHeldBy(rows[0]?.rooms ?? '', rows[0]?.assets ?? '')
+    }
     const placesIn = async (areaId: string) =>
-      `properties:${fingerprintOf(await idsOf(areaId))}:buildings:${fingerprintOf(await idsOf(areaId, 'buildings'))}`
+      `properties:${fingerprintOf(await idsOf(areaId))}:buildings:${fingerprintOf(await idsOf(areaId, 'buildings'))}:held:${await heldIn(areaId)}`
 
     const inNorth = await idsOf(north)
     const inSouth = await idsOf(south)

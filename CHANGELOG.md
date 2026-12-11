@@ -7,6 +7,10 @@ die Versionsnummern folgen der [Semantischen Versionierung](https://semver.org/l
 
 ## [Unreleased]
 
+### Behoben
+
+- Ein Gerät lässt einen Raum oder eine Anlage los, die in ein Gebäude ziehen, das seine Person nicht sieht, etwa in ein Gebäude mit eigenem Bereich (#616). Bisher änderte so ein Umzug nichts an den Liegenschaften und Gebäuden, die die Person sieht, und das Gerät behielt den alten Stand mit allem, was an der Anlage hängt. Jetzt nennt der Abgleich die Orte auch nach den Räumen und Anlagen, die die Person sieht, und ein Gerät holt sie nach einem solchen Umzug neu. Warum: Ein Gerät soll nichts halten, was seine Person nicht mehr sehen darf. Nach dem Update holt jedes Gerät, das nicht alle Bereiche sieht, seine Orte einmal neu.
+
 ## [0.2.9] - 2026-12-11
 
 Mit dieser Fassung ist Phase 2 abgeschlossen. Neu ist das Update aus dem Bereich der Instanz: Unter „Aktualisierung“ sieht die Verwaltung der Instanz, welche Fassung läuft und ob es eine neuere gibt, und spielt sie mit Passwort und Code ein. Der Dienst `updater` sichert vorher, prüft die Signatur des Pakets und meldet, wie es ausging. Dazu kommt das Fundament von OpenGewerk 0.11.0 mit PostgreSQL 19 und zwei Korrekturen am Abgleich, die Sicherheitslücken schließen (GHSA-98cv-mr3p-h5p6, GHSA-m49h-rvxr-5rh4).

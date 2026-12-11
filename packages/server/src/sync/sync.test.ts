@@ -35,7 +35,7 @@ import {
   testIdentityHeader,
 } from '../database/test-database.js'
 import { dayInGermany } from '../today.js'
-import { deviceScope } from './device-scope.js'
+import { deviceScope, heldAggregate, placesHeldBy } from './device-scope.js'
 
 /**
  * What a device sends without a connection and what the server makes of it
@@ -193,8 +193,14 @@ async function placesNamed(...places: readonly Place[]): Promise<string> {
     'select id from buildings where property_id = any($1::uuid[])',
     [properties],
   )
+  // And the rooms and the assets there (#616).
+  const { rows: held } = await admin.query<{ rooms: string; assets: string }>(
+    `select (select ${heldAggregate} from rooms where property_id = any($1::uuid[])) as rooms,
+            (select ${heldAggregate} from assets where property_id = any($1::uuid[])) as assets`,
+    [properties],
+  )
 
-  return `properties:${fingerprintOf(properties)}:buildings:${fingerprintOf(rows.map((row) => row.id))}`
+  return `properties:${fingerprintOf(properties)}:buildings:${fingerprintOf(rows.map((row) => row.id))}:held:${placesHeldBy(held[0]?.rooms ?? '', held[0]?.assets ?? '')}`
 }
 
 async function placeIn(tenantId: TenantId = small, extra: object = {}): Promise<Place> {
@@ -2870,6 +2876,68 @@ describe('what a device holds', () => {
         [large, 'u-tech', south],
       )
     }
+  })
+
+  it('lets go of a room and an asset that move to a building the person does not see (#616)', async () => {
+    const at = await placeIn(large, { areaId: north })
+    const asset = newId<'asset'>()
+
+    expect(
+      await outcomes(
+        'u-tech',
+        [
+          operation('assets', 'create', asset, {
+            buildingId: at.building,
+            kind: 'probe.elevator',
+            name: 'Aufzug Haus A',
+          }),
+        ],
+        large,
+      ),
+    ).toEqual([applied])
+    // Haus B has an area of its own, which the Haustechnik of the north does not see.
+    await http()
+      .patch(`/buildings/${at.annex}`)
+      .set(testIdentityHeader, by('u-duties', large))
+      .send({ ownAreaId: south })
+      .expect(200)
+
+    const before = await narrowedFor('u-tech')
+    const held = await pulled('u-tech', large)
+
+    expect(held['rooms']?.map((row) => row['id'])).toContain(at.room)
+    expect(held['assets']?.map((row) => row['id'])).toContain(asset)
+
+    // The room moves to Haus B: the properties and the buildings the
+    // Haustechnik sees stay as they were, the value of the places does not.
+    await http()
+      .put(`/rooms/${at.room}/floor`)
+      .set(testIdentityHeader, by('u-duties', large))
+      .send({ floorId: at.annexFloor })
+      .expect(200)
+
+    const afterTheRoom = await narrowedFor('u-tech')
+
+    expect(afterTheRoom['rooms']).not.toBe(before['rooms'])
+    expect(afterTheRoom['properties']).toBe(afterTheRoom['rooms'])
+    expect(((await pulled('u-tech', large))['rooms'] ?? []).map((row) => row['id'])).not.toContain(
+      at.room,
+    )
+
+    // So does the asset, and with it what hangs on it.
+    await http()
+      .put(`/assets/${asset}/location`)
+      .set(testIdentityHeader, by('u-duties', large))
+      .send({ buildingId: at.annex })
+      .expect(200)
+
+    const afterTheAsset = await narrowedFor('u-tech')
+
+    expect(afterTheAsset['assets']).not.toBe(afterTheRoom['assets'])
+    expect(afterTheAsset['duties']).toBe(afterTheAsset['assets'])
+    expect(((await pulled('u-tech', large))['assets'] ?? []).map((row) => row['id'])).not.toContain(
+      asset,
+    )
   })
 
   it('holds the activities of the person while open, given to them or to nobody, and closed ones for thirty days', async () => {

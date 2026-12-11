@@ -52,6 +52,28 @@ export interface DeviceScope {
    * so that a device holding every task lets those go.
    */
   readonly tasksRemoved?: string
+  /**
+   * What the person sees of the rooms and the assets (#616), as
+   * `placesHeldBy` names it. A room or an asset that moves to a building or a
+   * property the person does not see leaves the properties and buildings they
+   * see as they were, and a pull leaves the record out from then on: without
+   * this the device kept it, with everything that hangs on it.
+   */
+  readonly placesHeld?: string
+}
+
+/**
+ * The aggregate over the ids of a table that names what a person sees of it
+ * (#616): how many rows, and the sum of a hash of each id. A row that leaves
+ * or joins changes both, whatever its id; summed in the database, so that no
+ * pull reads every id of the assets for it.
+ */
+export const heldAggregate =
+  "count(*)::text || '-' || coalesce(sum(hashtextextended(id::text, 0)), 0)::text"
+
+/** The part of the value of the places that names the rooms and the assets seen (#616). */
+export function placesHeldBy(rooms: string, assets: string): string {
+  return fingerprintOf([`rooms:${rooms}`, `assets:${assets}`])
 }
 
 /**
@@ -100,6 +122,14 @@ export async function deviceScope(
     }
   }
 
+  // What the person sees of the rooms and the assets (#616), read through
+  // the policies like everything else here.
+  const { rows: held } = await tx.execute<{ rooms: string; assets: string }>(
+    sql`select (select ${sql.raw(heldAggregate)} from rooms) as rooms,
+               (select ${sql.raw(heldAggregate)} from assets) as assets`,
+  )
+  const placesHeld = placesHeldBy(held[0]?.rooms ?? '', held[0]?.assets ?? '')
+
   const since = new Date(now.getTime() - closedActivitiesStayDays * 24 * 60 * 60 * 1000)
   const ids = async (query: SQL) =>
     (await tx.execute<{ id: string }>(query)).rows.map((row) => row.id)
@@ -124,6 +154,7 @@ export async function deviceScope(
     userId,
     emptied,
     tasksRemoved,
+    placesHeld,
     propertyIds: await ids(sql`select id from properties order by id`),
     buildingIds: await ids(sql`select id from buildings order by id`),
     activityIds,
@@ -323,6 +354,8 @@ const readings: Readonly<Record<string, Reading>> = {
  * buildings the person sees: another person, other areas, a substitution
  * that begins or ends, or a property or a building moved to another area
  * give another value, and the device lets go of what it may no longer hold.
+ * So does a room or an asset that moves out of sight (#616), which changes
+ * neither: the value names what the person sees of those as well.
  * The buildings count apart, because one with an area of its own is seen
  * without the rest of its property (#306). The work and the defects by a fingerprint
  * over the records held: an activity that closed long enough ago or was given
@@ -556,7 +589,11 @@ export function pullScope(scope: DeviceScope, reads: PullRights): PullScope {
     tasks: sql`${column('tasks', 'id')} = any(${idArray(scope.taskIds)})`,
     qualifications: own,
   }
-  const places = `properties:${fingerprintOf(scope.propertyIds)}:buildings:${fingerprintOf(scope.buildingIds)}`
+  // And by what they see of the rooms and the assets (#616): one that moves
+  // out of sight changes no property and no building they see.
+  const places = `properties:${fingerprintOf(scope.propertyIds)}:buildings:${fingerprintOf(scope.buildingIds)}${
+    scope.placesHeld === undefined ? '' : `:held:${scope.placesHeld}`
+  }`
   // The templates of the rounds lie in no area: every device holds them all,
   // whatever it sees, to fill a round in the version it names.
   const operator = 'operator'
