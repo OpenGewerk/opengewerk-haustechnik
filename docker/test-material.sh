@@ -651,18 +651,22 @@ records_for_backup() {
 # after this moment, so that the snapshot and the backup hold what it wrote,
 # and the pass after the restore finds nothing left to write.
 before_snapshot() {
-  since=$(value 'select now()')
-  waited=0
-  until test "$(value "select count(*) from deadline_runs where succeeded_at > '$since'")" = \
-    "$(value 'select count(*) from tenants')"; do
-    waited=$((waited + 1))
-    if [ "$waited" -gt 150 ]; then
+  # Each count read on its own and checked: value fails only its own
+  # subshell, and two empty answers would otherwise compare as equal.
+  since=$(value 'select now()') && [ -n "$since" ] || exit 1
+  tenants=$(value 'select count(*) from tenants') && [ -n "$tenants" ] || exit 1
+  started=$(date +%s)
+  while :; do
+    passed=$(value "select count(*) from deadline_runs where succeeded_at > '$since'") &&
+      [ -n "$passed" ] || exit 1
+    [ "$passed" = "$tenants" ] && break
+    if [ $(($(date +%s) - started)) -ge 150 ]; then
       echo 'Der Lauf der Fristen ist in zweieinhalb Minuten nicht für jeden Betreiber durchgelaufen.'
       exit 1
     fi
     sleep 1
   done
-  echo "Ein ganzer Lauf der Fristen ist nach ${waited} Sekunden durch."
+  echo "Ein ganzer Lauf der Fristen ist nach $(($(date +%s) - started)) Sekunden durch."
 }
 
 # An account and its place at the Betreiber on the older state, written with
