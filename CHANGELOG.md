@@ -9,7 +9,7 @@ die Versionsnummern folgen der [Semantischen Versionierung](https://semver.org/l
 
 ### Behoben
 
-- Ein Gerät lässt einen Raum oder eine Anlage los, die in ein Gebäude ziehen, das seine Person nicht sieht, etwa in ein Gebäude mit eigenem Bereich (#616). Bisher änderte so ein Umzug nichts an den Liegenschaften und Gebäuden, die die Person sieht, und das Gerät behielt den alten Stand mit allem, was an der Anlage hängt. Jetzt nennt der Abgleich die Orte auch nach den Räumen und Anlagen, die die Person sieht, und ein Gerät holt sie nach einem solchen Umzug neu. Warum: Ein Gerät soll nichts halten, was seine Person nicht mehr sehen darf. Nach dem Update holt jedes Gerät, das nicht alle Bereiche sieht, seine Orte einmal neu.
+- Ein Gerät lässt einen Raum oder eine Anlage los, die in ein Gebäude ziehen, das seine Person nicht sieht, etwa in ein Gebäude mit eigenem Bereich (#616). Bisher änderte so ein Umzug nichts an den Liegenschaften und Gebäuden, die die Person sieht, und das Gerät behielt den alten Stand mit allem, was an der Anlage hängt. Jetzt hält die Datenbank jeden Umzug eines Raums oder einer Anlage in ein anderes Gebäude oder einen anderen Bereich fest (Migration `0122_place_moves`), und ein Gerät, das nicht alle Bereiche sieht, holt nach so einem Umzug seine Orte einmal neu. Eine neue Anlage oder ein neuer Raum lösen das nicht aus, die Bestandsaufnahme vor Ort bleibt also so schnell wie bisher. Warum: Ein Gerät soll nichts halten, was seine Person nicht mehr sehen darf.
 
 ## [0.2.9] - 2026-12-11
 

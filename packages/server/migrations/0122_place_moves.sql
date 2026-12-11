@@ -1,0 +1,56 @@
+-- A room or an asset that moves to another building or area (#616). Neither
+-- changes the properties and buildings a person sees, and a pull leaves the
+-- record out from then on: a device kept it, with all that hangs on it. The
+-- database writes a row for each such move into `place_moves`, which lies in
+-- no area; the value of the places a device holds names how many there are
+-- and the last one, so a device asks for its places from the start after a
+-- move, and after nothing else.
+--
+-- - Written by the trigger alone, SECURITY DEFINER and behind the policies of
+--   the change log (`writtenByTriggerOnly`): the move may come as a cascade of
+--   the area of a building, which runs as the owner of the tables. The
+--   application reads its own tenant and never writes.
+-- - One row per statement and operator, not per record: a property that moves
+--   to another area takes all its rooms and assets along in one cascade.
+-- - The condition stands in the body rather than in `UPDATE OF` or `WHEN`, so
+--   that no column of the two tables is bound to the trigger.
+-- - No change log of its own: the move stands in the log of the room or the
+--   asset already.
+CREATE TABLE "place_moves" (
+	"id" uuid PRIMARY KEY DEFAULT uuidv7() NOT NULL,
+	"tenant_id" uuid NOT NULL,
+	"kind" text NOT NULL,
+	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
+	"updated_at" timestamp with time zone DEFAULT now() NOT NULL,
+	CONSTRAINT "place_moves_tenant_id_key" UNIQUE("tenant_id","id"),
+	CONSTRAINT "place_moves_kind_known" CHECK ("place_moves"."kind" in ('room', 'asset'))
+);
+--> statement-breakpoint
+ALTER TABLE "place_moves" ENABLE ROW LEVEL SECURITY;--> statement-breakpoint
+ALTER TABLE "place_moves" ADD CONSTRAINT "place_moves_tenant_id_tenants_id_fk" FOREIGN KEY ("tenant_id") REFERENCES "public"."tenants"("id") ON DELETE restrict ON UPDATE no action;--> statement-breakpoint
+CREATE INDEX "place_moves_tenant_idx" ON "place_moves" USING btree ("tenant_id","created_at");--> statement-breakpoint
+CREATE POLICY "written_by_trigger" ON "place_moves" AS PERMISSIVE FOR ALL TO public USING (true) WITH CHECK (true);--> statement-breakpoint
+CREATE POLICY "tenant_isolation" ON "place_moves" AS RESTRICTIVE FOR ALL TO "opengewerk_app" USING ("place_moves"."tenant_id" = nullif(current_setting('app.tenant_id', true), '')::uuid) WITH CHECK (false);--> statement-breakpoint
+CREATE FUNCTION "place_moved"() RETURNS trigger
+	LANGUAGE plpgsql
+	SECURITY DEFINER
+	SET search_path = pg_catalog, public, pg_temp
+AS $$
+BEGIN
+	INSERT INTO public.place_moves (tenant_id, kind)
+	SELECT DISTINCT n.tenant_id, tg_argv[0]
+	  FROM moved_to n JOIN moved_from o ON o.id = n.id
+	 WHERE o.area_id IS DISTINCT FROM n.area_id OR o.building_id IS DISTINCT FROM n.building_id;
+
+	RETURN NULL;
+END;
+$$;--> statement-breakpoint
+REVOKE EXECUTE ON FUNCTION "place_moved"() FROM PUBLIC;--> statement-breakpoint
+CREATE TRIGGER "place_moved" AFTER UPDATE ON "rooms"
+	REFERENCING OLD TABLE AS moved_from NEW TABLE AS moved_to
+	FOR EACH STATEMENT EXECUTE FUNCTION "place_moved"('room');--> statement-breakpoint
+CREATE TRIGGER "place_moved" AFTER UPDATE ON "assets"
+	REFERENCING OLD TABLE AS moved_from NEW TABLE AS moved_to
+	FOR EACH STATEMENT EXECUTE FUNCTION "place_moved"('asset');--> statement-breakpoint
+ALTER TABLE "place_moves" FORCE ROW LEVEL SECURITY;--> statement-breakpoint
+GRANT SELECT ON "place_moves" TO "opengewerk_app";

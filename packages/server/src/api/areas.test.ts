@@ -23,7 +23,6 @@ import {
   writtenPlaceholders,
   writtenValues,
 } from '../database/test-evidence.js'
-import { heldAggregate, placesHeldBy } from '../sync/device-scope.js'
 import { dayInGermany } from '../today.js'
 import { ApiModule } from './api.module.js'
 import { as, testIdentities } from './test-identity.js'
@@ -727,18 +726,19 @@ describe('the areas of somebody who works for the tenant', () => {
         )
       ).rows.map((row) => row.id)
     // The places are named by the properties and the buildings a person sees (#306).
-    // And by the rooms and the assets there (#616).
-    const heldIn = async (areaId: string) => {
-      const { rows } = await admin.query<{ rooms: string; assets: string }>(
-        `select (select ${heldAggregate} from rooms where tenant_id = $1 and area_id = $2) as rooms,
-                (select ${heldAggregate} from assets where tenant_id = $1 and area_id = $2) as assets`,
-        [large, areaId],
+    // And by the moves of rooms and assets of the operator (#616).
+    const movedIn = async () => {
+      const { rows } = await admin.query<{ count: string; latest: string | null }>(
+        `select count(*)::text as count, max(created_at)::text as latest from place_moves where tenant_id = $1`,
+        [large],
       )
 
-      return placesHeldBy(rows[0]?.rooms ?? '', rows[0]?.assets ?? '')
+      return rows[0] === undefined || rows[0].count === '0'
+        ? ''
+        : `:moved:${fingerprintOf([`count:${rows[0].count}`, `latest:${rows[0].latest ?? ''}`])}`
     }
     const placesIn = async (areaId: string) =>
-      `properties:${fingerprintOf(await idsOf(areaId))}:buildings:${fingerprintOf(await idsOf(areaId, 'buildings'))}:held:${await heldIn(areaId)}`
+      `properties:${fingerprintOf(await idsOf(areaId))}:buildings:${fingerprintOf(await idsOf(areaId, 'buildings'))}${await movedIn()}`
 
     const inNorth = await idsOf(north)
     const inSouth = await idsOf(south)

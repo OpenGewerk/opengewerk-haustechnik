@@ -35,7 +35,7 @@ import {
   testIdentityHeader,
 } from '../database/test-database.js'
 import { dayInGermany } from '../today.js'
-import { deviceScope, heldAggregate, placesHeldBy } from './device-scope.js'
+import { deviceScope } from './device-scope.js'
 
 /**
  * What a device sends without a connection and what the server makes of it
@@ -193,14 +193,18 @@ async function placesNamed(...places: readonly Place[]): Promise<string> {
     'select id from buildings where property_id = any($1::uuid[])',
     [properties],
   )
-  // And the rooms and the assets there (#616).
-  const { rows: held } = await admin.query<{ rooms: string; assets: string }>(
-    `select (select ${heldAggregate} from rooms where property_id = any($1::uuid[])) as rooms,
-            (select ${heldAggregate} from assets where property_id = any($1::uuid[])) as assets`,
-    [properties],
+  // And the rooms and the assets that moved to another building or area (#616).
+  const { rows: moves } = await admin.query<{ count: string; latest: string | null }>(
+    `select count(*)::text as count, max(created_at)::text as latest from place_moves
+      where tenant_id = (select tenant_id from properties where id = $1)`,
+    [properties[0]],
   )
+  const moved =
+    moves[0] === undefined || moves[0].count === '0'
+      ? ''
+      : `:moved:${fingerprintOf([`count:${moves[0].count}`, `latest:${moves[0].latest ?? ''}`])}`
 
-  return `properties:${fingerprintOf(properties)}:buildings:${fingerprintOf(rows.map((row) => row.id))}:held:${placesHeldBy(held[0]?.rooms ?? '', held[0]?.assets ?? '')}`
+  return `properties:${fingerprintOf(properties)}:buildings:${fingerprintOf(rows.map((row) => row.id))}${moved}`
 }
 
 async function placeIn(tenantId: TenantId = small, extra: object = {}): Promise<Place> {
@@ -2881,6 +2885,7 @@ describe('what a device holds', () => {
   it('lets go of a room and an asset that move to a building the person does not see (#616)', async () => {
     const at = await placeIn(large, { areaId: north })
     const asset = newId<'asset'>()
+    const beforeTheAsset = await narrowedFor('u-tech')
 
     expect(
       await outcomes(
@@ -2895,6 +2900,8 @@ describe('what a device holds', () => {
         large,
       ),
     ).toEqual([applied])
+    // Making an asset moves nothing: taking stock on site sends no device back to the start.
+    expect((await narrowedFor('u-tech'))['assets']).toBe(beforeTheAsset['assets'])
     // Haus B has an area of its own, which the Haustechnik of the north does not see.
     await http()
       .patch(`/buildings/${at.annex}`)

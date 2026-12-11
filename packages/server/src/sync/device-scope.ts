@@ -53,27 +53,12 @@ export interface DeviceScope {
    */
   readonly tasksRemoved?: string
   /**
-   * What the person sees of the rooms and the assets (#616), as
-   * `placesHeldBy` names it. A room or an asset that moves to a building or a
-   * property the person does not see leaves the properties and buildings they
-   * see as they were, and a pull leaves the record out from then on: without
-   * this the device kept it, with everything that hangs on it.
+   * A fingerprint over the rooms and assets that moved to another building
+   * or area (#616), empty while none did. Such a move changes no property and
+   * no building the person sees, and a pull leaves the record out from then
+   * on: without this the device kept it, with everything that hangs on it.
    */
-  readonly placesHeld?: string
-}
-
-/**
- * The aggregate over the ids of a table that names what a person sees of it
- * (#616): how many rows, and the sum of a hash of each id. A row that leaves
- * or joins changes both, whatever its id; summed in the database, so that no
- * pull reads every id of the assets for it.
- */
-export const heldAggregate =
-  "count(*)::text || '-' || coalesce(sum(hashtextextended(id::text, 0)), 0)::text"
-
-/** The part of the value of the places that names the rooms and the assets seen (#616). */
-export function placesHeldBy(rooms: string, assets: string): string {
-  return fingerprintOf([`rooms:${rooms}`, `assets:${assets}`])
+  readonly placesMoved?: string
 }
 
 /**
@@ -107,6 +92,16 @@ export async function deviceScope(
     removals[0] === undefined || removals[0].count === '0'
       ? ''
       : fingerprintOf([`count:${removals[0].count}`, `latest:${removals[0].latest ?? ''}`])
+  // How many rooms and assets moved to another building or area, and the last
+  // time one did (#616). The moves lie in no area: what moved out of sight
+  // is exactly what the person no longer reads.
+  const { rows: moves } = await tx.execute<{ count: string; latest: string | null }>(
+    sql`select count(*)::text as count, max(created_at)::text as latest from place_moves`,
+  )
+  const placesMoved =
+    moves[0] === undefined || moves[0].count === '0'
+      ? ''
+      : fingerprintOf([`count:${moves[0].count}`, `latest:${moves[0].latest ?? ''}`])
 
   if (seen[0]?.every === true) {
     return {
@@ -121,14 +116,6 @@ export async function deviceScope(
       tasksRemoved,
     }
   }
-
-  // What the person sees of the rooms and the assets (#616), read through
-  // the policies like everything else here.
-  const { rows: held } = await tx.execute<{ rooms: string; assets: string }>(
-    sql`select (select ${sql.raw(heldAggregate)} from rooms) as rooms,
-               (select ${sql.raw(heldAggregate)} from assets) as assets`,
-  )
-  const placesHeld = placesHeldBy(held[0]?.rooms ?? '', held[0]?.assets ?? '')
 
   const since = new Date(now.getTime() - closedActivitiesStayDays * 24 * 60 * 60 * 1000)
   const ids = async (query: SQL) =>
@@ -154,7 +141,7 @@ export async function deviceScope(
     userId,
     emptied,
     tasksRemoved,
-    placesHeld,
+    placesMoved,
     propertyIds: await ids(sql`select id from properties order by id`),
     buildingIds: await ids(sql`select id from buildings order by id`),
     activityIds,
@@ -354,8 +341,10 @@ const readings: Readonly<Record<string, Reading>> = {
  * buildings the person sees: another person, other areas, a substitution
  * that begins or ends, or a property or a building moved to another area
  * give another value, and the device lets go of what it may no longer hold.
- * So does a room or an asset that moves out of sight (#616), which changes
- * neither: the value names what the person sees of those as well.
+ * So does a room or an asset that moves to another building or area (#616),
+ * which changes neither: the value names the moves the database counted.
+ * Making a room or an asset changes nothing there, so taking stock on site
+ * sends no device back to the start.
  * The buildings count apart, because one with an area of its own is seen
  * without the rest of its property (#306). The work and the defects by a fingerprint
  * over the records held: an activity that closed long enough ago or was given
@@ -589,10 +578,10 @@ export function pullScope(scope: DeviceScope, reads: PullRights): PullScope {
     tasks: sql`${column('tasks', 'id')} = any(${idArray(scope.taskIds)})`,
     qualifications: own,
   }
-  // And by what they see of the rooms and the assets (#616): one that moves
-  // out of sight changes no property and no building they see.
+  // And by the moves of rooms and assets (#616): one that moves out of sight
+  // changes no property and no building they see.
   const places = `properties:${fingerprintOf(scope.propertyIds)}:buildings:${fingerprintOf(scope.buildingIds)}${
-    scope.placesHeld === undefined ? '' : `:held:${scope.placesHeld}`
+    scope.placesMoved === undefined || scope.placesMoved === '' ? '' : `:moved:${scope.placesMoved}`
   }`
   // The templates of the rounds lie in no area: every device holds them all,
   // whatever it sees, to fill a round in the version it names.
