@@ -20,6 +20,8 @@
 --   auditor from outside, whose rooms and floors are those holding an asset
 --   of the kinds of the access (#339).
 -- - An asset whose kind changes counts as well: it may leave those limits.
+-- - A label counts when its area or property changes: one of a sheet takes the
+--   area of the asset it comes to, which may be that of a building of its own.
 -- - An asset placed in a room for the first time does not count: it gains a
 --   place and leaves none. Taking stock on site often names the room later,
 --   and every device would start again for it. A room always has a floor.
@@ -36,7 +38,7 @@ CREATE TABLE "place_moves" (
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
 	"updated_at" timestamp with time zone DEFAULT now() NOT NULL,
 	CONSTRAINT "place_moves_tenant_id_key" UNIQUE("tenant_id","id"),
-	CONSTRAINT "place_moves_kind_known" CHECK ("place_moves"."kind" in ('room', 'asset', 'building'))
+	CONSTRAINT "place_moves_kind_known" CHECK ("place_moves"."kind" in ('room', 'asset', 'building', 'label'))
 );
 --> statement-breakpoint
 ALTER TABLE "place_moves" ENABLE ROW LEVEL SECURITY;--> statement-breakpoint
@@ -60,6 +62,15 @@ BEGIN
 		    OR o.building_id IS DISTINCT FROM n.building_id
 		    OR (o.room_id IS NOT NULL AND o.room_id IS DISTINCT FROM n.room_id)
 		    OR o.kind IS DISTINCT FROM n.kind;
+	ELSIF tg_argv[0] = 'label' THEN
+		-- A label of a sheet that comes to an asset or a room in another area
+		-- (#306): it hangs on one thing once and for all, but takes the area of
+		-- what it comes to. One that comes to its first asset in the same area
+		-- leaves nothing.
+		INSERT INTO public.place_moves (tenant_id, kind)
+		SELECT DISTINCT n.tenant_id, 'label'
+		  FROM moved_to n JOIN moved_from o ON o.id = n.id
+		 WHERE o.area_id IS DISTINCT FROM n.area_id OR o.property_id IS DISTINCT FROM n.property_id;
 	ELSIF tg_argv[0] = 'building' THEN
 		-- A building moved to another property or area, also one with nothing in it.
 		INSERT INTO public.place_moves (tenant_id, kind)
@@ -88,6 +99,9 @@ CREATE TRIGGER "place_moved" AFTER UPDATE ON "assets"
 CREATE TRIGGER "place_moved" AFTER UPDATE ON "buildings"
 	REFERENCING OLD TABLE AS moved_from NEW TABLE AS moved_to
 	FOR EACH STATEMENT EXECUTE FUNCTION "place_moved"('building');--> statement-breakpoint
+CREATE TRIGGER "place_moved" AFTER UPDATE ON "labels"
+	REFERENCING OLD TABLE AS moved_from NEW TABLE AS moved_to
+	FOR EACH STATEMENT EXECUTE FUNCTION "place_moved"('label');--> statement-breakpoint
 -- A device that kept a record before this update, under the gap of #616,
 -- would never hear of it: one row for every operator, so that every device
 -- that does not see all areas asks for its places from the start once.

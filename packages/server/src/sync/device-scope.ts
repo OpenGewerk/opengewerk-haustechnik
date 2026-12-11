@@ -53,8 +53,8 @@ export interface DeviceScope {
    */
   readonly tasksRemoved?: string
   /**
-   * A fingerprint over the rooms and assets that moved to another building
-   * or area (#616), empty while none did. Such a move changes no property and
+   * A fingerprint over the rooms, assets, buildings and labels that moved to
+   * another place or area (#616), empty while none did. Such a move changes no property and
    * no building the person sees, and a pull leaves the record out from then
    * on: without this the device kept it, with everything that hangs on it.
    */

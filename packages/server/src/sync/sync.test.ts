@@ -2947,7 +2947,58 @@ describe('what a device holds', () => {
     )
   })
 
-  it('counts a move of every column that places a room, an asset or a building, and nothing else (#616)', async () => {
+  it('lets go of a label that comes to an asset in a building the person does not see (#616)', async () => {
+    const at = await placeIn(large, { areaId: north })
+    const asset = newId<'asset'>()
+    const label = newId<'label'>()
+
+    // Haus B has an area of its own, with an asset in it.
+    await http()
+      .patch(`/buildings/${at.annex}`)
+      .set(testIdentityHeader, by('u-duties', large))
+      .send({ ownAreaId: south })
+      .expect(200)
+    expect(
+      await outcomes(
+        'u-duties',
+        [
+          operation('assets', 'create', asset, {
+            buildingId: at.annex,
+            kind: 'probe.elevator',
+            name: 'Aufzug Haus B',
+          }),
+        ],
+        large,
+      ),
+    ).toEqual([applied])
+    // A label of a sheet, in the area of its property: the north holds it.
+    await admin.query(
+      `insert into labels (id, tenant_id, property_id, area_id, code)
+       select $1, tenant_id, id, area_id, $3 from properties where id = $2`,
+      [label, at.property, labelCodeFrom(randomBytes(10))],
+    )
+
+    const before = await narrowedFor('u-tech')
+
+    expect(((await pulled('u-tech', large))['labels'] ?? []).map((row) => row['id'])).toContain(
+      label,
+    )
+
+    // Given to the asset in Haus B, it lies in the south: the north lets it go.
+    expect(
+      await outcomes(
+        'u-duties',
+        [operation('labels', 'update', label, { assetId: asset }, { assetId: null })],
+        large,
+      ),
+    ).toEqual([applied])
+    expect((await narrowedFor('u-tech'))['labels']).not.toBe(before['labels'])
+    expect(((await pulled('u-tech', large))['labels'] ?? []).map((row) => row['id'])).not.toContain(
+      label,
+    )
+  })
+
+  it('counts a move of every column that places a room, an asset, a building or a label, and nothing else (#616)', async () => {
     const at = await placeIn(large, { areaId: north })
     const other = await placeIn(large, { areaId: north })
     const asset = newId<'asset'>()
@@ -3029,6 +3080,20 @@ describe('what a device holds', () => {
         ]),
       ),
     ).toBe(1)
+    // A label of a sheet that comes to its first asset in the same area leaves
+    // nothing (one in another area: the test above).
+    const label = newId<'label'>()
+
+    await admin.query(
+      `insert into labels (id, tenant_id, property_id, area_id, code)
+       select $1, tenant_id, id, area_id, $3 from properties where id = $2`,
+      [label, at.property, labelCodeFrom(randomBytes(10))],
+    )
+    expect(
+      await counted(() =>
+        admin.query('update labels set asset_id = $2 where id = $1', [label, asset]),
+      ),
+    ).toBe(0)
     // A building that moves to another property, also one with nothing in it.
     const empty = (
       await http()

@@ -28,7 +28,7 @@ export const placeMoves = pgTable(
     // and writes nothing, as in the change log.
     ...writtenByTriggerOnly(table.tenantId),
     unique('place_moves_tenant_id_key').on(table.tenantId, table.id),
-    check('place_moves_kind_known', sql`${table.kind} in ('room', 'asset', 'building')`),
+    check('place_moves_kind_known', sql`${table.kind} in ('room', 'asset', 'building', 'label')`),
     index('place_moves_tenant_idx').on(table.tenantId, table.createdAt),
   ],
 )
