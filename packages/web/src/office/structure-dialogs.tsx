@@ -8,7 +8,6 @@ import {
   maybeText,
   RecordForm,
   requestFile,
-  RequestRefused,
   text,
   useSync,
 } from '@opengewerk/platform-web/sync'
@@ -34,6 +33,7 @@ import {
 } from '../app/electrical.js'
 import { boardFormFields } from '../app/board-form.js'
 import { asBoardPlace, boardPlaceValues, useBoardPlaces } from '../app/board-places.js'
+import { fileTrouble } from '../app/prints.js'
 import { save } from './evidence-register.js'
 import { RemovePlace } from './place-forms.js'
 
@@ -80,7 +80,7 @@ export function useChart(
               save(file.content, file.name ?? 'Stromkreisverzeichnis.pdf')
             })
             .catch((error: unknown) => {
-              setTrouble(error instanceof RequestRefused ? error.message : structureWords.noChart)
+              setTrouble(fileTrouble(error, structureWords.noChart))
             })
             .finally(() => {
               setWorking(false)

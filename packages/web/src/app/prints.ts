@@ -65,6 +65,19 @@ export async function fetchPdf(address: string): Promise<Blob> {
   return file
 }
 
+/**
+ * What a screen says when a file did not come (#641): the sentence the
+ * server refused it with, the own sentence of an answer that came after
+ * another account took the page over, and otherwise `fallback`. Until then
+ * the late answer read as no connection, and on the screens that printed
+ * any error the browser could put its own words there.
+ */
+export function fileTrouble(error: unknown, fallback: string): string {
+  return error instanceof RequestRefused || error instanceof AnsweredForAnotherAccount
+    ? error.message
+    : fallback
+}
+
 /** The ending of a file of each kind the server hands out here, for the name it is saved under. */
 const endings: Readonly<Record<string, string>> = {
   'application/pdf': 'pdf',

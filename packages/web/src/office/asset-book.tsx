@@ -1,10 +1,11 @@
 import { Button, Choice, Dialog, DialogActions } from '@opengewerk/platform-web'
 import { date, today } from '@opengewerk/platform-web/format'
 import { NoteBox } from '@opengewerk/platform-web/office'
-import { requestFile, RequestRefused } from '@opengewerk/platform-web/sync'
+import { requestFile } from '@opengewerk/platform-web/sync'
 import { Download } from 'lucide-react'
 import { useState } from 'react'
 
+import { fileTrouble } from '../app/prints.js'
 import { accepts, type Format, formats, save, Tick } from './evidence-register.js'
 
 /**
@@ -63,11 +64,7 @@ export function AssetBookDialog({
         onClose()
       })
       .catch((error: unknown) => {
-        setTrouble(
-          error instanceof RequestRefused
-            ? error.message
-            : `Ohne Verbindung zum Server gibt es kein ${title}.`,
-        )
+        setTrouble(fileTrouble(error, `Ohne Verbindung zum Server gibt es kein ${title}.`))
       })
       .finally(() => {
         setWorking(false)
