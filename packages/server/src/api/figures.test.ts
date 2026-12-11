@@ -667,6 +667,16 @@ describe('the figures over time', () => {
 
     expect(early.course.map((row) => row.perSquareMetre)).toEqual([null, null, 300])
 
+    // A quarter in which the meters begin to measure in its middle: March
+    // alone is no figure for the quarter.
+    const quarter = await figures<ConsumptionFigures>(
+      'consumption',
+      { propertyId: property, grid: 'quarter', from: '2025-01', to: '2025-03' },
+      by('u-lead'),
+    )
+
+    expect(quarter.course.map((row) => row.perSquareMetre)).toEqual([null])
+
     // A third meter of the building that reads from April on: until then the
     // building counts in no figure per square metre, not with its whole area.
     const late = await meterIn(building, 'HZ-13')

@@ -161,14 +161,14 @@ export async function consumptionFigures(
     return area !== null && area > 0 ? area : null
   }
   const withArea = shown.filter((point) => areaOf(point.held.asset.buildingId) !== null)
-  // A measuring point measures in a period once it has a reading before the
-  // last key date of it: before that it counted nothing, which per square
-  // metre is no value and not a nought. Only the areas of the buildings of
-  // those that measure count.
-  const measures = (point: Point, to: ReportMonth) => {
+  // A measuring point measures through a period once it has a reading before
+  // the first key date of it: one that begins in the middle counted nothing
+  // in the months before, which per square metre is no value and not a
+  // nought. Only the areas of the buildings of those that measure count.
+  const measures = (point: Point, from: ReportMonth) => {
     const first = point.meter.input.readings.map((reading) => reading.keyDate).sort()[0]
 
-    return first !== undefined && first < keyDateIn(`${to}-01` as IsoDate, point.meter.keyDay)
+    return first !== undefined && first < keyDateIn(`${from}-01` as IsoDate, point.meter.keyDay)
   }
   const areaOfBuildings = (points: readonly Point[]) =>
     [...new Set(points.map((point) => point.held.asset.buildingId as string))].reduce(
@@ -201,7 +201,7 @@ export async function consumptionFigures(
           // that does not yet would count its area without its consumption.
           const unfinished = new Set(
             withArea
-              .filter((point) => !measures(point, period.to))
+              .filter((point) => !measures(point, period.from))
               .map((point) => point.held.asset.buildingId as string),
           )
           const measuring = withArea.filter(
@@ -243,10 +243,10 @@ export async function consumptionFigures(
         netAreaCenti: areaOf(buildingId),
         // A building whose meters do not all measure yet has no value per
         // square metre, as in the course.
-        perSquareMetre: here.every((point) => measures(point, whole.to))
+        perSquareMetre: here.every((point) => measures(point, whole.from))
           ? perSquareMetre(milli, areaOf(buildingId))
           : null,
-        previousPerSquareMetre: here.every((point) => measures(point, wholeBefore.to))
+        previousPerSquareMetre: here.every((point) => measures(point, wholeBefore.from))
           ? perSquareMetre(previousMilli, areaOf(buildingId))
           : null,
         read: here.some((point) => readBy(point.meter, whole.to)),
