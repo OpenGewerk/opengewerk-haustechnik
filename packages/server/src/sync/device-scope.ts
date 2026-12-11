@@ -591,19 +591,20 @@ export function pullScope(scope: DeviceScope, reads: PullRights): PullScope {
   }
   const named = (entity: string, value: string) =>
     [value, ...(withheld.get(entity)?.words ?? [])].join(':')
-  const answering: Pick<PullScope, 'answer'> =
-    contractors && !shutDownOnly
-      ? {}
-      : {
-          answer: (changes) =>
-            changes.map((change) =>
-              !contractors && change.entity === 'contractors'
-                ? { ...change, rows: change.rows.map(namedFirm) }
-                : shutDownOnly && change.entity === 'defects'
-                  ? { ...change, rows: change.rows.map(shutDownDefect) }
-                  : change,
-            ),
-        }
+  // A store without the person a vehicle is given to (#653), for every
+  // device: whom it goes to is the business of the office.
+  const answering: Pick<PullScope, 'answer'> = {
+    answer: (changes) =>
+      changes.map((change) =>
+        change.entity === 'stores'
+          ? { ...change, rows: change.rows.map(storeWithoutPerson) }
+          : !contractors && change.entity === 'contractors'
+            ? { ...change, rows: change.rows.map(namedFirm) }
+            : shutDownOnly && change.entity === 'defects'
+              ? { ...change, rows: change.rows.map(shutDownDefect) }
+              : change,
+      ),
+  }
 
   // The qualifications of the person of the device and nobody else's, also
   // for whoever sees every area (#337): what another holds is no business of
@@ -813,6 +814,10 @@ const shutDownBy: readonly string[] = [
 
 function shutDownDefect(row: Readonly<Record<string, unknown>>): Record<string, unknown> {
   return Object.fromEntries(Object.entries(row).filter(([field]) => shutDownBy.includes(field)))
+}
+
+function storeWithoutPerson(row: Readonly<Record<string, unknown>>): Record<string, unknown> {
+  return Object.fromEntries(Object.entries(row).filter(([field]) => field !== 'userId'))
 }
 
 function namedFirm(row: Readonly<Record<string, unknown>>): Record<string, unknown> {

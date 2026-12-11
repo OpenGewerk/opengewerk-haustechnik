@@ -365,7 +365,16 @@ export const auditVocabulary: AuditVocabulary = {
         notes: 'Notiz',
       },
     },
-    stores: { label: 'Lager', fields: { name: 'Name', location: 'Wo' } },
+    stores: {
+      label: 'Lager',
+      fields: {
+        name: 'Name',
+        location: 'Wo',
+        vehicle: 'Fahrzeug',
+        plate: 'Kennzeichen',
+        user_id: 'Person des Fahrzeugs',
+      },
+    },
     store_articles: {
       label: 'Artikel eines Lagers',
       fields: {

@@ -6,6 +6,7 @@ import {
   type StockMovementLine,
   type StockSupplier,
   stockUnitLabel,
+  storeLine,
 } from '@opengewerk/haustechnik-domain'
 import { Button, Cell, Column, Field, Panel, Status, TablePanel } from '@opengewerk/platform-web'
 import { amount, date, euros, parseQuantity } from '@opengewerk/platform-web/format'
@@ -21,7 +22,18 @@ import { useRight } from '@opengewerk/platform-web/session'
 import { refusalFor, RequestRefused, useSync } from '@opengewerk/platform-web/sync'
 import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Link, useNavigate, useParams, useSearch } from '@tanstack/react-router'
-import { ArrowRight, Check, List, Minus, Plus, Printer, Trash2 } from 'lucide-react'
+import {
+  ArrowLeftRight,
+  ArrowRight,
+  Check,
+  List,
+  Minus,
+  Pencil,
+  Plus,
+  Printer,
+  Trash2,
+  Truck,
+} from 'lucide-react'
 import { type ReactNode, useDeferredValue, useState } from 'react'
 
 import { askAt } from '../../sync/made-at.js'
@@ -47,6 +59,7 @@ import {
   StoreDialog,
   storeDialogWords,
   SupplierDialog,
+  TransferDialog,
 } from '../store-dialogs.js'
 
 /**
@@ -69,7 +82,11 @@ export const storeWords = {
     'In diesem Lager liegt noch nichts. Ein Wareneingang bringt den ersten Artikel hinein.',
   noneBelow: 'Kein Artikel liegt unter seinem Mindestbestand.',
   stockNote:
-    'Ein Bestand ändert sich nur durch eine Buchung: Wareneingang, Zählung, Ausbuchung oder Entnahme am Auftrag.',
+    'Ein Bestand ändert sich nur durch eine Buchung: Wareneingang, Zählung, Ausbuchung, Umbuchung oder Entnahme am Auftrag.',
+  vehicleNote:
+    'Ein Fahrzeug führt Bestand wie jedes Lager. Vor Ort wählt, wer am Auftrag entnimmt, das Fahrzeug, aus dem genommen wird; das geht auch ohne Netz.',
+  vehicleFacts: (plate: string, person: string | null) =>
+    `Kennzeichen ${plate} · ${person === null ? 'ohne Person' : person} · betreiberweit`,
   below: 'unter Mindestbestand',
   negative: 'negativ, bitte zählen',
   removed: 'entfällt',
@@ -172,7 +189,7 @@ export function StoreStockScreen() {
   const navigate = useNavigate()
   const keeps = useRight('store.write')
   const [open, setOpen] = useState<
-    'receipt' | 'count' | 'write_off' | 'store' | 'labels' | 'remove' | null
+    'receipt' | 'count' | 'write_off' | 'store' | 'edit' | 'transfer' | 'labels' | 'remove' | null
   >(null)
   const stores = useQuery({ ...storeListQuery, retry: refusedOnce })
   const chosen =
@@ -256,7 +273,7 @@ export function StoreStockScreen() {
             >
               {stores.data.map((store) => (
                 <option key={store.id} value={store.id}>
-                  {store.name}
+                  {storeLine(store)}
                 </option>
               ))}
             </RegisterFilter>
@@ -285,6 +302,14 @@ export function StoreStockScreen() {
                     Ausbuchung
                   </Button>
                   <Button
+                    icon={ArrowLeftRight}
+                    onClick={() => {
+                      setOpen('transfer')
+                    }}
+                  >
+                    Umbuchen
+                  </Button>
+                  <Button
                     icon={List}
                     onClick={() => {
                       setOpen('count')
@@ -305,6 +330,28 @@ export function StoreStockScreen() {
               ) : null}
             </div>
           </div>
+          {chosen.vehicle ? (
+            <div className="flex flex-wrap items-center gap-2.5">
+              <Status tone="neutral" icon={Truck}>
+                Fahrzeug
+              </Status>
+              <span className="text-[13px] text-ink-muted">
+                {storeWords.vehicleFacts(chosen.plate ?? '', chosen.person)}
+              </span>
+              <span className="grow" />
+              {keeps ? (
+                <Button
+                  size="small"
+                  icon={Pencil}
+                  onClick={() => {
+                    setOpen('edit')
+                  }}
+                >
+                  Bearbeiten
+                </Button>
+              ) : null}
+            </div>
+          ) : null}
           {stock.data === undefined ? (
             <Loading failed={stock.isError} paused={stock.fetchStatus === 'paused'} />
           ) : lines.length === 0 ? (
@@ -314,7 +361,7 @@ export function StoreStockScreen() {
           ) : (
             <TablePanel
               caption={`Bestand im Lager ${chosen.name} mit Nummer, Artikel, Lagerplatz, Einheit, Bestand und Mindestbestand`}
-              note={storeWords.stockNote}
+              note={chosen.vehicle ? storeWords.vehicleNote : storeWords.stockNote}
               cards={lines.map((line) => ({
                 key: line.articleId,
                 title: (
@@ -387,6 +434,25 @@ export function StoreStockScreen() {
           }}
           onMade={(id) => {
             go({ lager: id })
+          }}
+        />
+      ) : null}
+      {open === 'edit' && chosen !== null ? (
+        <StoreDialog
+          store={chosen}
+          onClose={() => {
+            setOpen(null)
+          }}
+          onMade={() => {
+            setOpen(null)
+          }}
+        />
+      ) : null}
+      {open === 'transfer' && chosen !== null ? (
+        <TransferDialog
+          store={chosen}
+          onClose={() => {
+            setOpen(null)
           }}
         />
       ) : null}

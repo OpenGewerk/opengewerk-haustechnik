@@ -220,6 +220,14 @@ export function HangingOnThePerson({
                 },
               ]
             : []),
+          ...(counted.vehicles > 0
+            ? [
+                {
+                  what: membershipEndWords.vehicles(counted.vehicles),
+                  then: membershipEndWords.vehiclesThen(counted.vehicles),
+                },
+              ]
+            : []),
         ]
 
   return (

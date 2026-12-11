@@ -876,6 +876,13 @@
       "when": 1797008446653,
       "tag": "0124_meter_outliers",
       "breakpoints": true
+    },
+    {
+      "idx": 125,
+      "version": "7",
+      "when": 1797030881279,
+      "tag": "0125_vehicles",
+      "breakpoints": true
     }
   ]
 }

@@ -285,6 +285,12 @@ async function tenantRows(tx: TenantTransaction, userId: string) {
           from stock_movements m join articles a on a.id = m.article_id where m.booked_by = ${u}`,
   )
 
+  const vehicles = await rowsOf(
+    tx,
+    sql`select s.name as vehicle, s.plate as plate
+          from stores s where s.user_id = ${u} and s.deleted_at is null`,
+  )
+
   const faults = await rowsOf(
     tx,
     sql`select f.received_at as at, ${propertyOf(sql`f.property_id`)} as place, f.description as text,
@@ -440,6 +446,7 @@ async function tenantRows(tx: TenantTransaction, userId: string) {
     workOrders,
     meters,
     stock,
+    vehicles,
     faults,
     qualifications,
     documents,
@@ -565,6 +572,7 @@ export async function accountParts(
     part('workOrders', here.workOrders),
     part('meters', here.meters),
     part('stock', here.stock),
+    part('vehicles', here.vehicles),
     part('faults', here.faults),
     part('qualifications', here.qualifications),
     part('documents', here.documents),

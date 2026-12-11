@@ -31,21 +31,25 @@ import {
   stockSupplierProblems,
   type StockUnit,
   stockUnitLabel,
-  type Store,
+  type StoreEntry,
   type StoreArticlePage,
   storeArticleProblems,
   type StoreId,
   storeProblems,
   type StoreStock,
+  vehicleProblems,
 } from '@opengewerk/haustechnik-domain'
 import {
+  accountsOf,
   CurrentIdentity,
   Database,
   isUuid,
+  stillWorks,
   tableAnswer,
   tableFormatOf,
   type TenantTransaction,
 } from '@opengewerk/platform-server'
+import { memberships } from '@opengewerk/platform-server/schema'
 import { and, asc, eq, isNotNull, isNull, sql } from 'drizzle-orm'
 import { alias } from 'drizzle-orm/pg-core'
 
@@ -96,8 +100,54 @@ function supplierOf(row: SupplierRow): StockSupplier {
   return row
 }
 
-function storeOf(row: StoreRow): Store {
-  return row
+/** Stores with the names of their people, which only the office reads (#653). */
+async function storesOf(
+  database: Database,
+  rows: readonly StoreRow[],
+  asking: string,
+): Promise<StoreEntry[]> {
+  const people = rows.flatMap((row) => (row.userId === null ? [] : [row.userId]))
+  const accounts = people.length === 0 ? new Map() : await accountsOf(database, people, asking)
+
+  return rows.map((row) => ({
+    ...row,
+    person: row.userId === null ? null : (accounts.get(row.userId)?.name ?? 'Unbekanntes Konto'),
+  }))
+}
+
+/** What a store is to be, a vehicle or not (#653), held against the domain and against who still works here. */
+async function vehicleOf(
+  tx: TenantTransaction,
+  tenantId: string,
+  wanted: Readonly<Record<string, unknown>>,
+): Promise<{ vehicle: boolean; plate: string | null; userId: string | null }> {
+  const vehicle = wanted['vehicle'] === true
+  const shaped = {
+    vehicle,
+    plate: wanted['plate'] ?? null,
+    userId: wanted['userId'] ?? null,
+  }
+
+  if (wanted['vehicle'] !== undefined && typeof wanted['vehicle'] !== 'boolean') {
+    throw new BadRequestException('Ein Lager ist ein Fahrzeug oder nicht.')
+  }
+
+  refuse(vehicleProblems(shaped))
+
+  const userId = shaped.userId as string | null
+
+  if (userId !== null) {
+    const [member] = await tx
+      .select({ blockedAt: memberships.blockedAt, lastDay: memberships.lastDay })
+      .from(memberships)
+      .where(and(eq(memberships.tenantId, tenantId as never), eq(memberships.userId, userId)))
+
+    if (member === undefined || !stillWorks(member)) {
+      throw new BadRequestException('Diese Person arbeitet nicht für den Betreiber.')
+    }
+  }
+
+  return { vehicle, plate: shaped.plate as string | null, userId }
 }
 
 /** A live article of the tenant, or the refusal. */
@@ -545,62 +595,137 @@ export class StoresController {
   /** Every live store by its name, with how many of its articles are below their minimum. */
   @Get()
   @RequiresPermission('store.read')
-  list(@CurrentIdentity() identity: Asking): Promise<(Store & { readonly belowCount: number })[]> {
-    return this.database.forTenant(identity, async (tx) => {
-      const rows = await tx.select().from(stores).where(isNull(stores.deletedAt))
-      const listed = []
+  async list(
+    @CurrentIdentity() identity: Asking,
+  ): Promise<(StoreEntry & { readonly belowCount: number })[]> {
+    const { rows, below } = await this.database.forTenant(identity, async (tx) => {
+      const held = await tx.select().from(stores).where(isNull(stores.deletedAt))
+      const counts = new Map<string, number>()
 
-      for (const row of rows.sort((left, right) => byNameIn(left.name, right.name))) {
-        listed.push({ ...storeOf(row), belowCount: (await stockOf(tx, row)).belowCount })
+      for (const row of held) {
+        counts.set(row.id, (await stockOf(tx, row)).belowCount)
       }
 
-      return listed
+      return { rows: held.sort((left, right) => byNameIn(left.name, right.name)), below: counts }
     })
+
+    return (await storesOf(this.database, rows, identity.userId)).map((entry) => ({
+      ...entry,
+      belowCount: below.get(entry.id) ?? 0,
+    }))
+  }
+
+  /**
+   * Who a vehicle may be given to (#653): the people who still work here, by
+   * their names and nothing else. For whoever keeps the stores.
+   */
+  @Get('people')
+  @RequiresPermission('store.write')
+  async people(
+    @CurrentIdentity() identity: Asking,
+  ): Promise<{ readonly userId: string; readonly name: string }[]> {
+    const working = await this.database.forTenant(identity, async (tx) =>
+      (
+        await tx
+          .select({
+            userId: memberships.userId,
+            blockedAt: memberships.blockedAt,
+            lastDay: memberships.lastDay,
+          })
+          .from(memberships)
+      )
+        .filter((member) => stillWorks(member))
+        .map((member) => member.userId),
+    )
+    const accounts =
+      working.length === 0
+        ? new Map<string, { name: string }>()
+        : await accountsOf(this.database, working, identity.userId)
+
+    return working
+      .map((userId) => ({ userId, name: accounts.get(userId)?.name ?? 'Unbekanntes Konto' }))
+      .sort((left, right) => byNameIn(left.name, right.name))
   }
 
   @Post()
   @RequiresPermission('store.write')
-  create(@CurrentIdentity() identity: Asking, @Body() body: unknown): Promise<Store> {
-    const values = fieldsOf(body, ['name', 'location'], ['location'])
+  async create(@CurrentIdentity() identity: Asking, @Body() body: unknown): Promise<StoreEntry> {
+    const values = fieldsOf(
+      body,
+      ['name', 'location', 'vehicle', 'plate', 'userId'],
+      ['location', 'plate', 'userId'],
+    )
+    const store = { name: values.name ?? '', location: values.location }
 
-    values.name ??= ''
-    refuse(storeProblems(values))
+    refuse(storeProblems(store))
 
-    return this.database.forTenant(identity, async (tx) => {
-      const [row] = await tx
+    const row = await this.database.forTenant(identity, async (tx) => {
+      const [written] = await tx
         .insert(stores)
-        .values({ ...(values as typeof stores.$inferInsert), tenantId: identity.tenantId })
+        .values({
+          ...(store as typeof stores.$inferInsert),
+          ...(await vehicleOf(tx, identity.tenantId, values)),
+          tenantId: identity.tenantId,
+        })
         .returning()
 
-      if (row === undefined) {
+      if (written === undefined) {
         throw new Error('The store was not written')
       }
 
-      return storeOf(row)
+      return written
     })
+
+    return (await storesOf(this.database, [row], identity.userId))[0]!
   }
 
   @Patch(':id')
   @RequiresPermission('store.write')
-  change(
+  async change(
     @CurrentIdentity() identity: Asking,
     @Param('id') id: string,
     @Body() body: unknown,
-  ): Promise<Store> {
-    const values = fieldsOf(body, ['name', 'location'], ['location'])
+  ): Promise<StoreEntry> {
+    const values = fieldsOf(
+      body,
+      ['name', 'location', 'vehicle', 'plate', 'userId'],
+      ['location', 'plate', 'userId'],
+    )
+    const { vehicle, plate, userId } = values
+    const store = Object.fromEntries(
+      Object.entries({ name: values.name, location: values.location }).filter(
+        ([, value]) => value !== undefined,
+      ),
+    )
 
-    refuse(storeProblems(values))
+    refuse(storeProblems(store))
 
-    return this.database.forTenant(identity, async (tx) => {
+    const row = await this.database.forTenant(identity, async (tx) => {
       const held = await heldStore(tx, id)
-      const [row] = await tx
+      // What the store is afterwards, as a whole: a vehicle keeps its plate
+      // and person where the change does not name them.
+      const kind =
+        vehicle === undefined && plate === undefined && userId === undefined
+          ? {}
+          : await vehicleOf(tx, identity.tenantId, {
+              vehicle: vehicle ?? held.vehicle,
+              plate: plate === undefined ? held.plate : plate,
+              userId: userId === undefined ? held.userId : userId,
+            })
+      const [written] = await tx
         .update(stores)
-        .set({ ...(values as Partial<typeof stores.$inferInsert>), updatedAt: new Date() })
+        .set({
+          ...(store as Partial<typeof stores.$inferInsert>),
+          ...kind,
+          updatedAt: new Date(),
+        })
         .where(eq(stores.id, held.id))
         .returning()
 
-      return storeOf(row ?? held)
+      return written ?? held
     })
+
+    return (await storesOf(this.database, [row], identity.userId))[0]!
   }
 
   /**
@@ -716,6 +841,86 @@ export class StoresController {
         })
 
       return { storeId: target.id, articleId: article.id }
+    })
+  }
+
+  /**
+   * Stock moved from this store into another (#653), from a store into a
+   * vehicle or back: a booking out here and one in there, each naming the
+   * other store, in one go. At most what lies here, which the line of the
+   * article holds still while it is read; the other store carries the
+   * article from then on. Neither booking is changed or removed afterwards.
+   */
+  @Post(':id/transfers')
+  @RequiresPermission('store.write')
+  transfer(
+    @CurrentIdentity() identity: Asking,
+    @Param('id') id: string,
+    @Body() body: unknown,
+  ): Promise<{ readonly fromLevelMilli: number; readonly toLevelMilli: number }> {
+    const values = fieldsOf(body, ['articleId', 'toStoreId', 'quantityMilli'])
+
+    refuse(
+      stockMovementProblems({
+        kind: 'transfer_out',
+        quantityMilli: values.quantityMilli,
+        storeId: id,
+        counterpartStoreId: values.toStoreId ?? '',
+      }),
+    )
+
+    return this.database.forTenant(identity, async (tx) => {
+      const from = await heldStore(tx, id)
+      const article = await heldArticle(tx, String(values.articleId ?? ''))
+      const to = await heldStore(tx, String(values.toStoreId ?? ''))
+
+      if (to.id === from.id) {
+        throw new BadRequestException('Umgebucht wird in ein anderes Lager.')
+      }
+
+      const [line] = await tx
+        .select({ id: storeArticles.id })
+        .from(storeArticles)
+        .where(
+          and(
+            eq(storeArticles.storeId, from.id),
+            eq(storeArticles.articleId, article.id),
+            isNull(storeArticles.deletedAt),
+          ),
+        )
+        .for('update')
+
+      if (line === undefined) {
+        throw new NotFoundException(notCarried)
+      }
+
+      const quantity = values.quantityMilli as number
+      const level = await levelOf(tx, from.id, article.id)
+
+      if (quantity > level) {
+        throw new ConflictException(
+          `Hier liegen ${quantityWords(Math.max(level, 0))} ${stockUnitLabel[article.unit as StockUnit]}. Umgebucht wird höchstens, was hier liegt.`,
+        )
+      }
+
+      await keepLine(tx, identity.tenantId, to.id, article.id)
+
+      const transfer = {
+        tenantId: identity.tenantId,
+        articleId: article.id,
+        quantityMilli: quantity,
+        bookedBy: identity.userId,
+      }
+
+      await tx.insert(stockMovements).values([
+        { ...transfer, storeId: from.id, kind: 'transfer_out', counterpartStoreId: to.id },
+        { ...transfer, storeId: to.id, kind: 'transfer_in', counterpartStoreId: from.id },
+      ])
+
+      return {
+        fromLevelMilli: await levelOf(tx, from.id, article.id),
+        toLevelMilli: await levelOf(tx, to.id, article.id),
+      }
     })
   }
 

@@ -413,3 +413,22 @@ describe.each([
     expect(now).toEqual(await pulled(userId, asBefore, [key]))
   })
 })
+
+describe('a vehicle on a device (#653)', () => {
+  it('comes with its plate and without the person it is given to, whatever the device may', async () => {
+    await admin.query('update stores set user_id = $2 where tenant_id = $1 and vehicle', [
+      tenantId,
+      planter,
+    ])
+
+    try {
+      const held = (await pulled(planter, rights)).rows['stores'] ?? []
+      const vehicle = held.find((row) => row['vehicle'] === true)
+
+      expect(vehicle).toMatchObject({ name: 'Transporter Haustechnik', plate: 'HD-HT 214' })
+      expect(held.filter((row) => 'userId' in row)).toEqual([])
+    } finally {
+      await admin.query('update stores set user_id = null where tenant_id = $1', [tenantId])
+    }
+  })
+})

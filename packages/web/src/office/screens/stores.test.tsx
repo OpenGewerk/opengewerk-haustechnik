@@ -188,6 +188,7 @@ describe('the stock of a store', () => {
     expect(screen.queryByRole('button', { name: 'Wareneingang' })).toBeNull()
     expect(screen.queryByRole('button', { name: 'Zählung' })).toBeNull()
     expect(screen.queryByRole('button', { name: 'Ausbuchung' })).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Umbuchen' })).toBeNull()
     expect(screen.queryByRole('button', { name: 'Lager anlegen' })).toBeNull()
     expect(screen.queryByRole('button', { name: 'Lager entfernen' })).toBeNull()
   })
@@ -703,6 +704,163 @@ describe('a store and an article that go (#391)', () => {
 
     await waitFor(() => {
       expect(written).toEqual([{ method: 'DELETE', path: '/articles/r-akku', body: undefined }])
+    })
+  })
+})
+
+describe('a vehicle (#653)', () => {
+  const vehicle = {
+    id: 's-van',
+    name: 'Transporter Haustechnik',
+    location: null,
+    vehicle: true,
+    plate: 'HD-HT 214',
+    userId: 'u-tech',
+    person: 'Tobias Wendt',
+    belowCount: 0,
+  }
+  const withVehicle = {
+    ...answers,
+    '/stores': [...stores, vehicle],
+    '/stores/s-van/stock': { storeId: 's-van', name: vehicle.name, lines: [], belowCount: 0 },
+    '/stores/people': [
+      { userId: 'u-lead', name: 'Sabine Krämer' },
+      { userId: 'u-tech', name: 'Tobias Wendt' },
+    ],
+  }
+
+  function mountedWith(role: RoleKey, at: string) {
+    const written = signedInOffice(role, [nord], withVehicle, (write: Written) => ({
+      status: write.method === 'POST' ? 201 : 200,
+      body: { id: 'made', fromLevelMilli: 1000, toLevelMilli: 2000 },
+    }))
+
+    return { written, done: mountOffice(at, new TestServer(), []) }
+  }
+
+  it('is made with its plate and the person it is given to, or none', async () => {
+    const { written, done } = mountedWith('site_management', '/lager')
+
+    await done
+    await untilTheRightsAreKnown()
+    await userEvent.click(await screen.findByRole('button', { name: 'Lager anlegen' }))
+
+    const dialog = await screen.findByRole('dialog', { name: 'Lager anlegen' })
+
+    await userEvent.click(within(dialog).getByRole('radio', { name: /^Fahrzeug/ }))
+    await userEvent.type(within(dialog).getByLabelText(/^Name/), 'Transporter Nord')
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Anlegen' }))
+    expect(await within(dialog).findByText('Ein Fahrzeug braucht sein Kennzeichen.')).toBeTruthy()
+    expect(written).toEqual([])
+
+    await userEvent.type(within(dialog).getByLabelText(/^Kennzeichen/), 'HD-HT 215')
+    await waitFor(() => {
+      expect(within(dialog).getByRole('option', { name: 'Tobias Wendt' })).toBeTruthy()
+    })
+    await userEvent.selectOptions(within(dialog).getByLabelText('Person'), 'u-tech')
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Anlegen' }))
+
+    await waitFor(() => {
+      expect(written).toEqual([
+        {
+          method: 'POST',
+          path: '/stores',
+          body: {
+            name: 'Transporter Nord',
+            location: null,
+            vehicle: true,
+            plate: 'HD-HT 215',
+            userId: 'u-tech',
+          },
+        },
+      ])
+    })
+  })
+
+  it('shows its plate and person, and changes them for whoever keeps the stores', async () => {
+    const { written, done } = mountedWith('site_management', '/lager?lager=s-van')
+
+    await done
+    await untilTheRightsAreKnown()
+
+    expect(
+      await screen.findByText('Kennzeichen HD-HT 214 · Tobias Wendt · betreiberweit'),
+    ).toBeTruthy()
+    expect(screen.getByRole('option', { name: 'Transporter Haustechnik (HD-HT 214)' })).toBeTruthy()
+
+    await userEvent.click(screen.getByRole('button', { name: 'Bearbeiten' }))
+
+    const dialog = await screen.findByRole('dialog', { name: 'Transporter Haustechnik bearbeiten' })
+
+    await waitFor(() => {
+      expect(within(dialog).getByRole('option', { name: 'Sabine Krämer' })).toBeTruthy()
+    })
+    await userEvent.selectOptions(within(dialog).getByLabelText('Person'), '')
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Speichern' }))
+
+    await waitFor(() => {
+      expect(written).toEqual([
+        {
+          method: 'PATCH',
+          path: '/stores/s-van',
+          body: {
+            name: 'Transporter Haustechnik',
+            location: null,
+            vehicle: true,
+            plate: 'HD-HT 214',
+            userId: null,
+          },
+        },
+      ])
+    })
+  })
+
+  it('offers the Haustechnik, which only looks, neither a change nor a transfer', async () => {
+    const { done } = mountedWith('technician', '/lager?lager=s-van')
+
+    await done
+    await untilTheRightsAreKnown()
+    await screen.findByText('Kennzeichen HD-HT 214 · Tobias Wendt · betreiberweit')
+
+    expect(screen.queryByRole('button', { name: 'Bearbeiten' })).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Umbuchen' })).toBeNull()
+  })
+
+  it('takes stock from a store into the vehicle, at most what lies there', async () => {
+    const { written, done } = mountedWith('site_management', '/lager?lager=s-main')
+
+    await done
+    await untilTheRightsAreKnown()
+    await userEvent.click(await screen.findByRole('button', { name: 'Umbuchen' }))
+
+    const dialog = await screen.findByRole('dialog', { name: 'Umbuchen' })
+
+    await waitFor(() => {
+      expect(
+        within(dialog).getByRole('option', { name: 'A-1002 Akku Notleuchte 3,6 V' }),
+      ).toBeTruthy()
+    })
+    await userEvent.selectOptions(within(dialog).getByLabelText(/^Nach/), 's-van')
+    expect(within(dialog).getByText('In Hauptlager Betriebshof: 3 Stück.')).toBeTruthy()
+    await userEvent.type(within(dialog).getByLabelText(/^Menge/), '4')
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Umbuchen' }))
+    expect(
+      await within(dialog).findByText('Umgebucht wird höchstens, was dort liegt: 3 Stück.'),
+    ).toBeTruthy()
+    expect(written).toEqual([])
+
+    await userEvent.clear(within(dialog).getByLabelText(/^Menge/))
+    await userEvent.type(within(dialog).getByLabelText(/^Menge/), '2')
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Umbuchen' }))
+
+    await waitFor(() => {
+      expect(written).toEqual([
+        {
+          method: 'POST',
+          path: '/stores/s-main/transfers',
+          body: { articleId: 'r-akku', toStoreId: 's-van', quantityMilli: 2000 },
+        },
+      ])
     })
   })
 })

@@ -727,7 +727,18 @@ export function rowsOf(tenant: Tenant): readonly Row[] {
         path: '/duties/register',
       },
     },
-    { table: 'stores', values: { id: store, tenant_id: tenant.id, name: 'Hauptlager' } },
+    // A vehicle given to a person (#653), so that its column names one.
+    {
+      table: 'stores',
+      values: {
+        id: store,
+        tenant_id: tenant.id,
+        name: 'Transporter',
+        vehicle: true,
+        plate: 'HD-HT 214',
+        user_id: tenant.colleagueId,
+      },
+    },
     {
       table: 'store_articles',
       values: {

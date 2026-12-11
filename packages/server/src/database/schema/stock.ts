@@ -1,4 +1,4 @@
-import { articlePriceCentsMax, stockLimits } from '@opengewerk/haustechnik-domain'
+import { articlePriceCentsMax, stockLimits, vehicleLimits } from '@opengewerk/haustechnik-domain'
 import {
   labelCodeShaped,
   labelColumns,
@@ -13,6 +13,7 @@ import {
 import { memberships, tenantColumn } from '@opengewerk/platform-server/schema'
 import { sql } from 'drizzle-orm'
 import {
+  boolean,
   check,
   foreignKey,
   index,
@@ -36,7 +37,7 @@ import { kindOfItsActivity, withinLimits } from './limit-policies.js'
  * Tenant-wide and without an area (2.8), held by every device.
  *
  * Of its own this application adds the price of an article, an indication
- * for the view of costs (4.16), and to a booking the withdrawal at a work
+ * for the view of costs (4.16), to a store whether it is a vehicle (#653), and to a booking the withdrawal at a work
  * order it books (#326): a booking of the kind "withdrawal" books exactly one,
  * and one withdrawal is booked once. A booking is written once: the migration
  * holds it with a trigger, and the application may read and add one only.
@@ -49,6 +50,30 @@ export const { articles, suppliers, stores, storeArticles, stockMovements } = st
         'articles_price_from_zero',
         sql`${table.priceCents} is null or ${table.priceCents} between 0 and ${sql.raw(String(articlePriceCentsMax))}`,
       ),
+    ],
+  },
+  // A store may be a vehicle with its number plate (#653), and a vehicle may
+  // be given to a person who works here; shipped without one.
+  stores: {
+    columns: {
+      vehicle: boolean('vehicle').notNull().default(false),
+      plate: text('plate'),
+      userId: text('user_id'),
+    },
+    constraints: (table): PgTableExtraConfigValue[] => [
+      check(
+        'stores_vehicle_has_a_plate',
+        sql`${table.vehicle} = (${table.plate} is not null) and (${table.userId} is null or ${table.vehicle})`,
+      ),
+      check(
+        'stores_plate_fits',
+        sql`${table.plate} is null or char_length(${table.plate}) between 1 and ${sql.raw(String(vehicleLimits.plate))}`,
+      ),
+      foreignKey({
+        columns: [table.tenantId, table.userId],
+        foreignColumns: [memberships.tenantId, memberships.userId],
+        name: 'stores_user_works_here',
+      }),
     ],
   },
   movements: {

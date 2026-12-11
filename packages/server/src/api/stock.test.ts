@@ -782,3 +782,176 @@ describe('a write-off (#430)', () => {
     ).rejects.toThrow(/stock_movements_write_off_with_a_reason/)
   })
 })
+
+describe('a vehicle (#653)', () => {
+  function stores(header = by('u-tech')) {
+    return http().get('/stores').set(testIdentityHeader, header).expect(200)
+  }
+
+  function changed(store: string, body: object, header = by('u-site')) {
+    return http().patch(`/stores/${store}`).set(testIdentityHeader, header).send(body)
+  }
+
+  function transferred(store: string, body: object, header = by('u-site')) {
+    return http().post(`/stores/${store}/transfers`).set(testIdentityHeader, header).send(body)
+  }
+
+  it('is a store with its plate, given to a person who works here or to nobody, by whoever keeps the stores', async () => {
+    const name = `Transporter ${newId<'store'>().slice(-6)}`
+
+    await http()
+      .post('/stores')
+      .set(testIdentityHeader, by('u-site'))
+      .send({ name, vehicle: true })
+      .expect(400)
+    await http()
+      .post('/stores')
+      .set(testIdentityHeader, by('u-tech'))
+      .send({ name, vehicle: true, plate: 'HD-HT 214' })
+      .expect(403)
+    await http()
+      .post('/stores')
+      .set(testIdentityHeader, by('u-site'))
+      .send({ name: `Werkstatt ${name}`, plate: 'HD-HT 214' })
+      .expect(400)
+
+    const vehicle = await made('/stores', { name, vehicle: true, plate: ' HD-HT 214 ' })
+
+    expect(vehicle).toMatchObject({ vehicle: true, plate: 'HD-HT 214', userId: null, person: null })
+
+    // Given to a person who works here, and to nobody who does not.
+    await changed(vehicle.id, { userId: 'u-nobody' }).expect(400)
+    await changed(vehicle.id, { userId: 'u-tech' }, by('u-tech')).expect(403)
+    expect((await changed(vehicle.id, { userId: 'u-tech' }).expect(200)).body).toMatchObject({
+      vehicle: true,
+      plate: 'HD-HT 214',
+      userId: 'u-tech',
+      person: 'Tobias Wendt',
+    })
+    expect(
+      ((await stores()).body as { id: string; person: string | null }[]).find(
+        (each) => each.id === vehicle.id,
+      ),
+    ).toMatchObject({ plate: 'HD-HT 214', person: 'Tobias Wendt' })
+
+    // A store in a room carries neither plate nor person, also in the database.
+    await changed(vehicle.id, { vehicle: false }).expect(400)
+    expect(
+      (await changed(vehicle.id, { vehicle: false, plate: null, userId: null }).expect(200)).body,
+    ).toMatchObject({ vehicle: false, plate: null, userId: null, person: null })
+    await expect(
+      admin.query('update stores set plate = $2 where id = $1', [vehicle.id, 'HD-HT 214']),
+    ).rejects.toThrow(/stores_vehicle_has_a_plate/)
+    await expect(
+      admin.query('update stores set vehicle = true, plate = $2, user_id = $3 where id = $1', [
+        vehicle.id,
+        'HD-HT 214',
+        'u-nobody',
+      ]),
+    ).rejects.toThrow(/stores_user_works_here/)
+  })
+
+  it('gives a vehicle to nobody whose access has ended', async () => {
+    const vehicle = await made('/stores', {
+      name: `Transporter ${newId<'store'>().slice(-6)}`,
+      vehicle: true,
+      plate: 'HD-HT 215',
+    })
+
+    await admin.query(
+      "update memberships set last_day = current_date - 1 where tenant_id = $1 and user_id = 'u-duties'",
+      [small],
+    )
+
+    try {
+      await changed(vehicle.id, { userId: 'u-duties' }).expect(400)
+
+      const people = (
+        await http().get('/stores/people').set(testIdentityHeader, by('u-site')).expect(200)
+      ).body as { userId: string; name: string }[]
+
+      expect(people.map((person) => person.userId)).not.toContain('u-duties')
+      expect(people).toContainEqual({ userId: 'u-tech', name: 'Tobias Wendt' })
+      await http().get('/stores/people').set(testIdentityHeader, by('u-tech')).expect(403)
+    } finally {
+      await admin.query(
+        "update memberships set last_day = null where tenant_id = $1 and user_id = 'u-duties'",
+        [small],
+      )
+    }
+  })
+
+  it('takes stock from a store in one go, at most what lies there, for whoever keeps the stores', async () => {
+    const { store, article } = await storeWithArticle()
+    const vehicle = await made('/stores', {
+      name: `Transporter ${newId<'store'>().slice(-6)}`,
+      vehicle: true,
+      plate: 'HD-HT 216',
+    })
+
+    await book(store, { articleId: article, kind: 'receipt', quantityMilli: 3000 }).expect(201)
+
+    await transferred(
+      store,
+      { articleId: article, toStoreId: vehicle.id, quantityMilli: 2000 },
+      by('u-tech'),
+    ).expect(403)
+    await transferred(store, {
+      articleId: article,
+      toStoreId: vehicle.id,
+      quantityMilli: 4000,
+    }).expect(409)
+    await transferred(store, { articleId: article, toStoreId: store, quantityMilli: 1000 }).expect(
+      400,
+    )
+    await transferred(vehicle.id, {
+      articleId: article,
+      toStoreId: store,
+      quantityMilli: 1000,
+    }).expect(404)
+    await transferred(store, {
+      articleId: article,
+      toStoreId: vehicle.id,
+      quantityMilli: 0,
+    }).expect(400)
+
+    expect(
+      (
+        await transferred(store, {
+          articleId: article,
+          toStoreId: vehicle.id,
+          quantityMilli: 2000,
+        }).expect(201)
+      ).body,
+    ).toEqual({ fromLevelMilli: 1000, toLevelMilli: 2000 })
+    expect((await stockOf(store)).lines).toEqual([
+      expect.objectContaining({ articleId: article, levelMilli: 1000 }),
+    ])
+    expect((await stockOf(vehicle.id)).lines).toEqual([
+      expect.objectContaining({ articleId: article, levelMilli: 2000 }),
+    ])
+
+    const page = (
+      await http()
+        .get(`/stores/${vehicle.id}/articles/${article}`)
+        .set(testIdentityHeader, by('u-tech'))
+        .expect(200)
+    ).body as StoreArticlePage
+
+    expect(page.movements[0]).toMatchObject({
+      kind: 'transfer_in',
+      quantityMilli: 2000,
+      counterpartStore: { id: store },
+    })
+
+    // Back again, all of it: the vehicle keeps its line at nothing.
+    await transferred(vehicle.id, {
+      articleId: article,
+      toStoreId: store,
+      quantityMilli: 2000,
+    }).expect(201)
+    expect((await stockOf(store)).lines).toEqual([
+      expect.objectContaining({ articleId: article, levelMilli: 3000 }),
+    ])
+  })
+})

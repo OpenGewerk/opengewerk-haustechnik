@@ -146,6 +146,18 @@ async function aDuty(responsible: string): Promise<string> {
   return rows[0]?.id ?? ''
 }
 
+async function aVehicle(userId: string): Promise<string> {
+  return (
+    (
+      await admin.query<{ id: string }>(
+        `insert into stores (tenant_id, name, vehicle, plate, user_id)
+         values ($1, 'Transporter', true, 'HD-HT 214', $2) returning id`,
+        [tenant, userId],
+      )
+    ).rows[0] as { id: string }
+  ).id
+}
+
 async function column(table: string, name: string, id: string): Promise<unknown> {
   const { rows } = await admin.query(`select ${name} as value from ${table} where id = $1`, [id])
 
@@ -286,6 +298,7 @@ describe('what still hangs on a person (#356)', () => {
     await aRoundPlan('u-third')
     await aTask('u-third', 'u-site')
     await aDuty('u-third')
+    await aVehicle('u-third')
 
     const counted = (
       await http()
@@ -301,6 +314,7 @@ describe('what still hangs on a person (#356)', () => {
       tasks: 1,
       duties: 1,
       delegations: 0,
+      vehicles: 1,
     })
 
     for (const userId of ['u-duties', 'u-site', 'u-tech'] as const) {
@@ -388,6 +402,7 @@ describe('the end of an access (#356)', () => {
     const fromTheSite = await aTask('u-tech', 'u-site')
     const fromNobody = await aTask('u-tech', null)
     const duty = await aDuty('u-tech')
+    const vehicle = await aVehicle('u-tech')
 
     await lastDay('u-tech', inDays(0))
     await pass()
@@ -405,6 +420,8 @@ describe('the end of an access (#356)', () => {
     expect(await column('tasks', 'assignee_user_id', fromTheSite)).toBe('u-site')
     expect(await column('tasks', 'assignee_user_id', fromNobody)).toBe('u-lead')
     expect(await column('duties', 'responsible_user_id', duty)).toBeNull()
+    // A vehicle stands without a person (#653).
+    expect(await column('stores', 'user_id', vehicle)).toBeNull()
     expect(await deadlinesOf(by('u-lead'), 'membership.ends')).toEqual([])
 
     await lastDay('u-tech', null)

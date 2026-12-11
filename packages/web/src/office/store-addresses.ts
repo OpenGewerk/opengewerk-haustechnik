@@ -1,8 +1,8 @@
 import type {
   Article,
   StockSupplier,
-  Store,
   StoreArticlePage,
+  StoreEntry,
   StoreStock,
 } from '@opengewerk/haustechnik-domain'
 import { request } from '@opengewerk/platform-web/sync'
@@ -39,11 +39,17 @@ export function stockAddressOf(search: Readonly<Record<string, unknown>>): Stock
 /** Every key the stores are read under, so that a booking has all of them read again. */
 export const storeKey = ['stores'] as const
 
-export type ListedStore = Store & { readonly belowCount: number }
+export type ListedStore = StoreEntry & { readonly belowCount: number }
 
 export const storeListQuery = {
   queryKey: [...storeKey, 'list'],
   queryFn: () => request<ListedStore[]>('/stores'),
+} as const
+
+/** Who a vehicle may be given to (#653), for whoever keeps the stores. */
+export const storePeopleQuery = {
+  queryKey: [...storeKey, 'people'],
+  queryFn: () => request<{ readonly userId: string; readonly name: string }[]>('/stores/people'),
 } as const
 
 export function stockQuery(storeId: string, onlyBelow: boolean) {
