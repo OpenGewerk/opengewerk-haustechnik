@@ -212,7 +212,10 @@ function circuitTable(table: CircuitTable): string {
       const cells = values.map(
         (value) =>
           `<td class="figure">${value.outside ? `<strong class="out">${text(value.figure)}</strong>` : text(value.figure)}${
-            value.limit === undefined ? '' : `<span class="limit">${text(value.limit)}</span>`
+            // A limit stands under its value; a circuit without the value shows none, as the board draws it.
+            value.limit === undefined || value.figure === ''
+              ? ''
+              : `<span class="limit">${text(value.limit)}</span>`
           }</td>`,
       )
 

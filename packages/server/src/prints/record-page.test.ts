@@ -223,6 +223,11 @@ describe('the PDF of an evidence measured on circuits (#350)', () => {
           'mindestens 0,07 MΩ',
         ),
         zs('c-1', '1,02 Ω', { text: '', source: null, within: true, bound: 'höchstens 2,87 Ω' }),
+        {
+          ...zs('c-1', null, { text: '', source: null, within: null, bound: 'höchstens 300 ms' }),
+          label: 'Auslösezeit tΔ',
+          workedOut: 'rcd_trip_time',
+        },
       ],
     })
     const { html } = evidencePrintJob(recurring, 'a'.repeat(64), [], null)
@@ -232,7 +237,9 @@ describe('the PDF of an evidence measured on circuits (#350)', () => {
     )
 
     expect(table).not.toContain('Grenzwert')
-    expect(table.match(/<th[ >]/g)).toHaveLength(6)
+    expect(table.match(/<th[ >]/g)).toHaveLength(7)
+    // A circuit without a value shows no limit under the empty cell.
+    expect(table).not.toContain('≤ 300')
     expect(table).toContain('<th class="figure">Riso mit Verbrauchern\u00a0MΩ</th>')
     expect(table).toContain('<td class="figure">0,05<span class="limit">≥ 0,07</span></td>')
     expect(html).toContain('Unter einem Wert steht sein Grenzwert für diesen Stromkreis.')
