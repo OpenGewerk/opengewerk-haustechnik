@@ -1,4 +1,4 @@
-import type { RecordState } from '@opengewerk/haustechnik-domain'
+import { areaText, type RecordState } from '@opengewerk/haustechnik-domain'
 import { Button, cardLink, Cell, Column, Panel, Status, TablePanel } from '@opengewerk/platform-web'
 import { ChangesButton, PageHead, Screen } from '@opengewerk/platform-web/office'
 import { useRight } from '@opengewerk/platform-web/session'
@@ -84,7 +84,7 @@ export function FloorScreen() {
 }
 
 /**
- * "Räume": number, name, use and the assets standing in the room, counted.
+ * "Räume": number, name, use, area (#649) and the assets standing in the room, counted.
  * The name leads to the room; a room that has only a number is reached by
  * that.
  */
@@ -110,6 +110,7 @@ function Rooms({
       name: maybeText(room, 'name'),
       title: titleOfRoom(room),
       use: maybeText(room, 'use'),
+      area: typeof room['areaCenti'] === 'number' ? areaText(room['areaCenti']) : null,
       assets: standing.get(String(room['id'])) ?? 0,
     }))
   }, [rooms, assets])
@@ -136,14 +137,17 @@ function Rooms({
             {row.title}
           </Link>
         ),
-        sub: [row.use, countedAssets(row.assets)].filter(Boolean).join(' · '),
+        sub: [row.use, row.area, countedAssets(row.assets)].filter(Boolean).join(' · '),
       }))}
     >
       <thead>
         <tr>
           <Column className="w-[96px] min-w-[72px]">Nummer</Column>
           <Column className="min-w-[160px]">Raum</Column>
-          <Column className="w-[240px] min-w-[120px]">Nutzung</Column>
+          <Column className="w-[200px] min-w-[120px]">Nutzung</Column>
+          <Column numeric className="w-[96px] min-w-[88px]">
+            Fläche
+          </Column>
           <Column numeric className="w-[76px] min-w-[66px]">
             Anlagen
           </Column>
@@ -163,6 +167,9 @@ function Rooms({
               {row.name === null ? null : <Link to={officePlaces.room(row.id)}>{row.name}</Link>}
             </Cell>
             <Cell>{row.use}</Cell>
+            <Cell numeric className="whitespace-nowrap">
+              {row.area}
+            </Cell>
             <Cell numeric>
               <span className={row.assets === 0 ? 'text-ink-faint' : 'font-semibold'}>
                 {row.assets.toLocaleString('de-DE')}

@@ -308,6 +308,70 @@ describe('a place', () => {
       )
   })
 
+  it('carries the areas of a building and a room, set, changed and emptied, each in the change log (#649)', async () => {
+    const place = await wholePlace()
+    const buildingId = String(place.building['id'])
+    const roomId = String(place.room['id'])
+    const header = by('u-duties')
+
+    await http()
+      .patch(`/buildings/${buildingId}`)
+      .set(testIdentityHeader, header)
+      .send({ grossAreaCenti: 148_000, netAreaCenti: 121_550 })
+      .expect(200)
+      .expect((answer) =>
+        expect(answer.body).toMatchObject({ grossAreaCenti: 148_000, netAreaCenti: 121_550 }),
+      )
+    await http()
+      .patch(`/buildings/${buildingId}`)
+      .set(testIdentityHeader, header)
+      .send({ netAreaCenti: null })
+      .expect(200)
+      .expect((answer) =>
+        expect(answer.body).toMatchObject({ grossAreaCenti: 148_000, netAreaCenti: null }),
+      )
+    await http()
+      .patch(`/rooms/${roomId}`)
+      .set(testIdentityHeader, header)
+      .send({ areaCenti: 3_820 })
+      .expect(200)
+      .expect((answer) => expect(answer.body.areaCenti).toBe(3_820))
+
+    const sentence =
+      'Eine Fläche ist eine Zahl in Quadratmetern von 0 bis 10.000.000, mit höchstens zwei Stellen nach dem Komma.'
+
+    await http()
+      .patch(`/buildings/${buildingId}`)
+      .set(testIdentityHeader, header)
+      .send({ grossAreaCenti: -1 })
+      .expect(400)
+      .expect((answer) => expect(answer.body.message).toBe(sentence))
+    await http()
+      .patch(`/rooms/${roomId}`)
+      .set(testIdentityHeader, header)
+      .send({ areaCenti: 12.5 })
+      .expect(400)
+      .expect((answer) => expect(answer.body.message).toBe(sentence))
+
+    const { rows } = await admin.query<{
+      table_name: string
+      field: string
+      new_value: string | null
+    }>(
+      `select table_name, field, new_value from audit_entries
+        where record_id = any($1::uuid[]) and field like '%area_centi'
+        order by sequence`,
+      [[buildingId, roomId]],
+    )
+
+    expect(rows).toEqual([
+      { table_name: 'buildings', field: 'gross_area_centi', new_value: '148000' },
+      { table_name: 'buildings', field: 'net_area_centi', new_value: '121550' },
+      { table_name: 'buildings', field: 'net_area_centi', new_value: null },
+      { table_name: 'rooms', field: 'area_centi', new_value: '3820' },
+    ])
+  })
+
   it('keeps a note at a property, with its line breaks and without its edges, and none once it is emptied', async () => {
     const without = await wholePlace()
 

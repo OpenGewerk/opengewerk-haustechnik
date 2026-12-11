@@ -7,6 +7,10 @@ die Versionsnummern folgen der [Semantischen Versionierung](https://semver.org/l
 
 ## [Unreleased]
 
+### Hinzugefügt
+
+- Flächen an Gebäuden und Räumen (#649): Ein Gebäude trägt Brutto-Grundfläche (BGF) und Nettoraumfläche (NRF) nach DIN 277, ein Raum seine Fläche, jeweils in Quadratmetern. Sie stehen in den Formularen, auf den Seiten von Gebäude und Raum, in der Tabelle der Gebäude einer Liegenschaft und der Räume eines Geschosses, in der Ausgabe der Liegenschaften als Tabelle und im Import der Struktur (Spalten BGF, NRF und Fläche); eine negative oder unlesbare Fläche hält die Zeile im Import an. Die Summe der Räume steht am Gebäude als Hinweis neben der NRF und ersetzt sie nicht. Migration `0123_building_and_room_areas`. Warum: Die NRF ist der Bezug für den Verbrauch je Quadratmeter, der mit #650 kommt.
+
 ### Behoben
 
 - Ein Gerät lässt einen Raum oder eine Anlage los, die in ein Gebäude ziehen, das seine Person nicht sieht, etwa in ein Gebäude mit eigenem Bereich (#616). Bisher änderte so ein Umzug nichts an den Liegenschaften und Gebäuden, die die Person sieht, und das Gerät behielt den alten Stand mit allem, was an der Anlage hängt. Jetzt hält die Datenbank jeden Umzug fest (Migration `0122_place_moves`): einen Raum, der in ein anderes Geschoss, Gebäude oder einen anderen Bereich zieht, eine Anlage, die ihren Raum, ihr Gebäude oder ihren Bereich wechselt, ein Gebäude, das in eine andere Liegenschaft oder einen anderen Bereich kommt, eine Liegenschaft in einem anderen Bereich und ein Etikett, das an eine Anlage oder einen Raum in einem anderen Bereich kommt. Ein Gerät, das nicht alle Bereiche sieht, holt nach so einem Umzug seine Orte einmal neu. Kommt eine Anlage zum ersten Mal in einen Raum, ist das kein Umzug, denn dabei verlässt nichts die Sicht. Eine neue Anlage oder ein neuer Raum lösen das nicht aus, die Bestandsaufnahme vor Ort bleibt also so schnell wie bisher. Nach dem Update holt jedes solche Gerät seine Orte einmal neu, damit auch weggeht, was es schon vorher zu Unrecht hielt. Warum: Ein Gerät soll nichts halten, was seine Person nicht mehr sehen darf.

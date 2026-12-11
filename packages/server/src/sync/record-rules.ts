@@ -112,7 +112,7 @@ export function recordRules(catalogue: Catalogue): RecordRules {
 
   return {
     rooms: [
-      ...each(roomProblems, ['number', 'name', 'use']),
+      ...each(roomProblems, ['number', 'name', 'use', 'areaCenti']),
       // A number or a name, and nothing given counts as neither.
       rule(roomProblems, ['number', 'name'], ['number', 'name']),
     ],

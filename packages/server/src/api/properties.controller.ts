@@ -56,7 +56,14 @@ const propertyFields = [
   'areaId',
   'note',
 ] as const
-const buildingFields = ['name', 'shortCode', 'kinds', 'yearBuilt'] as const
+const buildingFields = [
+  'name',
+  'shortCode',
+  'kinds',
+  'yearBuilt',
+  'grossAreaCenti',
+  'netAreaCenti',
+] as const
 
 /**
  * The properties of a tenant and the buildings on them (section 2.2 of the
@@ -242,6 +249,8 @@ export class PropertiesController {
     const values = fieldsOf(body, [...buildingFields, 'ownAreaId'] as const, [
       'shortCode',
       'ownAreaId',
+      'grossAreaCenti',
+      'netAreaCenti',
     ])
 
     refuse(buildingProblems({ name: null, kinds: null, ...values }))
@@ -262,6 +271,8 @@ export class PropertiesController {
           shortCode: (values.shortCode ?? null) as string | null,
           kinds: values.kinds as Building['kinds'],
           yearBuilt: (values.yearBuilt ?? null) as number | null,
+          grossAreaCenti: (values.grossAreaCenti ?? null) as number | null,
+          netAreaCenti: (values.netAreaCenti ?? null) as number | null,
         })
         .returning()
 

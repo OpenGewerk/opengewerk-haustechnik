@@ -310,6 +310,8 @@ export async function propertyTable(
       propertyId: buildings.propertyId,
       name: buildings.name,
       areaId: buildings.areaId,
+      grossAreaCenti: buildings.grossAreaCenti,
+      netAreaCenti: buildings.netAreaCenti,
     })
     .from(buildings)
     .where(isNull(buildings.deletedAt))
@@ -337,7 +339,14 @@ export async function propertyTable(
     (asked.urgent && toDo !== null ? byUrgency(numbers.get(left.id), numbers.get(right.id)) : 0) ||
     byNameIn(left.name, right.name)
 
-  const buildingsOf = new Map<string, { id: string; name: string; areaId: string }[]>()
+  type BuildingRow = {
+    id: string
+    name: string
+    areaId: string
+    grossAreaCenti: number | null
+    netAreaCenti: number | null
+  }
+  const buildingsOf = new Map<string, BuildingRow[]>()
 
   // As the list shows them: narrowed to an area, the buildings in it, and a
   // property that lies in it or has a building there (#306).
@@ -350,7 +359,13 @@ export async function propertyTable(
 
     buildingsOf.set(propertyId, [
       ...(buildingsOf.get(propertyId) ?? []),
-      { id: building.id as string, name: building.name, areaId: building.areaId as string },
+      {
+        id: building.id as string,
+        name: building.name,
+        areaId: building.areaId as string,
+        grossAreaCenti: building.grossAreaCenti,
+        netAreaCenti: building.netAreaCenti,
+      },
     ])
   }
 
@@ -370,10 +385,11 @@ export async function propertyTable(
     )
     .sort(inOrder)
 
-  const row = (
-    property: (typeof shown)[number],
-    building: { id: string; name: string; areaId: string } | null,
-  ): TableRow => {
+  // An area in square metres, from its hundredths (#649); none is an empty cell, never a nought.
+  const squareMetres = (centi: number | null | undefined) =>
+    centi === null || centi === undefined ? null : centi / 100
+
+  const row = (property: (typeof shown)[number], building: BuildingRow | null): TableRow => {
     const counted = numbers.get(building?.id ?? property.id)
 
     return [
@@ -382,6 +398,8 @@ export async function propertyTable(
       addressWords(property),
       // A building names its area, its property's or its own.
       ...(showsAreas ? [areaName.get(building?.areaId ?? property.areaId) ?? null] : []),
+      squareMetres(building?.grossAreaCenti),
+      squareMetres(building?.netAreaCenti),
       ...offered.map(({ key }) => counted?.[key] ?? null),
     ]
   }
@@ -393,6 +411,8 @@ export async function propertyTable(
       propertyTableColumns.building,
       propertyTableColumns.address,
       ...(showsAreas ? [propertyTableColumns.area] : []),
+      propertyTableColumns.grossArea,
+      propertyTableColumns.netArea,
       ...offered.map(({ label }) => label),
     ],
     rows: shown.flatMap((property) => [

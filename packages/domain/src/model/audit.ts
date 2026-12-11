@@ -187,6 +187,9 @@ export const auditVocabulary: AuditVocabulary = {
         year_built: 'Baujahr',
         // A building with an area of its own (#306).
         own_area_id: 'Eigener Bereich',
+        // Its areas after DIN 277 (#649).
+        gross_area_centi: 'Brutto-Grundfläche in Hundertstel m²',
+        net_area_centi: 'Nettoraumfläche in Hundertstel m²',
       },
     },
     floors: { label: 'Geschoss', fields: { level: 'Ebene' } },
@@ -197,7 +200,12 @@ export const auditVocabulary: AuditVocabulary = {
     },
     rooms: {
       label: 'Raum',
-      fields: { floor_id: 'Geschoss', number: 'Raumnummer', use: 'Nutzung' },
+      fields: {
+        floor_id: 'Geschoss',
+        number: 'Raumnummer',
+        use: 'Nutzung',
+        area_centi: 'Fläche in Hundertstel m²',
+      },
     },
     // An import from a table (#100): one row for the whole of it, which is
     // what the log shows in the place of every record it made. And what the

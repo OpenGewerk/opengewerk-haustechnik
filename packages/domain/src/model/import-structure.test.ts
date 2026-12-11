@@ -133,11 +133,14 @@ describe('the fields of a table of places', () => {
       'shortCode',
       'buildingKinds',
       'yearBuilt',
+      'grossArea',
+      'netArea',
       'floor',
       'level',
       'roomNumber',
       'roomName',
       'roomUse',
+      'roomArea',
     ])
   })
 
@@ -343,6 +346,8 @@ describe('a line of a table of places', () => {
             shortCode: null,
             kinds: ['school'],
             yearBuilt: null,
+            grossAreaCenti: null,
+            netAreaCenti: null,
           },
         ],
         floors: [
@@ -365,6 +370,7 @@ describe('a line of a table of places', () => {
             number: '0.01',
             name: 'Empfang',
             use: 'Büro',
+            areaCenti: null,
           },
         ],
       },
@@ -394,6 +400,7 @@ describe('a line of a table of places', () => {
         number: null,
         name: 'Flur',
         use: null,
+        areaCenti: null,
       },
     ])
   })
@@ -540,6 +547,7 @@ describe('a place that is there already', () => {
           number: 'E.14',
           name: null,
           use: null,
+          areaCenti: null,
         },
       ],
     })
@@ -655,6 +663,8 @@ describe('a new place', () => {
           shortCode: null,
           kinds: ['school'],
           yearBuilt: null,
+          grossAreaCenti: null,
+          netAreaCenti: null,
         },
       ],
       floors: [
@@ -677,6 +687,7 @@ describe('a new place', () => {
           number: '0.1',
           name: null,
           use: null,
+          areaCenti: null,
         },
       ],
     })
@@ -754,10 +765,42 @@ describe('a new place', () => {
         shortCode: 'A',
         kinds: ['garage'],
         yearBuilt: 1972,
+        grossAreaCenti: null,
+        netAreaCenti: null,
       },
     ])
     expect(plan.create.floors).toMatchObject([{ id: 'new-3', name: 'EG', level: 1 }])
     expect(plan.create.rooms).toHaveLength(3)
+  })
+
+  it('takes the areas of a building and a room in square metres, and refuses a negative or unreadable one (#649)', () => {
+    const inHouse = { property: 'Neubau', building: 'Haus A', floor: 'EG', ...address }
+    const plan = planOf(
+      [
+        { ...inHouse, grossArea: '1.480', netArea: '1215,5', roomNumber: '1', roomArea: '24,5' },
+        { ...inHouse, roomNumber: '2' },
+      ],
+      { stock: nothing },
+    )
+
+    expect(plan.problems).toEqual([])
+    expect(plan.create.buildings).toMatchObject([
+      { grossAreaCenti: 148_000, netAreaCenti: 121_550 },
+    ])
+    expect(plan.create.rooms.map((room) => room.areaCenti)).toEqual([2_450, null])
+
+    const refused = planOf(
+      [
+        { ...inHouse, netArea: '-20', roomNumber: '1' },
+        { ...inHouse, roomNumber: '2', roomArea: 'groß' },
+      ],
+      { stock: nothing },
+    )
+
+    expect(refused.problems.map((problem) => problem.what)).toEqual([
+      expect.stringContaining('Eine Fläche ist eine Zahl in Quadratmetern'),
+      expect.stringContaining('Eine Fläche ist eine Zahl in Quadratmetern'),
+    ])
   })
 
   it('is a problem of two lines that say different things about it', () => {

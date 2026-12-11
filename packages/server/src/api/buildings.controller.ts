@@ -37,7 +37,14 @@ import { type Asking, buildingAreaFor, fieldsOf, holdsTheArea, placeOf, refuse }
 
 const missing = 'Dieses Gebäude gibt es nicht oder nicht mehr.'
 
-const buildingFields = ['name', 'shortCode', 'kinds', 'yearBuilt'] as const
+const buildingFields = [
+  'name',
+  'shortCode',
+  'kinds',
+  'yearBuilt',
+  'grossAreaCenti',
+  'netAreaCenti',
+] as const
 const floorFields = ['name', 'level'] as const
 
 /**
@@ -70,6 +77,9 @@ export class BuildingsController {
     const values = fieldsOf(body, [...buildingFields, 'ownAreaId'] as const, [
       'shortCode',
       'ownAreaId',
+      // An area is emptied as well (#649).
+      'grossAreaCenti',
+      'netAreaCenti',
     ])
     const { ownAreaId: named, ...rest } = values
 

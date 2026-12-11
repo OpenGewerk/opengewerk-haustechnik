@@ -1,6 +1,9 @@
 import { describe, expect, it } from 'vitest'
 
 import {
+  areaCentiFrom,
+  areaInput,
+  areaText,
   buildingKindLabel,
   buildingKinds,
   buildingProblems,
@@ -185,5 +188,56 @@ describe('what a room is called in one line', () => {
   it('leaves out one that is blank, and is empty for a room with neither', () => {
     expect(roomTitle({ number: '  ', name: 'Heizraum' })).toBe('Heizraum')
     expect(roomTitle({ number: null, name: null })).toBe('')
+  })
+})
+
+describe('the areas of a building and a room (#649)', () => {
+  const building = { name: 'Haus A', kinds: ['office'] }
+  const room = { number: '0.12', name: 'Technikraum' }
+  const sentence =
+    'Eine Fläche ist eine Zahl in Quadratmetern von 0 bis 10.000.000, mit höchstens zwei Stellen nach dem Komma.'
+
+  it('are read as somebody types them, in square metres', () => {
+    expect(areaCentiFrom('1.480')).toBe(148_000)
+    expect(areaCentiFrom('1480')).toBe(148_000)
+    expect(areaCentiFrom('38,2')).toBe(3_820)
+    expect(areaCentiFrom('1.480,25 m²')).toBe(148_025)
+    expect(areaCentiFrom('1480.25')).toBe(148_025)
+    expect(areaCentiFrom('0')).toBe(0)
+    expect(areaCentiFrom('')).toBeNull()
+    expect(areaCentiFrom(undefined)).toBeNull()
+  })
+
+  it('come back as typed when they cannot be read, so that the check names them', () => {
+    expect(areaCentiFrom('-12')).toBe('-12')
+    expect(areaCentiFrom('zwölf')).toBe('zwölf')
+    expect(areaCentiFrom('12,345')).toBe('12,345')
+    expect(areaCentiFrom('20000000')).toBe('20000000')
+  })
+
+  it('are hundredths from nought up to ten million square metres, or none', () => {
+    expect(buildingProblems({ ...building, grossAreaCenti: 148_000, netAreaCenti: null })).toEqual(
+      {},
+    )
+    expect(buildingProblems({ ...building, netAreaCenti: 1_000_000_000 })).toEqual({})
+    expect(buildingProblems({ ...building, netAreaCenti: 1_000_000_001 })).toEqual({
+      netAreaCenti: sentence,
+    })
+    expect(buildingProblems({ ...building, grossAreaCenti: -1 })).toEqual({
+      grossAreaCenti: sentence,
+    })
+    expect(buildingProblems({ ...building, grossAreaCenti: '-12' })).toEqual({
+      grossAreaCenti: sentence,
+    })
+    expect(roomProblems({ ...room, areaCenti: 3_820 })).toEqual({})
+    expect(roomProblems({ ...room, areaCenti: 38.5 })).toEqual({ areaCenti: sentence })
+  })
+
+  it('are shown in square metres, with two places only where there are hundredths', () => {
+    expect(areaText(148_000)).toBe('1.480 m²')
+    expect(areaText(3_820)).toBe('38,20 m²')
+    expect(areaInput(3_820)).toBe('38,2')
+    expect(areaInput(148_000)).toBe('1480')
+    expect(areaInput(null)).toBe('')
   })
 })

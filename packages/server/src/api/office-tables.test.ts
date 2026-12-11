@@ -431,6 +431,8 @@ describe('the properties as a table', () => {
     'Gebäude',
     'Adresse',
     'Bereich',
+    'BGF in m²',
+    'NRF in m²',
     'Überfällig',
     'Fällig',
     'Nie erfasst',
@@ -440,6 +442,12 @@ describe('the properties as a table', () => {
 
   beforeAll(async () => {
     await propertyIn(estate, 'Wohnanlage Birkenweg', { areaId: estateNorth }, 'Haus B')
+    // Haus B carries its areas (#649), the other buildings none.
+    await admin.query(
+      `update buildings set gross_area_centi = 148050, net_area_centi = 121500
+        where tenant_id = $1 and name = 'Haus B'`,
+      [estate],
+    )
     await propertyIn(estate, 'Altes Rathaus', { areaId: estateNorth })
     await propertyIn(estate, 'Sporthalle Süd', { areaId: estateSouth, postalCode: '01067' })
   })
@@ -455,6 +463,8 @@ describe('the properties as a table', () => {
           '',
           'Neckarstraße 4, 68535 Edingen-Neckarhausen',
           'Nord',
+          '',
+          '',
           '0',
           '0',
           '0',
@@ -466,6 +476,8 @@ describe('the properties as a table', () => {
           'Haus A',
           'Neckarstraße 4, 68535 Edingen-Neckarhausen',
           'Nord',
+          '',
+          '',
           '0',
           '0',
           '0',
@@ -477,6 +489,8 @@ describe('the properties as a table', () => {
           '',
           'Neckarstraße 4, 01067 Edingen-Neckarhausen',
           'Süd',
+          '',
+          '',
           '0',
           '0',
           '0',
@@ -488,6 +502,8 @@ describe('the properties as a table', () => {
           'Haus A',
           'Neckarstraße 4, 01067 Edingen-Neckarhausen',
           'Süd',
+          '',
+          '',
           '0',
           '0',
           '0',
@@ -499,6 +515,8 @@ describe('the properties as a table', () => {
           '',
           'Neckarstraße 4, 68535 Edingen-Neckarhausen',
           'Nord',
+          '',
+          '',
           '0',
           '0',
           '0',
@@ -510,6 +528,8 @@ describe('the properties as a table', () => {
           'Haus B',
           'Neckarstraße 4, 68535 Edingen-Neckarhausen',
           'Nord',
+          '1480,5',
+          '1215',
           '0',
           '0',
           '0',
@@ -630,12 +650,14 @@ describe('the properties as a table', () => {
       holding(estate, 'location.read', 'duty.read'),
     )
 
-    expect(places[0]).toEqual(['Liegenschaft', 'Gebäude', 'Adresse'])
-    expect(places.slice(1).every((row) => row.length <= 3)).toBe(true)
+    expect(places[0]).toEqual(['Liegenschaft', 'Gebäude', 'Adresse', 'BGF in m²', 'NRF in m²'])
+    expect(places.slice(1).every((row) => row.length <= 5)).toBe(true)
     expect(withDuties[0]).toEqual([
       'Liegenschaft',
       'Gebäude',
       'Adresse',
+      'BGF in m²',
+      'NRF in m²',
       'Überfällig',
       'Fällig',
       'Nie erfasst',

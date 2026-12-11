@@ -69,6 +69,7 @@ const boilerRoom = {
   number: 'E.14',
   name: 'Heizraum',
   use: 'Haustechnik',
+  areaCenti: 3_820,
 }
 /** A room that has only a number. */
 const numbered = { id: 'r-numbered', ...onGround, number: 'E.20', name: null, use: null }
@@ -660,11 +661,12 @@ describe('the page of a floor', () => {
 
     expect(rowsOf('Räume des Geschosses')).toEqual([
       // E.2 before E.10, although "E.10" sorts first as a text.
-      ['E.2', 'Lager', '', '0'],
-      ['E.10', 'Hausmeister', 'Büro', '1'],
-      ['E.14', 'Heizraum', 'Haustechnik', '3'],
-      ['E.20', '', '', '0'],
-      ['', 'Treppenhaus', '', '0'],
+      ['E.2', 'Lager', '', '', '0'],
+      ['E.10', 'Hausmeister', 'Büro', '', '1'],
+      // Its area, where it has one (#649).
+      ['E.14', 'Heizraum', 'Haustechnik', '38,20 m²', '3'],
+      ['E.20', '', '', '', '0'],
+      ['', 'Treppenhaus', '', '', '0'],
     ])
     expect(screen.getByText('5 Räume')).toBeTruthy()
   })
@@ -711,7 +713,7 @@ describe('the page of a floor', () => {
     ).toEqual([
       'E.2 Lager0 Anlagen',
       'E.10 HausmeisterBüro · 1 Anlage',
-      'E.14 HeizraumHaustechnik · 3 Anlagen',
+      'E.14 HeizraumHaustechnik · 38,20 m² · 3 Anlagen',
       'E.200 Anlagen',
       'Treppenhaus0 Anlagen',
     ])

@@ -17,7 +17,7 @@ import { type Asking, fieldsOf, placeOf, refuse } from './places.js'
 const missing = 'Dieses Geschoss gibt es nicht oder nicht mehr.'
 
 const floorFields = ['name', 'level'] as const
-const roomFields = ['number', 'name', 'use'] as const
+const roomFields = ['number', 'name', 'use', 'areaCenti'] as const
 
 /**
  * A floor and its rooms. Bringing a room into being is "aufnehmen" (section 7
@@ -118,6 +118,7 @@ export class FloorsController {
           number: (values.number ?? null) as string | null,
           name: (values.name ?? null) as string | null,
           use: (values.use ?? null) as string | null,
+          areaCenti: (values.areaCenti ?? null) as number | null,
         })
         .returning()
 

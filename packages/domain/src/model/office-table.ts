@@ -214,6 +214,9 @@ export const propertyTableColumns = {
   building: 'Gebäude',
   address: 'Adresse',
   area: 'Bereich',
+  // The areas of a building after DIN 277 (#649), in square metres.
+  grossArea: 'BGF in m²',
+  netArea: 'NRF in m²',
 } as const
 
 // --- The deadlines ----------------------------------------------------------------------------

@@ -34,7 +34,7 @@ import { type Asking, fieldsOf, placeOf, refuse } from './places.js'
 
 const missing = 'Diesen Raum gibt es nicht oder nicht mehr.'
 
-const roomFields = ['number', 'name', 'use'] as const
+const roomFields = ['number', 'name', 'use', 'areaCenti'] as const
 
 /**
  * A room. Completing and correcting what is known about it is "aufnehmen",
@@ -53,7 +53,7 @@ export class RoomsController {
   }
 
   /**
-   * Number, name and use. A room keeps a number or a name: whether it does is
+   * Number, name, use and area (#649). A room keeps a number or a name: whether it does is
    * asked of the room as it will be, the fields of the body over the ones it
    * has.
    */

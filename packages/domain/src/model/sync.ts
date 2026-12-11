@@ -493,9 +493,12 @@ const placeTarget: Readonly<Record<string, OfflineValues>> = {
 export const offlineEdits: Readonly<Record<string, OfflineEdits>> = {
   // A room on its floor, with its number, name and use. Moving it to another
   // floor and removing it is for whoever keeps the places.
+  // Its area travels the same way (#649): the office corrects it through the
+  // outbox like the rest of the room, a device on site shows it and offers no
+  // field for it.
   rooms: {
-    create: { floorId: true, number: true, name: true, use: true },
-    change: { number: true, name: true, use: true },
+    create: { floorId: true, number: true, name: true, use: true, areaCenti: true },
+    change: { number: true, name: true, use: true, areaCenti: true },
   },
   // An asset in its building, on request in a room or under another asset.
   // Moving and removing it is "pflegen" and needs a connection.
@@ -885,6 +888,10 @@ export const syncFieldNames: Readonly<Record<string, string>> = {
   shortCode: 'Kürzel',
   kinds: 'Gebäudearten',
   yearBuilt: 'Baujahr',
+  // The areas of a building and a room (#649).
+  grossAreaCenti: 'Brutto-Grundfläche',
+  netAreaCenti: 'Nettoraumfläche',
+  areaCenti: 'Fläche',
   level: 'Ebene',
   number: 'Nummer',
   use: 'Nutzung',

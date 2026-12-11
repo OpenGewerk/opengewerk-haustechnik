@@ -22,6 +22,7 @@ import {
   nameKey,
 } from './import.js'
 import {
+  areaCentiFrom,
   type Building,
   type BuildingId,
   type BuildingKind,
@@ -86,6 +87,17 @@ export const structureFields: readonly TableField[] = [
   },
   { key: 'buildingKinds', label: 'Gebäudeart', names: ['Gebäudearten', 'Art des Gebäudes'] },
   { key: 'yearBuilt', label: 'Baujahr des Gebäudes', names: ['Baujahr'] },
+  // The areas after DIN 277 (#649), in square metres as a list writes them.
+  {
+    key: 'grossArea',
+    label: 'Brutto-Grundfläche des Gebäudes',
+    names: ['BGF', 'Brutto-Grundfläche', 'Bruttogrundfläche'],
+  },
+  {
+    key: 'netArea',
+    label: 'Nettoraumfläche des Gebäudes',
+    names: ['NRF', 'Nettoraumfläche', 'Netto-Raumfläche', 'NRF Gebäude'],
+  },
   { key: 'floor', label: 'Geschoss', names: ['Etage', 'Stockwerk'] },
   { key: 'level', label: 'Ebene', names: ['Geschossnummer', 'Ebene als Zahl'] },
   {
@@ -95,6 +107,11 @@ export const structureFields: readonly TableField[] = [
   },
   { key: 'roomName', label: 'Raumbezeichnung', names: ['Raumname', 'Bezeichnung des Raums'] },
   { key: 'roomUse', label: 'Nutzung', names: ['Raumnutzung', 'Nutzungsart'] },
+  {
+    key: 'roomArea',
+    label: 'Fläche des Raums',
+    names: ['Fläche', 'Fläche m²', 'Raumfläche', 'Fläche (m²)'],
+  },
 ]
 
 /** What a new property and a new building get where no column says it. */
@@ -183,12 +200,28 @@ export type NewProperty = Pick<
 >
 export type NewBuilding = Pick<
   Building,
-  'id' | 'propertyId' | 'areaId' | 'name' | 'shortCode' | 'kinds' | 'yearBuilt'
+  | 'id'
+  | 'propertyId'
+  | 'areaId'
+  | 'name'
+  | 'shortCode'
+  | 'kinds'
+  | 'yearBuilt'
+  | 'grossAreaCenti'
+  | 'netAreaCenti'
 >
 export type NewFloor = Pick<Floor, 'id' | 'buildingId' | 'propertyId' | 'areaId' | 'name' | 'level'>
 export type NewRoom = Pick<
   Room,
-  'id' | 'floorId' | 'buildingId' | 'propertyId' | 'areaId' | 'number' | 'name' | 'use'
+  | 'id'
+  | 'floorId'
+  | 'buildingId'
+  | 'propertyId'
+  | 'areaId'
+  | 'number'
+  | 'name'
+  | 'use'
+  | 'areaCenti'
 >
 
 /** How many records a plan makes, and how many lines name something that is there already. */
@@ -255,6 +288,8 @@ const said: Readonly<Record<PlaceTable, readonly (readonly [field: string, label
     ['shortCode', 'das Kürzel'],
     ['buildingKinds', 'die Gebäudeart'],
     ['yearBuilt', 'das Baujahr'],
+    ['grossArea', 'die Brutto-Grundfläche'],
+    ['netArea', 'die Nettoraumfläche'],
   ],
   floors: [['level', 'die Ebene']],
   rooms: [],
@@ -575,6 +610,7 @@ export function planStructure(
         room.said.set('number', roomNumber)
         room.said.set('name', roomName)
         room.said.set('use', cell('roomUse'))
+        room.said.set('area', cell('roomArea'))
       }
 
       settle(line, room)
@@ -688,6 +724,8 @@ function rowsOf(
           shortCode: text(place.said.get('shortCode')),
           kinds: kinds === undefined ? defaults.buildingKinds : buildingKindsOf(kinds),
           yearBuilt: whole(place.said.get('yearBuilt')),
+          grossAreaCenti: areaCentiFrom(place.said.get('grossArea')),
+          netAreaCenti: areaCentiFrom(place.said.get('netArea')),
         }
 
         told(buildingProblems(row), kinds === undefined ? ['kinds'] : [])
@@ -730,10 +768,11 @@ function rowsOf(
           number: text(place.said.get('number')),
           name: text(place.said.get('name')),
           use: text(place.said.get('use')),
+          areaCenti: areaCentiFrom(place.said.get('area')),
         }
 
         told(roomProblems(row))
-        rooms.push(row)
+        rooms.push(row as NewRoom)
         break
       }
     }

@@ -62,6 +62,8 @@ const schoolHouse = {
   name: 'Schulhaus',
   kinds: '["school"]',
   yearBuilt: 1975,
+  // Its net room area (#649), the reference of the consumption per square metre.
+  netAreaCenti: 421_000,
 }
 const gym = {
   id: 'b-gym',
@@ -832,13 +834,14 @@ describe('the numbers of the list of the properties (#121)', () => {
     answers.set('/overview/places', toDo)
     await mount('/liegenschaften/p-school')
     await waitFor(() => {
-      expect(rowsOf('Gebäude der Liegenschaft')[0]).toHaveLength(7)
+      expect(rowsOf('Gebäude der Liegenschaft')[0]).toHaveLength(8)
     })
 
     expect(rowsOf('Gebäude der Liegenschaft')).toEqual([
-      ['SchulhausSchule oder Hochschule', '1975', '1', '2', '0', '2', '1'],
+      ['SchulhausSchule oder Hochschule', '1975', '4.210 m²', '1', '2', '0', '2', '1'],
       [
         'SporthalleSchule oder Hochschule, Versammlungs- oder Sportstätte',
+        '',
         '',
         '2',
         '1',
@@ -906,8 +909,8 @@ describe('the page of a property', () => {
     await mount('/liegenschaften/p-school')
 
     expect(rowsOf('Gebäude der Liegenschaft')).toEqual([
-      ['SchulhausSchule oder Hochschule', '1975'],
-      ['SporthalleSchule oder Hochschule, Versammlungs- oder Sportstätte', ''],
+      ['SchulhausSchule oder Hochschule', '1975', '4.210 m²'],
+      ['SporthalleSchule oder Hochschule, Versammlungs- oder Sportstätte', '', ''],
     ])
   })
 

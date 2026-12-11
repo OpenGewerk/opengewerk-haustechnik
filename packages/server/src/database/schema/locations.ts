@@ -56,6 +56,11 @@ export function trimmed(column: unknown, most: number) {
 }
 
 /** A text the row may leave empty, trimmed and bounded when it is there. */
+/** An area in hundredths of a square metre (#649): none, or from nought up to the largest. */
+export function areaShaped(column: unknown) {
+  return sql`${column} is null or ${column} between 0 and ${sql.raw(String(locationLimits.largestAreaCenti))}`
+}
+
 export function optionalTrimmed(column: unknown, most: number) {
   return sql`${column} is null or (${trimmed(column, most)})`
 }
@@ -129,6 +134,9 @@ export const buildings = pgTable(
     shortCode: text('short_code'),
     kinds: buildingKind('kinds').array().notNull().$type<readonly BuildingKind[]>(),
     yearBuilt: integer('year_built'),
+    /** The gross floor area and the net room area after DIN 277, in hundredths of a square metre (#649). */
+    grossAreaCenti: integer('gross_area_centi'),
+    netAreaCenti: integer('net_area_centi'),
     ...timestamps,
     ...syncColumns,
   },
@@ -179,6 +187,8 @@ export const buildings = pgTable(
       'buildings_year_built_shaped',
       sql`${table.yearBuilt} is null or ${table.yearBuilt} between ${sql.raw(String(locationLimits.earliestYearBuilt))} and ${sql.raw(String(locationLimits.latestYearBuilt))}`,
     ),
+    check('buildings_gross_area_shaped', areaShaped(table.grossAreaCenti)),
+    check('buildings_net_area_shaped', areaShaped(table.netAreaCenti)),
   ],
 )
 
@@ -248,6 +258,8 @@ export const rooms = pgTable(
     number: text('number'),
     name: text('name'),
     use: text('use'),
+    /** Its area in hundredths of a square metre (#649). */
+    areaCenti: integer('area_centi'),
     ...timestamps,
     ...syncColumns,
   },
@@ -295,5 +307,6 @@ export const rooms = pgTable(
     ),
     // What `roomProblems` asks: a number or a name, or both.
     check('rooms_named', sql`${table.number} is not null or ${table.name} is not null`),
+    check('rooms_area_shaped', areaShaped(table.areaCenti)),
   ],
 )
