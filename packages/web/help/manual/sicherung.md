@@ -4,6 +4,10 @@ Die Sicherung läuft jede Nacht von selbst, zu der Uhrzeit, die der Bereich der 
 
 Wie ein Archiv verschlüsselt wird und wohin es gehört, steht in `docker/.env.example`. Eine Sicherung, die auf derselben Platte liegt wie die Instanz, schützt nicht vor dem Ausfall dieser Platte.
 
+## Auf einem neuen Server
+
+Ist der alte Server weg, gehört zuerst die `docker/.env` der alten Instanz an ihren Platz, vor dem ersten Start. Mit einer neuen, die der erste Start anlegt, lassen sich zweite Faktoren, gespeicherte Passwörter und der Schlüssel der Signatur nicht mehr öffnen, und die Passwörter der Datenbank passen nicht. Das Archiv muss dort liegen, wohin `BACKUP_TARGET` zeigt. Dann startet die Instanz einmal leer mit `sh docker/start.sh`, und zurückgespielt wird mit `restore.sh --skip-origin-check <archiv>`, weil der neue Server das Verzeichnis der Sicherungen des alten nicht kennt. Die Schritte im Einzelnen stehen in `docs/betrieb.md` unter „Sichern und zurückspielen“.
+
 ## Von Hand
 
 - Sichern, etwa vor einem Update: `docker compose -f docker/compose.yaml --profile backup run --rm backup backup.sh`

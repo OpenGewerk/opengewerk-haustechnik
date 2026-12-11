@@ -2,7 +2,7 @@
 
 Unter **Aktualisierung** im Bereich der Instanz steht, welche Fassung läuft und ob es eine neuere gibt. Die Instanz sieht dafür einmal am Tag auf GitHub nach. Aktualisiert wird nur, wenn du den Knopf drückst und mit Passwort und Code bestätigst. Dann sichert die Instanz zuerst Datenbank und Dateispeicher, lädt die neue Fassung, prüft ihre Signatur, holt die Abbilder, migriert und startet neu. Für etwa eine Minute ist sie dabei nicht erreichbar. Wie es ausging, steht danach auf der Seite, im Protokoll der Instanz und im Änderungsprotokoll jedes Betreibers, und die Verwaltung der Instanz bekommt eine E-Mail.
 
-Das geht auf einem Linux-Server mit einem Paket aus einem Release, ab der Fassung 0.2.9. Auf diese Fassung aktualisierst du einmal von Hand mit ihrem Paket, so wie unten beschrieben, danach geht es über den Knopf. Unter Docker Desktop auf Windows oder macOS und in einem Checkout des Quelltexts aktualisierst du immer von Hand.
+Das geht auf einem Linux-Server mit einem Paket aus einem Release, ab der Fassung 0.2.9. Auf diese Fassung aktualisierst du einmal von Hand mit ihrem Paket, so wie unten beschrieben, danach geht es über den Knopf. Unter Docker Desktop auf Windows oder macOS und in einem Checkout des Quelltexts aktualisierst du immer von Hand, unter Windows in Git Bash, nicht in PowerShell oder cmd.
 
 ## Von Hand
 
