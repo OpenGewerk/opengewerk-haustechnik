@@ -139,10 +139,32 @@ export async function recordMeterOutliers(tx: TenantTransaction, now: Date): Pro
     }
   }
 
-  // A hint of a measuring point that is no meter any more, or marked deleted, goes as well.
+  // A hint of a measuring point that is no meter any more, or marked deleted,
+  // goes as well, a seen one included; only whether its meter is still one
+  // is asked, nothing is worked out again.
   const kept = new Set(meters.map((meter) => meter.id))
+  const unasked = [
+    ...new Set(standing.map((row) => row.assetId).filter((id) => !kept.has(id))),
+  ] as AssetId[]
+  const alive =
+    unasked.length === 0
+      ? new Set<string>()
+      : new Set(
+          (
+            await tx
+              .select({ id: assets.id })
+              .from(assets)
+              .where(
+                and(
+                  inArray(assets.id, unasked),
+                  isNotNull(assets.meterNumber),
+                  isNull(assets.deletedAt),
+                ),
+              )
+          ).map((row) => row.id),
+        )
   const orphaned = standing
-    .filter((row) => ids.includes(row.assetId as AssetId) && !kept.has(row.assetId))
+    .filter((row) => !kept.has(row.assetId) && !alive.has(row.assetId))
     .map((row) => row.id)
 
   if (orphaned.length > 0) {

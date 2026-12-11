@@ -1056,6 +1056,24 @@ describe('an outlier at a measuring point (#651)', () => {
     },
   )
 
+  it('takes back a hint seen already once its measuring point is removed, whatever its readings (#651)', async () => {
+    const { building } = await buildingIn()
+    const meter = await meterIn(building, 'WZ-66')
+
+    // A hint seen long ago, of a measuring point nobody wrote to for weeks.
+    await admin.query(
+      `insert into meter_outliers (tenant_id, property_id, area_id, asset_id, key_date, since, days,
+                                   milli, per_day_milli, mean_per_day_milli, factor_tenths, seen_at)
+       select tenant_id, property_id, area_id, id, $2, $3, 30, 130000, 4333, 1600, 20,
+              now() - interval '50 days' from assets where id = $1`,
+      [meter, monthsBack(2), monthsBack(3)],
+    )
+    await admin.query('update assets set deleted_at = now() where id = $1', [meter])
+    await pass()
+
+    expect(await hints(meter)).toEqual([{ key_date: monthsBack(2), seen: true, withdrawn: true }])
+  })
+
   it('takes back a hint seen already once a correction shows none, and it stays seen (#651)', async () => {
     const { building } = await buildingIn()
     const meter = await jumped(building, 'WZ-61')
