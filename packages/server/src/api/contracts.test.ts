@@ -27,6 +27,7 @@ import {
   connect,
   resetToMigrated,
   testIdentityHeader,
+  waitingForALock,
 } from '../database/test-database.js'
 import { runDeadlinesOf } from '../deadlines/engine.js'
 import { dayInGermany } from '../today.js'
@@ -294,6 +295,49 @@ describe('who keeps the contracts', () => {
 })
 
 describe('a contract', () => {
+  it('waits for a change of its term at the same moment and is checked against what it wrote (#689)', async () => {
+    const kept = await contract(await firm('Lüftung Beispiel GmbH'))
+    const holder = await admin.connect()
+    let answered = false
+
+    // Another change holds the contract and moves its term to start after the old end.
+    await holder.query('begin')
+    await holder.query('select id from contracts where id = $1 for no key update', [kept.id])
+    await holder.query(
+      `update contracts set starts_on = '2025-06-01', ends_on = '2026-05-31' where id = $1`,
+      [kept.id],
+    )
+
+    // Before the old start's end: right against the term this change read, wrong against the new one.
+    const answer = http()
+      .patch(`/contracts/${kept.id}`)
+      .set(testIdentityHeader, by('technical_management'))
+      .send({ endsOn: '2025-03-31' })
+      .then((response) => {
+        answered = true
+
+        return response
+      })
+
+    try {
+      await waitingForALock(admin)
+      expect(answered).toBe(false)
+    } finally {
+      await holder.query('commit')
+      holder.release()
+    }
+
+    // The sentence of the check, not the database's answer to a broken constraint.
+    expect([(await answer).status, ((await answer).body as { message: string }).message]).toEqual([
+      400,
+      'Das Ende der Laufzeit liegt nicht vor dem Beginn.',
+    ])
+    expect(
+      (await admin.query('select ends_on::text as ends from contracts where id = $1', [kept.id]))
+        .rows[0],
+    ).toEqual({ ends: '2026-05-31' })
+  })
+
   it('runs, renews and says how it stands, with its last day to give notice', async () => {
     const kept = await contract(await firm('Heizungsbau Beispiel GmbH'), {
       ...lifts,
