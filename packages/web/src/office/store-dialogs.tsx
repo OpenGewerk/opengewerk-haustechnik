@@ -812,6 +812,15 @@ export function ArticleDialog({
       return
     }
 
+    const changes = changedFields(values, opened)
+
+    // Nothing changed is nothing to ask the server for (#671).
+    if (article !== undefined && Object.keys(changes).length === 0) {
+      onClose()
+
+      return
+    }
+
     void ask(() =>
       article === undefined
         ? makeAt(client, '/articles', values)
@@ -820,7 +829,7 @@ export function ArticleDialog({
             'PATCH',
             `/articles/${encodeURIComponent(article.id)}`,
             article.id,
-            changedFields(values, opened),
+            changes,
           ),
     )
   }
@@ -983,6 +992,15 @@ export function SupplierDialog({
       return
     }
 
+    const changes = changedFields(values, opened)
+
+    // Nothing changed is nothing to ask the server for (#671).
+    if (supplier !== undefined && Object.keys(changes).length === 0) {
+      onClose()
+
+      return
+    }
+
     void ask(() =>
       supplier === undefined
         ? makeAt(client, '/suppliers', values)
@@ -991,7 +1009,7 @@ export function SupplierDialog({
             'PATCH',
             `/suppliers/${encodeURIComponent(supplier.id)}`,
             supplier.id,
-            changedFields(values, opened),
+            changes,
           ),
     )
   }

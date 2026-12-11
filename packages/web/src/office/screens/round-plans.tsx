@@ -910,8 +910,19 @@ function PlanForm({
               ...(holidayState === null ? {} : { skipHolidays: kept.skipHolidays }),
               templateId: kept.templateId,
             },
-            // The calendar is one: its fields name each other (#671).
-            [Object.keys(calendarValues(draft))],
+            // The rhythm and what it names are one (#671); start and end go
+            // only where they changed, so that an end somebody set stays.
+            [
+              [
+                'rhythm',
+                'weekdays',
+                'dayOfMonth',
+                'month',
+                'leadDays',
+                'showsFromDay',
+                'showsFromMonth',
+              ],
+            ],
           )
     // Nothing changed is nothing to ask the server for; it refuses an empty change.
     // A refusal of a change since taken back goes with it.
@@ -1365,6 +1376,9 @@ function PlanForm({
             const done = await send({ endsOn })
 
             if (done) {
+              // The form shows the end from now on, and counts it as kept.
+              setDraft((before) => ({ ...before, endsOn }))
+              setKept((before) => ({ ...before, endsOn }))
               setEnding(false)
             }
 

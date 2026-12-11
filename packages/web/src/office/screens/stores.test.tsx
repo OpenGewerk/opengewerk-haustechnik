@@ -621,6 +621,44 @@ describe('a store and an article that go (#391)', () => {
     })
   })
 
+  it('sends nothing from the dialog of an article or a supplier where nothing changed (#671)', async () => {
+    const { written, done } = mounted('site_management', '/lager/artikel')
+
+    await done
+    await untilTheRightsAreKnown()
+    await userEvent.click(
+      (await screen.findAllByRole('button', { name: 'Akku Notleuchte 3,6 V' }))[0] as HTMLElement,
+    )
+    await userEvent.click(
+      within(await screen.findByRole('dialog', { name: 'Akku Notleuchte 3,6 V ändern' })).getByRole(
+        'button',
+        { name: 'Speichern' },
+      ),
+    )
+    await waitFor(() => {
+      expect(screen.queryByRole('dialog', { name: 'Akku Notleuchte 3,6 V ändern' })).toBeNull()
+    })
+
+    await userEvent.click(screen.getByRole('link', { name: 'Lieferanten' }))
+    await userEvent.click(
+      (
+        await screen.findAllByRole('button', { name: 'Elektro-Großhandel Beispiel GmbH' })
+      )[0] as HTMLElement,
+    )
+    await userEvent.click(
+      within(
+        await screen.findByRole('dialog', { name: 'Elektro-Großhandel Beispiel GmbH ändern' }),
+      ).getByRole('button', { name: 'Speichern' }),
+    )
+    await waitFor(() => {
+      expect(
+        screen.queryByRole('dialog', { name: 'Elektro-Großhandel Beispiel GmbH ändern' }),
+      ).toBeNull()
+    })
+
+    expect(written).toEqual([])
+  })
+
   it('changes only what was changed in the dialog of a supplier (#671)', async () => {
     const { written, done } = mounted('site_management', '/lager/lieferanten')
 

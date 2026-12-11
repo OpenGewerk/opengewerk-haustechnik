@@ -594,6 +594,34 @@ describe('a plan that runs', () => {
     ])
   })
 
+  it('keeps an end once set when the calendar changes after it (#671)', async () => {
+    answerToWrite = () => ({ status: 200, body: { id: daily.id } })
+    await mountOffice(`/rundgaenge/plaene/${daily.id}`, server, everything)
+    await screen.findByRole('button', { name: 'Speichern' })
+
+    press('Beenden')
+
+    const dialog = await screen.findByRole('dialog', { name: 'Plan beenden' })
+
+    fireEvent.change(within(dialog).getByLabelText('Letzter Durchgang am'), {
+      target: { value: addDays(on, 3) },
+    })
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Beenden' }))
+    await waitFor(() => {
+      expect(written).toHaveLength(1)
+    })
+
+    await screen.findByRole('button', { name: 'Speichern' })
+    type('Vorlauf', '2')
+    press('Speichern')
+    await waitFor(() => {
+      expect(written).toHaveLength(2)
+    })
+    expect(written[1]?.body).toMatchObject({ rhythm: 'daily', leadDays: 2 })
+    expect(written[1]?.body).not.toHaveProperty('endsOn')
+    expect(written[1]?.body).not.toHaveProperty('startsOn')
+  })
+
   it('removes a plan entered by mistake after asking, and goes back to the plans (#320)', async () => {
     answerToWrite = () => {
       server.put('round_plans', { ...daily, version: 2, deletedAt: '2026-10-15T12:00:00.000Z' })
