@@ -2998,7 +2998,7 @@ describe('what a device holds', () => {
     )
   })
 
-  it('counts a move of every column that places a room, an asset, a building or a label, and nothing else (#616)', async () => {
+  it('counts a move of every column that places a room, an asset, a building, a property or a label, and nothing else (#616)', async () => {
     const at = await placeIn(large, { areaId: north })
     const other = await placeIn(large, { areaId: north })
     const asset = newId<'asset'>()
@@ -3078,6 +3078,27 @@ describe('what a device holds', () => {
           asset,
           'allgemein.ventilation_and_air_conditioning',
         ]),
+      ),
+    ).toBe(1)
+    // A property in another area, with nothing in it: its duties and contacts follow.
+    const bare = (
+      await http()
+        .post('/properties')
+        .set(testIdentityHeader, by('u-duties', large))
+        .send({
+          name: 'Leere Liegenschaft',
+          street: 'Probeweg 2',
+          postalCode: '68535',
+          city: 'Edingen-Neckarhausen',
+          federalState: 'DE-BW',
+          areaId: north,
+        })
+        .expect(201)
+    ).body.id as string
+
+    expect(
+      await counted(() =>
+        admin.query('update properties set area_id = $2 where id = $1', [bare, south]),
       ),
     ).toBe(1)
     // A label of a sheet that comes to its first asset in the same area leaves
