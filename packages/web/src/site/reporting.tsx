@@ -43,6 +43,7 @@ import { FaultPhoto } from '../app/fault-photo.js'
 import { NotOffered } from './kit.js'
 import { ScanCamera, ScanMessage, scanLooks } from './screens/scan.js'
 import { longDay } from './start-items.js'
+import { saysWhy } from '../app/says-why.js'
 
 // Reporting a fault with an account on site (#331, section 4.7 of the
 // concept, the boards of the row "Melder" on the page "Vor Ort"). The role
@@ -483,7 +484,7 @@ export function ReportFaultScreen() {
         try {
           photoSha256 = await sendPhoto(photo)
         } catch (error) {
-          setTrouble(error instanceof RequestRefused ? error.message : reportingWords.photoFailed)
+          setTrouble(saysWhy(error) ? error.message : reportingWords.photoFailed)
 
           return
         }
@@ -498,9 +499,7 @@ export function ReportFaultScreen() {
       void navigate({ to: reportingPlaces.reported, search: { meldung: made.id } })
     } catch (error) {
       setTrouble(
-        error instanceof RequestRefused
-          ? error.message
-          : `${reportingWords.offline}. ${reportingWords.offlineText}`,
+        saysWhy(error) ? error.message : `${reportingWords.offline}. ${reportingWords.offlineText}`,
       )
     } finally {
       setWorking(false)

@@ -68,7 +68,7 @@ import {
   TableFilePanel,
 } from '@opengewerk/platform-web/office'
 import { useRight } from '@opengewerk/platform-web/session'
-import { request, RequestRefused, text, useRecords, useSync } from '@opengewerk/platform-web/sync'
+import { request, text, useRecords, useSync } from '@opengewerk/platform-web/sync'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { Link, useNavigate } from '@tanstack/react-router'
 import { Check, ChevronLeft, ChevronRight, Download, Upload } from 'lucide-react'
@@ -81,6 +81,7 @@ import { assetRegisterPlace } from '../asset-addresses.js'
 import { CountTiles } from '../count-tiles.js'
 import { importRoutes } from '../import-addresses.js'
 import { officePlaces } from '../place-addresses.js'
+import { saysWhy } from '../../app/says-why.js'
 
 /**
  * The two imports from a table (#100, sections 3 and 11 of the concept):
@@ -100,7 +101,7 @@ import { officePlaces } from '../place-addresses.js'
 
 /** What a refusal says, or that the server was not reached: an import needs a connection. */
 export function refusalOf(error: unknown): string {
-  return error instanceof RequestRefused
+  return saysWhy(error)
     ? error.message
     : 'Der Server ist nicht zu erreichen. Ein Import braucht eine Verbindung.'
 }

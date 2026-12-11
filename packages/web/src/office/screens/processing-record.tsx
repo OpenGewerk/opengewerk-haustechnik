@@ -24,6 +24,7 @@ import { Check, ChevronLeft, Pencil, RefreshCw } from 'lucide-react'
 import { type FormEvent, useState } from 'react'
 
 import { privacyDocumentsKey } from './privacy-documents.js'
+import { saysWhy } from '../../app/says-why.js'
 
 export const recordScreenWords = {
   title: 'Verzeichnis der Verarbeitungstätigkeiten',
@@ -175,7 +176,7 @@ function WhoPanel({ read }: { readonly read: ProcessingRecordView }) {
       await keep('/settings/processing-record', { controller, officer })
       setSaved(true)
     } catch (error) {
-      setTrouble(error instanceof RequestRefused ? error.message : recordScreenWords.notSaved)
+      setTrouble(saysWhy(error) ? error.message : recordScreenWords.notSaved)
     } finally {
       setWorking(false)
     }
@@ -318,7 +319,7 @@ function ActivityDialog({
       await keep(path, body)
       onClose()
     } catch (error) {
-      setTrouble(error instanceof RequestRefused ? error.message : recordScreenWords.notSaved)
+      setTrouble(saysWhy(error) ? error.message : recordScreenWords.notSaved)
       setWorking(false)
     }
   }

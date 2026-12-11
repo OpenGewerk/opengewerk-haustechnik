@@ -21,6 +21,7 @@ import { Check, CircleCheck, DoorOpen, Lock, Plus } from 'lucide-react'
 import { type FormEvent, type ReactNode, useEffect, useState } from 'react'
 
 import { PhotoPreview } from '../site/reporting.js'
+import { saysWhy } from '../app/says-why.js'
 
 /** What the page of a label says (#332), in one place. */
 export const outsideWords = {
@@ -122,7 +123,7 @@ export function ReportByLabel({ code }: { readonly code: string }) {
     return (
       <Gate title={outsideWords.unavailable}>
         <GateText muted={false}>
-          {page.error instanceof RequestRefused ? page.error.message : outsideWords.offline}
+          {saysWhy(page.error) ? page.error.message : outsideWords.offline}
         </GateText>
       </Gate>
     )
@@ -336,7 +337,7 @@ function ReportForm({
 
       onSent({ withAddress: wanted.contact !== '', photoLost })
     } catch (error) {
-      setTrouble(error instanceof RequestRefused ? error.message : outsideWords.offline)
+      setTrouble(saysWhy(error) ? error.message : outsideWords.offline)
     } finally {
       setWorking(false)
     }

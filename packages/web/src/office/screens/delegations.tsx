@@ -67,6 +67,7 @@ import { dutyPlaces, dutyRegisterPlace, dutySearch } from '../duty-addresses.js'
 import { usePdf } from '../pdf-button.js'
 import { assetKindChoices } from '../register-filter.js'
 import { dutyColleaguesQuery } from './duty.js'
+import { saysWhy } from '../../app/says-why.js'
 
 /**
  * The delegations of the operator's duties in the office (#336, 4.3 of the
@@ -175,7 +176,7 @@ export async function signDelegation(
 
     return null
   } catch (error) {
-    return error instanceof RequestRefused ? error.message : delegationWords.noConnection
+    return saysWhy(error) ? error.message : delegationWords.noConnection
   }
 }
 
@@ -445,7 +446,7 @@ export function DelegationDialog({
         void navigate({ to: delegationPlaces.delegation(answer.id) })
       }
     } catch (error) {
-      setTrouble(error instanceof RequestRefused ? error.message : delegationWords.noConnection)
+      setTrouble(saysWhy(error) ? error.message : delegationWords.noConnection)
     } finally {
       setWorking(false)
     }
@@ -1041,7 +1042,7 @@ function RevokeDialog({
       await queries.invalidateQueries({ queryKey: delegationKey })
       onClose()
     } catch (error) {
-      setTrouble(error instanceof RequestRefused ? error.message : delegationWords.noConnection)
+      setTrouble(saysWhy(error) ? error.message : delegationWords.noConnection)
     } finally {
       setWorking(false)
     }

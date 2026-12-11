@@ -61,6 +61,7 @@ import { officePlaces } from '../place-addresses.js'
 import { QualificationNotes } from '../qualification-note.js'
 import { activityQuery } from './activities.js'
 import { reportWords } from './report.js'
+import { saysWhy } from '../../app/says-why.js'
 
 export const collectiveWords = {
   title: 'Sammelvorgang zusammenstellen',
@@ -1008,7 +1009,7 @@ function CollectiveReportForm({
           }),
         })
       } catch (error) {
-        setTrouble(error instanceof RequestRefused ? error.message : failureSentence())
+        setTrouble(saysWhy(error) ? error.message : failureSentence())
 
         return
       }

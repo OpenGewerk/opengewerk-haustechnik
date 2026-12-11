@@ -1,7 +1,7 @@
 import type { DelegationEntry } from '@opengewerk/haustechnik-domain'
 import { Button, Dialog, Status, TablePanel, Cell, Column } from '@opengewerk/platform-web'
 import { Empty } from '@opengewerk/platform-web/office'
-import { RequestRefused } from '@opengewerk/platform-web/sync'
+
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { Signature } from 'lucide-react'
 import { useState } from 'react'
@@ -21,6 +21,7 @@ import {
   SignHere,
   useScopeWords,
 } from './screens/delegations.js'
+import { saysWhy } from '../app/says-why.js'
 
 /**
  * "Ihre Pflichtenübertragungen" under "Konto" (#336, 4.3 of the concept):
@@ -65,7 +66,7 @@ function SignDialog({ id, onClose }: { readonly id: string; readonly onClose: ()
       {reading.data === undefined ? (
         <Empty>
           {reading.isError
-            ? reading.error instanceof RequestRefused
+            ? saysWhy(reading.error)
               ? reading.error.message
               : myDelegationWords.failed
             : 'Die Pflichtenübertragung wird geladen.'}

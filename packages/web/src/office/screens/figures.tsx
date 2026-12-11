@@ -45,6 +45,7 @@ import { PlaceFilter, RegisterFilter } from '../register-filter.js'
 import { Segmented } from '../segmented.js'
 import { asTableAddress } from '../table-address.js'
 import { ConsumptionTables } from './figures-consumption.js'
+import { saysWhy } from '../../app/says-why.js'
 
 export const figuresWords = {
   sub: 'Kennzahlen über die Zeit, je Gebäude, Liegenschaft und Bereich. Keine Zahl je Person.',
@@ -654,7 +655,7 @@ export function FiguresScreen() {
         <Panel>
           <Empty>
             {asked.isError
-              ? asked.error instanceof RequestRefused
+              ? saysWhy(asked.error)
                 ? asked.error.message
                 : figuresWords.failed
               : asked.fetchStatus === 'paused'

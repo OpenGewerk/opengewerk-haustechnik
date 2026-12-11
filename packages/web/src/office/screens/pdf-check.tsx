@@ -7,11 +7,12 @@ import {
 import { Button, Panel } from '@opengewerk/platform-web'
 import { moment } from '@opengewerk/platform-web/format'
 import { PageHead, Screen } from '@opengewerk/platform-web/office'
-import { request, RequestRefused } from '@opengewerk/platform-web/sync'
+import { request } from '@opengewerk/platform-web/sync'
 import { useMutation } from '@tanstack/react-query'
 import { Link } from '@tanstack/react-router'
 import { Check, Info, ShieldCheck, TriangleAlert, Upload } from 'lucide-react'
 import { type ReactNode, useRef, useState } from 'react'
+import { saysWhy } from '../../app/says-why.js'
 
 /** What the page says, so that a test reads the same sentences. */
 export const pdfCheckScreenWords = {
@@ -256,7 +257,7 @@ export function PdfCheckScreen() {
         <p className="text-[13px] text-ink-muted">{pdfCheckScreenWords.checking}</p>
       ) : check.isError ? (
         <p role="alert" className="text-[13px] font-semibold text-conflict">
-          {check.error instanceof RequestRefused ? check.error.message : pdfCheckScreenWords.failed}
+          {saysWhy(check.error) ? check.error.message : pdfCheckScreenWords.failed}
         </p>
       ) : check.data === undefined ? null : (
         <Result check={check.data} />

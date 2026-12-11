@@ -21,6 +21,7 @@ import { Download, Search } from 'lucide-react'
 import { type FormEvent, useState } from 'react'
 
 import { fetchPdf, fileTrouble, savePdf } from '../../app/prints.js'
+import { saysWhy } from '../../app/says-why.js'
 
 /** What the card of the information about a person says (#355, the boards "HT-Einst-Auskunft" and "HT-Einst-Auskunft-Suche"). */
 export const subjectAccessWords = {
@@ -141,7 +142,7 @@ function Matches({ term }: { readonly term: string }) {
   if (found.data === undefined) {
     return (
       <SettingsText muted>
-        {found.error instanceof RequestRefused
+        {saysWhy(found.error)
           ? found.error.message
           : found.isError
             ? subjectAccessWords.failed
