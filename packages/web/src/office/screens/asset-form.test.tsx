@@ -834,7 +834,7 @@ describe('the form of an asset that is there', () => {
   const at = '/anlagen/a-lift/bearbeiten'
   const itself = duplicatesOf('serialNumber=SN-4711&mark=A-1&except=a-lift')
 
-  it('starts with what the asset holds and sends the whole of it to the asset, without its place', async () => {
+  it('starts with what the asset holds and sends what changed of it to the asset, without its place', async () => {
     const router = await mount(at, { '/assets/a-lift': file(), [itself]: theseDuplicates() })
 
     await screen.findByRole('heading', { level: 1, name: 'Aufzug Schulhaus bearbeiten' })
@@ -867,22 +867,38 @@ describe('the form of an asset that is there', () => {
       {
         method: 'PATCH',
         path: '/assets/a-lift',
-        body: {
-          kind: 'probe.elevator',
-          name: 'Aufzug Schulhaus',
-          mark: 'A-1',
-          manufacturer: 'Beispiel Aufzüge',
-          model: 'BA 630',
-          serialNumber: 'SN-4711',
-          yearBuilt: 2012,
-          commissionedOn: '2012-09-03',
-          warrantyEndsOn: null,
-          values: { firefighters_lift: true },
-          meterNumber: null,
-          meterUnit: null,
-        },
+        body: { model: 'BA 630', values: { firefighters_lift: true } },
       },
     ])
+  })
+
+  it('sends only the field changed here, so that what was changed elsewhere meanwhile stays (#633)', async () => {
+    const router = await mount(at, { '/assets/a-lift': file(), [itself]: theseDuplicates() })
+
+    await untilTheKindsAreThere()
+    answerToWrite = answering({ id: 'a-lift' })
+    type('Bezeichnung', 'Aufzug Schulhaus Nord')
+    press('Speichern')
+
+    await waitFor(() => {
+      expect(router.state.location.pathname).toBe('/anlagen/a-lift')
+    })
+    expect(written).toEqual([
+      { method: 'PATCH', path: '/assets/a-lift', body: { name: 'Aufzug Schulhaus Nord' } },
+    ])
+  })
+
+  it('writes nothing when nothing was changed, and shows the asset (#633)', async () => {
+    const router = await mount(at, { '/assets/a-lift': file(), [itself]: theseDuplicates() })
+
+    await untilTheKindsAreThere()
+    answerToWrite = answering({ id: 'a-lift' })
+    press('Speichern')
+
+    await waitFor(() => {
+      expect(router.state.location.pathname).toBe('/anlagen/a-lift')
+    })
+    expect(written).toEqual([])
   })
 
   it('leaves out what only the kind it had carried, once the kind is corrected', async () => {
@@ -930,7 +946,8 @@ describe('the form of an asset that is there', () => {
     await waitFor(() => {
       expect(router.state.location.pathname).toBe('/anlagen/a-lift')
     })
-    expect(written.map((write) => write.method)).toEqual(['PATCH'])
+    // Back to what it was, nothing is left to write.
+    expect(written).toEqual([])
   })
 
   it('says nothing about what it was held against when it is saved all the same (#171)', async () => {

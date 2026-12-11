@@ -302,6 +302,10 @@ function AssetForm({
       values: asset && kind ? typedValues(kind, asset.values) : {},
     }
   })
+  // What the form held when it was opened, so that a change writes only what
+  // changed here and leaves what somebody else changed meanwhile (#633,
+  // opengewerk/opengewerk#1057).
+  const [opened] = useState<Typed>(typed)
   const [problems, setProblems] = useState<Readonly<Record<string, string>>>({})
   const [trouble, setTrouble] = useState<string | null>(null)
   const [working, setWorking] = useState(false)
@@ -413,27 +417,46 @@ function AssetForm({
   }
 
   /** What the form says about the asset, as the routes and the model take it. */
-  const wanted = () => ({
-    kind: typed.kind === '' ? null : typed.kind,
-    name: typed.name,
-    mark: typed.mark,
-    manufacturer: typed.manufacturer,
-    model: typed.model,
-    serialNumber: typed.serialNumber,
-    yearBuilt: yearOf(typed.yearBuilt),
-    commissionedOn: typed.commissionedOn === '' ? null : typed.commissionedOn,
-    warrantyEndsOn: typed.warrantyEndsOn === '' ? null : typed.warrantyEndsOn,
-    // The values and the meter go only with a kind this device knows: an
-    // asset of a kind from a package it lacks keeps what it has.
-    ...(kind
-      ? {
-          values: valuesOf(kind, typed.values),
-          meterNumber:
-            kind.meter === null || typed.meterNumber.trim() === '' ? null : typed.meterNumber,
-          meterUnit: kind.meter === null || typed.meterUnit === '' ? null : typed.meterUnit,
-        }
-      : {}),
-  })
+  const wanted = (from: Typed = typed) => {
+    const itsKind =
+      from.kind === '' ? null : (catalogue.assetKind(from.kind, today())?.definition ?? null)
+
+    return {
+      kind: from.kind === '' ? null : from.kind,
+      name: from.name,
+      mark: from.mark,
+      manufacturer: from.manufacturer,
+      model: from.model,
+      serialNumber: from.serialNumber,
+      yearBuilt: yearOf(from.yearBuilt),
+      commissionedOn: from.commissionedOn === '' ? null : from.commissionedOn,
+      warrantyEndsOn: from.warrantyEndsOn === '' ? null : from.warrantyEndsOn,
+      // The values and the meter go only with a kind this device knows: an
+      // asset of a kind from a package it lacks keeps what it has.
+      ...(itsKind
+        ? {
+            values: valuesOf(itsKind, from.values),
+            meterNumber:
+              itsKind.meter === null || from.meterNumber.trim() === '' ? null : from.meterNumber,
+            meterUnit: itsKind.meter === null || from.meterUnit === '' ? null : from.meterUnit,
+          }
+        : {}),
+    }
+  }
+
+  /**
+   * Of what the form says, what differs from what it said when it was opened.
+   * The values of the kind are one field, as in the exchange.
+   */
+  const changedHere = (values: ReturnType<typeof wanted>) => {
+    const before: Readonly<Record<string, unknown>> = wanted(opened)
+
+    return Object.fromEntries(
+      Object.entries(values).filter(
+        ([field, value]) => JSON.stringify(value) !== JSON.stringify(before[field]),
+      ),
+    )
+  }
 
   async function save(event: FormEvent | null, decided: boolean) {
     event?.preventDefault()
@@ -500,8 +523,18 @@ function AssetForm({
         roomId: roomId === '' ? null : roomId,
         ...(passed.length === 0 ? {} : { distinctFrom: passed }),
       }
+      const changes = editing ? changedHere(values) : {}
+
+      // Nothing changed here: nothing is written, and the file shows the
+      // asset as it is.
+      if (editing && Object.keys(changes).length === 0) {
+        await navigate({ to: officePlaces.asset(asset.id) })
+
+        return
+      }
+
       const result: EditResult = editing
-        ? await askAt(client, 'PATCH', `/assets/${asset.id}`, asset.id, values)
+        ? await askAt(client, 'PATCH', `/assets/${asset.id}`, asset.id, changes)
         : parent
           ? await makeAt(client, `/assets/${parent.id}/components`, made)
           : await makeAt(client, `/buildings/${typed.buildingId}/assets`, made)
