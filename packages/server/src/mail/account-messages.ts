@@ -4,6 +4,7 @@ import { application } from '../configuration.js'
 import {
   addressChangedMessage,
   addressConfirmationMessage,
+  instanceUpdatedMessage,
   mailServerChangedMessage,
   operatorsChangedMessage,
   passkeyAddedMessage,
@@ -19,7 +20,8 @@ import {
  * address and the notice to the one it replaced (opengewerk#754), in its words
  * and under its name, to the lead of every operator when the mail server of the
  * instance changes, and to the administration of the instance when an account
- * is named to it or taken off (#360).
+ * is named to it or taken off (#360), and to them when an update of the
+ * instance from its area ended (#631).
  *
  * When they go out, and through what, is the foundation's: through the mail
  * server of the instance, which whoever runs the instance sets up in its
@@ -44,4 +46,5 @@ export const accountMessages: AccountMessages = {
   operatorsChanged: (facts) => operatorsChangedMessage({ ...facts, application: application.name }),
   mailServerChanged: (facts) =>
     mailServerChangedMessage({ ...facts, application: application.name }),
+  instanceUpdated: (facts) => instanceUpdatedMessage({ ...facts, application: application.name }),
 }

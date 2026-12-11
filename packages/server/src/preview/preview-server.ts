@@ -1,5 +1,5 @@
 import { createHash, generateKeyPairSync } from 'node:crypto'
-import { mkdtempSync } from 'node:fs'
+import { mkdirSync, mkdtempSync } from 'node:fs'
 import type { AddressInfo } from 'node:net'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -20,6 +20,7 @@ import {
   createServer,
   type Database,
   type FileStorage,
+  type InstanceUpdates,
   FileStore,
   type MailContext,
   newId,
@@ -133,6 +134,9 @@ export async function openPreview(
       // The page of the legal texts shows, signed in or not (#129), and the
       // preview has its sample texts.
       legalTexts: true,
+      // The page of the update with nothing from the service, or with what
+      // PREVIEW_UPDATES holds (#631).
+      updates: previewUpdates(),
       // And the page of a label for a report without an account (#332), which
       // shows with `PREVIEW_SIGNED_OUT=1`.
       outside: new OutsideReports(),
@@ -195,6 +199,24 @@ function previewPush(port: number): PushContext {
 /** A file store for one start of the preview, in a folder of its own. */
 function previewFileStore(): FileStorage {
   return new FileStore(mkdtempSync(join(tmpdir(), 'haustechnik-vorschau-')))
+}
+
+/**
+ * The two folders of the update of the instance (#631), new for every start,
+ * or under the folder PREVIEW_UPDATES names. There whoever looks at the page
+ * puts what the service for updates would write, which the preview does not
+ * run: available.json, run.json, refusal.json and alive.
+ */
+function previewUpdates(): InstanceUpdates {
+  const base =
+    process.env['PREVIEW_UPDATES']?.trim() ||
+    mkdtempSync(join(tmpdir(), 'haustechnik-vorschau-aktualisierung-'))
+  const updates = { requestsPath: join(base, 'requests'), statusPath: join(base, 'status') }
+
+  mkdirSync(updates.requestsPath, { recursive: true })
+  mkdirSync(updates.statusPath, { recursive: true })
+
+  return updates
 }
 
 /**

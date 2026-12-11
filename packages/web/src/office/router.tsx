@@ -7,6 +7,7 @@ import {
   InstanceOperatorsScreen,
   InstanceSettingsScreen,
   InstanceTenantsScreen,
+  InstanceUpdateScreen,
 } from '@opengewerk/platform-web/instance'
 import { SettingsScreen, SyncScreen } from '@opengewerk/platform-web/office'
 import {
@@ -380,6 +381,12 @@ export function officeRoutes() {
       getParentRoute: () => instance,
       path: '/protokoll',
       component: InstanceLogScreen,
+    }),
+    // Which version runs, and the update to a newer one (#631).
+    createRoute({
+      getParentRoute: () => instance,
+      path: '/aktualisierung',
+      component: InstanceUpdateScreen,
     }),
     // The manual for whoever runs the instance (#131).
     createRoute({ getParentRoute: () => instance, path: '/handbuch', component: ManualScreen }),

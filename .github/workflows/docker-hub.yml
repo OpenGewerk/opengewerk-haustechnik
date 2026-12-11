@@ -71,7 +71,19 @@ jobs:
           gh release view "v$VERSION" --repo "$GITHUB_REPOSITORY" --json tagName > /dev/null
           newest=$(gh api "repos/$GITHUB_REPOSITORY/releases/latest" --jq .tag_name)
 
+          # The service for updates came after 0.2.8 (#631); an older release
+          # brought over by hand has none to copy.
+          images="opengewerk-haustechnik opengewerk-haustechnik-backup"
+          major=${VERSION%%.*}
+          rest=${VERSION#*.}
+          minor=${rest%%.*}
+          patch=${rest#*.}
+          if [ "$major" -gt 0 ] || [ "$minor" -gt 2 ] || { [ "$minor" -eq 2 ] && [ "$patch" -ge 9 ]; }; then
+            images="$images opengewerk-haustechnik-updater"
+          fi
+
           echo "enabled=true" >> "$GITHUB_OUTPUT"
+          echo "images=$images" >> "$GITHUB_OUTPUT"
           if [ "$newest" = "v$VERSION" ]; then
             echo "latest=true" >> "$GITHUB_OUTPUT"
           else
@@ -123,11 +135,12 @@ jobs:
       - name: Abbilder und Signaturen kopieren
         if: steps.setup.outputs.enabled == 'true'
         env:
+          IMAGES: ${{ steps.setup.outputs.images }}
           LATEST: ${{ steps.setup.outputs.latest }}
         run: |
           set -eu
 
-          for image in opengewerk-haustechnik opengewerk-haustechnik-backup; do
+          for image in $IMAGES; do
             source="ghcr.io/opengewerk/$image"
             target="docker.io/opengewerk/$image"
             digest=$(crane digest "$source:$VERSION")
@@ -156,10 +169,12 @@ jobs:
       # command the release page names, only with the other registry.
       - name: Signaturen auf Docker Hub prüfen
         if: steps.setup.outputs.enabled == 'true'
+        env:
+          IMAGES: ${{ steps.setup.outputs.images }}
         run: |
           set -eu
 
-          for image in opengewerk-haustechnik opengewerk-haustechnik-backup; do
+          for image in $IMAGES; do
             cosign verify "docker.io/opengewerk/$image:$VERSION" \
               --certificate-identity "https://github.com/$GITHUB_REPOSITORY/.github/workflows/release.yml@refs/tags/v$VERSION" \
               --certificate-oidc-issuer https://token.actions.githubusercontent.com > /dev/null
@@ -187,3 +202,13 @@ jobs:
           repository: opengewerk/opengewerk-haustechnik-backup
           short-description: Die nächtliche Sicherung von OpenGewerk Haustechnik, startet mit dem Paket
           readme-filepath: .github/dockerhub/opengewerk-haustechnik-backup.md
+
+      - name: Seite des Dienstes für Aktualisierungen auf Docker Hub
+        if: steps.setup.outputs.enabled == 'true' && contains(steps.setup.outputs.images, 'updater')
+        uses: peter-evans/dockerhub-description@1b9a80c056b620d92cedb9d9b5a223409c68ddfa # v5.0.0
+        with:
+          username: ${{ secrets.DOCKERHUB_USERNAME }}
+          password: ${{ secrets.DOCKERHUB_TOKEN }}
+          repository: opengewerk/opengewerk-haustechnik-updater
+          short-description: Der Dienst für Aktualisierungen von OpenGewerk Haustechnik, startet mit dem Paket
+          readme-filepath: .github/dockerhub/opengewerk-haustechnik-updater.md

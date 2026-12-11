@@ -9,6 +9,8 @@ import {
   startAddressSweep,
   startFileSweep,
   startSessionSweep,
+  startUpdateRecords,
+  startUpdateReports,
   startupLine,
   stopOnSignals,
 } from '@opengewerk/platform-server'
@@ -18,6 +20,7 @@ import { shippedCatalogue } from './catalogue.js'
 import { application } from './configuration.js'
 import { startDeadlineWorker } from './deadlines/engine.js'
 import { openInstance } from './instance.js'
+import { accountMessages } from './mail/account-messages.js'
 import { startMailWorker } from './mail/worker.js'
 import { startPushWorker } from './push/worker.js'
 
@@ -46,6 +49,8 @@ async function start(): Promise<void> {
   let fileSweep: { readonly stop: () => Promise<void> } | null = null
   let addressSweep: { readonly stop: () => Promise<void> } | null = null
   let sessionSweep: { readonly stop: () => Promise<void> } | null = null
+  let updateRecords: { readonly stop: () => Promise<void> } | null = null
+  let updateReports: { readonly stop: () => Promise<void> } | null = null
 
   stopOnSignals(application.name, [
     () => mailWorker?.stop(),
@@ -54,6 +59,8 @@ async function start(): Promise<void> {
     () => fileSweep?.stop(),
     () => addressSweep?.stop(),
     () => sessionSweep?.stop(),
+    () => updateRecords?.stop(),
+    () => updateReports?.stop(),
     instance.stopSettings,
     () => instance.application.close(),
     () => instance.database.close(),
@@ -110,6 +117,23 @@ async function start(): Promise<void> {
       database: instance.database,
       vapid: instance.push.vapid,
       post: instance.push.post,
+    })
+  }
+
+  // How an update from the area of the instance ended stands in the log of
+  // the instance and of every operator, and goes by mail to everybody who
+  // runs it, once (#631), where the Compose file shares the folders of the
+  // service for updates. The logs need no mail server.
+  if (configuration.updates && !configuration.closed) {
+    updateRecords = startUpdateRecords(instance.database, configuration.updates)
+  }
+
+  if (instance.mail && configuration.updates && !configuration.closed) {
+    updateReports = startUpdateReports({
+      database: instance.database,
+      mail: instance.mail,
+      messages: accountMessages,
+      updates: configuration.updates,
     })
   }
 
