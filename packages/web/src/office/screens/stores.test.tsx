@@ -599,6 +599,91 @@ describe('a store and an article that go (#391)', () => {
     expect(screen.queryByRole('button', { name: 'In anderes Lager' })).toBeNull()
   })
 
+  it('changes only what was changed in the dialog of an article (#671)', async () => {
+    const { written, done } = mounted('site_management', '/lager/artikel')
+
+    await done
+    await untilTheRightsAreKnown()
+    await userEvent.click(
+      (await screen.findAllByRole('button', { name: 'Akku Notleuchte 3,6 V' }))[0] as HTMLElement,
+    )
+
+    const editing = await screen.findByRole('dialog', { name: 'Akku Notleuchte 3,6 V ändern' })
+
+    await userEvent.clear(within(editing).getByLabelText(/^Preis/))
+    await userEvent.type(within(editing).getByLabelText(/^Preis/), '9,50')
+    await userEvent.click(within(editing).getByRole('button', { name: 'Speichern' }))
+
+    await waitFor(() => {
+      expect(written).toEqual([
+        { method: 'PATCH', path: '/articles/r-akku', body: { priceCents: 950 } },
+      ])
+    })
+  })
+
+  it('sends nothing from the dialog of an article or a supplier where nothing changed (#671)', async () => {
+    const { written, done } = mounted('site_management', '/lager/artikel')
+
+    await done
+    await untilTheRightsAreKnown()
+    await userEvent.click(
+      (await screen.findAllByRole('button', { name: 'Akku Notleuchte 3,6 V' }))[0] as HTMLElement,
+    )
+    await userEvent.click(
+      within(await screen.findByRole('dialog', { name: 'Akku Notleuchte 3,6 V ändern' })).getByRole(
+        'button',
+        { name: 'Speichern' },
+      ),
+    )
+    await waitFor(() => {
+      expect(screen.queryByRole('dialog', { name: 'Akku Notleuchte 3,6 V ändern' })).toBeNull()
+    })
+
+    await userEvent.click(screen.getByRole('link', { name: 'Lieferanten' }))
+    await userEvent.click(
+      (
+        await screen.findAllByRole('button', { name: 'Elektro-Großhandel Beispiel GmbH' })
+      )[0] as HTMLElement,
+    )
+    await userEvent.click(
+      within(
+        await screen.findByRole('dialog', { name: 'Elektro-Großhandel Beispiel GmbH ändern' }),
+      ).getByRole('button', { name: 'Speichern' }),
+    )
+    await waitFor(() => {
+      expect(
+        screen.queryByRole('dialog', { name: 'Elektro-Großhandel Beispiel GmbH ändern' }),
+      ).toBeNull()
+    })
+
+    expect(written).toEqual([])
+  })
+
+  it('changes only what was changed in the dialog of a supplier (#671)', async () => {
+    const { written, done } = mounted('site_management', '/lager/lieferanten')
+
+    await done
+    await untilTheRightsAreKnown()
+    await userEvent.click(
+      (
+        await screen.findAllByRole('button', { name: 'Elektro-Großhandel Beispiel GmbH' })
+      )[0] as HTMLElement,
+    )
+
+    const editing = await screen.findByRole('dialog', {
+      name: 'Elektro-Großhandel Beispiel GmbH ändern',
+    })
+
+    await userEvent.type(within(editing).getByLabelText('Telefon'), '0621 123456')
+    await userEvent.click(within(editing).getByRole('button', { name: 'Speichern' }))
+
+    await waitFor(() => {
+      expect(written).toEqual([
+        { method: 'PATCH', path: '/suppliers/p-elektro', body: { phone: '0621 123456' } },
+      ])
+    })
+  })
+
   it('removes an article from its dialog, asked once more', async () => {
     const { written, done } = mounted('site_management', '/lager/artikel')
 

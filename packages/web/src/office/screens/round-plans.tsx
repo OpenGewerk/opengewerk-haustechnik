@@ -81,6 +81,7 @@ import { askAt, makeAt } from '../../sync/made-at.js'
 import { PlanTableDialog } from '../plan-table.js'
 import { planListPlace, planPlaces, roundsPlace } from '../round-template-addresses.js'
 import { useTemplateVersions } from './round-templates.js'
+import { changedFields } from '../../app/changed-fields.js'
 
 /**
  * The plans of the rounds (#113, section 4.5 of the concept), as `plaene()`,
@@ -893,7 +894,7 @@ function PlanForm({
       return
     }
 
-    const sent = await send(
+    const changes =
       planId === null
         ? {
             ...values,
@@ -901,11 +902,39 @@ function PlanForm({
             propertyId: property,
             buildingId: draft.place.startsWith('b:') ? draft.place.slice(2) : null,
           }
-        : { ...values, templateId: draft.templateId },
-    )
+        : changedFields(
+            { ...values, templateId: draft.templateId },
+            {
+              ...calendarValues(kept),
+              performerUserId: kept.everybody ? null : kept.performerUserId,
+              ...(holidayState === null ? {} : { skipHolidays: kept.skipHolidays }),
+              templateId: kept.templateId,
+            },
+            // The rhythm and what it names are one (#671); start and end go
+            // only where they changed, so that an end somebody set stays.
+            [
+              [
+                'rhythm',
+                'weekdays',
+                'dayOfMonth',
+                'month',
+                'leadDays',
+                'showsFromDay',
+                'showsFromMonth',
+              ],
+            ],
+          )
+    // Nothing changed is nothing to ask the server for; it refuses an empty change.
+    // A refusal of a change since taken back goes with it.
+    if (Object.keys(changes).length === 0) {
+      setTrouble(null)
+    }
+
+    const sent = Object.keys(changes).length === 0 || (await send(changes))
 
     if (sent) {
-      setKept(draft)
+      // What was not offered was not sent, and stays as it was kept (#671).
+      setKept(holidayState === null ? { ...draft, skipHolidays: kept.skipHolidays } : draft)
     }
   }
 
@@ -1348,6 +1377,9 @@ function PlanForm({
             const done = await send({ endsOn })
 
             if (done) {
+              // The form shows the end from now on, and counts it as kept.
+              setDraft((before) => ({ ...before, endsOn }))
+              setKept((before) => ({ ...before, endsOn }))
               setEnding(false)
             }
 
