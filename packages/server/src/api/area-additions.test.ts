@@ -551,6 +551,37 @@ describe('a membership that is let back in by an invitation', () => {
     )
   }
 
+  it('keeps the limits an invitation from before named, whatever role it gives besides (#696)', async () => {
+    const invitation = await invite('technician', undefined)
+    const { rows } = await admin.query<{ id: string }>(
+      `insert into properties (tenant_id, area_id, name, street, postal_code, city, federal_state)
+       values ($1, $2, 'Liegenschaft der Einladung', 'Probeweg 3', '68535', 'Edingen-Neckarhausen', 'DE-BW')
+       returning id`,
+      [large, north],
+    )
+    const property = rows[0]?.id ?? ''
+
+    // Limits for a Prüfer with a role besides, as an invitation could hold them before.
+    await admin.query(
+      'insert into invitation_limit_properties (tenant_id, invitation_id, property_id) values ($1, $2, $3)',
+      [large, invitation.id, property],
+    )
+    await rejoining('u-back', ['auditor', 'site_management'], invitation.id)
+
+    try {
+      expect(
+        (
+          await admin.query<{ property_id: string }>(
+            "select property_id from member_limit_properties where user_id = 'u-back' and tenant_id = $1",
+            [large],
+          )
+        ).rows,
+      ).toEqual([{ property_id: property }])
+    } finally {
+      await admin.query("delete from member_limit_properties where user_id = 'u-back'")
+    }
+  })
+
   it('keeps the areas it had where the invitation said nothing', async () => {
     const invitation = await invite('technician', undefined)
     const before = await areasOf('u-back')

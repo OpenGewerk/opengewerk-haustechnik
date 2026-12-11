@@ -197,7 +197,16 @@ export async function consumptionFigures(
         milli: sum(shown.map((point) => counted(point, period.from, period.to))),
         previousMilli: sum(shown.map((point) => counted(point, before.from, before.to))),
         perSquareMetre: (() => {
-          const measuring = withArea.filter((point) => measures(point, period.to))
+          // A building counts once every one of its meters measures: one
+          // that does not yet would count its area without its consumption.
+          const unfinished = new Set(
+            withArea
+              .filter((point) => !measures(point, period.to))
+              .map((point) => point.held.asset.buildingId as string),
+          )
+          const measuring = withArea.filter(
+            (point) => !unfinished.has(point.held.asset.buildingId as string),
+          )
 
           return measuring.length === 0
             ? null

@@ -13,6 +13,7 @@ import {
   type OwnLimits,
   type PropertyId,
   type TenantId,
+  limitsSomething,
 } from '@opengewerk/haustechnik-domain'
 import { isUuid, stillOpen, type TenantTransaction } from '@opengewerk/platform-server'
 import { memberships } from '@opengewerk/platform-server/schema'
@@ -161,8 +162,10 @@ export async function joinLimits(
   const limits = named.get(invitationId) ?? noLimits
 
   // A membership that existed before keeps no limit it had, and one whose
-  // roles are not limited holds none.
-  await setMemberLimits(tx, tenantId, userId, isOnlyLimited(membership.roles) ? limits : noLimits)
+  // roles are not limited holds none. An invitation from before limits were
+  // for a Prüfer alone keeps what it named, whatever role it gives besides:
+  // limits never go without somebody taking them away (#696).
+  await setMemberLimits(tx, tenantId, userId, isLimited(membership.roles) ? limits : noLimits)
 }
 
 /**
@@ -187,10 +190,23 @@ export async function changeLimits(
     return
   }
 
-  // A role besides the limited one takes the limits away: limits are for an
-  // access that is limited and nothing else.
-  if (!isOnlyLimited(membership.roles)) {
+  // Without the limited role the limits go. With a role besides it they
+  // stay and the change is refused (#696): limits are for an access that is
+  // a Prüfer and nothing else, and they never go without somebody taking
+  // them away. An access that holds both from before keeps its limits until
+  // the other role or the limits are taken.
+  if (!isLimited(membership.roles)) {
     await setMemberLimits(tx, membership.tenantId, membership.userId, noLimits)
+
+    return
+  }
+
+  if (!isOnlyLimited(membership.roles)) {
+    const held = (await memberLimitsOf(tx)).find((each) => each.userId === membership.userId)
+
+    if (held !== undefined && limitsSomething(held)) {
+      throw new BadRequestException(limitWords.onlyAuditors)
+    }
   }
 }
 

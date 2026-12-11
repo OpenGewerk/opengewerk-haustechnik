@@ -666,6 +666,20 @@ describe('the figures over time', () => {
     )
 
     expect(early.course.map((row) => row.perSquareMetre)).toEqual([null, null, 300])
+
+    // A third meter of the building that reads from April on: until then the
+    // building counts in no figure per square metre, not with its whole area.
+    const late = await meterIn(building, 'HZ-13')
+
+    await readingsOf(late, { '2026-03-01': 10, '2026-04-01': 20 })
+
+    const partly = await figures<ConsumptionFigures>(
+      'consumption',
+      { propertyId: property, grid: 'month', from: '2026-03', to: '2026-04' },
+      by('u-lead'),
+    )
+
+    expect(partly.course.map((row) => row.perSquareMetre)).toEqual([null, null])
     expect(early.byBuilding.map((row) => [row.label, row.previousPerSquareMetre])).toEqual([
       ['Haus Fläche', null],
       ['Haus ohne Fläche', null],
