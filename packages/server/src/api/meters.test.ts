@@ -916,6 +916,30 @@ describe('an outlier at a measuring point (#651)', () => {
     ).rejects.toThrow()
   })
 
+  it('keeps no hint it cannot hold, and the pass goes on (#651)', async () => {
+    const { building } = await buildingIn()
+    const huge = await meterIn(building, 'WZ-56')
+
+    // A transformer of 100000: the jump of the last month is beyond any figure a hint keeps.
+    await admin.query(
+      `insert into meter_points (tenant_id, property_id, area_id, asset_id, conversion_factor)
+       select tenant_id, property_id, area_id, id, 100000 from assets where id = $1`,
+      [huge],
+    )
+
+    for (let back = 8; back >= 0; back -= 1) {
+      await admin.query(
+        `insert into meter_readings (tenant_id, property_id, area_id, asset_id, key_date, read_on,
+                                     value_milli, source)
+         select tenant_id, property_id, area_id, id, $2, $2, $3, 'by_hand' from assets where id = $1`,
+        [huge, monthsBack(back), (8 - back) * 2_000_000_000 + (back === 0 ? 200_000_000_000 : 0)],
+      )
+    }
+
+    await expect(pass()).resolves.toBeUndefined()
+    expect(await hints(huge)).toEqual([])
+  })
+
   it('says nothing for a measuring point with too few readings', async () => {
     const { building } = await buildingIn()
     const young = await meterIn(building, 'WZ-55')

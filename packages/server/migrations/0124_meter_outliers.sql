@@ -14,7 +14,7 @@
 --   the meters of the area (`asset.write`) and switched off under "Konto".
 -- - `meter_points.outlier_factor_tenths` is the multiple of a measuring point
 --   that names its own, 1,1 to 100 in tenths; none is twice the mean.
-ALTER TYPE "public"."push_kind" ADD VALUE 'meter_outlier' BEFORE 'test';--> statement-breakpoint
+ALTER TYPE "public"."push_kind" ADD VALUE IF NOT EXISTS 'meter_outlier' BEFORE 'test';--> statement-breakpoint
 CREATE TABLE "meter_outliers" (
 	"id" uuid PRIMARY KEY DEFAULT uuidv7() NOT NULL,
 	"tenant_id" uuid NOT NULL,

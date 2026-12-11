@@ -187,6 +187,13 @@ export function areaCentiFrom(typed: string | undefined | null): number | string
   let normalised: string
 
   if (trimmed.includes(',')) {
+    // The points stand between groups of three, or there are none.
+    const [whole = ''] = trimmed.split(',')
+
+    if (!/^\d+$|^\d{1,3}(\.\d{3})+$/.test(whole)) {
+      return trimmed
+    }
+
     normalised = trimmed.replace(/\./g, '').replace(',', '.')
   } else if (/^\d{1,3}(\.\d{3})+$/.test(trimmed)) {
     normalised = trimmed.replace(/\./g, '')

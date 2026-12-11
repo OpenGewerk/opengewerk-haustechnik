@@ -2,6 +2,7 @@ import {
   type Asset,
   type AssetId,
   type IsoDate,
+  meterLimits,
   type MeterOutlierLine,
   outlierFactorOf,
   outlierOf,
@@ -61,7 +62,14 @@ export async function recordMeterOutliers(tx: TenantTransaction, now: Date): Pro
     const factor = outlierFactorOf(held.point)
     const found = outlierOf(input, factor)
 
-    if (found !== null) {
+    // A figure the hint cannot keep, a consumption times a large factor of a
+    // transformer, is no hint: the pass of every other deadline goes on.
+    if (
+      found !== null &&
+      [found.milli, found.perDayMilli, found.meanPerDayMilli].every(
+        (figure) => figure <= meterLimits.valueMilli,
+      )
+    ) {
       await tx
         .insert(meterOutliers)
         .values({

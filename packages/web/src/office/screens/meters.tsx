@@ -833,7 +833,8 @@ export function MeterScreen() {
       return
     }
 
-    await done()
+    // Only the page again: a reading being entered or a dialog stays open.
+    await queries.invalidateQueries({ queryKey: meterKey })
   }
 
   async function unlock() {

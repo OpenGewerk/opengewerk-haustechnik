@@ -238,6 +238,11 @@ describe('the areas of a building and a room (#649)', () => {
     expect(areaText(3_820)).toBe('38,20 m²')
     expect(areaInput(3_820)).toBe('38,2')
     expect(areaInput(148_000)).toBe('1.480')
+    // Points that do not group thousands are no area.
+    expect(areaCentiFrom('1.480.25,00')).toBe('1.480.25,00')
+    expect(areaCentiFrom('14.80,25')).toBe('14.80,25')
+    expect(areaCentiFrom('1.480,25')).toBe(148_025)
+    expect(areaCentiFrom('1480,25')).toBe(148_025)
     expect(areaCentiFrom(areaInput(152_050))).toBe(152_050)
     expect(areaInput(null)).toBe('')
   })
