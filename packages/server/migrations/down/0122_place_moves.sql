@@ -1,4 +1,4 @@
--- Takes back 0122_place_moves: the triggers on rooms and assets, their
+-- Takes back 0122_place_moves: the triggers on rooms, assets and buildings, their
 -- function and the table of the moves.
 DROP TRIGGER "place_moved" ON "buildings";--> statement-breakpoint
 DROP TRIGGER "place_moved" ON "assets";--> statement-breakpoint

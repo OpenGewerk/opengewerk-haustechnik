@@ -20,6 +20,9 @@
 --   auditor from outside, whose rooms and floors are those holding an asset
 --   of the kinds of the access (#339).
 -- - An asset whose kind changes counts as well: it may leave those limits.
+-- - A room or an asset placed on a floor or in a room for the first time does
+--   not count: it gains a place and leaves none. Taking stock on site often
+--   names the room later, and every device would start again for it.
 -- - One row for every operator there is, so that a device that kept a record
 --   before this update lets it go as well.
 -- - The condition stands in the body rather than in `UPDATE OF` or `WHEN`, so
@@ -54,7 +57,8 @@ BEGIN
 		SELECT DISTINCT n.tenant_id, 'asset'
 		  FROM moved_to n JOIN moved_from o ON o.id = n.id
 		 WHERE o.area_id IS DISTINCT FROM n.area_id OR o.property_id IS DISTINCT FROM n.property_id
-		    OR o.building_id IS DISTINCT FROM n.building_id OR o.room_id IS DISTINCT FROM n.room_id
+		    OR o.building_id IS DISTINCT FROM n.building_id
+		    OR (o.room_id IS NOT NULL AND o.room_id IS DISTINCT FROM n.room_id)
 		    OR o.kind IS DISTINCT FROM n.kind;
 	ELSIF tg_argv[0] = 'building' THEN
 		-- A building moved to another property or area, also one with nothing in it.
@@ -67,7 +71,8 @@ BEGIN
 		SELECT DISTINCT n.tenant_id, 'room'
 		  FROM moved_to n JOIN moved_from o ON o.id = n.id
 		 WHERE o.area_id IS DISTINCT FROM n.area_id OR o.property_id IS DISTINCT FROM n.property_id
-		    OR o.building_id IS DISTINCT FROM n.building_id OR o.floor_id IS DISTINCT FROM n.floor_id;
+		    OR o.building_id IS DISTINCT FROM n.building_id
+		    OR (o.floor_id IS NOT NULL AND o.floor_id IS DISTINCT FROM n.floor_id);
 	END IF;
 
 	RETURN NULL;

@@ -2996,15 +2996,29 @@ describe('what a device holds', () => {
         admin.query(`update rooms set name = 'Technikraum' where id = $1`, [at.room]),
       ),
     ).toBe(0)
-    // The floor of a room, the room of an asset and its kind are.
+    // An asset put in a room for the first time gains a place and leaves none.
     expect(
       await counted(() =>
-        admin.query('update rooms set floor_id = $2 where id = $1', [at.room, upstairs]),
+        admin.query('update assets set room_id = $2 where id = $1', [asset, at.room]),
+      ),
+    ).toBe(0)
+    // The floor of a room, the room of an asset and its kind are.
+    const upstairsRoom = (
+      await http()
+        .post(`/floors/${upstairs}/rooms`)
+        .set(testIdentityHeader, by('u-duties', large))
+        .send({ number: '1.01', name: 'Lager' })
+        .expect(201)
+    ).body.id as string
+
+    expect(
+      await counted(() =>
+        admin.query('update assets set room_id = $2 where id = $1', [asset, upstairsRoom]),
       ),
     ).toBe(1)
     expect(
       await counted(() =>
-        admin.query('update assets set room_id = $2 where id = $1', [asset, at.room]),
+        admin.query('update rooms set floor_id = $2 where id = $1', [at.room, upstairs]),
       ),
     ).toBe(1)
     expect(

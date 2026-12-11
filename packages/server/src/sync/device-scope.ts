@@ -98,8 +98,8 @@ export async function deviceScope(
     removals[0] === undefined || removals[0].count === '0'
       ? ''
       : fingerprintOf([`count:${removals[0].count}`, `latest:${removals[0].latest ?? ''}`])
-  // How many rooms and assets moved to another building or area, and the last
-  // time one did (#616). The moves lie in no area: what moved out of sight
+  // How many rooms, assets and buildings moved to another place or area, and
+  // the last time one did (#616). The moves lie in no area: what moved out of sight
   // is exactly what the person no longer reads.
   const { rows: moves } = await tx.execute<{ count: string; latest: string | null }>(
     sql`select count(*)::text as count, max(created_at)::text as latest from place_moves`,
@@ -113,12 +113,14 @@ export async function deviceScope(
     sql`select array_to_string((select session_limit_properties())::text[], ',') as properties,
                array_to_string((select session_limit_asset_kinds())::text[], ',') as kinds`,
   )
+  // In a fixed order: the database hands the same limits over in any order.
+  const sorted = (list: string | null) => (list === null ? 'all' : list.split(',').sort().join(','))
   const limits =
     limited[0] === undefined || (limited[0].properties === null && limited[0].kinds === null)
       ? ''
       : fingerprintOf([
-          `properties:${limited[0].properties ?? 'all'}`,
-          `kinds:${limited[0].kinds ?? 'all'}`,
+          `properties:${sorted(limited[0].properties)}`,
+          `kinds:${sorted(limited[0].kinds)}`,
         ])
 
   if (seen[0]?.every === true) {
