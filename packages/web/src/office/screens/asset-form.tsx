@@ -245,6 +245,19 @@ interface Choice {
   readonly label: string
 }
 
+/** A value as text, the fields of an object in the order of their names. */
+function canonical(value: unknown): string {
+  return JSON.stringify(value, (_key, inner: unknown) =>
+    inner !== null && typeof inner === 'object' && !Array.isArray(inner)
+      ? Object.fromEntries(
+          Object.entries(inner as Record<string, unknown>).sort(([a], [b]) =>
+            a < b ? -1 : a > b ? 1 : 0,
+          ),
+        )
+      : inner,
+  )
+}
+
 /** The answer before there is one. */
 const noDuplicates: AssetDuplicates = { assets: [], elsewhere: [] }
 
@@ -446,14 +459,20 @@ function AssetForm({
 
   /**
    * Of what the form says, what differs from what it said when it was opened.
-   * The values of the kind are one field, as in the exchange.
+   * The values of the kind are one field, as in the exchange, and are held
+   * against what the asset holds: a value of a field its kind no longer has
+   * goes with the next change, as it always went, instead of the server
+   * refusing a change of the name for it.
    */
   const changedHere = (values: ReturnType<typeof wanted>) => {
-    const before: Readonly<Record<string, unknown>> = wanted(opened)
+    const before: Readonly<Record<string, unknown>> = {
+      ...wanted(opened),
+      ...(asset && 'values' in values ? { values: asset.values } : {}),
+    }
 
     return Object.fromEntries(
       Object.entries(values).filter(
-        ([field, value]) => JSON.stringify(value) !== JSON.stringify(before[field]),
+        ([field, value]) => canonical(value) !== canonical(before[field]),
       ),
     )
   }

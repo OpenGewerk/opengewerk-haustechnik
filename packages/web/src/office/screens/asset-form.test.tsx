@@ -888,6 +888,26 @@ describe('the form of an asset that is there', () => {
     ])
   })
 
+  it('takes a value of a field its kind no longer has out with the next change, as before (#633)', async () => {
+    const router = await mount(at, {
+      '/assets/a-lift': file({ values: { firefighters_lift: true, stops: 4, retired_field: 7 } }),
+      [itself]: theseDuplicates(),
+    })
+
+    await untilTheKindsAreThere()
+    answerToWrite = answering({ id: 'a-lift' })
+    type('Bezeichnung', 'Aufzug Schulhaus Nord')
+    press('Speichern')
+
+    await waitFor(() => {
+      expect(router.state.location.pathname).toBe('/anlagen/a-lift')
+    })
+    expect(written[0]?.body).toEqual({
+      name: 'Aufzug Schulhaus Nord',
+      values: { firefighters_lift: true, stops: 4 },
+    })
+  })
+
   it('writes nothing when nothing was changed, and shows the asset (#633)', async () => {
     const router = await mount(at, { '/assets/a-lift': file(), [itself]: theseDuplicates() })
 
