@@ -383,7 +383,7 @@ describe('the consumption of the meters', () => {
 
     await waitFor(() => {
       expect(rowsOf(courseCaption)).toEqual([
-        ['Februar 2026', '40,0 m³', '30,0 m³', '+33 %', '0,40 m³/m²', '0'],
+        ['Februar 2026', '40,0 m³', '30,0 m³', '+33 %', '400,00 l/m²', '0'],
         ['März 2026', 'Lücke', '30,0 m³', '', 'Lücke', '1'],
       ])
     })
@@ -397,7 +397,7 @@ describe('the consumption of the meters', () => {
         '',
         '100 m²',
         'Lücke',
-        '0,60 m³/m²',
+        '600,00 l/m²',
       ],
     ])
     expect(

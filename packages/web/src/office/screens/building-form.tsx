@@ -131,7 +131,8 @@ function areaFields(roomsSum: number | null): readonly FormField[] {
       label: 'Brutto-Grundfläche (BGF) in m²',
       hint: 'Nach DIN 277, mit den Außenwänden.',
       numeric: true,
-      place: 'lg:col-span-2',
+      // A row of its own with the net room area, as the board draws it.
+      place: 'lg:col-span-2 lg:col-start-1',
     },
     {
       name: 'netArea',

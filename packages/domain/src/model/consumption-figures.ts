@@ -227,9 +227,27 @@ const perAreaFormat = new Intl.NumberFormat('de-DE', {
   maximumFractionDigits: 2,
 })
 
-/** A figure per square metre as the page shows it: "1,91 kWh/m²". */
+/**
+ * A figure per square metre as the page shows it: "1,91 kWh/m²". Water
+ * stands in litres, "1,97 l/m²": a square metre of a building uses a few
+ * thousandths of a cubic metre a month, which two places would show as
+ * nought.
+ */
 export function perSquareMetreFigure(milliPerSquareMetre: number, unit: SumUnit): string {
-  return `${perAreaFormat.format(milliPerSquareMetre / 1000)} ${meterUnitSymbol[unit]}/m²`
+  return unit === 'cubic_metres'
+    ? `${perAreaFormat.format(milliPerSquareMetre)} l/m²`
+    : `${perAreaFormat.format(milliPerSquareMetre / 1000)} ${meterUnitSymbol[unit]}/m²`
+}
+
+/**
+ * A figure per square metre as a table carries it (#650): a number in the
+ * unit of the table per square metre, with two places, a cubic metre with
+ * five, as a square metre uses a few litres.
+ */
+export function perSquareMetreInTable(milliPerSquareMetre: number, unit: SumUnit): number {
+  const places = unit === 'cubic_metres' ? 100_000 : 100
+
+  return Math.round((milliPerSquareMetre / 1000) * places) / places
 }
 
 /**

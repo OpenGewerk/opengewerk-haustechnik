@@ -29,6 +29,7 @@ import {
   reportGrids,
   reportPeriodProblems,
   type SumUnit,
+  perSquareMetreInTable,
 } from '@opengewerk/haustechnik-domain'
 import {
   CurrentIdentity,
@@ -180,8 +181,10 @@ function consumptionTableOf(figures: ConsumptionFigures): OutgoingTable {
     milli === null || !read ? null : milli / 1000
   const remarks = (...parts: readonly (string | null | false)[]) =>
     parts.filter((part) => typeof part === 'string').join(', ')
-  // Per square metre of net room area (#650), in units with two places, or an empty cell for a gap.
-  const perArea = (value: number | null) => (value === null ? null : Math.round(value / 10) / 100)
+  // Per square metre of net room area (#650), in the unit of the table, or an empty cell for a gap.
+  const sumUnit = (figures.chosen?.split(':')[1] ?? 'kilowatt_hours') as SumUnit
+  const perArea = (value: number | null) =>
+    value === null ? null : perSquareMetreInTable(value, sumUnit)
   const nothing = (row: { readonly read: boolean; readonly readBefore: boolean }) => [
     !row.read && 'noch kein Stand',
     !row.readBefore && 'im Vorjahr noch kein Stand',
