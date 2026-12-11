@@ -188,11 +188,53 @@ describe('the PDF of an evidence measured on circuits (#350)', () => {
     const { html } = evidencePrintJob(state, 'a'.repeat(64), [], null)
 
     expect(html).toContain('<td class="muted protection">nicht erfasst</td>')
-    expect(html).toContain('<td class="figure">0,88</td><td class="figure muted">keiner</td>')
+    expect(html).toContain('<td class="figure">0,88<span class="limit">keiner</span></td>')
     expect(html).toContain(
       'ohne Leitungsschutzschalter B, C oder D mit Nennstrom oder ohne Regel am Tag der Prüfung keiner für Zs.',
     )
     // A check point of the circuit not in order stands with its remark.
     expect(html).toContain('Stromkreis in Ordnung: nicht in Ordnung, Klemme lose')
+  })
+
+  it('puts the limit under its value, so that a column of limits does not widen the page (#635)', () => {
+    const insulation = (
+      label: string,
+      workedOut: StatedAnswer['workedOut'],
+      value: string,
+      bound: string,
+    ): StatedAnswer => ({
+      ...zs('c-1', value, { text: '', source: null, within: true, bound }),
+      label,
+      workedOut,
+    })
+    const recurring = readEvidenceState({
+      ...(state as object),
+      answers: [
+        insulation(
+          'Isolationswiderstand Riso ohne Verbraucher',
+          'recurring_insulation_without_loads',
+          '310,00 MΩ',
+          'mindestens 0,23 MΩ',
+        ),
+        insulation(
+          'Isolationswiderstand Riso mit Verbrauchern',
+          'recurring_insulation_with_loads',
+          '0,05 MΩ',
+          'mindestens 0,07 MΩ',
+        ),
+        zs('c-1', '1,02 Ω', { text: '', source: null, within: true, bound: 'höchstens 2,87 Ω' }),
+      ],
+    })
+    const { html } = evidencePrintJob(recurring, 'a'.repeat(64), [], null)
+    const table = html.slice(
+      html.indexOf('<table class="circuits">'),
+      html.indexOf('</table>', html.indexOf('<table class="circuits">')),
+    )
+
+    expect(table).not.toContain('Grenzwert')
+    expect(table.match(/<th[ >]/g)).toHaveLength(6)
+    expect(table).toContain('<th class="figure">Riso mit Verbrauchern\u00a0MΩ</th>')
+    expect(table).toContain('<td class="figure">0,05<span class="limit">≥ 0,07</span></td>')
+    expect(html).toContain('Unter einem Wert steht sein Grenzwert für diesen Stromkreis.')
   })
 })

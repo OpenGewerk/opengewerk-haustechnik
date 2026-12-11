@@ -183,33 +183,38 @@ function chapters(
  * The measurements of a group over the circuits as a table (#350, as the
  * board of the PDF with the circuits draws it, `circuitTablesOf`): the
  * circuits board by board in the order of the chart, each on one line with
- * what protects it, a column for each measured value, beside each one whose
+ * what protects it, a column for each measured value, under each one whose
  * limit is worked out of the circuit (loop impedance, insulation and tripping
- * time) that limit, and what else was said in the block under "Bemerkung". A value outside its limit is bold and red, so
- * that it reads in black and white too. The legend under the table says where
- * each limit comes from, with its sources.
+ * time) that limit, small in the same cell, and what else was said in the
+ * block under "Bemerkung". A value outside its limit is bold and red, so that
+ * it reads in black and white too. The legend under the table says where each
+ * limit comes from, with its sources.
+ *
+ * The limit stands under its value rather than in a column of its own, and
+ * the heads are set without capitals and spacing, so that the table of the
+ * recurring test with four limits fits A4 upright without scaling (#635).
  */
 function circuitTable(table: CircuitTable): string {
   const head = [
     '<th>Stromkreis</th>',
     '<th>Schutz</th>',
-    ...table.columns.flatMap((column) => [
-      `<th class="figure">${text(`${column.symbol} ${column.unit}`.trim())}</th>`,
-      ...(column.withLimit
-        ? [`<th class="figure">${text(`Grenzwert ${column.symbol} ${column.unit}`.trim())}</th>`]
-        : []),
-    ]),
+    ...table.columns.map(
+      // The unit keeps to its symbol, so that a narrow column breaks between the words of
+      // "Riso mit Verbrauchern" and not between "RPE" and "Ω".
+      (column) =>
+        `<th class="figure">${text(column.unit === '' ? column.symbol : `${column.symbol}\u00a0${column.unit}`)}</th>`,
+    ),
     '<th>Bemerkung</th>',
   ]
   const rows = table.boards.flatMap((board) => [
     `<tr class="board"><td colspan="${String(head.length)}"><strong>${text(board.board)}</strong><span class="muted">, ${text(distributionBoardKindLabel[board.boardKind])}</span></td></tr>`,
     ...board.rows.map(({ circuit, values, remarks }) => {
-      const cells = values.flatMap((value) => [
-        `<td class="figure">${value.outside ? `<strong class="out">${text(value.figure)}</strong>` : text(value.figure)}</td>`,
-        ...(value.limit === undefined
-          ? []
-          : [`<td class="figure muted">${text(value.limit)}</td>`]),
-      ])
+      const cells = values.map(
+        (value) =>
+          `<td class="figure">${value.outside ? `<strong class="out">${text(value.figure)}</strong>` : text(value.figure)}${
+            value.limit === undefined ? '' : `<span class="limit">${text(value.limit)}</span>`
+          }</td>`,
+      )
 
       return `<tr><td><strong>${text(circuit.designation)}</strong>${circuit.consumer === null ? '' : ` ${text(circuit.consumer)}`}</td><td class="muted protection">${text(circuit.protection ?? 'nicht erfasst')}</td>${cells.join('')}<td class="muted">${text(remarks)}</td></tr>`
     }),
@@ -219,7 +224,11 @@ function circuitTable(table: CircuitTable): string {
       <thead><tr>${head.join('')}</tr></thead>
       <tbody>${rows.join('')}</tbody>
     </table>
-    <p class="legend"><strong class="out">Fett und rot</strong>: außerhalb des Grenzwerts, daraus ein Mangel. ${text(
+    <p class="legend"><strong class="out">Fett und rot</strong>: außerhalb des Grenzwerts, daraus ein Mangel. ${
+      table.columns.some((column) => column.withLimit)
+        ? 'Unter einem Wert steht sein Grenzwert für diesen Stromkreis. '
+        : ''
+    }${text(
       table.limits.join('; '),
     )}${table.limits.length === 0 ? '' : '. '}Stromkreise und Angaben wie bei der Unterschrift im Stromkreisverzeichnis.</p>`
 }
@@ -343,7 +352,8 @@ figcaption { font-size: 8pt; color: #555; }
 .work p { margin: 0; padding: 5px 0; border-bottom: 1px solid #ddd6cc; }
 .work .muted { display: block; font-size: 8pt; }
 table.circuits { font-size: 8pt; line-height: 1.3; }
-table.circuits th { font-size: 7pt; vertical-align: bottom; }
+table.circuits th { font-size: 7pt; vertical-align: bottom; letter-spacing: 0; text-transform: none; line-height: 1.2; padding: 4px; }
+table.circuits .limit { display: block; font-size: 6.5pt; line-height: 1.2; color: #555; }
 table.circuits td { padding: 2px 4px; }
 table.circuits .figure { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
 table.circuits th.figure { white-space: normal; }
