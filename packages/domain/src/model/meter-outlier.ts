@@ -124,7 +124,9 @@ export function outlierOf(
     const from = readings[index - 1]
     const to = readings[index]
 
-    if (from === undefined || to === undefined || from.keyDate < since) {
+    // A period counts once it reaches into the six months, also one that
+    // begins a few days before them, as a key date that moved makes it.
+    if (from === undefined || to === undefined || to.keyDate <= since) {
       continue
     }
 

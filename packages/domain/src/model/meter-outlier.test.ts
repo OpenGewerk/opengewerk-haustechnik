@@ -104,6 +104,32 @@ describe('an outlier at a measuring point (#651)', () => {
   })
 })
 
+describe('the six months of the mean (#651)', () => {
+  it('take a period that reaches into them, though it begins a day before', () => {
+    const at = (keyDate: string, valueMilli: number) => ({
+      keyDate: day(keyDate),
+      readOn: day(keyDate),
+      valueMilli,
+    })
+    // The key date moved from the 1st to the 2nd: the six months before the
+    // 2nd of September begin on the 2nd of March, and March counts all the same.
+    const readings = [
+      at('2026-02-01', 0),
+      at('2026-03-01', 50_000),
+      at('2026-04-01', 400_000),
+      at('2026-05-01', 450_000),
+      at('2026-06-01', 500_000),
+      at('2026-07-01', 550_000),
+      at('2026-08-01', 600_000),
+      at('2026-09-02', 650_000),
+      at('2026-10-02', 780_000),
+    ]
+
+    // With the 350 of March in the mean, 130 in October is no outlier.
+    expect(outlierOf({ ...nothing, readings })).toBeNull()
+  })
+})
+
 describe('the multiple a measuring point names (#651)', () => {
   it('is 1,1 to 100 with one place after the comma, twice the mean where none is named', () => {
     expect([1.1, 2, 2.5, 100].every(isOutlierFactor)).toBe(true)

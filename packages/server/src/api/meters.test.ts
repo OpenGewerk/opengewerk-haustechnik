@@ -899,13 +899,14 @@ describe('an outlier at a measuring point (#651)', () => {
       },
       by('u-lead'),
     ).expect(201)
-    await send('put', `/meters/${larger}`, { outlierFactor: 2.7 }).expect(200)
+    // Far above what any month makes of 130 m³ against 50 m³, a February included.
+    await send('put', `/meters/${larger}`, { outlierFactor: 3.5 }).expect(200)
     await send('put', `/meters/${larger}`, { outlierFactor: 1 }).expect(400, /1,1 bis 100/)
     await pass()
 
     expect(await hints(corrected)).toEqual([{ key_date: current, seen: false, withdrawn: true }])
     expect(await hints(larger)).toEqual([{ key_date: current, seen: false, withdrawn: true }])
-    expect((await pageOf(larger)).outlierFactor).toBe(2.7)
+    expect((await pageOf(larger)).outlierFactor).toBe(3.5)
     expect((await pageOf(larger)).outlier).toBeNull()
 
     // Not even the application changes what the pass found.
