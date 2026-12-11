@@ -9,7 +9,9 @@ import type { WorkedOutLimitKind } from './forms.js'
  * the order of the chart, a column for each measured value of the form, the
  * limit worked out of each circuit where it differs from circuit to circuit
  * (`withLimit`), what else the block said, and under it where each limit comes
- * from. Read from the frozen state alone.
+ * from. Read from the frozen state alone. The office shows such a limit in a
+ * column beside its value, the PDF under the value in the same cell, so that
+ * the table fits A4 upright (#635).
  */
 
 /** A column of the table: a measured value of the group, by the label of its field. */
@@ -22,8 +24,8 @@ export interface CircuitColumn {
   /** How a limit worked out of the circuit comes about, where it is. */
   readonly workedOut?: WorkedOutLimitKind
   /**
-   * Whether the limit worked out of each circuit stands in a column beside
-   * it: the loop impedance, whose limit differs from circuit to circuit, and
+   * Whether the limit worked out of each circuit stands with each value
+   * (beside it in the office, under it in the PDF): the loop impedance, whose limit differs from circuit to circuit, and
    * since version 2 of both tests of the installation the insulation and the
    * tripping time, by the nominal voltage and the kind of RCD
    * (opengewerk/opengewerk#1021). The tripping current needs none, the RCD in
@@ -39,7 +41,7 @@ export interface CircuitValue {
   readonly outside: boolean
   /**
    * The limit worked out of the circuit in short words, `≤ 2,875` or
-   * `130 bis 500`, or `keiner`, in a column with its limit beside it; none in every other.
+   * `130 bis 500`, or `keiner`, in a column with a limit (`withLimit`); none in every other.
    */
   readonly limit?: string
 }
