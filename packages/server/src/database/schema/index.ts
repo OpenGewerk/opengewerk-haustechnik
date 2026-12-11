@@ -15,6 +15,7 @@ export * from './push.js'
 // The tables of this application.
 export * from './areas.js'
 export * from './locations.js'
+export * from './place-moves.js'
 export * from './contacts.js'
 export * from './closures.js'
 export * from './contractors.js'

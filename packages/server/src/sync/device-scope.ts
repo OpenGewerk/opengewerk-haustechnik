@@ -52,6 +52,28 @@ export interface DeviceScope {
    * so that a device holding every task lets those go.
    */
   readonly tasksRemoved?: string
+  /**
+   * A fingerprint over the rooms, assets, buildings and labels that moved to
+   * another place or area (#616), empty while none did. Such a move changes no property and
+   * no building the person sees, and a pull leaves the record out from then
+   * on: without this the device kept it, with everything that hangs on it.
+   */
+  readonly placesMoved?: string
+  /** The same with the assets whose kind changed, for an auditor from outside (#693). */
+  readonly placesAndKindsMoved?: string
+  /**
+   * A fingerprint over the limits of an access from outside (#339), the
+   * properties and the kinds of assets, empty for an access without limits.
+   * An auditor whose limits narrow lets go of what lies beyond them.
+   */
+  readonly limits?: string
+  /**
+   * A fingerprint over the rooms and floors an access with limits sees (#695):
+   * those holding an asset of its kinds. One that comes into sight because
+   * such an asset comes to it changes nothing of itself, and only this tells
+   * the device. Empty for an access without limits.
+   */
+  readonly limitedPlaces?: string
 }
 
 /**
@@ -85,18 +107,69 @@ export async function deviceScope(
     removals[0] === undefined || removals[0].count === '0'
       ? ''
       : fingerprintOf([`count:${removals[0].count}`, `latest:${removals[0].latest ?? ''}`])
+  // How many rooms, assets, buildings, properties and labels moved to another place or area, and
+  // the last time one did (#616). The moves lie in no area: what moved out of sight
+  // is exactly what the person no longer reads.
+  // A changed kind of an asset counts for an auditor alone, whose limits name kinds.
+  const movesOf = async (withKinds: boolean) => {
+    const { rows } = await tx.execute<{ count: string; latest: string | null }>(
+      withKinds
+        ? sql`select count(*)::text as count, max(created_at)::text as latest from place_moves`
+        : sql`select count(*)::text as count, max(created_at)::text as latest from place_moves
+               where kind <> 'asset_kind'`,
+    )
+
+    return rows[0] === undefined || rows[0].count === '0'
+      ? ''
+      : fingerprintOf([`count:${rows[0].count}`, `latest:${rows[0].latest ?? ''}`])
+  }
+  const placesMoved = await movesOf(false)
+  const placesAndKindsMoved = await movesOf(true)
+  // The limits of an access from outside (#339), as the policies read them.
+  const { rows: limited } = await tx.execute<{ properties: string | null; kinds: string | null }>(
+    sql`select array_to_string((select session_limit_properties())::text[], ',') as properties,
+               array_to_string((select session_limit_asset_kinds())::text[], ',') as kinds`,
+  )
+  // In a fixed order: the database hands the same limits over in any order.
+  const sorted = (list: string | null) => (list === null ? 'all' : list.split(',').sort().join(','))
+  const limits =
+    limited[0] === undefined || (limited[0].properties === null && limited[0].kinds === null)
+      ? ''
+      : fingerprintOf([
+          `properties:${sorted(limited[0].properties)}`,
+          `kinds:${sorted(limited[0].kinds)}`,
+        ])
+
+  // The rooms and floors within the limits, as the policies show them (#695).
+  const limitedPlaces =
+    limits === ''
+      ? ''
+      : fingerprintOf([
+          `rooms:${fingerprintOf((await tx.execute<{ id: string }>(sql`select id from rooms order by id`)).rows.map((row) => row.id))}`,
+          `floors:${fingerprintOf((await tx.execute<{ id: string }>(sql`select id from floors order by id`)).rows.map((row) => row.id))}`,
+        ])
 
   if (seen[0]?.every === true) {
+    // An auditor limited to properties sees every area and still not every
+    // place: the properties and buildings it reads name its places, so that
+    // one that leaves its limits is let go (#616).
+    const placeIds = async (query: SQL) =>
+      limits === '' ? [] : (await tx.execute<{ id: string }>(query)).rows.map((row) => row.id)
+
     return {
       everyArea: true,
-      propertyIds: [],
-      buildingIds: [],
+      propertyIds: await placeIds(sql`select id from properties order by id`),
+      buildingIds: await placeIds(sql`select id from buildings order by id`),
       activityIds: [],
       defectIds: [],
       taskIds: [],
       userId,
       emptied,
       tasksRemoved,
+      placesMoved,
+      placesAndKindsMoved,
+      limits,
+      limitedPlaces,
     }
   }
 
@@ -124,6 +197,10 @@ export async function deviceScope(
     userId,
     emptied,
     tasksRemoved,
+    placesMoved,
+    placesAndKindsMoved,
+    limits,
+    limitedPlaces,
     propertyIds: await ids(sql`select id from properties order by id`),
     buildingIds: await ids(sql`select id from buildings order by id`),
     activityIds,
@@ -323,6 +400,10 @@ const readings: Readonly<Record<string, Reading>> = {
  * buildings the person sees: another person, other areas, a substitution
  * that begins or ends, or a property or a building moved to another area
  * give another value, and the device lets go of what it may no longer hold.
+ * So does a room or an asset that moves to another building or area (#616),
+ * which changes neither: the value names the moves the database counted.
+ * Making a room or an asset changes nothing there, so taking stock on site
+ * sends no device back to the start.
  * The buildings count apart, because one with an area of its own is seen
  * without the rest of its property (#306). The work and the defects by a fingerprint
  * over the records held: an activity that closed long enough ago or was given
@@ -371,6 +452,26 @@ export function pullScope(scope: DeviceScope, reads: PullRights): PullScope {
     const firms = reads.firmsOfTheDuties ?? []
     const firmsHeld = sql`${column('contractors', 'id')} = any(${idArray(firms)})`
     const firmsValue = `auditor:firms:${fingerprintOf(firms)}`
+    // What the duties hang on, named by the places the auditor sees, the
+    // limits of the access and the moves of rooms and assets: one whose
+    // limits narrow, or whose record moves or changes its kind out of them,
+    // lets go of it (#616).
+    const placesValue = [
+      'auditor',
+      ...(scope.everyArea && (scope.limits === undefined || scope.limits === '')
+        ? []
+        : [
+            `properties:${fingerprintOf(scope.propertyIds)}`,
+            `buildings:${fingerprintOf(scope.buildingIds)}`,
+          ]),
+      ...(scope.limits === undefined || scope.limits === '' ? [] : [`limits:${scope.limits}`]),
+      ...(scope.limitedPlaces === undefined || scope.limitedPlaces === ''
+        ? []
+        : [`places:${scope.limitedPlaces}`]),
+      ...(scope.placesAndKindsMoved === undefined || scope.placesAndKindsMoved === ''
+        ? []
+        : [`moved:${scope.placesAndKindsMoved}`]),
+    ].join(':')
 
     return {
       narrow: (entity) =>
@@ -385,7 +486,7 @@ export function pullScope(scope: DeviceScope, reads: PullRights): PullScope {
           entity === 'contractors'
             ? firmsValue
             : dutiesHangOn.includes(entity)
-              ? 'auditor'
+              ? placesValue
               : 'nothing',
         ]),
       ),
@@ -556,7 +657,11 @@ export function pullScope(scope: DeviceScope, reads: PullRights): PullScope {
     tasks: sql`${column('tasks', 'id')} = any(${idArray(scope.taskIds)})`,
     qualifications: own,
   }
-  const places = `properties:${fingerprintOf(scope.propertyIds)}:buildings:${fingerprintOf(scope.buildingIds)}`
+  // And by the moves of rooms and assets (#616): one that moves out of sight
+  // changes no property and no building they see.
+  const places = `properties:${fingerprintOf(scope.propertyIds)}:buildings:${fingerprintOf(scope.buildingIds)}${
+    scope.placesMoved === undefined || scope.placesMoved === '' ? '' : `:moved:${scope.placesMoved}`
+  }`
   // The templates of the rounds lie in no area: every device holds them all,
   // whatever it sees, to fill a round in the version it names.
   const operator = 'operator'

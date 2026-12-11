@@ -5314,3 +5314,40 @@ describe('the conflicts of what went after its retention, from before 0120', () 
     ).toEqual([{ seen: {}, found: {} }])
   })
 })
+
+/**
+ * The moves of rooms and assets (#616). A device that kept a record before
+ * 0122, under the gap, would never hear of it while no move is counted: the
+ * update counts one for every operator there is, so that every device that
+ * does not see all areas asks for its places from the start once.
+ */
+describe('the moves of rooms and assets, from before 0122', () => {
+  /** The migrations an installation carried before 0122. */
+  const before = 122
+
+  it('count one for every operator there is, and none for one made afterwards', async () => {
+    await runMigrations(ownerDatabaseUrl(), kept(migrationsFolderUpTo(before)))
+
+    const tenant = { id: newId<'tenant'>() }
+
+    await admin.query('insert into tenants (id, name) values ($1, $2)', [
+      tenant.id,
+      'Wohnbau Nord eG',
+    ])
+    await runMigrations(ownerDatabaseUrl())
+
+    const later = { id: newId<'tenant'>() }
+
+    await admin.query('insert into tenants (id, name) values ($1, $2)', [
+      later.id,
+      'Gebäudeverwaltung Süd',
+    ])
+
+    const { rows } = await admin.query<{ tenant_id: string; kind: string }>(
+      'select tenant_id, kind from place_moves where tenant_id = any($1::uuid[])',
+      [[tenant.id, later.id]],
+    )
+
+    expect(rows).toEqual([{ tenant_id: tenant.id, kind: 'room' }])
+  })
+})

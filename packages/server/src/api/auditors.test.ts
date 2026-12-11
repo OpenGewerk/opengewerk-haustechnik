@@ -589,6 +589,199 @@ describe('an auditor from outside', () => {
     }
   })
 
+  /**
+   * What leaves the sight of an auditor without changing a property or a
+   * building it sees (#616): its limits narrow, or an asset changes its kind
+   * to one outside them. The value of what the duties hang on changes, and
+   * the device asks from the start.
+   */
+  it('lets go of what leaves its limits, narrower limits and an asset of another kind', async () => {
+    // A second elevator and a ventilation unit beside the elevator of the
+    // school: the building stays in sight whatever leaves it below.
+    const { rows: made } = await admin.query<{ id: string }>(
+      `insert into assets (tenant_id, property_id, area_id, building_id, kind, name)
+       select tenant_id, property_id, area_id, building_id, k.kind, k.name
+         from assets, (values ('probe.elevator', 'Aufzug 2'),
+                              ('allgemein.ventilation_and_air_conditioning', 'Lüftung')) as k(kind, name)
+        where id = $1
+       returning id`,
+      [place.schoolElevator],
+    )
+    const ventilation = 'allgemein.ventilation_and_air_conditioning'
+
+    try {
+      await limit('u-auditor', [place.school], ['probe.elevator', ventilation])
+
+      const pulled = async () => {
+        const answer = await http()
+          .get('/sync?since=0')
+          .set(testIdentityHeader, by('u-auditor'))
+          .expect(200)
+        const changes = answer.body.changes as { entity: string; rows: { id: string }[] }[]
+
+        return {
+          value: (answer.body.narrowed as Record<string, string>)['assets'],
+          buildings: (answer.body.narrowed as Record<string, string>)['buildings'],
+          held: (changes.find((change) => change.entity === 'buildings')?.rows ?? []).map(
+            (row) => row.id,
+          ),
+        }
+      }
+      const before = await pulled()
+
+      // The same once more: nothing changed, nothing to ask again.
+      expect((await pulled()).value).toBe(before.value)
+
+      // Narrower limits: the ventilation unit leaves, the building stays.
+      await limit('u-auditor', [place.school], ['probe.elevator'])
+
+      const narrowed = await pulled()
+
+      expect(narrowed.held).toEqual(before.held)
+      expect(narrowed.value).not.toBe(before.value)
+
+      // An elevator of another kind now: it leaves, the second one keeps the building.
+      await admin.query('update assets set kind = $2 where id = $1', [
+        place.schoolElevator,
+        ventilation,
+      ])
+
+      try {
+        const moved = await pulled()
+
+        expect(moved.held).toEqual(before.held)
+        expect(moved.value).not.toBe(narrowed.value)
+      } finally {
+        await admin.query('update assets set kind = $2 where id = $1', [
+          place.schoolElevator,
+          'probe.elevator',
+        ])
+      }
+    } finally {
+      await admin.query('delete from assets where id = any($1::uuid[])', [
+        made.map((row) => row.id),
+      ])
+      await limit('u-auditor', [place.school], ['probe.elevator'])
+    }
+  })
+
+  it('names the places of an auditor of every area by those within its limits (#616)', async () => {
+    await limit('u-auditor', [place.school], ['probe.elevator'])
+    await admin.query(
+      "insert into member_all_areas (tenant_id, user_id) values ($1, 'u-auditor') on conflict do nothing",
+      [tenant],
+    )
+
+    const buildingsValue = async () =>
+      (
+        (await http().get('/sync?since=0').set(testIdentityHeader, by('u-auditor')).expect(200))
+          .body.narrowed as Record<string, string>
+      )['buildings']
+    // A building with an elevator, which an auditor limited to elevators sees.
+    const built = async (property: string) => {
+      const building =
+        (
+          await admin.query<{ id: string }>(
+            `insert into buildings (tenant_id, property_id, area_id, name, kinds)
+             select tenant_id, id, area_id, 'Neubau', '{school}' from properties where id = $1
+             returning id`,
+            [property],
+          )
+        ).rows[0]?.id ?? ''
+
+      await admin.query(
+        `insert into assets (tenant_id, property_id, area_id, building_id, kind, name)
+         select tenant_id, property_id, area_id, id, 'probe.elevator', 'Aufzug Neubau'
+           from buildings where id = $1`,
+        [building],
+      )
+
+      return building
+    }
+    const before = await buildingsValue()
+    const made: string[] = []
+
+    try {
+      // A building beyond the limits changes nothing the auditor holds.
+      made.push(await built(place.depot))
+      expect(await buildingsValue()).toBe(before)
+
+      // One within them does, though no row moved.
+      made.push(await built(place.school))
+      expect(await buildingsValue()).not.toBe(before)
+    } finally {
+      await admin.query('delete from assets where building_id = any($1::uuid[])', [made])
+      await admin.query('delete from buildings where id = any($1::uuid[])', [made])
+      await admin.query("delete from member_all_areas where user_id = 'u-auditor'")
+    }
+  })
+
+  it('gains a room an asset of its kind comes to for the first time (#695)', async () => {
+    await limit('u-auditor', [place.school], ['probe.elevator'])
+
+    const { rows } = await admin.query<{
+      building_id: string
+      property_id: string
+      area_id: string
+    }>('select building_id, property_id, area_id from assets where id = $1', [place.schoolElevator])
+    const at = rows[0]!
+    const { rows: floor } = await admin.query<{ id: string }>(
+      `insert into floors (tenant_id, property_id, area_id, building_id, name, level)
+       values ($1, $2, $3, $4, 'Probe', 7) returning id`,
+      [tenant, at.property_id, at.area_id, at.building_id],
+    )
+    const { rows: room } = await admin.query<{ id: string }>(
+      `insert into rooms (tenant_id, property_id, area_id, building_id, floor_id, number)
+       values ($1, $2, $3, $4, $5, 'P.1') returning id`,
+      [tenant, at.property_id, at.area_id, at.building_id, floor[0]!.id],
+    )
+    const first = (
+      await http().get('/sync?since=0').set(testIdentityHeader, by('u-auditor')).expect(200)
+    ).body as {
+      cursor: number
+      narrowed: Record<string, string>
+      changes: { entity: string; rows: { id: string }[] }[]
+    }
+    const asset = (
+      await admin.query<{ id: string }>(
+        `insert into assets (tenant_id, property_id, area_id, building_id, kind, name)
+         values ($1, $2, $3, $4, 'probe.elevator', 'Probeaufzug') returning id`,
+        [tenant, at.property_id, at.area_id, at.building_id],
+      )
+    ).rows[0]!.id
+    const mid = (
+      await http()
+        .get(`/sync?since=${String(first.cursor)}`)
+        .set(testIdentityHeader, by('u-auditor'))
+        .expect(200)
+    ).body as typeof first
+
+    await admin.query('update assets set room_id = $2 where id = $1', [asset, room[0]!.id])
+
+    const later = (
+      await http()
+        .get(`/sync?since=${String(mid.cursor)}`)
+        .set(testIdentityHeader, by('u-auditor'))
+        .expect(200)
+    ).body as typeof first
+    const roomsIn = (answer: typeof first) =>
+      (answer.changes.find((change) => change.entity === 'rooms')?.rows ?? []).map((row) => row.id)
+
+    // Not in sight before, and the room itself did not change: only the
+    // value tells the device to ask for its places again, and then it comes.
+    expect(roomsIn(first)).not.toContain(room[0]!.id)
+    expect(later.narrowed['rooms']).not.toBe(mid.narrowed['rooms'])
+
+    const again = (
+      await http().get('/sync?since=0').set(testIdentityHeader, by('u-auditor')).expect(200)
+    ).body as typeof first
+
+    expect(roomsIn(again)).toContain(room[0]!.id)
+    await admin.query('delete from assets where id = $1', [asset])
+    await admin.query('delete from rooms where id = $1', [room[0]!.id])
+    await admin.query('delete from floors where id = $1', [floor[0]!.id])
+  })
+
   it('names its own limits and last day for the note above the register', async () => {
     await limit('u-auditor', [place.school], ['probe.elevator'])
     await admin.query("update memberships set last_day = $1 where user_id = 'u-auditor'", [

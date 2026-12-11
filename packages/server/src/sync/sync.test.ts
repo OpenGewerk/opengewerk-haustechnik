@@ -193,8 +193,18 @@ async function placesNamed(...places: readonly Place[]): Promise<string> {
     'select id from buildings where property_id = any($1::uuid[])',
     [properties],
   )
+  // And the rooms and the assets that moved to another building or area (#616).
+  const { rows: moves } = await admin.query<{ count: string; latest: string | null }>(
+    `select count(*)::text as count, max(created_at)::text as latest from place_moves
+      where tenant_id = (select tenant_id from properties where id = $1)`,
+    [properties[0]],
+  )
+  const moved =
+    moves[0] === undefined || moves[0].count === '0'
+      ? ''
+      : `:moved:${fingerprintOf([`count:${moves[0].count}`, `latest:${moves[0].latest ?? ''}`])}`
 
-  return `properties:${fingerprintOf(properties)}:buildings:${fingerprintOf(rows.map((row) => row.id))}`
+  return `properties:${fingerprintOf(properties)}:buildings:${fingerprintOf(rows.map((row) => row.id))}${moved}`
 }
 
 async function placeIn(tenantId: TenantId = small, extra: object = {}): Promise<Place> {
@@ -2870,6 +2880,264 @@ describe('what a device holds', () => {
         [large, 'u-tech', south],
       )
     }
+  })
+
+  it('lets go of a room and an asset that move to a building the person does not see (#616)', async () => {
+    const at = await placeIn(large, { areaId: north })
+    const asset = newId<'asset'>()
+    const beforeTheAsset = await narrowedFor('u-tech')
+
+    expect(
+      await outcomes(
+        'u-tech',
+        [
+          operation('assets', 'create', asset, {
+            buildingId: at.building,
+            kind: 'probe.elevator',
+            name: 'Aufzug Haus A',
+          }),
+        ],
+        large,
+      ),
+    ).toEqual([applied])
+    // Making an asset moves nothing: taking stock on site sends no device back to the start.
+    expect((await narrowedFor('u-tech'))['assets']).toBe(beforeTheAsset['assets'])
+    // Haus B has an area of its own, which the Haustechnik of the north does not see.
+    await http()
+      .patch(`/buildings/${at.annex}`)
+      .set(testIdentityHeader, by('u-duties', large))
+      .send({ ownAreaId: south })
+      .expect(200)
+
+    const before = await narrowedFor('u-tech')
+    const held = await pulled('u-tech', large)
+
+    expect(held['rooms']?.map((row) => row['id'])).toContain(at.room)
+    expect(held['assets']?.map((row) => row['id'])).toContain(asset)
+
+    // The room moves to Haus B: the properties and the buildings the
+    // Haustechnik sees stay as they were, the value of the places does not.
+    await http()
+      .put(`/rooms/${at.room}/floor`)
+      .set(testIdentityHeader, by('u-duties', large))
+      .send({ floorId: at.annexFloor })
+      .expect(200)
+
+    const afterTheRoom = await narrowedFor('u-tech')
+
+    expect(afterTheRoom['rooms']).not.toBe(before['rooms'])
+    expect(afterTheRoom['properties']).toBe(afterTheRoom['rooms'])
+    expect(((await pulled('u-tech', large))['rooms'] ?? []).map((row) => row['id'])).not.toContain(
+      at.room,
+    )
+
+    // So does the asset, and with it what hangs on it.
+    await http()
+      .put(`/assets/${asset}/location`)
+      .set(testIdentityHeader, by('u-duties', large))
+      .send({ buildingId: at.annex })
+      .expect(200)
+
+    const afterTheAsset = await narrowedFor('u-tech')
+
+    expect(afterTheAsset['assets']).not.toBe(afterTheRoom['assets'])
+    expect(afterTheAsset['duties']).toBe(afterTheAsset['assets'])
+    expect(((await pulled('u-tech', large))['assets'] ?? []).map((row) => row['id'])).not.toContain(
+      asset,
+    )
+  })
+
+  it('lets go of a label that comes to an asset in a building the person does not see (#616)', async () => {
+    const at = await placeIn(large, { areaId: north })
+    const asset = newId<'asset'>()
+    const label = newId<'label'>()
+
+    // Haus B has an area of its own, with an asset in it.
+    await http()
+      .patch(`/buildings/${at.annex}`)
+      .set(testIdentityHeader, by('u-duties', large))
+      .send({ ownAreaId: south })
+      .expect(200)
+    expect(
+      await outcomes(
+        'u-duties',
+        [
+          operation('assets', 'create', asset, {
+            buildingId: at.annex,
+            kind: 'probe.elevator',
+            name: 'Aufzug Haus B',
+          }),
+        ],
+        large,
+      ),
+    ).toEqual([applied])
+    // A label of a sheet, in the area of its property: the north holds it.
+    await admin.query(
+      `insert into labels (id, tenant_id, property_id, area_id, code)
+       select $1, tenant_id, id, area_id, $3 from properties where id = $2`,
+      [label, at.property, labelCodeFrom(randomBytes(10))],
+    )
+
+    const before = await narrowedFor('u-tech')
+
+    expect(((await pulled('u-tech', large))['labels'] ?? []).map((row) => row['id'])).toContain(
+      label,
+    )
+
+    // Given to the asset in Haus B, it lies in the south: the north lets it go.
+    expect(
+      await outcomes(
+        'u-duties',
+        [operation('labels', 'update', label, { assetId: asset }, { assetId: null })],
+        large,
+      ),
+    ).toEqual([applied])
+    expect((await narrowedFor('u-tech'))['labels']).not.toBe(before['labels'])
+    expect(((await pulled('u-tech', large))['labels'] ?? []).map((row) => row['id'])).not.toContain(
+      label,
+    )
+  })
+
+  it('counts a move of every column that places a room, an asset, a building, a property or a label, and nothing else (#616)', async () => {
+    const at = await placeIn(large, { areaId: north })
+    const other = await placeIn(large, { areaId: north })
+    const asset = newId<'asset'>()
+
+    expect(
+      await outcomes(
+        'u-tech',
+        [
+          operation('assets', 'create', asset, {
+            buildingId: at.building,
+            kind: 'probe.elevator',
+            name: 'Aufzug',
+          }),
+        ],
+        large,
+      ),
+    ).toEqual([applied])
+
+    const moves = async () =>
+      Number(
+        (
+          await admin.query<{ count: string }>(
+            'select count(*)::text as count from place_moves where tenant_id = $1',
+            [large],
+          )
+        ).rows[0]?.count,
+      )
+    const counted = async (change: () => Promise<unknown>) => {
+      const before = await moves()
+
+      await change()
+
+      return (await moves()) - before
+    }
+    const upstairs = (
+      await http()
+        .post(`/buildings/${at.building}/floors`)
+        .set(testIdentityHeader, by('u-duties', large))
+        .send({ name: '1. Obergeschoss', level: 1 })
+        .expect(201)
+    ).body.id as string
+
+    // A name is no move.
+    expect(
+      await counted(() =>
+        admin.query(`update rooms set name = 'Technikraum' where id = $1`, [at.room]),
+      ),
+    ).toBe(0)
+    // An asset put in a room for the first time gains a place and leaves none.
+    expect(
+      await counted(() =>
+        admin.query('update assets set room_id = $2 where id = $1', [asset, at.room]),
+      ),
+    ).toBe(0)
+    // The floor of a room, the room of an asset and its kind are.
+    const upstairsRoom = (
+      await http()
+        .post(`/floors/${upstairs}/rooms`)
+        .set(testIdentityHeader, by('u-duties', large))
+        .send({ number: '1.01', name: 'Lager' })
+        .expect(201)
+    ).body.id as string
+
+    expect(
+      await counted(() =>
+        admin.query('update assets set room_id = $2 where id = $1', [asset, upstairsRoom]),
+      ),
+    ).toBe(1)
+    expect(
+      await counted(() =>
+        admin.query('update rooms set floor_id = $2 where id = $1', [at.room, upstairs]),
+      ),
+    ).toBe(1)
+    // A changed kind is counted for an auditor alone (#693): it sends the
+    // devices of the Haustechnik back to nothing.
+    const beforeTheKind = await narrowedFor('u-tech', large)
+
+    expect(
+      await counted(() =>
+        admin.query('update assets set kind = $2 where id = $1', [
+          asset,
+          'allgemein.ventilation_and_air_conditioning',
+        ]),
+      ),
+    ).toBe(1)
+    expect((await narrowedFor('u-tech', large))['assets']).toBe(beforeTheKind['assets'])
+    // A property in another area, with nothing in it: its duties and contacts follow.
+    const bare = (
+      await http()
+        .post('/properties')
+        .set(testIdentityHeader, by('u-duties', large))
+        .send({
+          name: 'Leere Liegenschaft',
+          street: 'Probeweg 2',
+          postalCode: '68535',
+          city: 'Edingen-Neckarhausen',
+          federalState: 'DE-BW',
+          areaId: north,
+        })
+        .expect(201)
+    ).body.id as string
+
+    expect(
+      await counted(() =>
+        admin.query('update properties set area_id = $2 where id = $1', [bare, south]),
+      ),
+    ).toBe(1)
+    // A label of a sheet that comes to its first asset in the same area leaves
+    // nothing (one in another area: the test above).
+    const label = newId<'label'>()
+
+    await admin.query(
+      `insert into labels (id, tenant_id, property_id, area_id, code)
+       select $1, tenant_id, id, area_id, $3 from properties where id = $2`,
+      [label, at.property, labelCodeFrom(randomBytes(10))],
+    )
+    expect(
+      await counted(() =>
+        admin.query('update labels set asset_id = $2 where id = $1', [label, asset]),
+      ),
+    ).toBe(0)
+    // A building that moves to another property, also one with nothing in it.
+    const empty = (
+      await http()
+        .post(`/properties/${at.property}/buildings`)
+        .set(testIdentityHeader, by('u-duties', large))
+        .send({ name: 'Haus C', kinds: ['office'] })
+        .expect(201)
+    ).body.id as string
+
+    expect(
+      await counted(() =>
+        http()
+          .put(`/buildings/${empty}/property`)
+          .set(testIdentityHeader, by('u-duties', large))
+          .send({ propertyId: other.property })
+          .expect(200),
+      ),
+    ).toBe(1)
   })
 
   it('holds the activities of the person while open, given to them or to nobody, and closed ones for thirty days', async () => {

@@ -811,6 +811,8 @@ export function rowsOf(tenant: Tenant): readonly Row[] {
       table: 'retention_removals',
       values: { tenant_id: tenant.id, kind: 'task', removed_count: 2 },
     },
+    // A room or an asset that moved to another building or area (#616).
+    { table: 'place_moves', values: { tenant_id: tenant.id, kind: 'room' } },
     // The period after the end of an access, and when the data of one went (#356).
     { table: 'membership_settings', values: { tenant_id: tenant.id, removal_days: 90 } },
     {
