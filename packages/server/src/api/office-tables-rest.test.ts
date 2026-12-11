@@ -94,6 +94,12 @@ const catalogue = catalogueOf({
 })
 const today = dayInGermany()
 
+/**
+ * Noon in Germany on the day in `$1`, as SQL: a moment the tables name as that
+ * day whatever the hour a test runs at (#638).
+ */
+const noonInGermany = `(($1::date + time '12:00') at time zone 'Europe/Berlin')`
+
 /** What the renderer was handed, newest last (#338). */
 const rendered: PrintJob[] = []
 
@@ -1356,13 +1362,16 @@ describe('the proposals of the catalogue as a table (#236)', () => {
 
     await dismissFirst(dismissed.asset, 'Entfällt.')
     // Entered and dismissed weeks ago, so that no day of their own is the day of the last change.
+    // At noon in Germany on the day the table is expected to name: with a change of the clock
+    // in between, a moment moved back by a number of days names the day after when moved after
+    // 23 o'clock, and the day before when moved before 1 o'clock (#638).
+    await admin.query(`update assets set created_at = ${noonInGermany} where id = any($2)`, [
+      addDays(today, -40),
+      [open.asset, dismissed.asset],
+    ])
     await admin.query(
-      `update assets set created_at = created_at - interval '40 days' where id = any($1)`,
-      [[open.asset, dismissed.asset]],
-    )
-    await admin.query(
-      `update duty_dismissals set created_at = created_at - interval '20 days' where asset_id = $1`,
-      [dismissed.asset],
+      `update duty_dismissals set created_at = ${noonInGermany} where asset_id = $2`,
+      [addDays(today, -20), dismissed.asset],
     )
 
     const stamps = await stampsOf(admin, small, [
@@ -1988,12 +1997,13 @@ describe('the rounds as tables (#236)', () => {
     )
 
     template = templates[0]?.id ?? ''
-    // Its version was made twenty days ago: a version is never changed.
+    // Its version was made twenty days ago, at noon in Germany (#638): a version is never changed.
     await admin.query(
       `insert into round_template_versions (tenant_id, template_id, form_version, definition,
                                             asks_countersignature, created_at)
-       values ($1, $2, 1, $3, true, now() - interval '20 days')`,
+       values ($2, $3, 1, $4, true, ${noonInGermany})`,
       [
+        addDays(today, -20),
         tenant,
         template,
         JSON.stringify({
