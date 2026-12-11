@@ -296,7 +296,10 @@ describe('the statutory public holidays of a plan (#200)', () => {
     const mounted = await mountOffice(`/rundgaenge/plaene/${daily.id}`, server, everything)
 
     // Offered in Baden-Württemberg, so the catalogue is on the device; then the property moves.
-    await screen.findByRole('checkbox', { name: /Gesetzliche Feiertage auslassen/ })
+    // Ticked before it moves: not sent while it is not offered, and sent once it is again (#671).
+    fireEvent.click(
+      await screen.findByRole('checkbox', { name: /Gesetzliche Feiertage auslassen/ }),
+    )
     server.put('properties', { ...station, federalState: 'DE-HE' })
     await act(async () => {
       await mounted.client.synchronise()
@@ -312,6 +315,18 @@ describe('the statutory public holidays of a plan (#200)', () => {
       expect(written).toHaveLength(1)
     })
     expect(written[0]?.body).not.toHaveProperty('skipHolidays')
+
+    server.put('properties', station)
+    await act(async () => {
+      await mounted.client.synchronise()
+    })
+    await screen.findByRole('checkbox', { name: /Gesetzliche Feiertage auslassen/ })
+    await screen.findByRole('button', { name: 'Speichern' })
+    press('Speichern')
+    await waitFor(() => {
+      expect(written).toHaveLength(2)
+    })
+    expect(written[1]?.body).toEqual({ skipHolidays: true })
   })
 })
 

@@ -933,7 +933,8 @@ function PlanForm({
     const sent = Object.keys(changes).length === 0 || (await send(changes))
 
     if (sent) {
-      setKept(draft)
+      // What was not offered was not sent, and stays as it was kept (#671).
+      setKept(holidayState === null ? { ...draft, skipHolidays: kept.skipHolidays } : draft)
     }
   }
 
