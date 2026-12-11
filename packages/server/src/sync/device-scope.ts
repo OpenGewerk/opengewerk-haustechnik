@@ -59,6 +59,12 @@ export interface DeviceScope {
    * on: without this the device kept it, with everything that hangs on it.
    */
   readonly placesMoved?: string
+  /**
+   * A fingerprint over the limits of an access from outside (#339), the
+   * properties and the kinds of assets, empty for an access without limits.
+   * An auditor whose limits narrow lets go of what lies beyond them.
+   */
+  readonly limits?: string
 }
 
 /**
@@ -102,6 +108,18 @@ export async function deviceScope(
     moves[0] === undefined || moves[0].count === '0'
       ? ''
       : fingerprintOf([`count:${moves[0].count}`, `latest:${moves[0].latest ?? ''}`])
+  // The limits of an access from outside (#339), as the policies read them.
+  const { rows: limited } = await tx.execute<{ properties: string | null; kinds: string | null }>(
+    sql`select array_to_string((select session_limit_properties())::text[], ',') as properties,
+               array_to_string((select session_limit_asset_kinds())::text[], ',') as kinds`,
+  )
+  const limits =
+    limited[0] === undefined || (limited[0].properties === null && limited[0].kinds === null)
+      ? ''
+      : fingerprintOf([
+          `properties:${limited[0].properties ?? 'all'}`,
+          `kinds:${limited[0].kinds ?? 'all'}`,
+        ])
 
   if (seen[0]?.every === true) {
     return {
@@ -114,6 +132,8 @@ export async function deviceScope(
       userId,
       emptied,
       tasksRemoved,
+      placesMoved,
+      limits,
     }
   }
 
@@ -142,6 +162,7 @@ export async function deviceScope(
     emptied,
     tasksRemoved,
     placesMoved,
+    limits,
     propertyIds: await ids(sql`select id from properties order by id`),
     buildingIds: await ids(sql`select id from buildings order by id`),
     activityIds,
@@ -393,6 +414,23 @@ export function pullScope(scope: DeviceScope, reads: PullRights): PullScope {
     const firms = reads.firmsOfTheDuties ?? []
     const firmsHeld = sql`${column('contractors', 'id')} = any(${idArray(firms)})`
     const firmsValue = `auditor:firms:${fingerprintOf(firms)}`
+    // What the duties hang on, named by the places the auditor sees, the
+    // limits of the access and the moves of rooms and assets: one whose
+    // limits narrow, or whose record moves or changes its kind out of them,
+    // lets go of it (#616).
+    const placesValue = [
+      'auditor',
+      ...(scope.everyArea
+        ? []
+        : [
+            `properties:${fingerprintOf(scope.propertyIds)}`,
+            `buildings:${fingerprintOf(scope.buildingIds)}`,
+          ]),
+      ...(scope.limits === undefined || scope.limits === '' ? [] : [`limits:${scope.limits}`]),
+      ...(scope.placesMoved === undefined || scope.placesMoved === ''
+        ? []
+        : [`moved:${scope.placesMoved}`]),
+    ].join(':')
 
     return {
       narrow: (entity) =>
@@ -407,7 +445,7 @@ export function pullScope(scope: DeviceScope, reads: PullRights): PullScope {
           entity === 'contractors'
             ? firmsValue
             : dutiesHangOn.includes(entity)
-              ? 'auditor'
+              ? placesValue
               : 'nothing',
         ]),
       ),

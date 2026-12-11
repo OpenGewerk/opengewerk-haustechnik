@@ -10,8 +10,13 @@
 --   the change log (`writtenByTriggerOnly`): the move may come as a cascade of
 --   the area of a building, which runs as the owner of the tables. The
 --   application reads its own tenant and never writes.
--- - One row per statement and operator, not per record: a property that moves
---   to another area takes all its rooms and assets along in one cascade.
+-- - One row per statement and operator, not per record. A cascade runs one
+--   statement per row it follows, so a building that changes its area writes
+--   a row for itself and its rooms, not one per room.
+-- - An asset whose kind changes counts as well: it may leave the limits of an
+--   auditor from outside (#339).
+-- - One row for every operator there is, so that a device that kept a record
+--   before this update lets it go as well.
 -- - The condition stands in the body rather than in `UPDATE OF` or `WHEN`, so
 --   that no column of the two tables is bound to the trigger.
 -- - No change log of its own: the move stands in the log of the room or the
@@ -37,10 +42,20 @@ CREATE FUNCTION "place_moved"() RETURNS trigger
 	SET search_path = pg_catalog, public, pg_temp
 AS $$
 BEGIN
-	INSERT INTO public.place_moves (tenant_id, kind)
-	SELECT DISTINCT n.tenant_id, tg_argv[0]
-	  FROM moved_to n JOIN moved_from o ON o.id = n.id
-	 WHERE o.area_id IS DISTINCT FROM n.area_id OR o.building_id IS DISTINCT FROM n.building_id;
+	IF tg_argv[0] = 'asset' THEN
+		-- An asset leaves the sight of an auditor from outside also when its
+		-- kind changes to one outside the limits of the access (#339).
+		INSERT INTO public.place_moves (tenant_id, kind)
+		SELECT DISTINCT n.tenant_id, 'asset'
+		  FROM moved_to n JOIN moved_from o ON o.id = n.id
+		 WHERE o.area_id IS DISTINCT FROM n.area_id OR o.building_id IS DISTINCT FROM n.building_id
+		    OR o.kind IS DISTINCT FROM n.kind;
+	ELSE
+		INSERT INTO public.place_moves (tenant_id, kind)
+		SELECT DISTINCT n.tenant_id, 'room'
+		  FROM moved_to n JOIN moved_from o ON o.id = n.id
+		 WHERE o.area_id IS DISTINCT FROM n.area_id OR o.building_id IS DISTINCT FROM n.building_id;
+	END IF;
 
 	RETURN NULL;
 END;
@@ -52,5 +67,9 @@ CREATE TRIGGER "place_moved" AFTER UPDATE ON "rooms"
 CREATE TRIGGER "place_moved" AFTER UPDATE ON "assets"
 	REFERENCING OLD TABLE AS moved_from NEW TABLE AS moved_to
 	FOR EACH STATEMENT EXECUTE FUNCTION "place_moved"('asset');--> statement-breakpoint
+-- A device that kept a record before this update, under the gap of #616,
+-- would never hear of it: one row for every operator, so that every device
+-- that does not see all areas asks for its places from the start once.
+INSERT INTO "place_moves" ("tenant_id", "kind") SELECT "id", 'room' FROM "tenants";--> statement-breakpoint
 ALTER TABLE "place_moves" FORCE ROW LEVEL SECURITY;--> statement-breakpoint
 GRANT SELECT ON "place_moves" TO "opengewerk_app";

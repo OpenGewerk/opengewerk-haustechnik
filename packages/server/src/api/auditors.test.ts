@@ -589,6 +589,82 @@ describe('an auditor from outside', () => {
     }
   })
 
+  /**
+   * What leaves the sight of an auditor without changing a property or a
+   * building it sees (#616): its limits narrow, or an asset changes its kind
+   * to one outside them. The value of what the duties hang on changes, and
+   * the device asks from the start.
+   */
+  it('lets go of what leaves its limits, narrower limits and an asset of another kind', async () => {
+    // A second elevator and a ventilation unit beside the elevator of the
+    // school: the building stays in sight whatever leaves it below.
+    const { rows: made } = await admin.query<{ id: string }>(
+      `insert into assets (tenant_id, property_id, area_id, building_id, kind, name)
+       select tenant_id, property_id, area_id, building_id, k.kind, k.name
+         from assets, (values ('probe.elevator', 'Aufzug 2'),
+                              ('allgemein.ventilation_and_air_conditioning', 'Lüftung')) as k(kind, name)
+        where id = $1
+       returning id`,
+      [place.schoolElevator],
+    )
+    const ventilation = 'allgemein.ventilation_and_air_conditioning'
+
+    try {
+      await limit('u-auditor', [place.school], ['probe.elevator', ventilation])
+
+      const pulled = async () => {
+        const answer = await http()
+          .get('/sync?since=0')
+          .set(testIdentityHeader, by('u-auditor'))
+          .expect(200)
+        const changes = answer.body.changes as { entity: string; rows: { id: string }[] }[]
+
+        return {
+          value: (answer.body.narrowed as Record<string, string>)['assets'],
+          buildings: (answer.body.narrowed as Record<string, string>)['buildings'],
+          held: (changes.find((change) => change.entity === 'buildings')?.rows ?? []).map(
+            (row) => row.id,
+          ),
+        }
+      }
+      const before = await pulled()
+
+      // The same once more: nothing changed, nothing to ask again.
+      expect((await pulled()).value).toBe(before.value)
+
+      // Narrower limits: the ventilation unit leaves, the building stays.
+      await limit('u-auditor', [place.school], ['probe.elevator'])
+
+      const narrowed = await pulled()
+
+      expect(narrowed.held).toEqual(before.held)
+      expect(narrowed.value).not.toBe(before.value)
+
+      // An elevator of another kind now: it leaves, the second one keeps the building.
+      await admin.query('update assets set kind = $2 where id = $1', [
+        place.schoolElevator,
+        ventilation,
+      ])
+
+      try {
+        const moved = await pulled()
+
+        expect(moved.held).toEqual(before.held)
+        expect(moved.value).not.toBe(narrowed.value)
+      } finally {
+        await admin.query('update assets set kind = $2 where id = $1', [
+          place.schoolElevator,
+          'probe.elevator',
+        ])
+      }
+    } finally {
+      await admin.query('delete from assets where id = any($1::uuid[])', [
+        made.map((row) => row.id),
+      ])
+      await limit('u-auditor', [place.school], ['probe.elevator'])
+    }
+  })
+
   it('names its own limits and last day for the note above the register', async () => {
     await limit('u-auditor', [place.school], ['probe.elevator'])
     await admin.query("update memberships set last_day = $1 where user_id = 'u-auditor'", [
