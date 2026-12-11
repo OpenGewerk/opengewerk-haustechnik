@@ -965,6 +965,97 @@ describe('the form of an asset that is there', () => {
     })
   })
 
+  it('asks about duplicates only for what was changed here, not for what the file says after it was read again (#633)', async () => {
+    const router = await mount(at, { '/assets/a-lift': file(), [itself]: theseDuplicates() })
+
+    await untilTheKindsAreThere()
+    answerToWrite = answering({ id: 'a-lift' })
+
+    // Meanwhile a device gives the asset another serial number and another
+    // name, and the file is read again under the open form.
+    const answer = globalThis.fetch
+
+    vi.stubGlobal('fetch', (path: string, init?: RequestInit) =>
+      (init?.method ?? 'GET') === 'GET' && path === '/assets/a-lift'
+        ? Promise.resolve(
+            new Response(JSON.stringify(file({ name: 'Aufzug Altbau', serialNumber: 'SN-9999' })), {
+              status: 200,
+              headers: { 'content-type': 'application/json' },
+            }),
+          )
+        : answer(path, init),
+    )
+    focusManager.setFocused(false)
+    focusManager.setFocused(true)
+    await screen.findByRole('heading', { level: 1, name: 'Aufzug Altbau bearbeiten' })
+
+    const reads = watchingReads()
+
+    type('Bezeichnung', 'Aufzug Schulhaus Nord')
+    press('Speichern')
+
+    await waitFor(() => {
+      expect(router.state.location.pathname).toBe('/anlagen/a-lift')
+    })
+    expect(reads.filter((path) => path.startsWith('/assets/duplicates'))).toEqual([])
+    expect(written[0]?.body).toEqual({ name: 'Aufzug Schulhaus Nord' })
+  })
+
+  it('leaves the values and the meter of a kind the device learns only after the form was opened (#633)', async () => {
+    const [probe, ...others] = testCatalogue.packages
+    const withoutTheElevator: CatalogueBundle = {
+      ...testCatalogue,
+      sha256: '5'.repeat(64),
+      packages: [
+        {
+          ...(probe as CatalogueBundle['packages'][number]),
+          assetKinds: (probe?.assetKinds ?? []).filter((entry) => entry.key !== 'probe.elevator'),
+        },
+        ...others,
+      ],
+    }
+    const router = await mount(
+      at,
+      {
+        '/assets/a-lift': file({ meterNumber: 'Z-4711', meterUnit: 'kwh' }),
+        [itself]: theseDuplicates(),
+      },
+      'technician',
+      withoutTheElevator,
+    )
+
+    await untilTheKindsAreThere()
+    answerToWrite = answering({ id: 'a-lift' })
+    expect(screen.queryByRole('textbox', { name: 'Haltestellen' })).toBeNull()
+
+    // The catalogue with the kind comes while the form is open.
+    const answer = globalThis.fetch
+
+    vi.stubGlobal('fetch', (path: string, init?: RequestInit) =>
+      (init?.method ?? 'GET') === 'GET' && (path === '/catalogue/checksum' || path === '/catalogue')
+        ? Promise.resolve(
+            new Response(
+              JSON.stringify(
+                path === '/catalogue' ? testCatalogue : { sha256: testCatalogue.sha256 },
+              ),
+              { status: 200, headers: { 'content-type': 'application/json' } },
+            ),
+          )
+        : answer(path, init),
+    )
+    focusManager.setFocused(false)
+    focusManager.setFocused(true)
+    await screen.findByRole('textbox', { name: 'Haltestellen' })
+
+    type('Bezeichnung', 'Aufzug Schulhaus Nord')
+    press('Speichern')
+
+    await waitFor(() => {
+      expect(router.state.location.pathname).toBe('/anlagen/a-lift')
+    })
+    expect(written[0]?.body).toEqual({ name: 'Aufzug Schulhaus Nord' })
+  })
+
   it('writes nothing when nothing was changed, even with a value of a field its kind no longer has (#633)', async () => {
     const router = await mount(at, {
       '/assets/a-lift': file({ values: { firefighters_lift: true, stops: 4, retired_field: 7 } }),

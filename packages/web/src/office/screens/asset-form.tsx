@@ -321,9 +321,11 @@ function AssetForm({
   const [opened] = useState<Typed>(typed)
   // The values and the meter the asset held when the form was opened, as it
   // held them. The file may be read again while the form is open, and what
-  // came then is what somebody else changed.
+  // came then is what somebody else changed. Only for a kind this device
+  // knew then: of one it did not, the form shows no values to keep, and a
+  // catalogue that comes later would otherwise empty them.
   const [held] = useState<Readonly<Record<string, unknown>> | undefined>(() =>
-    asset
+    asset && catalogue.assetKind(asset.kind, today()) !== null
       ? { values: asset.values, meterNumber: asset.meterNumber, meterUnit: asset.meterUnit }
       : undefined,
   )

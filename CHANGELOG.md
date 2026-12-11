@@ -24,7 +24,7 @@ die Versionsnummern folgen der [Semantischen Versionierung](https://semver.org/l
 
 ### Behoben
 
-- Das Formular einer Anlage im Büro schreibt beim Speichern nur noch, was in ihm geändert wurde (#633). Bisher schickte es jedes Feld an die Route und setzte so zurück, was ein Gerät oder eine andere Person geändert hatte, während das Formular offen war, etwa den Hersteller nach einer Änderung des Namens. Ist nichts geändert, wird nichts geschrieben. Die Werte der Anlagenart zählen dabei als ein Feld, wie im Abgleich; ein Wert zu einem Feld oder ein Zähler, den die Art nicht mehr hat, geht wie bisher mit der nächsten Änderung. Einschränkung: Ändern Büro und Gerät gleichzeitig verschiedene Werte derselben Anlage, gilt für alle Werte, was zuletzt ankommt. Warum: Die übrigen Formulare schreiben seit #629 nur Geändertes, und eine Änderung von woanders soll nicht still verschwinden.
+- Das Formular einer Anlage im Büro schreibt beim Speichern nur noch, was in ihm geändert wurde (#633). Bisher schickte es jedes Feld an die Route und setzte so zurück, was ein Gerät oder eine andere Person geändert hatte, während das Formular offen war, etwa den Hersteller nach einer Änderung des Namens. Ist nichts geändert, wird nichts geschrieben. Die Werte der Anlagenart zählen dabei als ein Feld, wie im Abgleich; ein Wert zu einem Feld oder ein Zähler, den die Art nicht mehr hat, geht wie bisher mit der nächsten Änderung. Einschränkung: Ändern Büro und Gerät gleichzeitig verschiedene Werte derselben Anlage, gilt für alle Werte, was zuletzt ankommt; ebenso, wenn das Formular Werte zu einem Feld bereinigt, das die Art nicht mehr hat. Warum: Die übrigen Formulare schreiben seit #629 nur Geändertes, und eine Änderung von woanders soll nicht still verschwinden.
 - Die Karte „Unterschrift nicht angenommen“ sagt jetzt, dass das Büro den Vorgang inzwischen in einen Sammelvorgang aufgenommen hat und dieser unterschrieben wird (#666). Bisher meldete der Server dann, der Vorgang fehle, und die Karte sagte unter dem Titel des Vorgangs, das Gerät halte ihn nicht mehr. Der Abgleich antwortet in diesem Fall mit einem Konflikt an `collectiveId`. Warum: Das Gerät hält den Vorgang noch, und die Person soll lesen, was wirklich geschah und wo sie jetzt unterschreibt.
 - Eine Datei, die ein Nachweis nur über ihre Prüfsumme nennt, bleibt erhalten, solange der Nachweis bleibt (#622). Das betrifft die Datei eines Berichts oder Imports und die Fotos seiner Antworten. Bisher hielt eine Datei nur, was über einen Schlüssel auf sie zeigt. Wurde ein Vorgang oder ein Mangel mit denselben Bytes nach seiner Aufbewahrung geleert, ging die Datei mit, und der Nachweis nannte eine Datei, die es nicht mehr gab. Dasselbe galt für die Drucke eines Nachweises. Jetzt fragt jeder dieser Wege vorher, ob ein Nachweis des Betreibers die Datei nennt, unabhängig davon, was die Person sieht, die das Leeren bestätigt (Migration `0121_files_named_by_evidence`). Wird der letzte Nachweis geleert, der eine Datei nennt, geht sie mit ihm, wenn nichts anderes sie hält; das gilt auch für eine Datei, die nur ein Nachweis je nannte, etwa aus einem Import. Bericht und Import sperren das Nennen, bevor sie die Datei lesen, damit eine Datei nicht genau in diesem Moment geht. Eine Datei, die vor dieser Fassung schon gegangen ist, kommt nicht zurück, und eine, die ein schon geleerter Nachweis als einziger nannte, bleibt liegen, weil sein Zustand nicht mehr sagt, welche es war. Warum: Ein Nachweis muss bis zum Ende seiner Aufbewahrung vollständig bleiben, und danach soll von ihm nichts übrig sein.
 - Eine Berichtigung lehnt einen Nachweis ab, der zwischen dem Lesen und dem Schreiben nach Ablauf seiner Aufbewahrung geleert wurde (#668). Bisher schrieb sie in diesem Moment seinen alten Inhalt in einen neuen Nachweis, samt der Person, den Mängeln und den Dateien, die das Leeren gerade genommen hatte. Warum: Was nach der Aufbewahrung gelöscht ist, soll nicht über eine Berichtigung zurückkommen.
@@ -187,8 +187,7 @@ Aktualisiert wird wie bei jeder Fassung, vorher gesichert. Drei Migrationen komm
   `cosign verify-blob` dazu. Warum: Das Paket legt fest, welche Abbilder der Start prüft und gegen welchen Workflow,
   und seine Skripte laufen mit den Rechten von Docker; die Prüfsumme daneben stammt von derselben Seite und sagt nur,
   dass beides zusammen hochgeladen wurde.
-- Das Fundament steht auf dem Stand von OpenGewerk 0.6.3 und bringt die Korrekturen aus dessen Sicherheitsprüfung vom
-  27. bis 29.10.2026 mit. Warum: Die Haustechnik baut auf demselben Fundament und hatte dieselben Lücken. **Das Update
+- Das Fundament steht auf dem Stand von OpenGewerk 0.6.3 und bringt die Korrekturen aus dessen Sicherheitsprüfung vom 27. bis 29.10.2026 mit. Warum: Die Haustechnik baut auf demselben Fundament und hatte dieselben Lücken. **Das Update
   meldet einmal jedes Gerät ab**, weil die Cookies der Anmeldung jetzt `__Host-better-auth.*` heißen; ein Cookie mit
   `__Secure-` durfte auch eine andere Subdomain derselben Domain setzen. Dazu kommen aus dem Fundament: Wer einen
   Passkey löscht oder neue Wiederherstellungscodes erzeugt, meldet alle anderen Geräte ab; die Sperre nach zehn
@@ -1654,7 +1653,7 @@ sh docker/start.sh
 
 - Eine Migration, die einen Fremdschlüssel an eine Tabelle mit Zeilen hängt, prüft ihn gegen alle
   Zeilen (#315). Eine Instanz migriert als Eigentümer der Tabellen, und unter `FORCE ROW LEVEL
-  SECURITY` sah die Prüfung nur, was die Policies ihm zeigen: an `0051_building_areas` hielt sie eine
+SECURITY` sah die Prüfung nur, was die Policies ihm zeigen: an `0051_building_areas` hielt sie eine
   Anlage in einem Gebäude für verwaist und brach das Update von 0.1.0 ab, und an Tabellen, die der
   Eigentümer gar nicht liest, prüfte sie gegen nichts. Ein Test hält jede Migration nach
   `0052_building_moves` dazu an, `FORCE` für die Anweisung auf beiden Tabellen aufzuheben und danach
@@ -1852,7 +1851,7 @@ kommt vor der Fassung mit der ersten Seite ohne Anmeldung, der Störmeldung übe
   Wörter der Handwerkersoftware für Betreiber, Leitung und den Einstieg vor Ort. Der Einstieg
   vor Ort öffnet auf einem Gerät, das schon angemeldet war, auch ohne Netz
 - Der Server startet (#13, zweiter Teil): `pnpm --filter @opengewerk/haustechnik-server run
-  start` setzt eine Instanz aus ihrer Konfiguration zusammen, liefert beide Einstiege der
+start` setzt eine Instanz aus ihrer Konfiguration zusammen, liefert beide Einstiege der
   Oberfläche aus, meldet unter `/health` seine Gesundheit mit der Fassung und zeigt auf einer
   leeren Instanz die Ersteinrichtung mit Einrichtungscode; mit `CLOSED` läuft er, ohne etwas
   herauszugeben. Dazu kommen die Routen des Abgleichs unter `/sync`, die die Leiste des
@@ -3145,7 +3144,6 @@ kommt vor der Fassung mit der ersten Seite ohne Anmeldung, der Störmeldung übe
   der Blitzschutz durch Sachkundige. Die Fristen und die fünf Jahre Aufbewahrung stehen als Regeln
   mit `scope: "DE-BW"`. Lüftung und CO-Warnanlagen kommen mit dem Paket Raumluft in Phase 2. Jede
   Fundstelle ist am 14.10.2026 an der Gesamtausgabe auf landesrecht-bw.de geprüft.
-
 
 ### Geändert
 
