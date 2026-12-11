@@ -119,7 +119,7 @@ function termsFrom(body: unknown): Readonly<Record<string, unknown>> {
  */
 function changedTermsFrom(body: unknown, held: HeldDelegation): Readonly<Record<string, unknown>> {
   if (typeof body !== 'object' || body === null || Array.isArray(body)) {
-    throw new BadRequestException('Erwartet werden die Bedingungen einer Vertretung.')
+    throw new BadRequestException('Erwartet werden die Bedingungen einer Pflichtenübertragung.')
   }
 
   const given = body as Readonly<Record<string, unknown>>
@@ -316,7 +316,10 @@ export class DelegationsController {
     return this.reading(identity, id)
   }
 
-  /** A delegation nobody has signed yet, changed as a whole. */
+  /**
+   * A delegation nobody has signed yet: the terms a change names over the ones it
+   * holds, checked as a whole (#683).
+   */
   @Patch(':id')
   @RequiresPermission('duty.delegate')
   async change(
