@@ -914,6 +914,11 @@ function PlanForm({
             [Object.keys(calendarValues(draft))],
           )
     // Nothing changed is nothing to ask the server for; it refuses an empty change.
+    // A refusal of a change since taken back goes with it.
+    if (Object.keys(changes).length === 0) {
+      setTrouble(null)
+    }
+
     const sent = Object.keys(changes).length === 0 || (await send(changes))
 
     if (sent) {
