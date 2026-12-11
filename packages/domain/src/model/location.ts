@@ -155,6 +155,10 @@ export const areaFields = ['grossAreaCenti', 'netAreaCenti', 'areaCenti'] as con
 const areaSentence =
   'Eine Fläche ist eine Zahl in Quadratmetern von 0 bis 10.000.000, mit höchstens zwei Stellen nach dem Komma.'
 
+/** What a number that is no area hears: it is stored in hundredths, which a form converts and a route does not. */
+const areaCentiSentence =
+  'Eine Fläche ist eine ganze Zahl in Hundertsteln eines Quadratmeters von 0 bis 1.000.000.000.'
+
 /** Whether a value is an area as stored: a whole number of hundredths, from nought up to the largest. */
 function isArea(value: unknown): boolean {
   return wholeFromTo(value, 0, locationLimits.largestAreaCenti)
@@ -165,7 +169,8 @@ function areaProblem(problems: Problems, record: Readonly<Record<string, unknown
   const value = record[field]
 
   if (value !== undefined && value !== null && !isArea(value)) {
-    problems[field] = areaSentence
+    // Text is what a form could not read; a number came as hundredths.
+    problems[field] = typeof value === 'number' ? areaCentiSentence : areaSentence
   }
 }
 
@@ -175,10 +180,17 @@ function areaProblem(problems: Problems, record: Readonly<Record<string, unknown
  * comes back as it was typed, so that the check names it (#649).
  */
 export function areaCentiFrom(typed: string | undefined | null): number | string | null {
-  const trimmed = (typed ?? '').replace(/m²|m2|qm/gi, '').trim()
+  const given = (typed ?? '').trim()
+
+  if (given === '') {
+    return null
+  }
+
+  // The unit only after the number, never within it or alone.
+  const trimmed = given.replace(/\s*(m²|m2|qm)$/i, '').trim()
 
   if (trimmed === '') {
-    return null
+    return given
   }
 
   // A comma is the decimal separator; with one, every point groups thousands.

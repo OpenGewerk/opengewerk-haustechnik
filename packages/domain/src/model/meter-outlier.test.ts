@@ -130,6 +130,30 @@ describe('the six months of the mean (#651)', () => {
   })
 })
 
+describe('the days of a period (#651)', () => {
+  it('are those between its readings, not between their key dates', () => {
+    // A thousandth a day, read on the 1st from March and then on the 18th of
+    // August and the 15th of October, which count for September and October.
+    const at = (keyDate: string, readOn: string, valueMilli: number) => ({
+      keyDate: day(keyDate),
+      readOn: day(readOn),
+      valueMilli,
+    })
+    const readings = [
+      at('2026-03-01', '2026-03-01', 0),
+      at('2026-04-01', '2026-04-01', 31_000),
+      at('2026-05-01', '2026-05-01', 61_000),
+      at('2026-06-01', '2026-06-01', 92_000),
+      at('2026-07-01', '2026-07-01', 122_000),
+      at('2026-08-01', '2026-08-01', 153_000),
+      at('2026-09-01', '2026-08-18', 170_000),
+      at('2026-10-01', '2026-10-15', 228_000),
+    ]
+
+    expect(outlierOf({ ...nothing, readings })).toBeNull()
+  })
+})
+
 describe('the multiple a measuring point names (#651)', () => {
   it('is 1,1 to 100 with one place after the comma, twice the mean where none is named', () => {
     expect([1.1, 2, 2.5, 100].every(isOutlierFactor)).toBe(true)

@@ -924,7 +924,7 @@ describe('the page of a property', () => {
         .getAllByRole('listitem')
         .map((box) => box.textContent),
     ).toEqual([
-      'SchulhausSchule oder Hochschule1975',
+      'SchulhausSchule oder Hochschule · NRF 4.210 m²1975',
       'SporthalleSchule oder Hochschule, Versammlungs- oder Sportstätte',
     ])
     expect(

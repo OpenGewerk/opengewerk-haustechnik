@@ -154,7 +154,10 @@ function Course({
         sub: [
           row.due ? amountText(row.milli, unit, row.read) : consumptionWords.notDue,
           `Vorjahr: ${amountText(row.previousMilli, unit, row.readBefore)}`,
-          row.perSquareMetre === null ? null : perSquareMetreFigure(row.perSquareMetre, unit),
+          // Like the table, a period not yet due has no figure per square metre.
+          !row.due || row.perSquareMetre === null
+            ? null
+            : perSquareMetreFigure(row.perSquareMetre, unit),
           row.withGap > 0 ? `${String(row.withGap)} mit Lücke` : null,
         ]
           .filter((part) => part !== null)

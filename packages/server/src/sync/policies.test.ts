@@ -114,22 +114,46 @@ describe('the rights of an operation', () => {
       // The document of a contractor is filed by whoever keeps the firms (#328),
       // that of a contract by whoever keeps the contracts (#329), both asked
       // below; on site a document hangs on a place.
+      // The area of a room is kept by whoever keeps the places (#649), asked below.
       const {
         contractorId: _firm,
         contractId: _contract,
+        areaCenti: _area,
         ...onSite
       } = (edits.create ?? {}) as Readonly<Record<string, OfflineValues>>
+      const { areaCenti: _changedArea, ...changedOnSite } = (edits.change ?? {}) as Readonly<
+        Record<string, OfflineValues>
+      >
 
       done[entity] = {
         ...(edits.create && {
           create: technician.includes(asks('create', onSite) as never),
         }),
         ...(edits.change && {
-          change: technician.includes(asks('update', edits.change) as never),
+          change: technician.includes(asks('update', changedOnSite) as never),
         }),
         ...(edits.remove && { remove: technician.includes(asks('delete') as never) }),
       }
     }
+
+    // The area of a room, given to a new one or changed, asks for the right
+    // to keep the places (#649), which nobody on site holds; a new room
+    // without one does not.
+    for (const asked of [
+      permissionFor('rooms', 'create', [{ field: 'areaCenti', from: null, to: 1_200 }]),
+      permissionFor('rooms', 'update', [{ field: 'areaCenti', from: 1_200, to: null }]),
+    ]) {
+      expect(asked).toBe('location.write')
+      expect(technician).not.toContain(asked)
+      expect(site).not.toContain(asked)
+    }
+
+    expect(
+      permissionFor('rooms', 'create', [
+        { field: 'number', from: null, to: '0.1' },
+        { field: 'areaCenti', from: null, to: null },
+      ]),
+    ).toBe('room.record')
 
     // A document of a contractor asks for the right to keep the firms (#328).
     const ofAFirm = permissionFor('attachments', 'create', [

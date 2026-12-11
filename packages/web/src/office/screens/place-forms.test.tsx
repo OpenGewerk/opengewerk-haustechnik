@@ -1496,6 +1496,8 @@ describe('the form of a room there is', () => {
     await untilTheRightsAreKnown()
     expect(screen.queryByRole('button', { name: 'Raum entfernen' })).toBeNull()
     expect(screen.queryByRole('button', { name: 'In ein anderes Geschoss verlegen' })).toBeNull()
+    // Nor the area, which whoever keeps the places keeps (#649).
+    expect(screen.queryByRole('textbox', { name: 'Fläche in m²' })).toBeNull()
 
     // And nothing about a connection for what is not offered in the first place.
     await untilTheOfficeKnowsItIsOffline()

@@ -836,7 +836,14 @@ function Buildings({
             {text(building, 'name')}
           </Link>
         ),
-        sub: [kindsOf(building).join(', '), ownArea(building)].filter(Boolean).join(' · '),
+        // On a phone the box says the net room area the table has a column for.
+        sub: [
+          kindsOf(building).join(', '),
+          netArea(building) === '' ? '' : `NRF ${netArea(building)}`,
+          ownArea(building),
+        ]
+          .filter(Boolean)
+          .join(' · '),
         right:
           year(building) === '' ? undefined : <span className="numeric">{year(building)}</span>,
       }))}

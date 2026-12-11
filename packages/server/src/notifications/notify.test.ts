@@ -1228,6 +1228,25 @@ describe('an outlier at a meter (#651)', () => {
     }
   })
 
+  it('is told to nobody while its measuring point is marked deleted, before the pass takes it back', async () => {
+    const found = await anOutlier('2026-07-01')
+    const raisedFor = async () =>
+      (await newMeterOutliers(database, operator, new Date())).filter(
+        (each) => each.meterOutlierId === found,
+      )
+
+    await admin.query('update assets set deleted_at = now() where id = $1', [meter])
+
+    try {
+      expect(await raisedFor()).toEqual([])
+    } finally {
+      await admin.query('update assets set deleted_at = null where id = $1', [meter])
+    }
+
+    expect((await raisedFor()).length).toBeGreaterThan(0)
+    await admin.query('update meter_outliers set seen_at = now() where id = $1', [found])
+  })
+
   it('is told to nobody who switched it off, and no more once withdrawn', async () => {
     const withdrawn = await anOutlier('2026-11-01')
 

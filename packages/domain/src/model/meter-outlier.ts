@@ -91,9 +91,12 @@ export function outlierOf(
 
   const consumptions = consumptionByKeyDate(input)
   // A period counts where it was consumed, without a replacement of its meter and without a rest.
+  // Its days are those between the two readings, which its consumption is
+  // read over, not those between their key dates: a reading taken a few
+  // weeks before its key date would otherwise count the wrong days.
   const usual = (from: (typeof readings)[number], to: (typeof readings)[number]) => {
     const consumption = consumptions.get(to.keyDate)
-    const days = daysFrom(from.keyDate, to.keyDate)
+    const days = daysFrom(from.readOn, to.readOn)
 
     if (consumption?.kind !== 'consumed' || days.length === 0) {
       return null

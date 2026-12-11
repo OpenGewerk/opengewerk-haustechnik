@@ -50,9 +50,19 @@ import { answerFor as answerForTheDatabase } from './database-errors.js'
 interface OperationRights {
   /** What making one takes, by what it says where that decides. */
   readonly create?: Right | ((patches: Operation['patches']) => Right)
-  readonly change?: Right
+  readonly change?: Right | ((patches: Operation['patches']) => Right)
   readonly remove?: Right
   readonly otherwise: Right
+}
+
+/**
+ * Whether the patches of a room name its area (#649): a new room one that is
+ * there, a change any, the taking away of one included.
+ */
+function namesAnArea(patches: Operation['patches'], creating: boolean): boolean {
+  return patches.some(
+    (patch) => patch.field === 'areaCenti' && (!creating || (patch.to ?? null) !== null),
+  )
 }
 
 /**
@@ -77,7 +87,13 @@ export const operationRights: Readonly<Record<string, OperationRights>> = {
   round_template_versions: { otherwise: 'template.write' },
   // The plans of the rounds are planning, kept in the office.
   round_plans: { otherwise: 'activity.write' },
-  rooms: { create: 'room.record', change: 'room.record', otherwise: 'location.write' },
+  // Recording a room on site, its area aside: that is kept by whoever keeps
+  // the places (#649), a change of it as well as a new room that names one.
+  rooms: {
+    create: (patches) => (namesAnArea(patches, true) ? 'location.write' : 'room.record'),
+    change: (patches) => (namesAnArea(patches, false) ? 'location.write' : 'room.record'),
+    otherwise: 'location.write',
+  },
   assets: { create: 'asset.record', change: 'asset.record', otherwise: 'asset.write' },
   asset_lifecycle: { otherwise: 'asset.write' },
   // What a measuring point holds is kept in the office (#119): a reading by
@@ -250,7 +266,8 @@ export function permissionFor(
   }
 
   const creating = typeof rights.create === 'function' ? rights.create(patches) : rights.create
-  const narrow = kind === 'create' ? creating : kind === 'delete' ? rights.remove : rights.change
+  const changing = typeof rights.change === 'function' ? rights.change(patches) : rights.change
+  const narrow = kind === 'create' ? creating : kind === 'delete' ? rights.remove : changing
   // A field the server writes is answered by the merge, as `set_by_server`
   // about this one operation; counted here, it would ask the right of the
   // office and refuse the whole transmission of whoever lacks it.

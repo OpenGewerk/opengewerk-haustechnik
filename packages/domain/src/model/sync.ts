@@ -493,9 +493,10 @@ const placeTarget: Readonly<Record<string, OfflineValues>> = {
 export const offlineEdits: Readonly<Record<string, OfflineEdits>> = {
   // A room on its floor, with its number, name and use. Moving it to another
   // floor and removing it is for whoever keeps the places.
-  // Its area travels the same way (#649): the office corrects it through the
-  // outbox like the rest of the room, a device on site shows it and offers no
-  // field for it.
+  // Its area travels the same way (#649), the office keeps it through the
+  // outbox; an operation that names it takes the right of whoever keeps the
+  // places (`operationRights`), so recording a room on site does not reach
+  // it, and a device offers no field for it.
   rooms: {
     create: { floorId: true, number: true, name: true, use: true, areaCenti: true },
     change: { number: true, name: true, use: true, areaCenti: true },

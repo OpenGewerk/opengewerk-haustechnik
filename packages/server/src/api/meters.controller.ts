@@ -214,7 +214,11 @@ export class MetersController {
     const { meters } = await this.listed(identity, query)
 
     return this.database.forTenant(identity, async (tx) =>
-      tableAnswer(await meterTable(tx, identity, meters), format, dayInGermany()),
+      tableAnswer(
+        await meterTable(tx, identity, meters, said(query, 'state') === 'outlier'),
+        format,
+        dayInGermany(),
+      ),
     )
   }
 

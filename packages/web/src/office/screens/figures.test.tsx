@@ -368,6 +368,38 @@ const meterCaption =
   'Verbrauch je Messstelle im Zeitraum mit dem Vorjahr, Hauptzähler mit ihrem Rest'
 
 describe('the consumption of the meters', () => {
+  it('names no figure per square metre on a phone for a period not yet due (#650)', async () => {
+    onA('phone')
+
+    const at = 'from=2026-02&to=2026-03&grid=month'
+    const figures = consumption('water:cubic_metres')
+
+    await mount('/auswertungen?ansicht=verbrauch&von=2026-02&bis=2026-03', {
+      [`/reports/consumption?${at}`]: {
+        ...figures,
+        course: [
+          figures.course[0],
+          {
+            ...figures.course[0],
+            key: '2026-03',
+            label: 'März 2026',
+            perSquareMetre: 0,
+            due: false,
+          },
+        ],
+      },
+    })
+
+    const boxes = await screen.findByRole('list', { name: courseCaption })
+    const texts = within(boxes)
+      .getAllByRole('listitem')
+      .map((box) => box.textContent)
+
+    expect(texts[0]).toContain('400,00 l/m²')
+    expect(texts[1]).toContain('noch nicht fällig')
+    expect(texts[1]).not.toContain('l/m²')
+  })
+
   it('shows the course of a medium with the year before, a missing reading as a gap, and each meter under its main meter', async () => {
     const at = 'from=2026-02&to=2026-03&grid=month'
 

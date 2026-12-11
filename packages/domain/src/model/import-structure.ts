@@ -475,6 +475,16 @@ export function planStructure(
     return keep(place, key)
   }
 
+  /**
+   * What makes two statements the same: an area by what it reads as (#649),
+   * so that "10" and "1 0" are two statements and the second is not dropped
+   * unread, anything else by its words.
+   */
+  const sameness = (field: string, value: string): string =>
+    field === 'grossArea' || field === 'netArea'
+      ? `area:${String(areaCentiFrom(value))}`
+      : nameKey(value)
+
   /** Notes what a line says about a new place. Two lines that say different things are a problem. */
   const note = (place: Place, line: number, values: Readonly<Record<string, string>>) => {
     if (place.existing) {
@@ -493,7 +503,7 @@ export function planStructure(
       if (before === undefined) {
         place.said.set(field, value)
         saidIn.set(at, line)
-      } else if (nameKey(before) !== nameKey(value)) {
+      } else if (sameness(field, before) !== sameness(field, value)) {
         problems.add(
           [saidIn.get(at) ?? place.line, line],
           `${about(place)} steht mit zwei Angaben für ${label} in der Datei: „${before}“ und „${value}“`,
@@ -521,7 +531,10 @@ export function planStructure(
     const cell = (field: string) => values[field] ?? ''
     const roomNumber = cell('roomNumber')
     const roomName = cell('roomName')
-    const namesRoom = roomNumber !== '' || roomName !== '' || cell('roomUse') !== ''
+    // An area of a room alone names one as well (#649), and so is held to
+    // its number or name instead of being dropped with the line.
+    const namesRoom =
+      roomNumber !== '' || roomName !== '' || cell('roomUse') !== '' || cell('roomArea') !== ''
 
     let property: Place | null
 

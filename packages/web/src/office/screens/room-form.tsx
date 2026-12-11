@@ -73,9 +73,12 @@ const fields: readonly FormField[] = [
     placeholder: 'Zum Beispiel Unterricht, Büro oder Haustechnik',
     place: 'lg:col-span-2',
   },
-  // Its area in square metres (#649).
+  // Its area in square metres (#649), for whoever keeps the places.
   { name: 'area', label: 'Fläche in m²', numeric: true },
 ]
+
+/** The fields without the area, for whoever records rooms and does not keep the places (#649). */
+const fieldsWithoutArea = fields.filter((field) => field.name !== 'area')
 
 /** The room as the form starts with it: its area in square metres, as it is typed. */
 function asTyped(room: RecordState | null): RecordState | null {
@@ -126,7 +129,7 @@ function RoomFormScreen({
     number: asTextOrNull(values['number']),
     name: asTextOrNull(values['name']),
     use: asTextOrNull(values['use']),
-    areaCenti: areaCentiFrom(values['area']),
+    ...(keeps ? { areaCenti: areaCentiFrom(values['area']) } : {}),
   })
 
   // What the form had when it was opened, so that only what changed here is
@@ -161,7 +164,7 @@ function RoomFormScreen({
           // Made anew for another room: a form reads what it starts with once,
           // and so does the question that moves a room.
           key={roomId ?? `new-${floorId}`}
-          fields={fields}
+          fields={keeps ? fields : fieldsWithoutArea}
           record={asTyped(room)}
           columns="lg:grid-cols-3"
           divided={false}

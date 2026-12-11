@@ -11,6 +11,7 @@ import {
   type BuildingSituation,
   type MeterList,
   missingRight,
+  outlierTimes,
   type RoleKey,
   shippedRoles,
   type SyncValue,
@@ -978,6 +979,99 @@ describe('an outlier at a measuring point (#651)', () => {
 
     await expect(pass()).resolves.toBeUndefined()
     expect(await hints(falling)).toEqual([])
+  })
+
+  it('looks again at readings written long ago once the multiple gets smaller (#651)', async () => {
+    const { building } = await buildingIn()
+    const meter = await meterIn(building, 'WZ-60')
+
+    // The readings were all written two months ago, the last one ahead of its key date.
+    for (let back = 8; back >= 0; back -= 1) {
+      await admin.query(
+        `insert into meter_readings (tenant_id, property_id, area_id, asset_id, key_date, read_on,
+                                     value_milli, source, created_at)
+         select tenant_id, property_id, area_id, id, $2, $2, $3, 'by_hand',
+                now() - interval '60 days' from assets where id = $1`,
+        [meter, monthsBack(back), 4_000_000 + (8 - back) * 50_000 + (back === 0 ? 80_000 : 0)],
+      )
+    }
+
+    await send('put', `/meters/${meter}`, { outlierFactor: 4 }).expect(200)
+    await pass()
+    expect(await hints(meter)).toEqual([])
+
+    // The multiple comes down today.
+    await send('put', `/meters/${meter}`, { outlierFactor: 2 }).expect(200)
+    await pass()
+    expect(await hints(meter)).toEqual([{ key_date: current, seen: false, withdrawn: false }])
+  })
+
+  it('takes back a hint seen already once a correction shows none, and it stays seen (#651)', async () => {
+    const { building } = await buildingIn()
+    const meter = await jumped(building, 'WZ-61')
+
+    await pass()
+
+    const id = (await pageOf(meter)).outlier?.id ?? ''
+
+    await send('put', `/meters/${meter}/outliers/${id}/seen`).expect(200)
+
+    const wrong = (await pageOf(meter)).rows.find((row) => row.keyDate === current)?.reading?.id
+
+    await readingOf(
+      meter,
+      {
+        readOn: current,
+        valueMilli: 4_400_000,
+        correctsId: wrong,
+        correctionReason: 'Zahlendreher',
+      },
+      by('u-lead'),
+    ).expect(201)
+    await pass()
+
+    expect(await hints(meter)).toEqual([{ key_date: current, seen: true, withdrawn: true }])
+    expect((await pageOf(meter)).outlierKeyDates).toEqual([])
+  })
+
+  it('keeps a small mean above nought, which would say there was no consumption (#651)', async () => {
+    const { building } = await buildingIn()
+    const meter = await meterIn(building, 'WZ-62')
+
+    for (let back = 8; back >= 0; back -= 1) {
+      await admin.query(
+        `insert into meter_readings (tenant_id, property_id, area_id, asset_id, key_date, read_on,
+                                     value_milli, source)
+         select tenant_id, property_id, area_id, id, $2, $2, $3, 'by_hand' from assets where id = $1`,
+        [meter, monthsBack(back), back === 0 ? 1_007 : 8 - back],
+      )
+    }
+
+    await pass()
+
+    const outlier = (await pageOf(meter)).outlier
+
+    expect(outlier?.meanPerDayMilli).toBeGreaterThan(0)
+    expect(outlierTimes(outlier ?? { perDayMilli: 0, meanPerDayMilli: 0 })).not.toBeNull()
+  })
+
+  it('hands out the hints themselves as a table under the filter "Ausreißer" (#651)', async () => {
+    const { building } = await buildingIn()
+    const meter = await jumped(building, 'WZ-63')
+
+    await pass()
+
+    const answer = await http()
+      .get('/meters/table?state=outlier&format=csv')
+      .set(testIdentityHeader, by('u-lead'))
+      .expect(200)
+    const text = answer.text
+
+    expect(text).toContain('Zeitraum ab')
+    expect(text).toContain('Mittel 6 Monate je Tag')
+    expect(text).not.toContain('Zählernummer')
+    expect(text).toContain('WZ-63')
+    expect((await pageOf(meter)).outlier).not.toBeNull()
   })
 
   it('says nothing of a period long past, as of a history taken over from a list (#651)', async () => {

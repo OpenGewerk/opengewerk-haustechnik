@@ -337,8 +337,9 @@ describe('a place', () => {
       .expect(200)
       .expect((answer) => expect(answer.body.areaCenti).toBe(3_820))
 
+    // A route takes hundredths, and says so.
     const sentence =
-      'Eine Fläche ist eine Zahl in Quadratmetern von 0 bis 10.000.000, mit höchstens zwei Stellen nach dem Komma.'
+      'Eine Fläche ist eine ganze Zahl in Hundertsteln eines Quadratmeters von 0 bis 1.000.000.000.'
 
     await http()
       .patch(`/buildings/${buildingId}`)
@@ -352,6 +353,13 @@ describe('a place', () => {
       .send({ areaCenti: 12.5 })
       .expect(400)
       .expect((answer) => expect(answer.body.message).toBe(sentence))
+    // Whoever records rooms on site changes their number, not their area.
+    await http()
+      .patch(`/rooms/${roomId}`)
+      .set(testIdentityHeader, by('u-tech'))
+      .send({ areaCenti: 4_000 })
+      .expect(403)
+      .expect((answer) => expect(answer.body.message).toBe(missingRight('location.write')))
 
     const { rows } = await admin.query<{
       table_name: string

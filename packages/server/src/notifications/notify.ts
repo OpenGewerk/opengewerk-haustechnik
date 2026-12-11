@@ -28,6 +28,7 @@ import { inEveryArea } from '../database/every-area.js'
 import {
   activities,
   activitySignatures,
+  assets,
   deadlines,
   faultReports,
   invitations,
@@ -1165,7 +1166,11 @@ export async function stillAnswered(
 
 /** A hint of an outlier still to be seen: not seen and not withdrawn. */
 function outlierOpen(): SQL {
-  return sql`${meterOutliers.seenAt} is null and ${meterOutliers.withdrawnAt} is null`
+  // A hint of a measuring point marked deleted waits for the next pass to be
+  // withdrawn; until then it is told to nobody, whose link would lead nowhere.
+  return sql`${meterOutliers.seenAt} is null and ${meterOutliers.withdrawnAt} is null
+    and exists (select 1 from ${assets} where ${assets.id} = ${meterOutliers.assetId}
+                and ${assets.deletedAt} is null)`
 }
 
 /**

@@ -803,6 +803,46 @@ describe('a new place', () => {
     ])
   })
 
+  it('reads every area a line gives, also one that only its spelling tells from another (#649)', () => {
+    const inHouse = { property: 'Neubau', building: 'Haus A', floor: 'EG', ...address }
+
+    for (const [first, second] of [
+      ['10', '1 0'],
+      ['1 0', '10'],
+    ] as const) {
+      const plan = planOf(
+        [
+          { ...inHouse, netArea: first, roomNumber: '1' },
+          { ...inHouse, netArea: second, roomNumber: '2' },
+        ],
+        { stock: nothing },
+      )
+
+      expect(plan.problems).not.toEqual([])
+      expect(plan.create.buildings).toEqual([])
+    }
+
+    // Written two ways, the same area is one statement.
+    expect(
+      planOf(
+        [
+          { ...inHouse, netArea: '1.480', roomNumber: '1' },
+          { ...inHouse, netArea: '1480 m²', roomNumber: '2' },
+        ],
+        { stock: nothing },
+      ).problems,
+    ).toEqual([])
+  })
+
+  it('holds an area of a room alone to the number or name of its room (#649)', () => {
+    const plan = planOf(
+      [{ property: 'Neubau', building: 'Haus A', floor: 'EG', ...address, roomArea: 'groß' }],
+      { stock: nothing },
+    )
+
+    expect(plan.problems).not.toEqual([])
+  })
+
   it('is a problem of two lines that say different things about it', () => {
     const inHouse = { property: 'Neubau', building: 'Haus A', floor: 'EG' }
     const said = (first: Row, second: Row) =>

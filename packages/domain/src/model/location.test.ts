@@ -220,17 +220,21 @@ describe('the areas of a building and a room (#649)', () => {
       {},
     )
     expect(buildingProblems({ ...building, netAreaCenti: 1_000_000_000 })).toEqual({})
+    // A number came as hundredths, from a route or a device, and hears so.
+    const inHundredths =
+      'Eine Fläche ist eine ganze Zahl in Hundertsteln eines Quadratmeters von 0 bis 1.000.000.000.'
+
     expect(buildingProblems({ ...building, netAreaCenti: 1_000_000_001 })).toEqual({
-      netAreaCenti: sentence,
+      netAreaCenti: inHundredths,
     })
     expect(buildingProblems({ ...building, grossAreaCenti: -1 })).toEqual({
-      grossAreaCenti: sentence,
+      grossAreaCenti: inHundredths,
     })
     expect(buildingProblems({ ...building, grossAreaCenti: '-12' })).toEqual({
       grossAreaCenti: sentence,
     })
     expect(roomProblems({ ...room, areaCenti: 3_820 })).toEqual({})
-    expect(roomProblems({ ...room, areaCenti: 38.5 })).toEqual({ areaCenti: sentence })
+    expect(roomProblems({ ...room, areaCenti: 38.5 })).toEqual({ areaCenti: inHundredths })
   })
 
   it('are shown in square metres, with two places only where there are hundredths', () => {
@@ -243,6 +247,11 @@ describe('the areas of a building and a room (#649)', () => {
     expect(areaCentiFrom('14.80,25')).toBe('14.80,25')
     expect(areaCentiFrom('1.480,25')).toBe(148_025)
     expect(areaCentiFrom('1480,25')).toBe(148_025)
+    // The unit only after the number, never within it or alone.
+    expect(areaCentiFrom('12 m²')).toBe(1_200)
+    expect(areaCentiFrom('12qm')).toBe(1_200)
+    expect(areaCentiFrom('1m²2')).toBe('1m²2')
+    expect(areaCentiFrom('m²')).toBe('m²')
     expect(areaCentiFrom(areaInput(152_050))).toBe(152_050)
     expect(areaInput(null)).toBe('')
   })

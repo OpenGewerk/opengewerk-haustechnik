@@ -3,12 +3,20 @@ import {
   Body,
   Controller,
   Delete,
+  ForbiddenException,
   Get,
   Param,
   Patch,
   Put,
 } from '@nestjs/common'
-import { type Floor, type Room, type RoomId, roomProblems } from '@opengewerk/haustechnik-domain'
+import {
+  type Floor,
+  isAllowed,
+  missingRight,
+  type Room,
+  type RoomId,
+  roomProblems,
+} from '@opengewerk/haustechnik-domain'
 import {
   CurrentIdentity,
   Database,
@@ -67,6 +75,12 @@ export class RoomsController {
     const values = fieldsOf(body, roomFields, roomFields)
 
     requireSomething(values)
+
+    // Its area is kept by whoever keeps the places (#649), as in the sync.
+    if (values.areaCenti !== undefined && !isAllowed(identity, 'location.write')) {
+      throw new ForbiddenException(missingRight('location.write'))
+    }
+
     refuse(roomProblems(values))
 
     return this.database.forTenant(identity, async (tx) => {

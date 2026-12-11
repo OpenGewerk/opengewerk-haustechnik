@@ -14,10 +14,13 @@ import { and, gte, inArray, isNotNull, isNull, sql } from 'drizzle-orm'
 
 import { dayInGermany } from '../today.js'
 import { heldOf, operatorKeyDay } from './meter-standing.js'
-import { assets, meterOutliers, meterReadings } from './schema/index.js'
+import { assets, meterOutliers, meterPoints, meterReadings } from './schema/index.js'
 
-/** How far back a reading makes the pass look at its measuring point again. */
+/** How far back a reading written or a multiple changed makes the pass look at its measuring point again. */
 const lookBackDays = 40
+
+/** How many months back a key date still gives a hint: what it found is told while it can be acted on. */
+const hintMonths = 2
 
 /**
  * The hints of the outliers at the meters (#651, section 4.9 of the concept),
@@ -32,16 +35,28 @@ const lookBackDays = 40
  */
 export async function recordMeterOutliers(tx: TenantTransaction, now: Date): Promise<void> {
   const since = new Date(now.getTime() - lookBackDays * 24 * 60 * 60 * 1000)
+  const earliest = addMonths(dayInGermany(now), -hintMonths)
+  // A measuring point with a reading written lately, a correction among
+  // them, or a multiple changed lately: each may have a hint to give or to
+  // take back.
   const recent = await tx
     .selectDistinct({ assetId: meterReadings.assetId })
     .from(meterReadings)
     .where(and(gte(meterReadings.createdAt, since), isNull(meterReadings.deletedAt)))
-  const open = await tx
-    .select()
-    .from(meterOutliers)
-    .where(and(isNull(meterOutliers.seenAt), isNull(meterOutliers.withdrawnAt)))
+  const changed = await tx
+    .select({ assetId: meterPoints.assetId })
+    .from(meterPoints)
+    .where(gte(meterPoints.updatedAt, since))
+  // Every hint not withdrawn, a seen one too: a corrected reading takes it
+  // back all the same, and a seen hint stays seen.
+  const standing = await tx.select().from(meterOutliers).where(isNull(meterOutliers.withdrawnAt))
+  const open = standing.filter((row) => row.seenAt === null)
   const ids = [
-    ...new Set([...recent.map((row) => row.assetId), ...open.map((row) => row.assetId)]),
+    ...new Set([
+      ...recent.map((row) => row.assetId),
+      ...changed.map((row) => row.assetId),
+      ...open.map((row) => row.assetId),
+    ]),
   ] as AssetId[]
 
   if (ids.length === 0) {
@@ -64,7 +79,7 @@ export async function recordMeterOutliers(tx: TenantTransaction, now: Date): Pro
     const found = outlierOf(input, factor)
     // A period long past is no hint, as when a history is taken over from a
     // list: what it found is told only while it can still be acted on.
-    const recentEnough = (keyDate: IsoDate) => keyDate >= addMonths(dayInGermany(now), -2)
+    const recentEnough = (keyDate: IsoDate) => keyDate >= earliest
 
     // A figure the hint cannot keep, a consumption times a large factor of a
     // transformer, is no hint: the pass of every other deadline goes on.
@@ -86,14 +101,15 @@ export async function recordMeterOutliers(tx: TenantTransaction, now: Date): Pro
           since: found.since,
           days: found.days,
           milli: found.milli,
-          perDayMilli: Math.round(found.perDayMilli),
-          meanPerDayMilli: Math.round(found.meanPerDayMilli),
+          perDayMilli: keptPositive(found.perDayMilli),
+          // A small mean stays above nought, which says there was none (#651).
+          meanPerDayMilli: keptPositive(found.meanPerDayMilli),
           factorTenths: Math.round(factor * 10),
         })
         .onConflictDoNothing()
     }
 
-    const gone = open
+    const gone = standing
       .filter((row) => row.assetId === held.asset.id)
       .filter((row) => outlierOf(input, factor, row.keyDate as IsoDate) === null)
       .map((row) => row.id)
@@ -108,7 +124,9 @@ export async function recordMeterOutliers(tx: TenantTransaction, now: Date): Pro
 
   // A hint of a measuring point that is no meter any more, or marked deleted, goes as well.
   const kept = new Set(meters.map((meter) => meter.id))
-  const orphaned = open.filter((row) => !kept.has(row.assetId)).map((row) => row.id)
+  const orphaned = standing
+    .filter((row) => ids.includes(row.assetId as AssetId) && !kept.has(row.assetId))
+    .map((row) => row.id)
 
   if (orphaned.length > 0) {
     await tx
@@ -116,6 +134,11 @@ export async function recordMeterOutliers(tx: TenantTransaction, now: Date): Pro
       .set({ withdrawnAt: now, updatedAt: sql`now()` })
       .where(and(inArray(meterOutliers.id, orphaned), isNull(meterOutliers.withdrawnAt)))
   }
+}
+
+/** A figure per day in whole thousandths, at least one where it is above nought. */
+function keptPositive(figure: number): number {
+  return figure > 0 ? Math.max(1, Math.round(figure)) : 0
 }
 
 /** A hint as the pages show it. */

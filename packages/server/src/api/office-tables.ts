@@ -42,6 +42,8 @@ import {
   isAllowed,
   type IsoDate,
   type MeterEntry,
+  meterOutlierTableColumns,
+  meterOutlierTableRows,
   meterTableColumns,
   meterTableRows,
   outgoingTableRows,
@@ -551,12 +553,22 @@ export async function meterTable(
   tx: TenantTransaction,
   identity: Asking,
   meters: readonly MeterEntry[],
+  outliers = false,
 ): Promise<OutgoingTable> {
-  return {
-    name: 'Zähler',
-    columns: Object.values(meterTableColumns),
-    rows: meterTableRows(meters, await placeNamesFor(tx, identity)),
-  }
+  const names = await placeNamesFor(tx, identity)
+
+  // With the filter "Ausreißer" the table holds what that list shows (#651).
+  return outliers
+    ? {
+        name: 'Ausreißer an Zählern',
+        columns: Object.values(meterOutlierTableColumns),
+        rows: meterOutlierTableRows(meters, names),
+      }
+    : {
+        name: 'Zähler',
+        columns: Object.values(meterTableColumns),
+        rows: meterTableRows(meters, names),
+      }
 }
 
 /**
