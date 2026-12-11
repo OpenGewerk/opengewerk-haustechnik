@@ -7,7 +7,7 @@ import { useQueryClient } from '@tanstack/react-query'
 import { Check, Download, FileText, Upload } from 'lucide-react'
 import { useRef, useState } from 'react'
 
-import { fetchPdf, savePdf } from '../app/prints.js'
+import { fetchPdf, fileTrouble, savePdf } from '../app/prints.js'
 import { makeAt } from '../sync/made-at.js'
 
 export const signedPrintWords = {
@@ -289,11 +289,7 @@ function SignedPrintDownload({
               savePdf(file, name)
             })
             .catch((error: unknown) => {
-              setFailed(
-                error instanceof Error && error.message !== ''
-                  ? error.message
-                  : signedPrintWords.failed,
-              )
+              setFailed(fileTrouble(error, signedPrintWords.failed))
             })
             .finally(() => {
               setWorking(false)

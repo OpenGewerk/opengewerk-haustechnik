@@ -33,6 +33,7 @@ import { ArrowRight, Check, Download, Printer, Trash2 } from 'lucide-react'
 import { type ReactNode, useEffect, useMemo, useState } from 'react'
 
 import { printShelfLabels } from '../app/labels.js'
+import { fileTrouble } from '../app/prints.js'
 import { askAt, makeAt } from '../sync/made-at.js'
 import { labelFormats, printLabelWords } from './labels.js'
 import {
@@ -1116,7 +1117,7 @@ export function ShelfLabelsDialog({
       setHref(URL.createObjectURL(await printShelfLabels(storeId, which, format, begin)))
       await client.synchronise().catch(() => undefined)
     } catch (error) {
-      setTrouble(error instanceof Error ? error.message : 'Der Druck ist nicht gelungen.')
+      setTrouble(fileTrouble(error, 'Der Druck ist nicht gelungen.'))
     } finally {
       setWorking(false)
     }

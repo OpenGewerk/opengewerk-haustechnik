@@ -1,10 +1,9 @@
 import { Button } from '@opengewerk/platform-web'
 import { NoteBox } from '@opengewerk/platform-web/office'
-import { RequestRefused } from '@opengewerk/platform-web/sync'
 import { Download, type LucideIcon } from 'lucide-react'
 import { useState } from 'react'
 
-import { fetchPdf, savePdf } from '../app/prints.js'
+import { fetchPdf, fileTrouble, savePdf } from '../app/prints.js'
 
 /** What the page says when the PDF did not come. */
 export const pdfWords = {
@@ -41,7 +40,7 @@ export function usePdf(
               savePdf(file, name)
             })
             .catch((error: unknown) => {
-              setTrouble(error instanceof RequestRefused ? error.message : pdfWords.offline)
+              setTrouble(fileTrouble(error, pdfWords.offline))
             })
             .finally(() => {
               setWorking(false)

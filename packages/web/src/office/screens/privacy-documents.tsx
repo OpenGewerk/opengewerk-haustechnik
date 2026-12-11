@@ -15,7 +15,7 @@ import { useNavigate } from '@tanstack/react-router'
 import { Download, FileText, Pencil } from 'lucide-react'
 import { useState } from 'react'
 
-import { fetchPdf, savePdf } from '../../app/prints.js'
+import { fetchPdf, fileTrouble, savePdf } from '../../app/prints.js'
 import { processingScreenWords } from './processing-descriptions.js'
 
 /** What each card says over its facts (#358), in the words of the board "Datenschutz". */
@@ -255,9 +255,7 @@ function PdfButton({ version }: { readonly version: PrivacyDocumentVersion }) {
               savePdf(file, `${short} ${day}`)
             })
             .catch((error: unknown) => {
-              setTrouble(
-                error instanceof RequestRefused ? error.message : processingScreenWords.offline,
-              )
+              setTrouble(fileTrouble(error, processingScreenWords.offline))
             })
             .finally(() => {
               setWorking(false)
