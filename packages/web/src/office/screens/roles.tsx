@@ -451,9 +451,11 @@ function RoleForm({
   const [problems, setProblems] = useState<Readonly<Record<string, string>>>({})
   const [removing, setRemoving] = useState(false)
   const held = withImplied(chosen)
-  // The role as the form opened with it: what it sends is what differs (#683). The
-  // rights compare as a set, in one order, whatever order they were ticked in.
-  const [opened] = useState(() =>
+  // The role as the form opened with it, or as it last saved it: what it sends is what
+  // differs (#683). The rights compare as a set, in one order, whatever order they were
+  // ticked in. The form stays on the page of the role after saving, so what it saved is
+  // what the next change is measured against.
+  const [opened, setOpened] = useState<Readonly<Record<string, unknown>>>(() =>
     role === null
       ? {}
       : {
@@ -477,8 +479,8 @@ function RoleForm({
       return
     }
 
-    const body =
-      role === null ? values : changedFields({ ...values, rights: [...held].sort() }, opened)
+    const compared = { ...values, rights: [...held].sort() }
+    const body = role === null ? values : changedFields(compared, opened)
 
     // Nothing changed is nothing to ask the server for: back to the role. A role that
     // shows new rights still goes out, since saving it is what marks them as seen
@@ -496,6 +498,7 @@ function RoleForm({
       body: JSON.stringify(body),
     })
       .then(async (saved) => {
+        setOpened(compared)
         await changed()
         void navigate({ to: rolePlaces.role(saved.key) })
       })
