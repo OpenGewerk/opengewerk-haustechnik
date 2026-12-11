@@ -7,6 +7,14 @@ die Versionsnummern folgen der [Semantischen Versionierung](https://semver.org/l
 
 ## [Unreleased]
 
+## [0.2.9] - 2026-12-11
+
+Mit dieser Fassung ist Phase 2 abgeschlossen. Neu ist das Update aus dem Bereich der Instanz: Unter „Aktualisierung“ sieht die Verwaltung der Instanz, welche Fassung läuft und ob es eine neuere gibt, und spielt sie mit Passwort und Code ein. Der Dienst `updater` sichert vorher, prüft die Signatur des Pakets und meldet, wie es ausging. Dazu kommt das Fundament von OpenGewerk 0.11.0 mit PostgreSQL 19 und zwei Korrekturen am Abgleich, die Sicherheitslücken schließen (GHSA-98cv-mr3p-h5p6, GHSA-m49h-rvxr-5rh4).
+
+Im Büro schicken die Dialoge von Anlage, Mangel, Rundgangsplan, Lager, Vertrag, Fremdfirma, Qualifikation, Rolle, eigener Anlagenart und Pflichtenübertragung beim Ändern nur noch, was in ihnen geändert wurde. Eine Änderung, die inzwischen von woanders kam, bleibt damit stehen. Eine Datei, die nur ein Nachweis nennt, bleibt so lange erhalten wie der Nachweis, und das PDF der wiederkehrenden Prüfung passt mit allen Messwerten auf A4 hoch.
+
+Auf diese Fassung wird noch einmal von Hand aktualisiert, vorher gesichert; ab ihr geht es aus dem Bereich der Instanz. Beim ersten `sh docker/start.sh` zieht die Datenbank mit `pg_upgrade` von PostgreSQL 18 auf 19 um. Der alte Cluster bleibt als Weg zurück liegen, bis zu seinem Entfernen liegt die Datenbank also zweimal auf der Platte, und dafür muss Platz frei sein; `docs/betrieb.md` sagt, wie er danach weggeht. Die Migrationen `0119_foundation_0_11_0`, `0120_conflicts_emptied_after_retention` und `0121_files_named_by_evidence` kommen dazu.
+
 ### Hinzugefügt
 
 - Nach jedem Release prüft der Workflow, ob ein Update von der vorigen Fassung über den Dienst für Aktualisierungen durchgeht, wie in der Handwerkersoftware (#680). Warum: Ein Update aus dem Bereich der Instanz, das an einer neuen Fassung scheitert, fällt so am Tag des Releases auf und nicht erst beim Betreiber. Von 0.2.8 aus gibt es noch keinen Updater; für 0.2.9 sagt der Job das und bleibt grün.
