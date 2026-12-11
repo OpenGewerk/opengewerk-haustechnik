@@ -180,6 +180,8 @@ function consumptionTableOf(figures: ConsumptionFigures): OutgoingTable {
     milli === null || !read ? null : milli / 1000
   const remarks = (...parts: readonly (string | null | false)[]) =>
     parts.filter((part) => typeof part === 'string').join(', ')
+  // Per square metre of net room area (#650), in units with two places, or an empty cell for a gap.
+  const perArea = (value: number | null) => (value === null ? null : Math.round(value / 10) / 100)
   const nothing = (row: { readonly read: boolean; readonly readBefore: boolean }) => [
     !row.read && 'noch kein Stand',
     !row.readBefore && 'im Vorjahr noch kein Stand',
@@ -187,7 +189,18 @@ function consumptionTableOf(figures: ConsumptionFigures): OutgoingTable {
 
   return {
     name: 'Auswertung Verbrauch',
-    columns: ['Nach', 'Name', 'Ort', 'Verbrauch', 'Vorjahr', 'Einheit', 'Hinweis'],
+    columns: [
+      'Nach',
+      'Name',
+      'Ort',
+      'Verbrauch',
+      'Vorjahr',
+      'Einheit',
+      'NRF in m²',
+      'Je m² NRF',
+      'Vorjahr je m² NRF',
+      'Hinweis',
+    ],
     rows: [
       ...figures.course.map((row) => [
         'Zeitraum',
@@ -196,6 +209,9 @@ function consumptionTableOf(figures: ConsumptionFigures): OutgoingTable {
         figure(row.milli, row.read),
         figure(row.previousMilli, row.readBefore),
         unit,
+        null,
+        row.due ? perArea(row.perSquareMetre) : null,
+        null,
         row.due
           ? remarks(
               row.read && row.milli === null && 'Lücke',
@@ -211,7 +227,14 @@ function consumptionTableOf(figures: ConsumptionFigures): OutgoingTable {
         figure(row.milli, row.read),
         figure(row.previousMilli, row.readBefore),
         unit,
-        remarks(row.read && row.milli === null && 'Lücke', ...nothing(row)),
+        row.netAreaCenti === null ? null : row.netAreaCenti / 100,
+        perArea(row.perSquareMetre),
+        perArea(row.previousPerSquareMetre),
+        remarks(
+          row.read && row.milli === null && 'Lücke',
+          row.netAreaCenti === null && 'keine NRF',
+          ...nothing(row),
+        ),
       ]),
       ...figures.byMeter.map((row) => [
         'Messstelle',
@@ -220,6 +243,9 @@ function consumptionTableOf(figures: ConsumptionFigures): OutgoingTable {
         figure(row.milli, row.read),
         figure(row.previousMilli, row.readBefore),
         unit,
+        null,
+        null,
+        null,
         remarks(
           row.rest && 'Rest ohne Unterzähler',
           row.under !== null && `unter ${row.under}`,

@@ -209,10 +209,47 @@ export function restOf(own: number | null, subs: readonly (number | null)[]): nu
   return subs.reduce<number>((left, sub) => left - (sub ?? 0), own)
 }
 
+/**
+ * The consumption per square metre of net room area (#650, decided on
+ * 11.12.2026), in thousandths of the sum unit per square metre, or null for a
+ * gap: no consumption, or no area. Never a nought for what is missing.
+ */
+export function perSquareMetre(milli: number | null, netAreaCenti: number | null): number | null {
+  if (milli === null || netAreaCenti === null || netAreaCenti <= 0) {
+    return null
+  }
+
+  return (milli * 100) / netAreaCenti
+}
+
+const perAreaFormat = new Intl.NumberFormat('de-DE', {
+  minimumFractionDigits: 2,
+  maximumFractionDigits: 2,
+})
+
+/** A figure per square metre as the page shows it: "1,91 kWh/m²". */
+export function perSquareMetreFigure(milliPerSquareMetre: number, unit: SumUnit): string {
+  return `${perAreaFormat.format(milliPerSquareMetre / 1000)} ${meterUnitSymbol[unit]}/m²`
+}
+
+/**
+ * Whether the consumption of a medium follows the weather (#650): heat,
+ * district heating and gas. It is shown without a correction for the weather
+ * (decided on 11.12.2026), and the page says so.
+ */
+export function followsTheWeather(key: MediumKey): boolean {
+  return ['heat', 'district_heating', 'gas'].includes(key.split(':')[0] ?? '')
+}
+
 /** One period of the course: the consumption, the same months a year before, and how many measuring points have a gap. */
 export interface ConsumptionCourseRow extends ReportPeriod {
   readonly milli: number | null
   readonly previousMilli: number | null
+  /**
+   * The consumption per square metre (#650) of the buildings that carry a
+   * net room area, with only their consumption, or null for a gap.
+   */
+  readonly perSquareMetre: number | null
   /** How many measuring points have a gap in the period: a key date without a reading, or one whose consumption cannot be split. */
   readonly withGap: number
   /** Whether a key date of the period is due yet. */
@@ -229,6 +266,11 @@ export interface ConsumptionBuildingRow {
   readonly sub: string
   readonly milli: number | null
   readonly previousMilli: number | null
+  /** Its net room area in hundredths of a square metre (#649), or null where it has none. */
+  readonly netAreaCenti: number | null
+  /** The consumption per square metre of it, and of the year before (#650), or null for a gap. */
+  readonly perSquareMetre: number | null
+  readonly previousPerSquareMetre: number | null
   /** Whether a measuring point counted had a reading by the end of the period, and of the same months a year before. */
   readonly read: boolean
   readonly readBefore: boolean
@@ -264,6 +306,8 @@ export interface ConsumptionFigures {
   readonly course: readonly ConsumptionCourseRow[]
   readonly byBuilding: readonly ConsumptionBuildingRow[]
   readonly byMeter: readonly ConsumptionMeterRow[]
+  /** The buildings with a measuring point shown that carry no net room area: they count in no figure per square metre (#650). */
+  readonly withoutArea: readonly string[]
 }
 
 /** The periods of a grid in some months, each with its first and its last month. */

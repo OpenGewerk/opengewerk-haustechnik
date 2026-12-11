@@ -17,6 +17,7 @@ import {
   type MediumKey,
   mediumKeyOf,
   periodsWithMonths,
+  perSquareMetre,
   type PropertyId,
   readBy,
   type ReportMonth,
@@ -71,7 +72,7 @@ export async function consumptionFigures(
   filter: FiguresFilter & { readonly medium?: MediumKey },
 ): Promise<ConsumptionFigures> {
   if (namesNothing(filter)) {
-    return { choices: [], chosen: null, course: [], byBuilding: [], byMeter: [] }
+    return { choices: [], chosen: null, course: [], byBuilding: [], byMeter: [], withoutArea: [] }
   }
 
   const meters = (await tx
@@ -94,7 +95,7 @@ export async function consumptionFigures(
   const chosen = filter.medium ?? choices[0] ?? null
 
   if (chosen === null) {
-    return { choices, chosen, course: [], byBuilding: [], byMeter: [] }
+    return { choices, chosen, course: [], byBuilding: [], byMeter: [], withoutArea: [] }
   }
 
   const held = await heldOf(
@@ -139,6 +140,34 @@ export async function consumptionFigures(
       ? null
       : values.reduce<number>((left, value) => left + (value ?? 0), 0)
 
+  const names = await tx
+    .select({
+      id: buildings.id,
+      name: buildings.name,
+      property: properties.name,
+      netAreaCenti: buildings.netAreaCenti,
+    })
+    .from(buildings)
+    .innerJoin(properties, eq(properties.id, buildings.propertyId))
+  const nameOf = new Map(names.map((each) => [each.id as string, each]))
+  // The consumption per square metre counts the buildings with a net room
+  // area and only their consumption (#650): a building without one counts in
+  // none, and the page names it.
+  const areaOf = (buildingId: string) => nameOf.get(buildingId)?.netAreaCenti ?? null
+  const withArea = shown.filter((point) => areaOf(point.held.asset.buildingId) !== null)
+  const areaOfThoseWithArea = [
+    ...new Set(withArea.map((point) => point.held.asset.buildingId as string)),
+  ].reduce((total, buildingId) => total + (areaOf(buildingId) ?? 0), 0)
+  const withoutArea = [
+    ...new Set(
+      shown
+        .filter((point) => areaOf(point.held.asset.buildingId) === null)
+        .map((point) => point.held.asset.buildingId as string),
+    ),
+  ]
+    .map((buildingId) => nameOf.get(buildingId)?.name ?? '')
+    .sort(byNameIn)
+
   // The ones whose readings a sum at the place needs: those shown, and the sub-meters of the main meters among them.
   const needed = [...new Set([...shown, ...shown.flatMap(subsOf)])]
   const course: ConsumptionCourseRow[] = periodsWithMonths(filter.from, filter.to, filter.grid).map(
@@ -150,6 +179,13 @@ export async function consumptionFigures(
         label: period.label,
         milli: sum(shown.map((point) => counted(point, period.from, period.to))),
         previousMilli: sum(shown.map((point) => counted(point, before.from, before.to))),
+        perSquareMetre:
+          withArea.length === 0
+            ? null
+            : perSquareMetre(
+                sum(withArea.map((point) => counted(point, period.from, period.to))),
+                areaOfThoseWithArea,
+              ),
         withGap: needed.filter((point) => own(point, period.from, period.to) === null).length,
         due: shown.some((point) => dueIn(point.meter.keyDay, period.from, today)),
         read: shown.some((point) => readBy(point.meter, period.to)),
@@ -159,23 +195,25 @@ export async function consumptionFigures(
   )
   const whole = { from: filter.from, to: filter.to }
   const wholeBefore = { from: yearBefore(filter.from), to: yearBefore(filter.to) }
-  const names = await tx
-    .select({ id: buildings.id, name: buildings.name, property: properties.name })
-    .from(buildings)
-    .innerJoin(properties, eq(properties.id, buildings.propertyId))
-  const nameOf = new Map(names.map((each) => [each.id as string, each]))
   const byBuilding: ConsumptionBuildingRow[] = [
     ...new Set(shown.map((point) => point.held.asset.buildingId as string)),
   ]
     .map((buildingId) => {
       const here = shown.filter((point) => point.held.asset.buildingId === buildingId)
+      const milli = sum(here.map((point) => counted(point, whole.from, whole.to)))
+      const previousMilli = sum(
+        here.map((point) => counted(point, wholeBefore.from, wholeBefore.to)),
+      )
 
       return {
         buildingId,
         label: nameOf.get(buildingId)?.name ?? '',
         sub: nameOf.get(buildingId)?.property ?? '',
-        milli: sum(here.map((point) => counted(point, whole.from, whole.to))),
-        previousMilli: sum(here.map((point) => counted(point, wholeBefore.from, wholeBefore.to))),
+        milli,
+        previousMilli,
+        netAreaCenti: areaOf(buildingId),
+        perSquareMetre: perSquareMetre(milli, areaOf(buildingId)),
+        previousPerSquareMetre: perSquareMetre(previousMilli, areaOf(buildingId)),
         read: here.some((point) => readBy(point.meter, whole.to)),
         readBefore: here.some((point) => readBy(point.meter, wholeBefore.to)),
       }
@@ -232,5 +270,5 @@ export async function consumptionFigures(
     .sort(byLabel)
     .flatMap((point) => tree(point, 0))
 
-  return { choices, chosen, course, byBuilding, byMeter }
+  return { choices, chosen, course, byBuilding, byMeter, withoutArea }
 }

@@ -293,6 +293,8 @@ function consumption(chosen: ConsumptionFigures['chosen']): ConsumptionFigures {
         label: 'Februar 2026',
         milli: 40_000,
         previousMilli: 30_000,
+        // 40 m³ on 100 m² of net room area (#650).
+        perSquareMetre: 400,
         withGap: 0,
         due: true,
         read: true,
@@ -303,6 +305,7 @@ function consumption(chosen: ConsumptionFigures['chosen']): ConsumptionFigures {
         label: 'März 2026',
         milli: null,
         previousMilli: 30_000,
+        perSquareMetre: null,
         withGap: 1,
         due: true,
         read: true,
@@ -316,6 +319,9 @@ function consumption(chosen: ConsumptionFigures['chosen']): ConsumptionFigures {
         sub: school.name,
         milli: null,
         previousMilli: 60_000,
+        netAreaCenti: 10_000,
+        perSquareMetre: null,
+        previousPerSquareMetre: 600,
         read: true,
         readBefore: true,
       },
@@ -352,10 +358,12 @@ function consumption(chosen: ConsumptionFigures['chosen']): ConsumptionFigures {
         exchangedOn: ['2026-02-20'],
       },
     ],
+    withoutArea: ['Sporthalle'],
   }
 }
 
 const courseCaption = 'Verbrauch je Zeitraum mit dem Vorjahr und den Messstellen mit Lücke'
+const buildingCaption = 'Verbrauch je Gebäude im Zeitraum mit dem Vorjahr, je m² Nettoraumfläche'
 const meterCaption =
   'Verbrauch je Messstelle im Zeitraum mit dem Vorjahr, Hauptzähler mit ihrem Rest'
 
@@ -375,10 +383,27 @@ describe('the consumption of the meters', () => {
 
     await waitFor(() => {
       expect(rowsOf(courseCaption)).toEqual([
-        ['Februar 2026', '40,0 m³', '30,0 m³', '+33 %', '0'],
-        ['März 2026', 'Lücke', '30,0 m³', '', '1'],
+        ['Februar 2026', '40,0 m³', '30,0 m³', '+33 %', '0,40 m³/m²', '0'],
+        ['März 2026', 'Lücke', '30,0 m³', '', 'Lücke', '1'],
       ])
     })
+    // Per square metre of net room area (#650): a gap stays a gap, and the
+    // building without an area is named.
+    expect(rowsOf(buildingCaption)).toEqual([
+      [
+        'SchulhausSchulzentrum Am Lindenhain',
+        'Lücke',
+        '60,0 m³',
+        '',
+        '100 m²',
+        'Lücke',
+        '0,60 m³/m²',
+      ],
+    ])
+    expect(
+      screen.getAllByText(/Ohne Nettoraumfläche und deshalb in keinem Wert je m²: Sporthalle\./),
+    ).toHaveLength(2)
+    expect(screen.queryByText(/Witterungsbereinigung/)).toBeNull()
     expect(rowsOf(meterCaption)).toEqual([
       ['HZ-01 HauptzählerSchulhaus · Rest ohne Unterzähler', '25,0 m³', '40,0 m³'],
       [
@@ -402,5 +427,7 @@ describe('the consumption of the meters', () => {
     await waitFor(() => {
       expect(rowsOf(courseCaption)).toEqual([])
     })
+    // Gas follows the weather, and is shown without a correction for it.
+    expect(screen.getAllByText(/Wärme steht ohne Witterungsbereinigung/).length).toBeGreaterThan(0)
   })
 })
