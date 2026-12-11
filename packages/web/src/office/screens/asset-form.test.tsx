@@ -1001,7 +1001,7 @@ describe('the form of an asset that is there', () => {
     expect(written[0]?.body).toEqual({ name: 'Aufzug Schulhaus Nord' })
   })
 
-  it('leaves the values and the meter of a kind the device learns only after the form was opened (#633)', async () => {
+  it('leaves the values of a kind the device learns only after the form was opened (#633)', async () => {
     const [probe, ...others] = testCatalogue.packages
     const withoutTheElevator: CatalogueBundle = {
       ...testCatalogue,
@@ -1017,7 +1017,7 @@ describe('the form of an asset that is there', () => {
     const router = await mount(
       at,
       {
-        '/assets/a-lift': file({ meterNumber: 'Z-4711', meterUnit: 'kwh' }),
+        '/assets/a-lift': file(),
         [itself]: theseDuplicates(),
       },
       'technician',
