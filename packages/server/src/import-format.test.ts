@@ -8,9 +8,12 @@ import {
   assetValueProblems,
   cellValue,
   deadlineImportFields,
+  formUnits,
   kindFields,
   levelOfFloorName,
   meterImportFields,
+  meterUnits,
+  meterUnitSymbol,
   structureFields,
   type TableField,
   tableLimits,
@@ -160,6 +163,24 @@ describe('the page about the format of the tables', () => {
     ]) {
       expect(said).toContain(limit)
     }
+  })
+
+  it('names every unit of a point of a template, and for a meter reading only those it takes (#636)', () => {
+    const row = lines.find((line) => line.startsWith('| Einheit |')) ?? ''
+    const said = cells(row).at(-1) ?? ''
+    const parts =
+      /^für Messwert und Zahl: (?<all>.+); für einen Zählerstand nur (?<meter>.+)$/.exec(said)
+        ?.groups ?? {}
+    const signs = (list = '') => list.split(/, | oder /).map((sign) => sign.trim())
+
+    expect(signs(parts['all']).sort()).toEqual(
+      Object.values(formUnits)
+        .map((unit) => unit.sign)
+        .sort(),
+    )
+    expect(signs(parts['meter']).sort()).toEqual(
+      meterUnits.map((unit) => meterUnitSymbol[unit]).sort(),
+    )
   })
 
   it('names floors the import reads a level from, and two it reads none from', () => {
