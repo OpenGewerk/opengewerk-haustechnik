@@ -35,6 +35,8 @@ import {
   mailSettings,
   memberAllAreas,
   memberAreas,
+  memberLimitAssetKinds,
+  memberLimitProperties,
   memberships,
   meterOutliers,
   pushOptOuts,
@@ -267,7 +269,25 @@ function mayIn(right: Right, area: SQL): SQL {
        where ${tenantRoles.tenantId} = ${memberships.tenantId}
          and ${tenantRoles.key} = any(${memberships.roles})
          and ${right} = any(${tenantRoles.rights}))
-    and ${seesArea(area)}`
+    and ${seesArea(area)}
+    and ${withoutLimits()}`
+}
+
+/**
+ * Whether a membership is limited to properties or kinds of assets by nothing
+ * (#339): a limited access is told of nothing by its rights, whatever role it
+ * holds besides, for the occasions know nothing of its limits. Its own reports
+ * and what is given to it by name reach it as before.
+ */
+function withoutLimits(): SQL {
+  return sql`not exists (
+      select 1 from ${memberLimitProperties}
+       where ${memberLimitProperties.tenantId} = ${memberships.tenantId}
+         and ${memberLimitProperties.userId} = ${memberships.userId})
+    and not exists (
+      select 1 from ${memberLimitAssetKinds}
+       where ${memberLimitAssetKinds.tenantId} = ${memberships.tenantId}
+         and ${memberLimitAssetKinds.userId} = ${memberships.userId})`
 }
 
 /**

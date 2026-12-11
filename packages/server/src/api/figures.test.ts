@@ -592,11 +592,16 @@ describe('the figures over time', () => {
         .expect(201)
     ).body.id as string
 
-    // 100 m² of net room area at the first building, none at the second.
+    // 100 m² of net room area at the first building, nought at the second, which is none.
     await http()
       .patch(`/buildings/${building}`)
       .set(testIdentityHeader, by('u-lead'))
       .send({ netAreaCenti: 10_000 })
+      .expect(200)
+    await http()
+      .patch(`/buildings/${other}`)
+      .set(testIdentityHeader, by('u-lead'))
+      .send({ netAreaCenti: 0 })
       .expect(200)
 
     const main = await meterIn(building, 'HZ-11')

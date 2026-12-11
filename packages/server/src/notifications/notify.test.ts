@@ -1195,6 +1195,27 @@ describe('an outlier at a meter (#651)', () => {
     expect(await newMeterOutliers(database, operator, new Date())).toEqual([])
   })
 
+  it('is told to no access with limits, whatever role it holds besides', async () => {
+    const found = await anOutlier('2026-12-01')
+
+    // An Objektleitung of the north limited to another property, as an access
+    // from before limits were for a Prüfer alone could be.
+    await admin.query(
+      'insert into member_limit_properties (tenant_id, user_id, property_id) values ($1, $2, $3)',
+      [operator, 'u-site', southern],
+    )
+
+    try {
+      expect(
+        (await newMeterOutliers(database, operator, new Date()))
+          .filter((each) => each.meterOutlierId === found)
+          .map((each) => each.userId),
+      ).toEqual(['u-lead'])
+    } finally {
+      await admin.query("delete from member_limit_properties where user_id = 'u-site'")
+    }
+  })
+
   it('is told to nobody who switched it off, and no more once withdrawn', async () => {
     const withdrawn = await anOutlier('2026-11-01')
 

@@ -154,7 +154,12 @@ export async function consumptionFigures(
   // The consumption per square metre counts the buildings with a net room
   // area and only their consumption (#650): a building without one counts in
   // none, and the page names it.
-  const areaOf = (buildingId: string) => nameOf.get(buildingId)?.netAreaCenti ?? null
+  // A net room area of nought is none: no figure per square metre rests on it.
+  const areaOf = (buildingId: string) => {
+    const area = nameOf.get(buildingId)?.netAreaCenti ?? null
+
+    return area !== null && area > 0 ? area : null
+  }
   const withArea = shown.filter((point) => areaOf(point.held.asset.buildingId) !== null)
   // A measuring point measures in a period once it has a reading before the
   // last key date of it: before that it counted nothing, which per square

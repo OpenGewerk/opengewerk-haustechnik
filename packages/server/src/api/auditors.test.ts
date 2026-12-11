@@ -858,7 +858,25 @@ describe('the limits of an access', () => {
           .send({ roles: ['technician'], additions: { all: true, areaIds: [], limits } })
           .expect(400)
       ).body.message,
-    ).toBe('Auf Liegenschaften oder Anlagenarten beschränkt wird nur ein Zugang als Prüfer.')
+    ).toBe(
+      'Auf Liegenschaften oder Anlagenarten beschränkt wird nur ein Zugang, der allein Prüfer ist.',
+    )
+    // Nor one that is a Prüfer and holds another role besides (#651).
+    expect(
+      (
+        await http()
+          .patch('/staff/u-tech')
+          .set(testIdentityHeader, by('u-lead'))
+          .send({
+            roles: ['auditor', 'site_management'],
+            lastDay: addDays(today, 30),
+            additions: { all: true, areaIds: [], limits },
+          })
+          .expect(400)
+      ).body.message,
+    ).toBe(
+      'Auf Liegenschaften oder Anlagenarten beschränkt wird nur ein Zugang, der allein Prüfer ist.',
+    )
     await http()
       .post('/staff')
       .set(testIdentityHeader, by('u-lead'))

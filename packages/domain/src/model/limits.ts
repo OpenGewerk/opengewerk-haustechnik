@@ -58,7 +58,8 @@ export const limitWords = {
   everyProperty: 'Alle Liegenschaften seiner Bereiche',
   namedProperties: 'Genannte Liegenschaften',
   everyKind: 'Ohne Anlagenart sieht der Prüfer alle.',
-  onlyAuditors: 'Auf Liegenschaften oder Anlagenarten beschränkt wird nur ein Zugang als Prüfer.',
+  onlyAuditors:
+    'Auf Liegenschaften oder Anlagenarten beschränkt wird nur ein Zugang, der allein Prüfer ist.',
   unknownKind: 'Diese Anlagenart gibt es nicht.',
   unknownProperty: 'Diese Liegenschaft gibt es nicht in den Bereichen des Zugangs.',
   tooMany: `Höchstens ${String(limitsMaxLength)} Liegenschaften und ebenso viele Anlagenarten.`,
@@ -67,6 +68,18 @@ export const limitWords = {
 /** Whether one of these roles is limited by what the access names. */
 export function isLimited(roles: readonly string[]): boolean {
   return roles.some((role) => (limitedRoles as readonly string[]).includes(role))
+}
+
+/**
+ * Whether these roles are limited and nothing else: a Prüfer von außen holds
+ * a reading access and sees nothing beyond it (section 4.3 of the concept). A
+ * role besides would bring rights the limits do not follow, such as being told
+ * of what lies outside them.
+ */
+export function isOnlyLimited(roles: readonly string[]): boolean {
+  return (
+    roles.length > 0 && roles.every((role) => (limitedRoles as readonly string[]).includes(role))
+  )
 }
 
 /** Whether these limits name anything at all. */
@@ -78,7 +91,7 @@ const kindKey = /^[a-z0-9_]+\.[a-z0-9_]+$/
 
 /** What is wrong with these limits for an access with these roles, or null. */
 export function limitsProblem(roles: readonly string[], limits: MemberLimits): string | null {
-  if (limitsSomething(limits) && !isLimited(roles)) {
+  if (limitsSomething(limits) && !isOnlyLimited(roles)) {
     return limitWords.onlyAuditors
   }
 

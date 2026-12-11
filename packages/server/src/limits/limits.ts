@@ -4,6 +4,7 @@ import {
   type InvitationId,
   type InvitationLimits,
   isLimited,
+  isOnlyLimited,
   limitsProblem,
   limitWords,
   type MemberLimits,
@@ -161,7 +162,7 @@ export async function joinLimits(
 
   // A membership that existed before keeps no limit it had, and one whose
   // roles are not limited holds none.
-  await setMemberLimits(tx, tenantId, userId, isLimited(membership.roles) ? limits : noLimits)
+  await setMemberLimits(tx, tenantId, userId, isOnlyLimited(membership.roles) ? limits : noLimits)
 }
 
 /**
@@ -186,7 +187,9 @@ export async function changeLimits(
     return
   }
 
-  if (!isLimited(membership.roles)) {
+  // A role besides the limited one takes the limits away: limits are for an
+  // access that is limited and nothing else.
+  if (!isOnlyLimited(membership.roles)) {
     await setMemberLimits(tx, membership.tenantId, membership.userId, noLimits)
   }
 }
