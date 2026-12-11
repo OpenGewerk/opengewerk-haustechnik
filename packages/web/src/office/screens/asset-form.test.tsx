@@ -944,6 +944,27 @@ describe('the form of an asset that is there', () => {
     expect(written[0]?.body).toEqual({ name: 'Aufzug Schulhaus Nord' })
   })
 
+  it('takes a meter its kind no longer has out with the next change, as before (#633)', async () => {
+    const router = await mount(at, {
+      '/assets/a-lift': file({ meterNumber: 'Z-4711', meterUnit: 'kwh' }),
+      [itself]: theseDuplicates(),
+    })
+
+    await untilTheKindsAreThere()
+    answerToWrite = answering({ id: 'a-lift' })
+    type('Bezeichnung', 'Aufzug Schulhaus Nord')
+    press('Speichern')
+
+    await waitFor(() => {
+      expect(router.state.location.pathname).toBe('/anlagen/a-lift')
+    })
+    expect(written[0]?.body).toEqual({
+      name: 'Aufzug Schulhaus Nord',
+      meterNumber: null,
+      meterUnit: null,
+    })
+  })
+
   it('writes nothing when nothing was changed, even with a value of a field its kind no longer has (#633)', async () => {
     const router = await mount(at, {
       '/assets/a-lift': file({ values: { firefighters_lift: true, stops: 4, retired_field: 7 } }),

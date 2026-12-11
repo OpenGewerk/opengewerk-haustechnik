@@ -319,10 +319,14 @@ function AssetForm({
   // changed here and leaves what somebody else changed meanwhile (#633,
   // opengewerk/opengewerk#1057).
   const [opened] = useState<Typed>(typed)
-  // The values the asset held when the form was opened, as it held them. The
-  // file may be read again while the form is open, and what came then is
-  // what somebody else changed.
-  const [openedValues] = useState(asset?.values)
+  // The values and the meter the asset held when the form was opened, as it
+  // held them. The file may be read again while the form is open, and what
+  // came then is what somebody else changed.
+  const [held] = useState<Readonly<Record<string, unknown>> | undefined>(() =>
+    asset
+      ? { values: asset.values, meterNumber: asset.meterNumber, meterUnit: asset.meterUnit }
+      : undefined,
+  )
   const [problems, setProblems] = useState<Readonly<Record<string, string>>>({})
   const [trouble, setTrouble] = useState<string | null>(null)
   const [working, setWorking] = useState(false)
@@ -464,9 +468,10 @@ function AssetForm({
   /**
    * Of what the form says, what differs from what it said when it was opened.
    * The values of the kind are one field, as in the exchange. A change that
-   * writes something takes the values along where the asset held one of a
-   * field its kind no longer has, as it always went; the server holds the
-   * values after the change against the kind and would refuse it otherwise.
+   * writes something takes the values and the meter along where the asset
+   * held what its kind no longer has, a value of a field or a meter, as they
+   * always went; the server holds them after the change against the kind and
+   * would refuse it otherwise.
    */
   const changedHere = (values: ReturnType<typeof wanted>) => {
     const before: Readonly<Record<string, unknown>> = wanted(opened)
@@ -476,13 +481,14 @@ function AssetForm({
       ),
     )
 
-    if (
-      Object.keys(changes).length > 0 &&
-      values.values !== undefined &&
-      openedValues !== undefined &&
-      canonical(values.values) !== canonical(openedValues)
-    ) {
-      changes['values'] = values.values
+    if (Object.keys(changes).length > 0 && held !== undefined) {
+      const said: Readonly<Record<string, unknown>> = values
+
+      for (const field of ['values', 'meterNumber', 'meterUnit']) {
+        if (said[field] !== undefined && canonical(said[field]) !== canonical(held[field])) {
+          changes[field] = said[field]
+        }
+      }
     }
 
     return changes
@@ -518,7 +524,7 @@ function AssetForm({
       const changed =
         !editing ||
         duplicateFields.some(
-          (field) => duplicateKey(question[field]) !== duplicateKey(asset[field]),
+          (field) => duplicateKey(question[field]) !== duplicateKey(opened[field]),
         )
 
       if (!decided && changed && asks(question)) {
