@@ -1,6 +1,13 @@
+import { AnsweredForAnotherAccount, request } from '@opengewerk/platform-web/sync'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import { askAt, makeAt } from './made-at.js'
+
+vi.mock('@opengewerk/platform-web/sync', async (original) => {
+  const sync = await original<typeof import('@opengewerk/platform-web/sync')>()
+
+  return { ...sync, request: vi.fn(sync.request) }
+})
 
 /**
  * A record made at its route (ADR 0006, point 6), and what a route is asked
@@ -84,6 +91,19 @@ describe('a record made at its route', () => {
       outcome: 'refused',
       reason: 'online_only',
       fields: [],
+    })
+    expect(log).toEqual([])
+  })
+
+  it('says that the answer was for the account before, where another took the page over (#673)', async () => {
+    vi.mocked(request).mockRejectedValueOnce(new AnsweredForAnotherAccount())
+    const { client, log } = exchanging()
+
+    expect(await makeAt(client, '/properties', {})).toEqual({
+      outcome: 'refused',
+      reason: 'online_only',
+      fields: [],
+      message: new AnsweredForAnotherAccount().message,
     })
     expect(log).toEqual([])
   })

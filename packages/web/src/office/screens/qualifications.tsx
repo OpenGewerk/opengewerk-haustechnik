@@ -43,6 +43,7 @@ import {
   sendCertificate,
 } from '../qualification-addresses.js'
 import { dutyColleaguesQuery } from './duty.js'
+import { saysWhy } from '../../app/says-why.js'
 
 /**
  * "Qualifikationen" (#337, 4.3 of the concept), as the boards of that name
@@ -386,7 +387,7 @@ export function QualificationDialog({
       await queries.invalidateQueries({ queryKey: qualificationKey })
       onClose()
     } catch (error) {
-      setTrouble(error instanceof RequestRefused ? error.message : qualificationWords.noConnection)
+      setTrouble(saysWhy(error) ? error.message : qualificationWords.noConnection)
     } finally {
       setWorking(false)
     }
@@ -553,9 +554,7 @@ export function QualificationDialog({
               onClose()
             } catch (error) {
               setRemoving(false)
-              setTrouble(
-                error instanceof RequestRefused ? error.message : qualificationWords.noConnection,
-              )
+              setTrouble(saysWhy(error) ? error.message : qualificationWords.noConnection)
             }
           }}
         >
@@ -603,7 +602,7 @@ function KindsDialog({
       setLabel('')
       await queries.invalidateQueries({ queryKey: qualificationKey })
     } catch (error) {
-      setTrouble(error instanceof RequestRefused ? error.message : qualificationWords.noConnection)
+      setTrouble(saysWhy(error) ? error.message : qualificationWords.noConnection)
     } finally {
       setWorking(false)
     }
@@ -618,7 +617,7 @@ function KindsDialog({
       })
       await queries.invalidateQueries({ queryKey: qualificationKey })
     } catch (error) {
-      setTrouble(error instanceof RequestRefused ? error.message : qualificationWords.noConnection)
+      setTrouble(saysWhy(error) ? error.message : qualificationWords.noConnection)
     }
   }
 

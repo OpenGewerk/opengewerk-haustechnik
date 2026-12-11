@@ -13,6 +13,7 @@ import { Download, FileText } from 'lucide-react'
 import { useState } from 'react'
 
 import { fetchPdf, fileTrouble, savePdf } from '../../app/prints.js'
+import { saysWhy } from '../../app/says-why.js'
 import { PrivacyDocumentsPanels } from './privacy-documents.js'
 import { SubjectAccessPanel } from './subject-access.js'
 
@@ -90,7 +91,7 @@ function DescriptionPanel({ read }: { readonly read: ProcessingDescriptions }) {
       await queries.invalidateQueries({ queryKey: descriptionsKey })
       setMade(true)
     } catch (error) {
-      setTrouble(error instanceof RequestRefused ? error.message : processingScreenWords.offline)
+      setTrouble(saysWhy(error) ? error.message : processingScreenWords.offline)
     } finally {
       setWorking(false)
     }

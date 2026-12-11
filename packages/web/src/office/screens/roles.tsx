@@ -29,6 +29,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { Link, useNavigate, useParams, useSearch } from '@tanstack/react-router'
 import { Check, Info, Lock, Pencil, Plus, X } from 'lucide-react'
 import { useState } from 'react'
+import { saysWhy } from '../../app/says-why.js'
 
 /**
  * "Einstellungen", "Rollen" (section 7 of the concept, #346, the boards
@@ -302,7 +303,7 @@ export function RolesScreen() {
           request(`/roles/${encodeURIComponent(removing.key)}`, { method: 'DELETE' })
             .then(changed)
             .catch((error: unknown) => {
-              setTrouble(error instanceof RequestRefused ? error.message : roleFormWords.offline)
+              setTrouble(saysWhy(error) ? error.message : roleFormWords.offline)
             })
             .finally(() => {
               setBusy(false)
@@ -475,7 +476,7 @@ function RoleForm({
         void navigate({ to: rolePlaces.role(saved.key) })
       })
       .catch((error: unknown) => {
-        setTrouble(error instanceof RequestRefused ? error.message : roleFormWords.offline)
+        setTrouble(saysWhy(error) ? error.message : roleFormWords.offline)
       })
       .finally(() => {
         setBusy(false)
@@ -495,7 +496,7 @@ function RoleForm({
         void navigate({ to: rolePlaces.list })
       })
       .catch((error: unknown) => {
-        setTrouble(error instanceof RequestRefused ? error.message : roleFormWords.offline)
+        setTrouble(saysWhy(error) ? error.message : roleFormWords.offline)
       })
       .finally(() => {
         setBusy(false)

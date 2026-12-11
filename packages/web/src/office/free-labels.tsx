@@ -2,10 +2,11 @@ import type { BlockedPrint, FreeLabels, FreePrint } from '@opengewerk/haustechni
 import { Button, Confirm, Panel } from '@opengewerk/platform-web'
 import { date } from '@opengewerk/platform-web/format'
 import { useRight } from '@opengewerk/platform-web/session'
-import { request, RequestRefused } from '@opengewerk/platform-web/sync'
+import { request } from '@opengewerk/platform-web/sync'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { ChevronDown, ChevronRight } from 'lucide-react'
 import { useState } from 'react'
+import { saysWhy } from '../app/says-why.js'
 
 /** What the card says, in the words of the board "Liegenschaft mit freien Etiketten vom Bogen" (#170). */
 export const freeLabelWords = {
@@ -150,7 +151,7 @@ export function FreeLabelsCard({ propertyId }: { readonly propertyId: string }) 
       await request<BlockedPrint>(path, { method: 'POST', body: JSON.stringify({}) })
       await queries.invalidateQueries({ queryKey: ['free-labels', propertyId] })
     } catch (error) {
-      setTrouble(error instanceof RequestRefused ? error.message : freeLabelWords.offline)
+      setTrouble(saysWhy(error) ? error.message : freeLabelWords.offline)
     } finally {
       setBusy(false)
       setAsking(null)

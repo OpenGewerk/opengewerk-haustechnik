@@ -23,7 +23,7 @@ import {
   TextArea,
 } from '@opengewerk/platform-web'
 import { today } from '@opengewerk/platform-web/format'
-import { request, RequestRefused } from '@opengewerk/platform-web/sync'
+import { request } from '@opengewerk/platform-web/sync'
 import { useQueryClient } from '@tanstack/react-query'
 import { Check } from 'lucide-react'
 import { type ReactNode, useMemo, useState } from 'react'
@@ -37,6 +37,7 @@ import {
   type OwnKindView,
 } from './own-kind-addresses.js'
 import { Segmented } from './segmented.js'
+import { saysWhy } from '../app/says-why.js'
 
 /**
  * The dialogs of the asset kinds and fields of the operator's own (#62, the
@@ -90,7 +91,7 @@ export function useOwnKindRoute(onDone: () => void) {
 
       return answer
     } catch (error) {
-      setTrouble(error instanceof RequestRefused ? error.message : ownKindWords.noConnection)
+      setTrouble(saysWhy(error) ? error.message : ownKindWords.noConnection)
 
       return undefined
     } finally {

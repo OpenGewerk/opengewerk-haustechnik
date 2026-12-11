@@ -20,13 +20,14 @@ import {
 import { date, today } from '@opengewerk/platform-web/format'
 import { NoteBox, SettingsText } from '@opengewerk/platform-web/office'
 import { staff, type StaffEntry, staffRoles, useRight } from '@opengewerk/platform-web/session'
-import { request, RequestRefused } from '@opengewerk/platform-web/sync'
+import { request } from '@opengewerk/platform-web/sync'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Check, Plus } from 'lucide-react'
 import { useState } from 'react'
 
 import { areasQuery } from '../session/areas.js'
 import { memberAreasQuery } from './staff-areas.js'
+import { saysWhy } from '../app/says-why.js'
 
 /**
  * The substitutions of a tenant (section 2.8 of the concept), as the card
@@ -65,7 +66,7 @@ export const substitutionWords = {
 const choose = { value: '', label: 'Bitte wählen' } as const
 
 function saidWhy(error: unknown, fallback: string): string {
-  return error instanceof RequestRefused ? error.message : fallback
+  return saysWhy(error) ? error.message : fallback
 }
 
 /** The days of a substitution as a person reads them: one day, or from a day to a day. */

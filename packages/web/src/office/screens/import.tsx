@@ -16,6 +16,7 @@ import { useState } from 'react'
 
 import { importReadings } from '../import-addresses.js'
 import { officePlaces } from '../place-addresses.js'
+import { saysWhy } from '../../app/says-why.js'
 
 export const importPageWords = {
   title: (day: string) => `Import vom ${day}`,
@@ -102,7 +103,7 @@ export function ImportScreen() {
   if (page.data === undefined) {
     return (
       <Shown>
-        {page.error instanceof RequestRefused
+        {saysWhy(page.error)
           ? page.error.message
           : page.isError
             ? importPageWords.failed

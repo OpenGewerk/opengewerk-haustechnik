@@ -29,7 +29,7 @@ import {
 import { date, today } from '@opengewerk/platform-web/format'
 import { Empty, PageHead, Screen, useTableExport } from '@opengewerk/platform-web/office'
 import { useRight } from '@opengewerk/platform-web/session'
-import { maybeText, request, RequestRefused, text, useRecords } from '@opengewerk/platform-web/sync'
+import { maybeText, request, text, useRecords } from '@opengewerk/platform-web/sync'
 import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Link, useNavigate, useSearch } from '@tanstack/react-router'
 import {
@@ -59,6 +59,7 @@ import {
 } from '../round-template-addresses.js'
 import { CloseRoundDialog, roundDate } from './round.js'
 import { calendarOf, nameOf, performersQuery, roundPeopleQuery, walkerOf } from './round-plans.js'
+import { saysWhy } from '../../app/says-why.js'
 
 /**
  * "Rundgänge", `rundgaenge()` of the boards (section 4.5 of the concept,
@@ -253,7 +254,7 @@ export function RoundWeekScreen() {
       setSaid(weekWords.handedOut(answer.handedOut, answer.kept))
       await queries.invalidateQueries({ queryKey: ['rounds'] })
     } catch (error) {
-      setSaid(error instanceof RequestRefused ? error.message : weekWords.failed)
+      setSaid(saysWhy(error) ? error.message : weekWords.failed)
     } finally {
       setWorking(false)
     }
@@ -684,7 +685,7 @@ function HandOutDialog({
       })
       await onDone()
     } catch (error) {
-      setTrouble(error instanceof RequestRefused ? error.message : weekWords.failed)
+      setTrouble(saysWhy(error) ? error.message : weekWords.failed)
     } finally {
       setWorking(false)
     }

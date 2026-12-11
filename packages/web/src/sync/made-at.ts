@@ -3,10 +3,10 @@ import {
   type EditResult,
   isUnauthenticated,
   request,
-  RequestRefused,
 } from '@opengewerk/platform-web/sync'
 
 import type { SyncClient } from './client.js'
+import { saysWhy } from '../app/says-why.js'
 
 /**
  * What the route that owns a record is asked with a connection, now, where
@@ -38,9 +38,10 @@ async function atRoute(
       void client.synchronise()
     }
 
-    // A refusal is an answer and brings its own sentence. Anything else is
-    // no answer at all: nobody was reached.
-    return error instanceof RequestRefused
+    // A refusal is an answer and brings its own sentence, as does an answer
+    // that came after another account took the page over (#673). Anything
+    // else is no answer at all: nobody was reached.
+    return saysWhy(error)
       ? { outcome: 'refused', reason: 'online_only', fields: [], message: error.message }
       : { outcome: 'refused', reason: 'online_only', fields: [] }
   }

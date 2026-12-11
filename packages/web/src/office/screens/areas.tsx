@@ -34,6 +34,7 @@ import { type ReactNode, useState } from 'react'
 
 import { areasQuery } from '../../session/areas.js'
 import { memberAreasQuery } from '../staff-areas.js'
+import { saysWhy } from '../../app/says-why.js'
 
 /**
  * "Bereiche" among the settings (section 2.8 of the concept, the boards
@@ -127,7 +128,7 @@ const namedInTheTable = 5
 const namedInTheQuestion = 3
 
 function saidWhy(error: unknown, fallback: string): string {
-  return error instanceof RequestRefused ? error.message : fallback
+  return saysWhy(error) ? error.message : fallback
 }
 
 // "7 Liegenschaften, 12 Gebäude" under the name of an area: said in `domain`,

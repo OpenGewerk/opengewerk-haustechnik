@@ -16,6 +16,7 @@ import { Download, FileText, Pencil } from 'lucide-react'
 import { useState } from 'react'
 
 import { fetchPdf, fileTrouble, savePdf } from '../../app/prints.js'
+import { saysWhy } from '../../app/says-why.js'
 import { processingScreenWords } from './processing-descriptions.js'
 
 /** What each card says over its facts (#358), in the words of the board "Datenschutz". */
@@ -97,7 +98,7 @@ function DocumentPanel({ read }: { readonly read: PrivacyDocuments['kinds'][numb
       await queries.invalidateQueries({ queryKey: privacyDocumentsKey })
       setMade(true)
     } catch (error) {
-      setTrouble(error instanceof RequestRefused ? error.message : processingScreenWords.offline)
+      setTrouble(saysWhy(error) ? error.message : processingScreenWords.offline)
     } finally {
       setWorking(false)
     }
