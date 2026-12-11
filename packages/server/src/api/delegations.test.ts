@@ -306,6 +306,43 @@ describe('a delegation of duties', () => {
     )
   })
 
+  it('changes the terms a change names and keeps every other one as it stands (#683)', async () => {
+    const made = await written()
+
+    // Two dialogs open on the same draft: one changes the tasks, the other the end.
+    await http()
+      .patch(`/delegations/${made.id}`)
+      .set(testIdentityHeader, by('u-lead'))
+      .send({ tasks: 'Organisation aller Prüfungen im Bereich.' })
+      .expect(200)
+
+    const after = (
+      await http()
+        .patch(`/delegations/${made.id}`)
+        .set(testIdentityHeader, by('u-lead'))
+        .send({ endsOn: addDays(today, 180) })
+        .expect(200)
+    ).body as DelegationReading
+
+    expect([after.tasks, after.endsOn, after.powers, after.delegateUserId]).toEqual([
+      'Organisation aller Prüfungen im Bereich.',
+      addDays(today, 180),
+      'Weisungsbefugnis gegenüber der Haustechnik im Bereich.',
+      'u-duties',
+    ])
+    // The terms are checked as a whole: an end before the start it holds is refused.
+    await http()
+      .patch(`/delegations/${made.id}`)
+      .set(testIdentityHeader, by('u-lead'))
+      .send({ endsOn: addDays(today, -1) })
+      .expect(400)
+    await http()
+      .patch(`/delegations/${made.id}`)
+      .set(testIdentityHeader, by('u-lead'))
+      .send([{ tasks: 'Etwas anderes.' }])
+      .expect(400)
+  })
+
   it('holds once both have signed, and from the first signature on changes in no way, also not in the database', async () => {
     const made = await written()
 

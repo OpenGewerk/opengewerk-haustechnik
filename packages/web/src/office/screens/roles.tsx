@@ -30,6 +30,7 @@ import { Link, useNavigate, useParams, useSearch } from '@tanstack/react-router'
 import { Check, Info, Lock, Pencil, Plus, X } from 'lucide-react'
 import { useState } from 'react'
 import { saysWhy } from '../../app/says-why.js'
+import { changedFields } from '../../app/changed-fields.js'
 
 /**
  * "Einstellungen", "Rollen" (section 7 of the concept, #346, the boards
@@ -450,18 +451,39 @@ function RoleForm({
   const [problems, setProblems] = useState<Readonly<Record<string, string>>>({})
   const [removing, setRemoving] = useState(false)
   const held = withImplied(chosen)
+  // The role as the form opened with it: what it sends is what differs (#683). The
+  // rights compare as a set, in one order, whatever order they were ticked in.
+  const [opened] = useState(() =>
+    role === null
+      ? {}
+      : {
+          label: role.label.trim(),
+          rights: [...withImplied(offeredHeld(role))].sort(),
+          secondFactor: role.secondFactor,
+        },
+  )
 
   const toggle = (right: Right, on: boolean) => {
     setChosen((before) => (on ? [...before, right] : before.filter((each) => each !== right)))
   }
 
   const send = () => {
-    const body = { label: label.trim(), rights: held, secondFactor }
-    const found = ownRoleProblems(body)
+    const values = { label: label.trim(), rights: held, secondFactor }
+    const found = ownRoleProblems(values)
 
     setProblems(found)
 
     if (Object.keys(found).length > 0) {
+      return
+    }
+
+    const body =
+      role === null ? values : changedFields({ ...values, rights: [...held].sort() }, opened)
+
+    // Nothing changed is nothing to ask the server for: back to the role.
+    if (role !== null && Object.keys(body).length === 0) {
+      void navigate({ to: rolePlaces.role(role.key) })
+
       return
     }
 

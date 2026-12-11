@@ -112,6 +112,38 @@ function termsFrom(body: unknown): Readonly<Record<string, unknown>> {
 }
 
 /**
+ * The terms a change of a draft names, over the ones the draft holds (#683): a
+ * term the body leaves out stays as it is, so that a dialog sends only what
+ * was changed in it and a term somebody else changed meanwhile keeps their
+ * value. The terms as a whole are checked after, as at the start.
+ */
+function changedTermsFrom(body: unknown, held: HeldDelegation): Readonly<Record<string, unknown>> {
+  if (typeof body !== 'object' || body === null || Array.isArray(body)) {
+    throw new BadRequestException('Erwartet werden die Bedingungen einer Vertretung.')
+  }
+
+  const given = body as Readonly<Record<string, unknown>>
+  const { delegation } = held
+  const kept: Readonly<Record<string, unknown>> = {
+    delegateUserId: delegation.delegateUserId,
+    areaIds: held.areaIds,
+    scope: delegation.scope,
+    packages: delegation.packages,
+    costGroups: delegation.costGroups,
+    tasks: delegation.tasks,
+    powers: delegation.powers,
+    startsOn: delegation.startsOn,
+    endsOn: delegation.endsOn,
+  }
+
+  return termsFrom(
+    Object.fromEntries(
+      Object.entries(kept).map(([term, value]) => [term, term in given ? given[term] : value]),
+    ),
+  )
+}
+
+/**
  * The delegations of the operator's duties (#336, section 4.3 of the
  * concept): written, signed for the operator and revoked by whoever may
  * delegate, which is the Leitung; read and signed by the person a
@@ -292,14 +324,14 @@ export class DelegationsController {
     @Param('id') id: string,
     @Body() body: unknown,
   ): Promise<DelegationReading> {
-    const given = termsFrom(body)
-
-    refuse(delegationProblems(given))
-
-    const terms = delegationTermsOf(given)
-
     await this.database.forTenant(identity, async (tx) => {
       const held = await this.draftOf(tx, id)
+      const given = changedTermsFrom(body, held)
+
+      refuse(delegationProblems(given))
+
+      const terms = delegationTermsOf(given)
+
       await checkAreas(tx, terms.areaIds)
 
       const delegateName = await this.delegateNamed(

@@ -38,6 +38,7 @@ import {
 } from './own-kind-addresses.js'
 import { Segmented } from './segmented.js'
 import { saysWhy } from '../app/says-why.js'
+import { changedFields } from '../app/changed-fields.js'
 
 /**
  * The dialogs of the asset kinds and fields of the operator's own (#62, the
@@ -159,6 +160,10 @@ export function OwnKindDialog({
   const [costGroup, setCostGroup] = useState(kind?.costGroup ?? '')
   const [problems, setProblems] = useState<Readonly<Record<string, string>>>({})
   const { working, trouble, run } = useOwnKindRoute(onClose)
+  // The kind as the dialog opened with it: what it sends is what differs (#683).
+  const [opened] = useState(() =>
+    kind === undefined ? {} : { label: kind.label.trim(), costGroup: kind.costGroup },
+  )
 
   function send() {
     const values = { label: label.trim(), costGroup }
@@ -173,11 +178,20 @@ export function OwnKindDialog({
       return
     }
 
+    const changes = changedFields(values, opened)
+
+    // Nothing changed is nothing to ask the server for.
+    if (kind?.id != null && Object.keys(changes).length === 0) {
+      onClose()
+
+      return
+    }
+
     void (async () => {
       const answer =
         kind?.id === undefined || kind.id === null
           ? await run<{ key: string }>('POST', ownKindRoutes.list, values)
-          : await run<{ key: string }>('PATCH', ownKindRoutes.kind(kind.id), values)
+          : await run<{ key: string }>('PATCH', ownKindRoutes.kind(kind.id), changes)
 
       if (answer !== undefined && kind === undefined) {
         onMade?.(answer.key)
@@ -267,6 +281,19 @@ export function OwnFieldDialog({
   const { working, trouble, run } = useOwnKindRoute(onClose)
   // A new field, or one no asset holds a value of: its sort is still open.
   const sortOpen = field === undefined || field.values === 0
+  // The field as the dialog opened with it: what it sends is what differs (#683).
+  const [opened] = useState(() =>
+    field === undefined
+      ? {}
+      : {
+          label: field.label.trim(),
+          sort: field.sort,
+          ...(field.sort === 'number' ? { unit: field.unit?.trim() || null } : {}),
+          ...(field.sort === 'choice'
+            ? { options: field.options.map((option) => option.label.trim()) }
+            : {}),
+        },
+  )
   const problemOf = (name: string) =>
     problems[name] === undefined ? {} : { problem: problems[name] }
 
@@ -291,12 +318,21 @@ export function OwnFieldDialog({
       return
     }
 
+    // A sort goes with its unit or its choices: one goes out with the others.
+    const changes = changedFields({ ...values, ...(sortOpen ? { sort } : {}) }, opened, [
+      ['sort', 'unit', 'options'],
+    ])
+
+    // Nothing changed is nothing to ask the server for.
+    if (field?.id != null && Object.keys(changes).length === 0) {
+      onClose()
+
+      return
+    }
+
     void (field?.id === undefined || field.id === null
       ? run('POST', ownKindRoutes.fields, { ...values, assetKind: kind, sort })
-      : run('PATCH', ownKindRoutes.field(field.id), {
-          ...values,
-          ...(sortOpen && sort !== field.sort ? { sort } : {}),
-        }))
+      : run('PATCH', ownKindRoutes.field(field.id), changes))
   }
 
   return (

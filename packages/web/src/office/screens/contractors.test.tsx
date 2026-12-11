@@ -559,3 +559,31 @@ describe('the people and documents of a contractor (#328)', () => {
     ).toEqual([{ title: 'Betriebshaftpflicht 2026', contractorId: fire.id }])
   })
 })
+
+describe('the dialog of a firm (#683)', () => {
+  it('sends only what was changed in it, the address as a whole', async () => {
+    const { written, done } = mounted('technical_management', '/fremdfirmen/c-fire')
+
+    await done
+    await untilTheRightsAreKnown()
+    await userEvent.click(await screen.findByRole('button', { name: 'Bearbeiten' }))
+
+    const dialog = within(
+      await screen.findByRole('dialog', { name: 'Brandschutz Beispiel GmbH ändern' }),
+    )
+
+    await userEvent.clear(dialog.getByLabelText(/^Ort/))
+    await userEvent.type(dialog.getByLabelText(/^Ort/), 'Ludwigshafen')
+    await userEvent.click(dialog.getByRole('button', { name: 'Speichern' }))
+
+    await waitFor(() => {
+      expect(written).toEqual([
+        {
+          method: 'PATCH',
+          path: '/contractors/c-fire',
+          body: { street: 'Industriestraße 12', postalCode: '68169', city: 'Ludwigshafen' },
+        },
+      ])
+    })
+  })
+})

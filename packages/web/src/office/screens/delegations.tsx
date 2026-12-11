@@ -68,6 +68,7 @@ import { usePdf } from '../pdf-button.js'
 import { assetKindChoices } from '../register-filter.js'
 import { dutyColleaguesQuery } from './duty.js'
 import { saysWhy } from '../../app/says-why.js'
+import { changedFields } from '../../app/changed-fields.js'
 
 /**
  * The delegations of the operator's duties in the office (#336, 4.3 of the
@@ -399,6 +400,23 @@ export function DelegationDialog({
   const [problems, setProblems] = useState<Readonly<Record<string, string>>>({})
   const [trouble, setTrouble] = useState<string | null>(null)
   const [working, setWorking] = useState(false)
+  // The draft as the dialog opened with it: what it sends is what differs (#683). Lists
+  // compare as sets, in one order, whatever order they were ticked in.
+  const [opened] = useState(() =>
+    delegation === undefined
+      ? {}
+      : {
+          delegateUserId: delegation.delegateUserId,
+          areaIds: delegation.areas.map((area) => area.id).sort(),
+          scope: delegation.scope,
+          packages: delegation.scope === 'packages' ? [...delegation.packages].sort() : [],
+          costGroups: delegation.scope === 'cost_groups' ? [...delegation.costGroups].sort() : [],
+          tasks: delegation.tasks.trim(),
+          powers: delegation.powers.trim(),
+          startsOn: delegation.startsOn,
+          endsOn: delegation.endsOn,
+        },
+  )
   const problemOf = (field: string) =>
     problems[field] === undefined ? {} : { problem: problems[field] }
   const people = (colleagues.data ?? [])
@@ -411,10 +429,10 @@ export function DelegationDialog({
   async function send() {
     const values = {
       delegateUserId,
-      areaIds,
+      areaIds: [...areaIds].sort(),
       scope,
-      packages: scope === 'packages' ? packages : [],
-      costGroups: scope === 'cost_groups' ? costGroups : [],
+      packages: scope === 'packages' ? [...packages].sort() : [],
+      costGroups: scope === 'cost_groups' ? [...costGroups].sort() : [],
       tasks: tasks.trim(),
       powers: powers.trim(),
       startsOn,
@@ -429,6 +447,24 @@ export function DelegationDialog({
       return
     }
 
+    // Who it goes to with the areas, what it covers, and from when to when: each goes
+    // out as one.
+    const changes =
+      delegation === undefined
+        ? values
+        : changedFields(values, opened, [
+            ['delegateUserId', 'areaIds'],
+            ['scope', 'packages', 'costGroups'],
+            ['startsOn', 'endsOn'],
+          ])
+
+    // Nothing changed is nothing to ask the server for.
+    if (delegation !== undefined && Object.keys(changes).length === 0) {
+      onClose()
+
+      return
+    }
+
     setWorking(true)
 
     try {
@@ -436,7 +472,7 @@ export function DelegationDialog({
         delegation === undefined
           ? '/delegations'
           : `/delegations/${encodeURIComponent(delegation.id)}`,
-        { method: delegation === undefined ? 'POST' : 'PATCH', body: JSON.stringify(values) },
+        { method: delegation === undefined ? 'POST' : 'PATCH', body: JSON.stringify(changes) },
       )
 
       await queries.invalidateQueries({ queryKey: delegationKey })

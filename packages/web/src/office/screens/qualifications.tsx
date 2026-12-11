@@ -44,6 +44,7 @@ import {
 } from '../qualification-addresses.js'
 import { dutyColleaguesQuery } from './duty.js'
 import { saysWhy } from '../../app/says-why.js'
+import { changedFields } from '../../app/changed-fields.js'
 
 /**
  * "Qualifikationen" (#337, 4.3 of the concept), as the boards of that name
@@ -345,6 +346,11 @@ export function QualificationDialog({
   const [trouble, setTrouble] = useState<string | null>(null)
   const [working, setWorking] = useState(false)
   const [removing, setRemoving] = useState(false)
+  // The entry as the dialog opened with it: what it sends is what differs (#683).
+  const [opened] = useState(() => ({
+    validUntil: entry?.validUntil ?? null,
+    note: entry?.note?.trim() || null,
+  }))
   const people = (colleagues.data ?? [])
     .filter((each) => each.active)
     .sort((left, right) => byNameIn(left.name, right.name))
@@ -368,6 +374,15 @@ export function QualificationDialog({
       return
     }
 
+    const changes = changedFields({ validUntil: values.validUntil, note: values.note }, opened)
+
+    // Nothing changed and no new certificate is nothing to ask the server for.
+    if (entry !== undefined && file === null && Object.keys(changes).length === 0) {
+      onClose()
+
+      return
+    }
+
     setWorking(true)
 
     try {
@@ -378,9 +393,7 @@ export function QualificationDialog({
         {
           method: entry === undefined ? 'POST' : 'PATCH',
           body: JSON.stringify(
-            entry === undefined
-              ? { ...values, ...certificate }
-              : { validUntil: values.validUntil, note: values.note, ...certificate },
+            entry === undefined ? { ...values, ...certificate } : { ...changes, ...certificate },
           ),
         },
       )

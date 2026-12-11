@@ -254,10 +254,9 @@ describe('a role of the tenant’s own', () => {
         {
           method: 'PATCH',
           path: `/roles/${caretaker.key}`,
+          // Only what was changed in the form goes out (#683): here the rights.
           body: {
-            label: 'Hausmeisterei',
-            rights: withImplied([...caretakerRights, 'contractor.read']),
-            secondFactor: false,
+            rights: [...withImplied([...caretakerRights, 'contractor.read'])].sort(),
           },
         },
       ])
