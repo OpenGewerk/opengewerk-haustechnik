@@ -88,6 +88,7 @@ export * from './model/privacy-documents.js'
 export * from './model/processing-record.js'
 export * from './model/subject-access.js'
 export * from './model/meter-reading.js'
+export * from './model/meter-outlier.js'
 export * from './model/meter-register.js'
 export * from './model/cost-group.js'
 

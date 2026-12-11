@@ -1113,6 +1113,8 @@ export const syncFieldNames: Readonly<Record<string, string>> = {
   notedOn: 'Notiz seit',
   lockReason: 'Grund der Sperre',
   lockedOn: 'Gesperrt seit',
+  // The multiple of the mean an outlier lies above (#651), kept in the office.
+  outlierFactorTenths: 'Ausreißer ab dem Vielfachen',
   keyDate: 'Stichtag',
   // The day of the month of the key date, of the operator or of one measuring
   // point, and the confirmation of a figure that jumps (#120).

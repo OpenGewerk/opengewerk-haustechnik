@@ -285,6 +285,7 @@ export const auditVocabulary: AuditVocabulary = {
         noted_on: 'Notiz seit',
         lock_reason: 'Grund der Sperre',
         locked_on: 'Gesperrt seit',
+        outlier_factor_tenths: 'Ausreißer ab dem Vielfachen, in Zehnteln',
       },
     },
     meter_readings: {
@@ -314,6 +315,21 @@ export const auditVocabulary: AuditVocabulary = {
     meter_pauses: {
       label: 'Stilllegung',
       fields: { starts_on: 'Von', ends_on: 'Bis', reason: 'Grund' },
+    },
+    // The hint of an outlier at a measuring point (#651).
+    meter_outliers: {
+      label: 'Ausreißer',
+      fields: {
+        key_date: 'Bis zum Stichtag',
+        since: 'Seit dem Stichtag',
+        days: 'Tage',
+        milli: 'Verbrauch in Tausendsteln',
+        per_day_milli: 'Je Tag in Tausendsteln',
+        mean_per_day_milli: 'Mittel je Tag in Tausendsteln',
+        factor_tenths: 'Vielfaches in Zehnteln',
+        seen_at: 'Gesehen',
+        withdrawn_at: 'Zurückgenommen',
+      },
     },
     // The day of the month the readings of the operator are due on (#120).
     meter_settings: { label: 'Stichtag der Zähler', fields: { key_day: 'Tag des Stichtags' } },
@@ -1084,6 +1100,7 @@ export const auditVocabulary: AuditVocabulary = {
       { table: 'meter_readings', column: 'asset_id' },
       { table: 'meter_exchanges', column: 'asset_id' },
       { table: 'meter_pauses', column: 'asset_id' },
+      { table: 'meter_outliers', column: 'asset_id' },
       // A low-voltage installation with its boards (#349).
       { table: 'distribution_boards', column: 'asset_id' },
       // A PV installation with its inverters (#461).
@@ -1279,6 +1296,7 @@ export const auditVocabulary: AuditVocabulary = {
     meter_readings: ['key_date'],
     meter_exchanges: ['exchanged_on'],
     meter_pauses: ['starts_on'],
+    meter_outliers: ['key_date'],
     meter_settings: ['key_day'],
     work_order_settings: ['names_and_times'],
     fault_report_settings: ['open_by_label'],
@@ -1481,6 +1499,7 @@ export const auditValues: Readonly<
       work_order_rejected: pushOccasionWords.work_order_rejected.label,
       fault_received: pushOccasionWords.fault_received.label,
       fault_answered: pushOccasionWords.fault_answered.label,
+      meter_outlier: pushOccasionWords.meter_outlier.label,
       test: 'Probenachricht',
     },
     status: messageStatusLabel,

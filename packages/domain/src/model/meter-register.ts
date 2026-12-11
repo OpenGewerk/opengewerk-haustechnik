@@ -33,8 +33,11 @@ export const meterStateLabel: Readonly<Record<MeterState, string>> = {
   locked: 'Gesperrt',
 }
 
-/** What the list "Zähler" may be narrowed to: every measuring point, or one state for the key date. */
-export const meterListStates = ['all', 'missing', 'paused', 'locked'] as const
+/**
+ * What the list "Zähler" may be narrowed to: every measuring point, one state
+ * for the key date, or those with a hint of an outlier not yet seen (#651).
+ */
+export const meterListStates = ['all', 'missing', 'paused', 'locked', 'outlier'] as const
 
 export type MeterListState = (typeof meterListStates)[number]
 
@@ -62,6 +65,26 @@ export interface MeterEntry extends PlaceTarget {
   readonly mainMeterId: AssetId | null
   readonly lastReading: MeterFigureLine | null
   readonly state: MeterState
+  /** The newest hint of an outlier not yet seen, or none (#651). */
+  readonly outlier: MeterOutlierLine | null
+}
+
+/**
+ * The hint of an outlier at a measuring point (#651): the period up to a key
+ * date, its consumption, that per day and the mean per day of the six months
+ * before, in thousandths of the unit, and the multiple it lay above.
+ */
+export interface MeterOutlierLine {
+  readonly id: string
+  readonly keyDate: IsoDate
+  readonly since: IsoDate
+  readonly days: number
+  readonly milli: number
+  readonly perDayMilli: number
+  readonly meanPerDayMilli: number
+  readonly factor: number
+  /** The day the pass found it. */
+  readonly foundOn: IsoDate
 }
 
 /** The list "Zähler" for a key date: the measuring points and how many stand which way. */
@@ -70,6 +93,8 @@ export interface MeterList {
   readonly total: number
   readonly properties: number
   readonly counts: Readonly<Record<Exclude<MeterState, 'present'>, number>>
+  /** How many measuring points have a hint of an outlier not yet seen (#651). */
+  readonly outliers: number
   readonly meters: readonly MeterEntry[]
 }
 
@@ -125,6 +150,10 @@ export interface MeterDetails extends MeterEntry {
   readonly operatorKeyDay: number
   readonly conversionFactor: number | null
   readonly controlId: string | null
+  /** Its own multiple of the mean an outlier lies above, where it names one (#651). */
+  readonly outlierFactor: number | null
+  /** The key dates with a hint of an outlier, seen or not, that was not withdrawn. */
+  readonly outlierKeyDates: readonly IsoDate[]
   readonly mainMeter: MeterReference | null
   readonly subMeters: readonly MeterReference[]
   readonly note: { readonly text: string; readonly name: string; readonly on: IsoDate } | null

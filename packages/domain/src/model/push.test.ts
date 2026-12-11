@@ -11,7 +11,7 @@ import { isPushOccasion, pushEntries, pushOccasions, pushOccasionWords } from '.
  */
 
 describe('the occasions of push', () => {
-  it('are these seven, in the order the account lists them', () => {
+  it('are these eight, in the order the account lists them', () => {
     expect(pushOccasions).toEqual([
       'deadline_due',
       'assigned',
@@ -20,6 +20,7 @@ describe('the occasions of push', () => {
       'work_order_rejected',
       'fault_received',
       'fault_answered',
+      'meter_outlier',
     ])
   })
 
@@ -34,6 +35,7 @@ describe('the occasions of push', () => {
       'Zurückgewiesene Aufträge',
       'Eingegangene Störungen',
       'Ihre Störmeldungen',
+      'Ausreißer an Zählern',
     ])
     expect(pushOccasions.filter((occasion) => pushOccasionWords[occasion].about === '')).toEqual([])
   })

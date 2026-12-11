@@ -1,4 +1,4 @@
-import { meterLimits, meterReadingSources } from '@opengewerk/haustechnik-domain'
+import { meterLimits, meterReadingSources, outlierDefaults } from '@opengewerk/haustechnik-domain'
 import {
   primaryId,
   reference,
@@ -21,6 +21,7 @@ import {
   type PgTableExtraConfigValue,
   smallint,
   text,
+  timestamp,
   unique,
   uniqueIndex,
 } from 'drizzle-orm/pg-core'
@@ -75,6 +76,8 @@ export const meterPoints = pgTable(
     notedOn: date('noted_on', { mode: 'string' }),
     lockReason: text('lock_reason'),
     lockedOn: date('locked_on', { mode: 'string' }),
+    /** Its own multiple of the mean an outlier lies above, in tenths (#651). */
+    outlierFactorTenths: smallint('outlier_factor_tenths'),
     ...timestamps,
     ...syncColumns,
   },
@@ -129,6 +132,10 @@ export const meterPoints = pgTable(
     check(
       'meter_points_lock_whole',
       sql`(${table.lockReason} is null) = (${table.lockedOn} is null)`,
+    ),
+    check(
+      'meter_points_outlier_factor_shaped',
+      sql`${table.outlierFactorTenths} is null or ${table.outlierFactorTenths} between ${sql.raw(String(Math.round(outlierDefaults.leastFactor * 10)))} and ${sql.raw(String(Math.round(outlierDefaults.mostFactor * 10)))}`,
     ),
     check(
       'meter_points_not_their_own_main_meter',
@@ -348,6 +355,69 @@ export const meterSettings = pgTable(
     check(
       'meter_settings_key_day_in_month',
       sql`${table.keyDay} between 1 and ${sql.raw(String(meterLimits.keyDay))}`,
+    ),
+  ],
+)
+
+/**
+ * The hint that a consumption lies above the usual of its measuring point
+ * (#651, section 4.9): written once per measuring point and key date by the
+ * pass of the deadlines, never by a person, with what it found then. It
+ * changes no reading and no deadline. Whoever saw it marks it so, and it
+ * leaves the list; a hint whose consumption is no outlier any more, after a
+ * correction of a reading or a larger multiple, is withdrawn by the pass.
+ * Who marked it stands in the change log; the row names nobody. It stays in
+ * the office and travels to no device.
+ */
+export const meterOutliers = pgTable(
+  'meter_outliers',
+  {
+    id: primaryId<'meter-outlier'>(),
+    ...tenantColumn,
+    propertyId: reference<'property'>('property_id').notNull(),
+    areaId: reference<'area'>('area_id').notNull(),
+    assetId: reference<'asset'>('asset_id').notNull(),
+    /** The key date of the reading the period goes up to, and the one before. */
+    keyDate: date('key_date', { mode: 'string' }).notNull(),
+    since: date('since', { mode: 'string' }).notNull(),
+    days: integer('days').notNull(),
+    /** The consumption of the period, and per day that and the mean, in thousandths of the unit. */
+    milli: figure('milli').notNull(),
+    perDayMilli: figure('per_day_milli').notNull(),
+    meanPerDayMilli: figure('mean_per_day_milli').notNull(),
+    /** The multiple it lay above, in tenths. */
+    factorTenths: smallint('factor_tenths').notNull(),
+    seenAt: timestamp('seen_at', { withTimezone: true }),
+    withdrawnAt: timestamp('withdrawn_at', { withTimezone: true }),
+    ...timestamps,
+  },
+  (table) => [
+    tenantIsolation(table.tenantId),
+    withinAreas(),
+    withinLimits(table.propertyId, kindOfItsAsset(table.assetId)),
+    unique('meter_outliers_tenant_id_key').on(table.tenantId, table.id),
+    unique('meter_outliers_once_per_key_date').on(table.tenantId, table.assetId, table.keyDate),
+    // The pass tells of the newest; the list reads those still open.
+    index('meter_outliers_created_idx').on(table.tenantId, table.createdAt),
+    // The area of what the row hangs on (ADR 0003, addendum of #306).
+    foreignKey({
+      columns: [table.tenantId, table.assetId, table.areaId],
+      foreignColumns: [assets.tenantId, assets.id, assets.areaId],
+      name: 'meter_outliers_follow_their_asset',
+    }).onUpdate('cascade'),
+    foreignKey({
+      columns: [table.tenantId, table.assetId, table.propertyId],
+      foreignColumns: [assets.tenantId, assets.id, assets.propertyId],
+      name: 'meter_outliers_of_an_asset_of_their_property',
+    }).onUpdate('cascade'),
+    check('meter_outliers_period', sql`${table.since} < ${table.keyDate} and ${table.days} > 0`),
+    check(
+      'meter_outliers_figures_shaped',
+      sql`${figureShaped(table.milli)} and ${figureShaped(table.perDayMilli)} and ${figureShaped(table.meanPerDayMilli)}`,
+    ),
+    check(
+      'meter_outliers_factor_shaped',
+      sql`${table.factorTenths} between ${sql.raw(String(Math.round(outlierDefaults.leastFactor * 10)))} and ${sql.raw(String(Math.round(outlierDefaults.mostFactor * 10)))}`,
     ),
   ],
 )

@@ -36,6 +36,7 @@ import {
   memberAllAreas,
   memberAreas,
   memberships,
+  meterOutliers,
   pushOptOuts,
   pushOutbox,
   pushSubscriptions,
@@ -153,6 +154,16 @@ export type Notification =
       readonly faultReportId: FaultReportId
       readonly step: 'accepted' | 'done'
     }
+  | {
+      /**
+       * An outlier at a meter, to everybody who cares for the meters of its
+       * area (#651, decided 11.12.2026). Once per hint and person, while the
+       * hint is neither seen nor withdrawn.
+       */
+      readonly kind: 'meter_outlier'
+      readonly meterOutlierId: string
+      readonly userId: string
+    }
 
 /** A notification of one kind, as the writer of that kind receives it. */
 export type Of<Kind extends Notification['kind']> = Extract<Notification, { readonly kind: Kind }>
@@ -186,6 +197,8 @@ export function causeOf(notification: Notification): string {
       return `fault_received:${notification.faultReportId}:${notification.userId}`
     case 'fault_answered':
       return `fault_answered:${notification.faultReportId}:${notification.step}`
+    case 'meter_outlier':
+      return `meter_outlier:${notification.meterOutlierId}:${notification.userId}`
   }
 }
 
@@ -1128,4 +1141,65 @@ export async function stillAnswered(
   )
 
   return found?.reportedBy ?? null
+}
+
+/** A hint of an outlier still to be seen: not seen and not withdrawn. */
+function outlierOpen(): SQL {
+  return sql`${meterOutliers.seenAt} is null and ${meterOutliers.withdrawnAt} is null`
+}
+
+/**
+ * The outliers found lately, one notification per person who cares for the
+ * meters of their area, takes push and has not been told (#651).
+ */
+export async function newMeterOutliers(
+  database: Database,
+  tenantId: TenantId,
+  now: Date,
+): Promise<readonly Of<'meter_outlier'>[]> {
+  const rows = await inEveryArea(database, actorOf(tenantId), (tx) =>
+    tx
+      .select({ meterOutlierId: meterOutliers.id, userId: memberships.userId })
+      .from(meterOutliers)
+      .innerJoin(memberships, eq(memberships.tenantId, meterOutliers.tenantId))
+      .where(
+        and(
+          outlierOpen(),
+          gte(meterOutliers.createdAt, since(now)),
+          mayIn('asset.write', sql`${meterOutliers.areaId}`),
+          notToldBy(
+            'push',
+            sql`${meterOutliers.tenantId}`,
+            sql`'meter_outlier:' || ${meterOutliers.id}::text || ':' || ${memberships.userId}`,
+          ),
+          takesPush(sql`${meterOutliers.tenantId}`, sql`${memberships.userId}`, 'meter_outlier'),
+        ),
+      ),
+  )
+
+  return rows.map((row) => ({ kind: 'meter_outlier' as const, ...row }))
+}
+
+/**
+ * The measuring point of a notification whose hint is still open, for a
+ * person who still cares for the meters of its area, or null.
+ */
+export async function stillOutlier(
+  tx: TenantTransaction,
+  notification: Of<'meter_outlier'>,
+): Promise<string | null> {
+  const [found] = await tx
+    .select({ assetId: meterOutliers.assetId })
+    .from(meterOutliers)
+    .innerJoin(memberships, eq(memberships.tenantId, meterOutliers.tenantId))
+    .where(
+      and(
+        eq(meterOutliers.id, notification.meterOutlierId as never),
+        eq(memberships.userId, notification.userId),
+        outlierOpen(),
+        mayIn('asset.write', sql`${meterOutliers.areaId}`),
+      ),
+    )
+
+  return found?.assetId ?? null
 }

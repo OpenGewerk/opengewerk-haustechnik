@@ -388,6 +388,12 @@ async function placeIn(where: 'north' | 'south'): Promise<void> {
      values ($1, $2, $3, $4, '2026-08-01', 'Sommerferien')`,
     [tenant, at.asset, at.property, areaId],
   )
+  await admin.query(
+    `insert into meter_outliers (tenant_id, asset_id, property_id, area_id, key_date, since, days,
+                                 milli, per_day_milli, mean_per_day_milli, factor_tenths)
+     values ($1, $2, $3, $4, '2026-10-01', '2026-09-01', 30, 133000, 4433, 1600, 20)`,
+    [tenant, at.asset, at.property, areaId],
+  )
   // The electrical structure below a low-voltage installation in the building (#349).
   await admin.query(
     `insert into assets (id, tenant_id, property_id, area_id, building_id, kind, number, name)
@@ -836,6 +842,7 @@ describe('a person with the north', () => {
       'inverters',
       'labels',
       'meter_exchanges',
+      'meter_outliers',
       'meter_pauses',
       'meter_points',
       'meter_readings',
@@ -1093,6 +1100,7 @@ describe('a property moved to another area', () => {
         'inverters',
         'labels',
         'meter_exchanges',
+        'meter_outliers',
         'meter_pauses',
         'meter_points',
         'meter_readings',

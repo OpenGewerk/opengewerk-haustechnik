@@ -26,6 +26,7 @@ import { deadlineKindRegistry } from './registry.js'
 import { upgradeOpenRounds } from '../rounds/plans.js'
 import { settleDeadlineTasks, taskFromDeadline } from '../tasks/from-deadline.js'
 import { handBackEndedAccesses, removeEndedAccounts } from '../memberships/end.js'
+import { recordMeterOutliers } from '../database/meter-outliers.js'
 import { removeAfterRetention } from '../retention/removal.js'
 import {
   activityRetentionSource,
@@ -139,6 +140,8 @@ function bound(
       await handBackEndedAccesses(tx, dayInGermany(now))
       // A delegation of duties begins and ends on a day (#336).
       await applyDelegations(tx, job.catalogue, dayInGermany(now))
+      // The outliers of the meters, as hints (#651).
+      await recordMeterOutliers(tx, now)
     },
     sentences,
     inTenant: (actor, work) => inEveryArea(job.database, actor, work),

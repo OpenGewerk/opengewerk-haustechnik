@@ -60,6 +60,8 @@ describe('push under "Konto"', () => {
       'Zurückgewiesene AufträgeWenn ein Auftrag, den Sie unterschrieben haben, zurückgewiesen wird.',
       'Eingegangene StörungenWenn in einem Bereich, in dem Sie Störungen annehmen, eine Störung gemeldet wird.',
       'Ihre StörmeldungenWenn eine Störung, die Sie gemeldet haben, angenommen oder erledigt ist.',
+      // The outliers of the meters (#651).
+      'Ausreißer an ZählernWenn eine Messstelle in Ihren Bereichen deutlich mehr verbraucht als üblich.',
     ])
     // The reminder of a deadline comes by mail whatever is ticked here, as the
     // settings of the deadlines say for its kind (#269).

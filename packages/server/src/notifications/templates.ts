@@ -639,3 +639,11 @@ export function testPush(application: string): PushText {
     body: `So kommen Benachrichtigungen von ${application} auf diesem Gerät an.`,
   }
 }
+
+/** An outlier at a meter of the areas of the person (#651). */
+export function meterOutlierPush(): PushText {
+  return {
+    title: 'Ausreißer an einem Zähler',
+    body: 'Eine Messstelle in Ihren Bereichen verbraucht deutlich mehr als üblich.',
+  }
+}

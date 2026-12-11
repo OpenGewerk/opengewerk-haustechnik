@@ -40,6 +40,40 @@ export const meterLimits = {
 } as const
 
 /**
+ * When a consumption counts as an outlier (#651, decided 11.12.2026): its
+ * consumption per day lies above a multiple of the mean of the six months
+ * before, twice the mean as shipped. A measuring point may name its own
+ * multiple, with one place after the comma, kept in tenths.
+ */
+export const outlierDefaults = {
+  /** The multiple of the mean a consumption per day has to lie above. */
+  factor: 2,
+  /** The months before the period the mean is taken over, and the months of readings a point needs. */
+  months: 6,
+  /** The bounds of a multiple a measuring point may name. */
+  leastFactor: 1.1,
+  mostFactor: 100,
+} as const
+
+/** Whether a multiple is one a measuring point may name: 1,1 to 100, one place after the comma. */
+export function isOutlierFactor(value: unknown): value is number {
+  return (
+    typeof value === 'number' &&
+    Number.isFinite(value) &&
+    Math.abs(value * 10 - Math.round(value * 10)) < 1e-9 &&
+    value >= outlierDefaults.leastFactor &&
+    value <= outlierDefaults.mostFactor
+  )
+}
+
+/** The multiple a measuring point uses: its own, kept in tenths, or the one shipped. */
+export function outlierFactorOf(point: Pick<MeterPoint, 'outlierFactorTenths'> | null): number {
+  return point?.outlierFactorTenths == null
+    ? outlierDefaults.factor
+    : point.outlierFactorTenths / 10
+}
+
+/**
  * What an operator sets for its meters (section 4.9, #120): the day of the
  * month every reading is due on, the 1st unless it says otherwise. A
  * measuring point may have a day of its own.
@@ -105,6 +139,8 @@ export interface MeterPoint extends Synced {
   readonly notedOn: IsoDate | null
   readonly lockReason: string | null
   readonly lockedOn: IsoDate | null
+  /** Its own multiple of the mean an outlier lies above, in tenths, where not the one shipped (#651). */
+  readonly outlierFactorTenths: number | null
 }
 
 /**
@@ -587,6 +623,10 @@ export function meterPauseProblems(pause: Readonly<Record<string, unknown>>): Re
   return problems
 }
 
+/** The sentence for a multiple a measuring point may not name. */
+export const outlierFactorWords =
+  'Das Vielfache ist eine Zahl von 1,1 bis 100 mit höchstens einer Stelle nach dem Komma.'
+
 /** What is wrong with what only a measuring point holds. */
 export function meterPointProblems(point: Readonly<Record<string, unknown>>): Readonly<Problems> {
   const problems: Problems = {}
@@ -601,6 +641,12 @@ export function meterPointProblems(point: Readonly<Record<string, unknown>>): Re
 
   if (keyDay !== undefined && keyDay !== null && !isKeyDay(keyDay)) {
     problems['keyDay'] = keyDayWords
+  }
+
+  const outlierFactor = point['outlierFactor']
+
+  if (outlierFactor !== undefined && outlierFactor !== null && !isOutlierFactor(outlierFactor)) {
+    problems['outlierFactor'] = outlierFactorWords
   }
 
   optional(

@@ -262,6 +262,23 @@ export async function buildingSituation(
       : null,
     // The duties nobody answers for (#336).
     withoutResponsible: page.withoutResponsible ?? 0,
+    // The hints of outliers not yet seen at its meters (#651).
+    outliers:
+      meters === null
+        ? null
+        : meters.standings.flatMap((each) =>
+            each.outlier === null
+              ? []
+              : [
+                  {
+                    assetId: each.held.asset.id,
+                    mark: each.held.asset.mark,
+                    name: each.held.asset.name,
+                    unit: each.held.asset.meterUnit ?? 'cubic_metres',
+                    outlier: each.outlier,
+                  },
+                ],
+          ),
   }
 }
 

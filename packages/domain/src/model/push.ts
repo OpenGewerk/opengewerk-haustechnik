@@ -22,6 +22,7 @@ export const pushOccasions = [
   'work_order_rejected',
   'fault_received',
   'fault_answered',
+  'meter_outlier',
 ] as const
 
 export type PushOccasion = (typeof pushOccasions)[number]
@@ -77,6 +78,12 @@ export const pushOccasionWords: Readonly<
     label: 'Ihre Störmeldungen',
     about: 'Wenn eine Störung, die Sie gemeldet haben, angenommen oder erledigt ist.',
     right: 'fault.report',
+  },
+  // An outlier at a meter, to whoever cares for the meters of its area (#651, decided 11.12.2026).
+  meter_outlier: {
+    label: 'Ausreißer an Zählern',
+    about: 'Wenn eine Messstelle in Ihren Bereichen deutlich mehr verbraucht als üblich.',
+    right: 'asset.write',
   },
 }
 

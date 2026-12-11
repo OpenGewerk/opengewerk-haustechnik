@@ -24,6 +24,9 @@ import {
   meterTableColumns,
   meterTitle,
   meterUnitSymbol,
+  outlierDefaults,
+  outlierSentence,
+  outlierTimes,
   type PlaceNames,
   readingJump,
   type RecordState,
@@ -117,6 +120,26 @@ export const meterWords = {
   missingCount: (count: number) => `Stand fehlt ${String(count)}`,
   pausedCount: (count: number) => `Stillgelegt ${String(count)}`,
   lockedCount: (count: number) => `Gesperrt ${String(count)}`,
+  // The outliers (#651).
+  outlierCount: (count: number) => `Ausreißer ${String(count)}`,
+  outlierTitle: (keyDate: IsoDate) => `Ausreißer bis zum ${date(keyDate)}`,
+  outlierFoot: (on: IsoDate) =>
+    `Hinweis vom ${date(on)} · Der Stand bleibt, wie er ist, und keine Frist ändert sich.`,
+  seen: 'Gesehen',
+  outlierPeriod: (keyDate: IsoDate) => `bis ${date(keyDate)}`,
+  perDay: 'Je Tag',
+  meanSixMonths: 'Mittel 6 Monate',
+  deviation: 'Abweichung',
+  times: (times: string | null) => (times === null ? 'vorher kein Verbrauch' : `${times}-fach`),
+  outlierListNote:
+    'Ein Ausreißer ist ein Verbrauch je Tag über dem Vielfachen des Mittels der letzten sechs Monate, das die Messstelle nennt (ausgeliefert das Doppelte). Gemeldet wird erst ab sechs Monaten mit Ständen; eine Zeit mit Zählertausch oder Stilllegung zählt nicht. „Gesehen“ nimmt den Hinweis aus der Liste, an der Messstelle bleibt er im Verlauf.',
+  outlierFactor: 'Ausreißer ab',
+  outlierFactorValue: (factor: number) =>
+    `dem ${factor.toLocaleString('de-DE')}-Fachen des Mittels`,
+  outlierFactorField: 'Ausreißer ab dem',
+  outlierFactorSuffix: '-Fachen des Mittels',
+  outlierFactorHint:
+    'Ein Verbrauch je Tag über diesem Vielfachen des Mittels der letzten sechs Monate steht als Hinweis da. Leer ist das Doppelte.',
   count: (meters: number, properties: number) =>
     meters === 0
       ? 'Keine Messstelle'
@@ -427,6 +450,7 @@ export function MeterListScreen() {
               ['missing', meterWords.missingCount(shown?.counts.missing ?? 0)],
               ['paused', meterWords.pausedCount(shown?.counts.paused ?? 0)],
               ['locked', meterWords.lockedCount(shown?.counts.locked ?? 0)],
+              ['outlier', meterWords.outlierCount(shown?.outliers ?? 0)],
             ] as const
           ).map(([each, label]) => (
             <Chip
@@ -517,6 +541,8 @@ export function MeterListScreen() {
               : meterWords.none}
           </Empty>
         </Panel>
+      ) : state === 'outlier' ? (
+        <OutlierTable meters={shown.meters} />
       ) : (
         <TablePanel
           caption="Messstellen mit Medium, Einheit, Zählernummer, letztem Stand und dem Stand zum Stichtag"
@@ -596,6 +622,122 @@ export function MeterListScreen() {
   )
 }
 
+/**
+ * The list of the outliers (#651), the board "Zähler: Ausreißer": the
+ * measuring points with a hint not yet seen, its period, the consumption per
+ * day beside the mean of the six months before, and "Gesehen" for whoever
+ * cares for the meters.
+ */
+function OutlierTable({ meters }: { readonly meters: readonly MeterEntry[] }) {
+  const placeLine = usePlaceLine()
+  const writes = useRight('asset.write')
+  const client = useSync()
+  const queries = useQueryClient()
+  const [trouble, setTrouble] = useState<string | null>(null)
+  const held = meters.flatMap((meter) =>
+    meter.outlier === null ? [] : [{ meter, outlier: meter.outlier }],
+  )
+
+  async function seen(assetId: string, outlierId: string) {
+    setTrouble(null)
+
+    const result = await askAt(
+      client,
+      'PUT',
+      `/meters/${assetId}/outliers/${outlierId}/seen`,
+      assetId,
+    )
+
+    if (result.outcome === 'refused') {
+      setTrouble(refusalFor(result))
+
+      return
+    }
+
+    await queries.invalidateQueries({ queryKey: meterKey })
+  }
+
+  const seenButton = (assetId: string, outlierId: string) =>
+    writes ? (
+      <Button
+        size="small"
+        icon={Check}
+        onClick={() => {
+          void seen(assetId, outlierId)
+        }}
+      >
+        {meterWords.seen}
+      </Button>
+    ) : null
+
+  return (
+    <>
+      {trouble === null ? null : <NoteBox tone="conflict">{trouble}</NoteBox>}
+      <TablePanel
+        caption="Messstellen mit einem Ausreißer: Zeitraum, Verbrauch je Tag, Mittel der sechs Monate davor und Abweichung"
+        note={meterWords.outlierListNote}
+        cards={held.map(({ meter, outlier }) => ({
+          key: meter.assetId,
+          title: (
+            <Link to={meterPlaces.meter(meter.assetId)} className={cardLink}>
+              {titleOf(meter)}
+            </Link>
+          ),
+          sub: [
+            placeLine(meter),
+            meterWords.outlierPeriod(outlier.keyDate),
+            `${meterFigure(outlier.perDayMilli, meter.unit)} ${meterWords.perDay.toLowerCase()}`,
+          ].join(' · '),
+          right: seenButton(meter.assetId, outlier.id),
+        }))}
+      >
+        <thead>
+          <tr>
+            <Column className="min-w-[220px]">{meterWords.meter}</Column>
+            <Column className="w-[130px] min-w-[120px]">{meterWords.consumption}</Column>
+            <Column className="w-[100px] min-w-[96px]" numeric>
+              {meterWords.perDay}
+            </Column>
+            <Column className="w-[130px] min-w-[120px]" numeric>
+              {meterWords.meanSixMonths}
+            </Column>
+            <Column className="w-[120px] min-w-[110px]">{meterWords.deviation}</Column>
+            <Column className="w-[110px] min-w-[100px]">
+              <span className="sr-only">{meterWords.seen}</span>
+            </Column>
+          </tr>
+        </thead>
+        <tbody>
+          {held.map(({ meter, outlier }) => (
+            <tr key={meter.assetId}>
+              <Cell>
+                <TwoLines
+                  bold
+                  main={<Link to={meterPlaces.meter(meter.assetId)}>{titleOf(meter)}</Link>}
+                  sub={placeLine(meter)}
+                />
+              </Cell>
+              <Cell>{meterWords.outlierPeriod(outlier.keyDate)}</Cell>
+              <Cell numeric>
+                <span className="font-semibold">
+                  {meterFigure(outlier.perDayMilli, meter.unit)}
+                </span>
+              </Cell>
+              <Cell numeric>{meterFigure(outlier.meanPerDayMilli, meter.unit)}</Cell>
+              <Cell>
+                <Status tone="waiting" icon={TriangleAlert}>
+                  {meterWords.times(outlierTimes(outlier))}
+                </Status>
+              </Cell>
+              <Cell numeric>{seenButton(meter.assetId, outlier.id)}</Cell>
+            </tr>
+          ))}
+        </tbody>
+      </TablePanel>
+    </>
+  )
+}
+
 /** Which dialog of the page of a measuring point is open. */
 type MeterDialog =
   | { readonly kind: 'exchange' }
@@ -672,6 +814,25 @@ export function MeterScreen() {
     await queries.invalidateQueries({ queryKey: meterKey })
     setDialog(null)
     setEntering(false)
+  }
+
+  async function markSeen(outlierId: string) {
+    setTrouble(null)
+
+    const result = await askAt(
+      client,
+      'PUT',
+      `/meters/${shown?.assetId ?? ''}/outliers/${outlierId}/seen`,
+      shown?.assetId ?? '',
+    )
+
+    if (result.outcome === 'refused') {
+      setTrouble(refusalFor(result))
+
+      return
+    }
+
+    await done()
   }
 
   async function unlock() {
@@ -779,6 +940,33 @@ export function MeterScreen() {
       ) : null}
       <div className="grid items-start gap-3.5 lg:grid-cols-[minmax(0,1fr)_320px]">
         <div className="flex min-w-0 flex-col gap-3.5">
+          {shown.outlier === null ? null : (
+            // An outlier (#651): a hint above the readings, which whoever cares
+            // for the meters marks seen. It changes no reading and no deadline.
+            <NoteBox tone="waiting" icon={TriangleAlert}>
+              <span className="flex flex-wrap items-start gap-2.5">
+                <span className="flex min-w-0 grow basis-[260px] flex-col gap-0.5">
+                  <span className="font-semibold">
+                    {meterWords.outlierTitle(shown.outlier.keyDate)}
+                  </span>
+                  <span>{outlierSentence(shown.outlier, shown.unit)}</span>
+                  <span className="text-[13px] text-ink-faint">
+                    {meterWords.outlierFoot(shown.outlier.foundOn)}
+                  </span>
+                </span>
+                {writes ? (
+                  <Button
+                    icon={Check}
+                    onClick={() => {
+                      void markSeen(shown.outlier?.id ?? '')
+                    }}
+                  >
+                    {meterWords.seen}
+                  </Button>
+                ) : null}
+              </span>
+            </NoteBox>
+          )}
           {locked && shown.lock !== null ? (
             <NoteBox tone="waiting" icon={Lock}>
               {meterWords.lockedBanner(shown.lock.on, shown.lock.reason)}
@@ -857,7 +1045,11 @@ export function MeterScreen() {
                       <StandCell row={row} figure={figure} />
                     </Cell>
                     <Cell className="text-right">
-                      <ConsumptionCell row={row} figure={figure} />
+                      <ConsumptionCell
+                        row={row}
+                        figure={figure}
+                        outlier={shown.outlierKeyDates.includes(row.keyDate)}
+                      />
                     </Cell>
                     <Cell>
                       {row.reading === null || original === null ? null : (
@@ -959,6 +1151,12 @@ export function MeterScreen() {
                   ? []
                   : [{ label: meterWords.controlId, value: shown.controlId }]),
                 { label: meterWords.kind, value: kindLabel(catalogue, shown.kind) },
+                {
+                  label: meterWords.outlierFactor,
+                  value: meterWords.outlierFactorValue(
+                    shown.outlierFactor ?? outlierDefaults.factor,
+                  ),
+                },
               ]}
             />
           </Panel>
@@ -1116,14 +1314,21 @@ function consumptionWords(
 function ConsumptionCell({
   row,
   figure,
+  outlier = false,
 }: {
   readonly row: MeterRow
   readonly figure: (milli: number) => string
+  /** That a hint of an outlier was found up to its key date (#651). */
+  readonly outlier?: boolean
 }) {
   const words = consumptionWords(row.consumption, figure, row)
 
   return row.consumption?.kind === 'consumed' ? (
-    <>{words}</>
+    outlier ? (
+      <span className="font-semibold text-waiting">{words}</span>
+    ) : (
+      <>{words}</>
+    )
   ) : (
     <span className="text-ink-faint">{words}</span>
   )
@@ -1224,7 +1429,13 @@ function HistoryPanel({
             <Cell>{date(line.keyDate)}</Cell>
             <Cell className="text-right">
               {line.consumption?.kind === 'consumed' ? (
-                said_(line.consumption, line.keyDate)
+                meter.outlierKeyDates.includes(line.keyDate) ? (
+                  <span className="font-semibold text-waiting">
+                    {said_(line.consumption, line.keyDate)}
+                  </span>
+                ) : (
+                  said_(line.consumption, line.keyDate)
+                )
               ) : (
                 <span className="text-ink-faint">{said_(line.consumption, line.keyDate)}</span>
               )}
@@ -1797,6 +2008,16 @@ function MeterDialogs({
               setValues((before) => ({ ...before, keyDay: value }))
             }}
           />
+          <Field
+            label={meterWords.outlierFactorField}
+            inputMode="decimal"
+            className="w-[120px]!"
+            unit={meterWords.outlierFactorSuffix}
+            placeholder={String(outlierDefaults.factor)}
+            hint={meterWords.outlierFactorHint}
+            value={field('outlierFactor')}
+            onChange={put('outlierFactor')}
+          />
           <p className="text-[12px] text-ink-muted">
             Zählernummer und Einheit ändern sich mit einem Zählertausch.
           </p>
@@ -1804,12 +2025,15 @@ function MeterDialogs({
       )
       submit = () => {
         const factor = field('factor').trim()
+        // A comma as written in German, or a point (#651); left empty, twice the mean.
+        const outlier = field('outlierFactor').trim().replace(',', '.')
 
         void send('PUT', base, {
           conversionFactor: factor === '' ? null : Number(factor),
           mainMeterId: field('mainMeterId') === '' ? null : field('mainMeterId'),
           controlId: field('controlId'),
           keyDay: field('keyDay') === '' ? null : Number(field('keyDay')),
+          outlierFactor: outlier === '' ? null : Number(outlier),
         })
       }
       break
@@ -1882,6 +2106,8 @@ function initialOf(meter: MeterDetails, dialog: MeterDialog): Readonly<Record<st
         mainMeterId: meter.mainMeter?.assetId ?? '',
         controlId: meter.controlId ?? '',
         keyDay: meter.keyDay === null ? '' : String(meter.keyDay),
+        outlierFactor:
+          meter.outlierFactor === null ? '' : meter.outlierFactor.toLocaleString('de-DE'),
       }
     case 'note':
       return { note: meter.note?.text ?? '' }

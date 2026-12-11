@@ -15,6 +15,7 @@ import {
   meterPoints,
   meterReadings,
 } from '../database/schema/index.js'
+import { recordMeterOutliers } from '../database/meter-outliers.js'
 import { dayInGermany } from '../today.js'
 
 /** The measuring points of the sample operator, by the name they were taken in with. */
@@ -154,9 +155,17 @@ export async function giveSampleMeters(database: Database, planter: Identity): P
     await reading(houseA, back(1), 28_900, 'preview-vogt', 'round')
     await pointFor(tx, place(houseA), { conversionFactor: 1, controlId: 'GLT-HA-WZ01' })
 
+    // The kitchen of Haus A: about 3 m³ a month for eight months, then a
+    // leaking valve and 8,4 m³, the outlier of the samples (#651).
     const kitchen = await meterOf(sampleMeters.kitchen)
+    let kitchenValue = 72_300
 
-    await reading(kitchen, back(1), 96_400, 'preview-vogt', 'round')
+    for (let months = 9; months >= 2; months -= 1) {
+      await reading(kitchen, back(months), kitchenValue, 'preview-vogt', 'round')
+      kitchenValue += [3_100, 2_900, 3_000, 3_200, 2_800, 3_000, 3_100, 2_950][months - 2] ?? 3_000
+    }
+
+    await reading(kitchen, back(1), kitchenValue + 5_300, 'preview-vogt', 'round')
     await pointFor(tx, place(kitchen), { mainMeterId: houseA.id })
 
     // The workshop: locked.
@@ -178,6 +187,9 @@ export async function giveSampleMeters(database: Database, planter: Identity): P
       startsOn: back(1),
       reason: 'Haus 2 leer, Hauptleitung abgesperrt',
     })
+
+    // The pass of the deadlines finds the outlier of the kitchen (#651).
+    await recordMeterOutliers(tx, new Date())
   })
 }
 

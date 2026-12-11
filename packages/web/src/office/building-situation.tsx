@@ -3,7 +3,10 @@ import {
   type ActivityOutcome,
   activityOutcomeLabel,
   type BuildingSituation,
+  type IsoDate,
   type LastActivity,
+  meterFigure,
+  outlierTimes,
   type PlaceToDo,
   type RecordState,
   shutDownLabel,
@@ -36,13 +39,19 @@ import { CountTiles, type Tile } from './count-tiles.js'
 import { defectListPlace, defectSearch } from './defect-addresses.js'
 import { dutyRegisterPlace, dutySearch } from './duty-addresses.js'
 import { faultListPlace } from './fault-addresses.js'
-import { meterListPlace, meterListWords } from './meter-addresses.js'
+import { meterListPlace, meterListWords, meterPlaces } from './meter-addresses.js'
 import { officePlaces } from './place-addresses.js'
 import { roundPlaces } from './round-template-addresses.js'
 import { TimelineLink } from './timeline.js'
 import { workOrderPlaces } from './work-order-addresses.js'
 
 export const situationWords = {
+  // An outlier at a meter of the building (#651).
+  outlierBefore: 'Ausreißer an ',
+  outlierAfter: (keyDate: IsoDate, perDay: string, times: string | null) =>
+    times === null
+      ? `: bis zum ${date(keyDate)} ${perDay} je Tag, vorher kein Verbrauch.`
+      : `: bis zum ${date(keyDate)} ${perDay} je Tag, das ${times}-Fache des Üblichen.`,
   toDo: 'Zu tun',
   noConnection: 'Was zu tun ist, kommt vom Server. Gerade ist keine Verbindung da.',
   loading: 'Was zu tun ist, wird geladen.',
@@ -203,6 +212,20 @@ export function BuildingToDo({ buildingId }: { readonly buildingId: string }) {
               ...faultTile(read.openFaults, buildingId),
             ]}
           />
+          {/* An outlier at a meter of the building (#651), leading to its measuring point. */}
+          {(read.outliers ?? []).map((each) => (
+            <NoteBox key={each.assetId} tone="waiting" icon={TriangleAlert}>
+              {situationWords.outlierBefore}
+              <Link to={meterPlaces.meter(each.assetId)}>
+                {[each.mark, each.name].filter(Boolean).join(' ')}
+              </Link>
+              {situationWords.outlierAfter(
+                each.outlier.keyDate,
+                meterFigure(each.outlier.perDayMilli, each.unit),
+                outlierTimes(each.outlier),
+              )}
+            </NoteBox>
+          ))}
         </>
       )}
     </section>

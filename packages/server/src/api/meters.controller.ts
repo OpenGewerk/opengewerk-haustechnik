@@ -33,6 +33,7 @@ import {
   meterListStates,
   type MeterMedium,
   meterMedia,
+  type MeterOutlierLine,
   type MeterPause,
   meterPauseProblems,
   meterPointProblems,
@@ -63,6 +64,7 @@ import { CATALOGUE } from '../catalogue.js'
 import {
   assets,
   meterExchanges,
+  meterOutliers,
   meterPauses,
   meterPoints,
   meterReadings,
@@ -75,6 +77,7 @@ import {
   keyDateDue,
   operatorKeyDay,
 } from '../database/meter-standing.js'
+import { openOutliersOf } from '../database/meter-outliers.js'
 import { dayInGermany } from '../today.js'
 import { RequiresPermission } from './authorization.js'
 import { meterTable } from './office-tables.js'
@@ -84,6 +87,7 @@ import { said } from './register-question.js'
 const missing = 'Diese Messstelle gibt es nicht oder nicht mehr.'
 const missingReading = 'Diesen Stand gibt es an dieser Messstelle nicht.'
 const missingPause = 'Diese Stilllegung gibt es an dieser Messstelle nicht.'
+const missingOutlier = 'Diesen offenen Hinweis gibt es an dieser Messstelle nicht.'
 const unknownAccount = 'Unbekanntes Konto'
 
 /** What narrows the meters to a place: a property, a building, or neither. */
@@ -97,6 +101,8 @@ export interface MeterStanding {
   readonly held: Held
   readonly keyDate: IsoDate
   readonly state: MeterState
+  /** The newest hint of an outlier not yet seen (#651). */
+  readonly outlier: MeterOutlierLine | null
 }
 
 /**
@@ -125,13 +131,22 @@ export async function meterStandings(
     .orderBy(asc(assets.mark), asc(assets.name), asc(assets.id))
   const keyDay = await operatorKeyDay(tx)
   const keyDate = (asked ?? keyDateDue(today, keyDay)) as IsoDate
+  const outliers = await openOutliersOf(
+    tx,
+    meters.map((meter) => meter.id as AssetId),
+  )
 
   return {
     keyDate,
     standings: (await heldOf(tx, meters as Asset[], keyDay)).map((held) => {
       const own = keyDateIn(keyDate, held.keyDay)
 
-      return { held, keyDate: own, state: stateOn(held, own, today) }
+      return {
+        held,
+        keyDate: own,
+        state: stateOn(held, own, today),
+        outlier: outliers.get(held.asset.id) ?? null,
+      }
     }),
   }
 }
@@ -240,7 +255,7 @@ export class MetersController {
     )
     const keyDate = held.keyDate
     const entries = held.standings
-      .map((each) => this.entryOf(each.held, each.keyDate, today))
+      .map((each) => this.entryOf(each.held, each.keyDate, today, each.outlier))
       .filter((entry) => medium === null || entry.medium === medium)
     const counted = (wanted: MeterState) => entries.filter((entry) => entry.state === wanted).length
 
@@ -249,7 +264,13 @@ export class MetersController {
       total: entries.length,
       properties: new Set(entries.map((entry) => entry.propertyId)).size,
       counts: { missing: counted('missing'), paused: counted('paused'), locked: counted('locked') },
-      meters: state === 'all' ? entries : entries.filter((entry) => entry.state === state),
+      outliers: entries.filter((entry) => entry.outlier !== null).length,
+      meters:
+        state === 'all'
+          ? entries
+          : state === 'outlier'
+            ? entries.filter((entry) => entry.outlier !== null)
+            : entries.filter((entry) => entry.state === state),
     }
   }
 
@@ -631,8 +652,8 @@ export class MetersController {
   ): Promise<MeterDetails> {
     const values = fieldsOf(
       body,
-      ['conversionFactor', 'mainMeterId', 'controlId', 'keyDay'],
-      ['mainMeterId', 'controlId', 'keyDay'],
+      ['conversionFactor', 'mainMeterId', 'controlId', 'keyDay', 'outlierFactor'],
+      ['mainMeterId', 'controlId', 'keyDay', 'outlierFactor'],
     )
 
     refuse(meterPointProblems(values))
@@ -652,7 +673,56 @@ export class MetersController {
         ...(values.mainMeterId === undefined ? {} : { mainMeterId }),
         ...(values.controlId === undefined ? {} : { controlId: values.controlId as string | null }),
         ...(values.keyDay === undefined ? {} : { keyDay: values.keyDay as number | null }),
+        // In tenths, as kept (#651).
+        ...(values.outlierFactor === undefined
+          ? {}
+          : {
+              outlierFactorTenths:
+                values.outlierFactor === null
+                  ? null
+                  : Math.round((values.outlierFactor as number) * 10),
+            }),
       })
+    })
+
+    return this.page(identity, id)
+  }
+
+  /**
+   * A hint of an outlier marked seen (#651): it leaves the list and the
+   * Lagebild, and stays in the history of the measuring point. Whoever cares
+   * for the meters marks it, once; who did stands in the change log.
+   */
+  @Put(':id/outliers/:outlierId/seen')
+  @RequiresPermission('asset.write')
+  async seen(
+    @CurrentIdentity() identity: Asking,
+    @Param('id') id: string,
+    @Param('outlierId') outlierId: string,
+  ): Promise<MeterDetails> {
+    await this.database.forTenant(identity, async (tx) => {
+      const held = await heldMeter(tx, id, false)
+
+      if (!isUuid(outlierId)) {
+        throw new NotFoundException(missingOutlier)
+      }
+
+      const [marked] = await tx
+        .update(meterOutliers)
+        .set({ seenAt: new Date(), updatedAt: new Date() })
+        .where(
+          and(
+            eq(meterOutliers.id, outlierId as never),
+            eq(meterOutliers.assetId, held.asset.id),
+            isNull(meterOutliers.seenAt),
+            isNull(meterOutliers.withdrawnAt),
+          ),
+        )
+        .returning({ id: meterOutliers.id })
+
+      if (marked === undefined) {
+        throw new NotFoundException(missingOutlier)
+      }
     })
 
     return this.page(identity, id)
@@ -699,8 +769,20 @@ export class MetersController {
         .innerJoin(assets, eq(assets.id, meterPoints.assetId))
         .where(and(eq(meterPoints.mainMeterId, held.asset.id), isNull(assets.deletedAt)))
         .orderBy(asc(assets.mark), asc(assets.name))
+      // The hints of outliers (#651): the newest open one, and every key date one was found for.
+      const outliers = await tx
+        .select({ keyDate: meterOutliers.keyDate })
+        .from(meterOutliers)
+        .where(and(eq(meterOutliers.assetId, held.asset.id), isNull(meterOutliers.withdrawnAt)))
+      const open = await openOutliersOf(tx, [held.asset.id])
 
-      return { held, main: main[0] ?? null, subs }
+      return {
+        held,
+        main: main[0] ?? null,
+        subs,
+        outlier: open.get(held.asset.id) ?? null,
+        outlierKeyDates: outliers.map((row) => row.keyDate as IsoDate).sort(),
+      }
     })
     const { held } = read
     const accounts = await accountsOf(
@@ -777,13 +859,18 @@ export class MetersController {
     const point = held.point
 
     return {
-      ...this.entryOf(held, current, today),
+      ...this.entryOf(held, current, today, read.outlier),
       kind: held.asset.kind,
       currentKeyDate: current,
       keyDay: point?.keyDay ?? null,
       operatorKeyDay: held.operatorKeyDay,
       conversionFactor: point?.conversionFactor ?? null,
       controlId: point?.controlId ?? null,
+      outlierFactor:
+        point?.outlierFactorTenths === null || point?.outlierFactorTenths === undefined
+          ? null
+          : point.outlierFactorTenths / 10,
+      outlierKeyDates: read.outlierKeyDates,
       mainMeter:
         read.main === null
           ? null
@@ -824,7 +911,12 @@ export class MetersController {
   }
 
   /** A measuring point as the list shows it, for a key date. */
-  private entryOf(held: Held, keyDate: IsoDate, today: IsoDate): MeterEntry {
+  private entryOf(
+    held: Held,
+    keyDate: IsoDate,
+    today: IsoDate,
+    outlier: MeterOutlierLine | null,
+  ): MeterEntry {
     const { asset } = held
     const last = [...validReadings(held.readings)].sort((left, right) =>
       left.keyDate < right.keyDate ? 1 : -1,
@@ -848,6 +940,7 @@ export class MetersController {
           ? null
           : { keyDate: last.keyDate, readOn: last.readOn, valueMilli: last.valueMilli },
       state: stateOn(held, keyDate, today),
+      outlier,
     }
   }
 

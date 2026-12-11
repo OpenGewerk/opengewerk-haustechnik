@@ -318,6 +318,7 @@ const situation: BuildingSituation = {
   missingReadings: 1,
   openFaults: 3,
   withoutResponsible: 0,
+  outliers: [],
   keyDate: '2026-10-01' as BuildingSituation['keyDate'],
   lastActivities: [
     {
@@ -414,6 +415,41 @@ describe('the Lagebild of a building (#121)', () => {
     await screen.findByRole('list', { name: 'Was an diesem Gebäude zu tun ist' })
 
     expect(screen.queryByText(/Außer Betrieb durch Mangel/)).toBeNull()
+  })
+
+  it('names an outlier at a meter of the building under what is to do, leading to its measuring point (#651)', async () => {
+    signedInOffice('technician', [nord, sued], {
+      [`/overview/buildings/${house.id}`]: {
+        ...situation,
+        outliers: [
+          {
+            assetId: 'as-wz01',
+            mark: 'WZ-01',
+            name: 'Hauptwasserzähler Schulhaus',
+            unit: 'cubic_metres',
+            outlier: {
+              id: 'mo-1',
+              keyDate: '2026-10-01' as BuildingSituation['keyDate'],
+              since: '2026-09-01' as BuildingSituation['keyDate'],
+              days: 30,
+              milli: 132_900,
+              perDayMilli: 4_430,
+              meanPerDayMilli: 1_600,
+              factor: 2,
+              foundOn: '2026-10-05' as BuildingSituation['keyDate'],
+            },
+          },
+        ],
+      },
+    })
+    await mount(`/gebaeude/${house.id}`)
+
+    const link = await screen.findByRole('link', { name: 'WZ-01 Hauptwasserzähler Schulhaus' })
+
+    expect(link.getAttribute('href')).toBe('/zaehler/as-wz01')
+    expect(link.parentElement?.textContent).toBe(
+      'Ausreißer an WZ-01 Hauptwasserzähler Schulhaus: bis zum 01.10.2026 4,4 m³ je Tag, das 2,8-Fache des Üblichen.',
+    )
   })
 
   it('counts what is to do there, each number a link to its list narrowed to the building', async () => {

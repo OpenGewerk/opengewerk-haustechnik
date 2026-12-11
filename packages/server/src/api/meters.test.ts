@@ -8,6 +8,7 @@ import {
   type IsoDate,
   keyDateFor,
   type MeterDetails,
+  type BuildingSituation,
   type MeterList,
   missingRight,
   type RoleKey,
@@ -27,6 +28,8 @@ import {
   resetToMigrated,
   testIdentityHeader,
 } from '../database/test-database.js'
+import { inEveryArea } from '../database/every-area.js'
+import { recordMeterOutliers } from '../database/meter-outliers.js'
 import { dayInGermany } from '../today.js'
 import { ApiModule } from './api.module.js'
 import { as, testIdentities } from './test-identity.js'
@@ -789,5 +792,140 @@ describe('a reading made on site (#120)', () => {
       { outcome: 'conflict', reason: 'set_by_server', fields: ['recordedBy'] },
       { outcome: 'conflict', reason: 'set_by_server', fields: ['source'] },
     ])
+  })
+})
+
+describe('an outlier at a measuring point (#651)', () => {
+  /** The pass of the deadlines, as far as the outliers go. */
+  const pass = () =>
+    inEveryArea(database, { tenantId: small, userId: 'u-lead' }, (tx) =>
+      recordMeterOutliers(tx, new Date()),
+    )
+  /** Eight months of about 50 m³, then the jump of the last month: 130 m³. */
+  async function jumped(building: string, mark: string): Promise<string> {
+    const meter = await meterIn(building, mark)
+    let value = 4_000_000
+
+    for (let back = 8; back >= 1; back -= 1) {
+      await read(meter, monthsBack(back), value)
+      value += 50_000
+    }
+
+    await read(meter, current, value + 80_000)
+
+    return meter
+  }
+  const hints = async (meter: string) =>
+    (
+      await admin.query<{ key_date: string; seen: boolean; withdrawn: boolean }>(
+        `select to_char(key_date, 'YYYY-MM-DD') as key_date, seen_at is not null as seen,
+                withdrawn_at is not null as withdrawn
+           from meter_outliers where asset_id = $1`,
+        [meter],
+      )
+    ).rows
+
+  it('is found once by the pass, named in the list, on the page and in the Lagebild, and marked seen by whoever cares for the meters', async () => {
+    const { building } = await buildingIn()
+    const meter = await jumped(building, 'WZ-51')
+    const usual = await meterIn(building, 'WZ-52')
+
+    for (let back = 8; back >= 0; back -= 1) {
+      await read(usual, monthsBack(back), 1_000_000 + (8 - back) * 50_000)
+    }
+
+    await pass()
+    await pass()
+
+    expect(await hints(meter)).toEqual([{ key_date: current, seen: false, withdrawn: false }])
+    expect(await hints(usual)).toEqual([])
+
+    const list = await listed('?state=outlier')
+
+    expect(list.meters.map((entry) => entry.assetId)).toContain(meter)
+    expect(list.meters.map((entry) => entry.assetId)).not.toContain(usual)
+    expect(list.outliers).toBe(list.meters.length)
+
+    const page = await pageOf(meter)
+
+    expect(page.outlier).toMatchObject({ keyDate: current, milli: 130_000, factor: 2 })
+    expect(page.outlierKeyDates).toEqual([current])
+
+    const situation = (
+      await http()
+        .get(`/overview/buildings/${building}`)
+        .set(testIdentityHeader, by('u-lead'))
+        .expect(200)
+    ).body as BuildingSituation
+
+    expect(situation.outliers?.map((each) => each.assetId)).toEqual([meter])
+
+    // Seen only by whoever cares for the meters, and once.
+    const id = page.outlier?.id ?? ''
+
+    await send('put', `/meters/${meter}/outliers/${id}/seen`, {}, by('u-tech')).expect(403)
+
+    const seen = (await send('put', `/meters/${meter}/outliers/${id}/seen`).expect(200))
+      .body as MeterDetails
+
+    expect(seen.outlier).toBeNull()
+    expect(seen.outlierKeyDates).toEqual([current])
+    await send('put', `/meters/${meter}/outliers/${id}/seen`).expect(404)
+    expect((await listed('?state=outlier')).meters.map((entry) => entry.assetId)).not.toContain(
+      meter,
+    )
+
+    // Seen stays seen: the pass does not find it again.
+    await pass()
+    expect(await hints(meter)).toEqual([{ key_date: current, seen: true, withdrawn: false }])
+  })
+
+  it('is withdrawn by the pass after a correction or a larger multiple, and nobody changes its figures', async () => {
+    const { building } = await buildingIn()
+    const corrected = await jumped(building, 'WZ-53')
+    const larger = await jumped(building, 'WZ-54')
+
+    await pass()
+
+    const wrong = (await pageOf(corrected)).rows.find((row) => row.keyDate === current)?.reading?.id
+
+    await readingOf(
+      corrected,
+      {
+        readOn: current,
+        valueMilli: 4_400_000,
+        correctsId: wrong,
+        correctionReason: 'Zahlendreher',
+      },
+      by('u-lead'),
+    ).expect(201)
+    await send('put', `/meters/${larger}`, { outlierFactor: 2.7 }).expect(200)
+    await send('put', `/meters/${larger}`, { outlierFactor: 1 }).expect(400, /1,1 bis 100/)
+    await pass()
+
+    expect(await hints(corrected)).toEqual([{ key_date: current, seen: false, withdrawn: true }])
+    expect(await hints(larger)).toEqual([{ key_date: current, seen: false, withdrawn: true }])
+    expect((await pageOf(larger)).outlierFactor).toBe(2.7)
+    expect((await pageOf(larger)).outlier).toBeNull()
+
+    // Not even the application changes what the pass found.
+    await expect(
+      database.forTenant({ tenantId: small, userId: 'u-lead' }, (tx) =>
+        tx.execute(sql`update meter_outliers set milli = 1 where asset_id = ${larger}`),
+      ),
+    ).rejects.toThrow()
+  })
+
+  it('says nothing for a measuring point with too few readings', async () => {
+    const { building } = await buildingIn()
+    const young = await meterIn(building, 'WZ-55')
+
+    await read(young, monthsBack(3), 4_000_000)
+    await read(young, monthsBack(2), 4_050_000)
+    await read(young, monthsBack(1), 4_100_000)
+    await read(young, current, 4_400_000)
+    await pass()
+
+    expect(await hints(young)).toEqual([])
   })
 })

@@ -456,6 +456,23 @@ export function rowsOf(tenant: Tenant): readonly Row[] {
         reason: 'Sommerferien',
       },
     },
+    // The hint of an outlier at a measuring point (#651).
+    {
+      table: 'meter_outliers',
+      values: {
+        tenant_id: tenant.id,
+        asset_id: asset,
+        property_id: property,
+        area_id: area,
+        key_date: '2026-10-01',
+        since: '2026-09-01',
+        days: 30,
+        milli: 133_000,
+        per_day_milli: 4_433,
+        mean_per_day_milli: 1_600,
+        factor_tenths: 20,
+      },
+    },
     // The electrical structure below a low-voltage installation (#349).
     {
       table: 'assets',
