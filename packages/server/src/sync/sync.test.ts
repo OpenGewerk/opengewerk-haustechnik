@@ -2947,6 +2947,94 @@ describe('what a device holds', () => {
     )
   })
 
+  it('counts a move of every column that places a room, an asset or a building, and nothing else (#616)', async () => {
+    const at = await placeIn(large, { areaId: north })
+    const other = await placeIn(large, { areaId: north })
+    const asset = newId<'asset'>()
+
+    expect(
+      await outcomes(
+        'u-tech',
+        [
+          operation('assets', 'create', asset, {
+            buildingId: at.building,
+            kind: 'probe.elevator',
+            name: 'Aufzug',
+          }),
+        ],
+        large,
+      ),
+    ).toEqual([applied])
+
+    const moves = async () =>
+      Number(
+        (
+          await admin.query<{ count: string }>(
+            'select count(*)::text as count from place_moves where tenant_id = $1',
+            [large],
+          )
+        ).rows[0]?.count,
+      )
+    const counted = async (change: () => Promise<unknown>) => {
+      const before = await moves()
+
+      await change()
+
+      return (await moves()) - before
+    }
+    const upstairs = (
+      await http()
+        .post(`/buildings/${at.building}/floors`)
+        .set(testIdentityHeader, by('u-duties', large))
+        .send({ name: '1. Obergeschoss', level: 1 })
+        .expect(201)
+    ).body.id as string
+
+    // A name is no move.
+    expect(
+      await counted(() =>
+        admin.query(`update rooms set name = 'Technikraum' where id = $1`, [at.room]),
+      ),
+    ).toBe(0)
+    // The floor of a room, the room of an asset and its kind are.
+    expect(
+      await counted(() =>
+        admin.query('update rooms set floor_id = $2 where id = $1', [at.room, upstairs]),
+      ),
+    ).toBe(1)
+    expect(
+      await counted(() =>
+        admin.query('update assets set room_id = $2 where id = $1', [asset, at.room]),
+      ),
+    ).toBe(1)
+    expect(
+      await counted(() =>
+        admin.query('update assets set kind = $2 where id = $1', [
+          asset,
+          'allgemein.ventilation_and_air_conditioning',
+        ]),
+      ),
+    ).toBe(1)
+    // A building that moves to another property, also one with nothing in it.
+    const empty = (
+      await http()
+        .post(`/properties/${at.property}/buildings`)
+        .set(testIdentityHeader, by('u-duties', large))
+        .send({ name: 'Haus C', kinds: ['office'] })
+        .expect(201)
+    ).body.id as string
+
+    expect(
+      await counted(() =>
+        http()
+          .put(`/buildings/${empty}/property`)
+          .set(testIdentityHeader, by('u-duties', large))
+          .send({ propertyId: other.property })
+          .expect(200),
+      ),
+    ).toBe(1)
+  })
+
   it('holds the activities of the person while open, given to them or to nobody, and closed ones for thirty days', async () => {
     const mine = await activityOf('open', 'u-tech', null)
     const theirs = await activityOf('started', 'u-site', 'u-site')

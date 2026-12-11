@@ -122,10 +122,16 @@ export async function deviceScope(
         ])
 
   if (seen[0]?.every === true) {
+    // An auditor limited to properties sees every area and still not every
+    // place: the properties and buildings it reads name its places, so that
+    // one that leaves its limits is let go (#616).
+    const placeIds = async (query: SQL) =>
+      limits === '' ? [] : (await tx.execute<{ id: string }>(query)).rows.map((row) => row.id)
+
     return {
       everyArea: true,
-      propertyIds: [],
-      buildingIds: [],
+      propertyIds: await placeIds(sql`select id from properties order by id`),
+      buildingIds: await placeIds(sql`select id from buildings order by id`),
       activityIds: [],
       defectIds: [],
       taskIds: [],
@@ -420,7 +426,7 @@ export function pullScope(scope: DeviceScope, reads: PullRights): PullScope {
     // lets go of it (#616).
     const placesValue = [
       'auditor',
-      ...(scope.everyArea
+      ...(scope.everyArea && (scope.limits === undefined || scope.limits === '')
         ? []
         : [
             `properties:${fingerprintOf(scope.propertyIds)}`,

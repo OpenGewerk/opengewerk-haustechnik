@@ -665,6 +665,57 @@ describe('an auditor from outside', () => {
     }
   })
 
+  it('names the places of an auditor of every area by those within its limits (#616)', async () => {
+    await limit('u-auditor', [place.school], ['probe.elevator'])
+    await admin.query(
+      "insert into member_all_areas (tenant_id, user_id) values ($1, 'u-auditor') on conflict do nothing",
+      [tenant],
+    )
+
+    const buildingsValue = async () =>
+      (
+        (await http().get('/sync?since=0').set(testIdentityHeader, by('u-auditor')).expect(200))
+          .body.narrowed as Record<string, string>
+      )['buildings']
+    // A building with an elevator, which an auditor limited to elevators sees.
+    const built = async (property: string) => {
+      const building =
+        (
+          await admin.query<{ id: string }>(
+            `insert into buildings (tenant_id, property_id, area_id, name, kinds)
+             select tenant_id, id, area_id, 'Neubau', '{school}' from properties where id = $1
+             returning id`,
+            [property],
+          )
+        ).rows[0]?.id ?? ''
+
+      await admin.query(
+        `insert into assets (tenant_id, property_id, area_id, building_id, kind, name)
+         select tenant_id, property_id, area_id, id, 'probe.elevator', 'Aufzug Neubau'
+           from buildings where id = $1`,
+        [building],
+      )
+
+      return building
+    }
+    const before = await buildingsValue()
+    const made: string[] = []
+
+    try {
+      // A building beyond the limits changes nothing the auditor holds.
+      made.push(await built(place.depot))
+      expect(await buildingsValue()).toBe(before)
+
+      // One within them does, though no row moved.
+      made.push(await built(place.school))
+      expect(await buildingsValue()).not.toBe(before)
+    } finally {
+      await admin.query('delete from assets where building_id = any($1::uuid[])', [made])
+      await admin.query('delete from buildings where id = any($1::uuid[])', [made])
+      await admin.query("delete from member_all_areas where user_id = 'u-auditor'")
+    }
+  })
+
   it('names its own limits and last day for the note above the register', async () => {
     await limit('u-auditor', [place.school], ['probe.elevator'])
     await admin.query("update memberships set last_day = $1 where user_id = 'u-auditor'", [

@@ -1,5 +1,6 @@
 -- Takes back 0122_place_moves: the triggers on rooms and assets, their
 -- function and the table of the moves.
+DROP TRIGGER "place_moved" ON "buildings";--> statement-breakpoint
 DROP TRIGGER "place_moved" ON "assets";--> statement-breakpoint
 DROP TRIGGER "place_moved" ON "rooms";--> statement-breakpoint
 DROP FUNCTION "place_moved"();--> statement-breakpoint

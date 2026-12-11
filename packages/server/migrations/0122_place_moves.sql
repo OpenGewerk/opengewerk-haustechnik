@@ -1,4 +1,4 @@
--- A room or an asset that moves to another building or area (#616). Neither
+-- A room, an asset or a building that moves to another place or area (#616). Neither
 -- changes the properties and buildings a person sees, and a pull leaves the
 -- record out from then on: a device kept it, with all that hangs on it. The
 -- database writes a row for each such move into `place_moves`, which lies in
@@ -13,8 +13,13 @@
 -- - One row per statement and operator, not per record. A cascade runs one
 --   statement per row it follows, so a building that changes its area writes
 --   a row for itself and its rooms, not one per room.
--- - An asset whose kind changes counts as well: it may leave the limits of an
---   auditor from outside (#339).
+-- - Every column that places a row counts: area, property, building, and the
+--   floor of a room and the room of an asset. A building that moves to another
+--   property changes the property of its rooms and assets; a room or an asset
+--   that leaves another one behind may take that one out of the sight of an
+--   auditor from outside, whose rooms and floors are those holding an asset
+--   of the kinds of the access (#339).
+-- - An asset whose kind changes counts as well: it may leave those limits.
 -- - One row for every operator there is, so that a device that kept a record
 --   before this update lets it go as well.
 -- - The condition stands in the body rather than in `UPDATE OF` or `WHEN`, so
@@ -28,7 +33,7 @@ CREATE TABLE "place_moves" (
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
 	"updated_at" timestamp with time zone DEFAULT now() NOT NULL,
 	CONSTRAINT "place_moves_tenant_id_key" UNIQUE("tenant_id","id"),
-	CONSTRAINT "place_moves_kind_known" CHECK ("place_moves"."kind" in ('room', 'asset'))
+	CONSTRAINT "place_moves_kind_known" CHECK ("place_moves"."kind" in ('room', 'asset', 'building'))
 );
 --> statement-breakpoint
 ALTER TABLE "place_moves" ENABLE ROW LEVEL SECURITY;--> statement-breakpoint
@@ -48,13 +53,21 @@ BEGIN
 		INSERT INTO public.place_moves (tenant_id, kind)
 		SELECT DISTINCT n.tenant_id, 'asset'
 		  FROM moved_to n JOIN moved_from o ON o.id = n.id
-		 WHERE o.area_id IS DISTINCT FROM n.area_id OR o.building_id IS DISTINCT FROM n.building_id
+		 WHERE o.area_id IS DISTINCT FROM n.area_id OR o.property_id IS DISTINCT FROM n.property_id
+		    OR o.building_id IS DISTINCT FROM n.building_id OR o.room_id IS DISTINCT FROM n.room_id
 		    OR o.kind IS DISTINCT FROM n.kind;
+	ELSIF tg_argv[0] = 'building' THEN
+		-- A building moved to another property or area, also one with nothing in it.
+		INSERT INTO public.place_moves (tenant_id, kind)
+		SELECT DISTINCT n.tenant_id, 'building'
+		  FROM moved_to n JOIN moved_from o ON o.id = n.id
+		 WHERE o.area_id IS DISTINCT FROM n.area_id OR o.property_id IS DISTINCT FROM n.property_id;
 	ELSE
 		INSERT INTO public.place_moves (tenant_id, kind)
 		SELECT DISTINCT n.tenant_id, 'room'
 		  FROM moved_to n JOIN moved_from o ON o.id = n.id
-		 WHERE o.area_id IS DISTINCT FROM n.area_id OR o.building_id IS DISTINCT FROM n.building_id;
+		 WHERE o.area_id IS DISTINCT FROM n.area_id OR o.property_id IS DISTINCT FROM n.property_id
+		    OR o.building_id IS DISTINCT FROM n.building_id OR o.floor_id IS DISTINCT FROM n.floor_id;
 	END IF;
 
 	RETURN NULL;
@@ -67,6 +80,9 @@ CREATE TRIGGER "place_moved" AFTER UPDATE ON "rooms"
 CREATE TRIGGER "place_moved" AFTER UPDATE ON "assets"
 	REFERENCING OLD TABLE AS moved_from NEW TABLE AS moved_to
 	FOR EACH STATEMENT EXECUTE FUNCTION "place_moved"('asset');--> statement-breakpoint
+CREATE TRIGGER "place_moved" AFTER UPDATE ON "buildings"
+	REFERENCING OLD TABLE AS moved_from NEW TABLE AS moved_to
+	FOR EACH STATEMENT EXECUTE FUNCTION "place_moved"('building');--> statement-breakpoint
 -- A device that kept a record before this update, under the gap of #616,
 -- would never hear of it: one row for every operator, so that every device
 -- that does not see all areas asks for its places from the start once.
