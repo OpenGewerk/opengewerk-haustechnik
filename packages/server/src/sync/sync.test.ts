@@ -1891,6 +1891,35 @@ describe('a signature from a device', () => {
     expect(await statusOf(toSign.activity)).toBe('done')
   })
 
+  it('answers a signature for an activity the office made a part of a collective activity with a conflict about that (#666)', async () => {
+    const toSign = await activityToSign()
+
+    expect(await outcomes('u-tech', workDone(toSign))).toEqual([applied, applied])
+
+    const shown = pageOnTheDevice(toSign)
+    const { rows } = await admin.query<{ id: string }>(
+      `insert into activities (tenant_id, property_id, area_id, area_from_property_id, kind, title, status,
+                               collective_kind)
+       select tenant_id, id, area_id, id, 'inspection', 'Sichtprüfung aller Aufzüge', 'started', 'probe.sight_check'
+         from properties where id = $1
+       returning id`,
+      [place.property],
+    )
+
+    // The office takes the activity into the collective activity while the
+    // technician signs it on site.
+    await admin.query('update activities set collective_id = $2 where id = $1', [
+      toSign.activity,
+      rows[0]?.id,
+    ])
+
+    expect(await outcomes('u-tech', [signature(toSign.activity, shown)])).toEqual([
+      { outcome: 'conflict', reason: 'changed_elsewhere', fields: ['collectiveId'] },
+    ])
+    expect(await signaturesOf(toSign.activity)).toEqual([])
+    expect(await evidenceOf(toSign.activity)).toEqual([])
+  })
+
   it('answers a signature for a day the office took back as a conflict about the page, not as a mistake of the form', async () => {
     const toSign = await activityToSign()
 
