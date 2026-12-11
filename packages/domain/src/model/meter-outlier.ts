@@ -180,9 +180,9 @@ export function outlierSentence(
   unit: MeterUnit,
 ): string {
   const times = outlierTimes(outlier)
-  const period = `${meterFigure(outlier.milli, unit)} in ${String(outlier.days)} Tagen, ${meterFigure(outlier.perDayMilli, unit)} je Tag`
+  const period = `${meterFigure(outlier.milli, unit)} in ${String(outlier.days)} Tagen, ${meterFigure(outlier.perDayMilli, unit, true)} je Tag`
 
   return times === null
     ? `${period}, in den sechs Monaten davor kein Verbrauch.`
-    : `${period}: das ${times}-Fache des Mittels der letzten sechs Monate (${meterFigure(outlier.meanPerDayMilli, unit)} je Tag).`
+    : `${period}: das ${times}-Fache des Mittels der letzten sechs Monate (${meterFigure(outlier.meanPerDayMilli, unit, true)} je Tag).`
 }

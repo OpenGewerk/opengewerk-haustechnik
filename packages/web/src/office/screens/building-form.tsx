@@ -242,10 +242,10 @@ function BuildingForm({
     .map((room) => room['areaCenti'])
     .filter((area): area is number => typeof area === 'number')
   const roomsSum = editing && roomAreas.length > 0 ? roomAreas.reduce((a, b) => a + b, 0) : null
-  const shapes: readonly FormField[] = [...placeFields, ...areaFields(roomsSum)]
+  // The area of its own stands before the areas of DIN 277, as the board draws it.
   const fields: readonly FormField[] = asksArea
     ? [
-        ...shapes,
+        ...placeFields,
         {
           name: 'ownAreaId',
           label: buildingAreaWords.label,
@@ -258,8 +258,9 @@ function BuildingForm({
           hint: buildingAreaWords.hint,
           place: 'lg:col-span-2',
         },
+        ...areaFields(roomsSum),
       ]
-    : shapes
+    : [...placeFields, ...areaFields(roomsSum)]
 
   const back = () => {
     void navigate({

@@ -122,10 +122,10 @@ describe('what a hint says (#651)', () => {
 
     expect(outlierTimes(hint)).toBe('2,8')
     expect(outlierSentence(hint, 'cubic_metres')).toBe(
-      '132,9 m³ in 30 Tagen, 4,4 m³ je Tag: das 2,8-Fache des Mittels der letzten sechs Monate (1,6 m³ je Tag).',
+      '132,9 m³ in 30 Tagen, 4,43 m³ je Tag: das 2,8-Fache des Mittels der letzten sechs Monate (1,60 m³ je Tag).',
     )
     expect(outlierSentence({ ...hint, meanPerDayMilli: 0 }, 'cubic_metres')).toBe(
-      '132,9 m³ in 30 Tagen, 4,4 m³ je Tag, in den sechs Monaten davor kein Verbrauch.',
+      '132,9 m³ in 30 Tagen, 4,43 m³ je Tag, in den sechs Monaten davor kein Verbrauch.',
     )
   })
 })

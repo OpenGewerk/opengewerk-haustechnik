@@ -128,6 +128,7 @@ export const meterWords = {
   seen: 'Gesehen',
   outlierPeriod: (keyDate: IsoDate) => `bis ${date(keyDate)}`,
   perDay: 'Je Tag',
+  outlierPeriodHead: 'Zeitraum',
   meanSixMonths: 'Mittel 6 Monate',
   deviation: 'Abweichung',
   times: (times: string | null) => (times === null ? 'vorher kein Verbrauch' : `${times}-fach`),
@@ -686,7 +687,7 @@ function OutlierTable({ meters }: { readonly meters: readonly MeterEntry[] }) {
           sub: [
             placeLine(meter),
             meterWords.outlierPeriod(outlier.keyDate),
-            `${meterFigure(outlier.perDayMilli, meter.unit)} ${meterWords.perDay.toLowerCase()}`,
+            `${meterFigure(outlier.perDayMilli, meter.unit, true)} ${meterWords.perDay.toLowerCase()}`,
           ].join(' · '),
           right: seenButton(meter.assetId, outlier.id),
         }))}
@@ -694,7 +695,7 @@ function OutlierTable({ meters }: { readonly meters: readonly MeterEntry[] }) {
         <thead>
           <tr>
             <Column className="min-w-[220px]">{meterWords.meter}</Column>
-            <Column className="w-[130px] min-w-[120px]">{meterWords.consumption}</Column>
+            <Column className="w-[130px] min-w-[120px]">{meterWords.outlierPeriodHead}</Column>
             <Column className="w-[100px] min-w-[96px]" numeric>
               {meterWords.perDay}
             </Column>
@@ -720,10 +721,10 @@ function OutlierTable({ meters }: { readonly meters: readonly MeterEntry[] }) {
               <Cell>{meterWords.outlierPeriod(outlier.keyDate)}</Cell>
               <Cell numeric>
                 <span className="font-semibold">
-                  {meterFigure(outlier.perDayMilli, meter.unit)}
+                  {meterFigure(outlier.perDayMilli, meter.unit, true)}
                 </span>
               </Cell>
-              <Cell numeric>{meterFigure(outlier.meanPerDayMilli, meter.unit)}</Cell>
+              <Cell numeric>{meterFigure(outlier.meanPerDayMilli, meter.unit, true)}</Cell>
               <Cell>
                 <Status tone="waiting" icon={TriangleAlert}>
                   {meterWords.times(outlierTimes(outlier))}

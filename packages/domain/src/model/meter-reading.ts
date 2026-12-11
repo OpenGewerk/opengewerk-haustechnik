@@ -207,9 +207,13 @@ export const meterDecimals: Readonly<Record<MeterUnit, number>> = {
 
 const figureFormats = new Map<number, Intl.NumberFormat>()
 
-/** A figure in thousandths of a unit, as a meter of that unit shows it: `4.812,0 m³`. */
-export function meterFigure(milli: number, unit: MeterUnit): string {
-  const decimals = meterDecimals[unit]
+/**
+ * A figure in thousandths of a unit, as a meter of that unit shows it:
+ * `4.812,0 m³`. A figure per day takes one place more (`4,43 m³`, #651): a
+ * day holds a thirtieth of a month, and the usual figure would round it away.
+ */
+export function meterFigure(milli: number, unit: MeterUnit, perDay = false): string {
+  const decimals = meterDecimals[unit] + (perDay ? 1 : 0)
   const format =
     figureFormats.get(decimals) ??
     new Intl.NumberFormat('de-DE', {

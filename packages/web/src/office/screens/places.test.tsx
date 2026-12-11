@@ -448,7 +448,7 @@ describe('the Lagebild of a building (#121)', () => {
 
     expect(link.getAttribute('href')).toBe('/zaehler/as-wz01')
     expect(link.parentElement?.textContent).toBe(
-      'Ausreißer an WZ-01 Hauptwasserzähler Schulhaus: bis zum 01.10.2026 4,4 m³ je Tag, das 2,8-Fache des Üblichen.',
+      'Ausreißer an WZ-01 Hauptwasserzähler Schulhaus: bis zum 01.10.2026 4,43 m³ je Tag, das 2,8-Fache des Üblichen.',
     )
   })
 

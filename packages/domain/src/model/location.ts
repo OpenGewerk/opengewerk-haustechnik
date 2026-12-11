@@ -227,7 +227,8 @@ export function areaInput(centi: number | null): string {
     return ''
   }
 
-  return (centi / 100).toLocaleString('de-DE', { maximumFractionDigits: 2, useGrouping: false })
+  // With the points of the thousands, as the boards write it, which `areaCentiFrom` reads back.
+  return (centi / 100).toLocaleString('de-DE', { maximumFractionDigits: 2 })
 }
 
 /**

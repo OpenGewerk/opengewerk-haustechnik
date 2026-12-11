@@ -701,7 +701,7 @@ describe('the form of a building there is', () => {
           name: 'Nettoraumfläche (NRF) in m²',
         })) as HTMLInputElement
       ).value,
-    ).toBe('1215,5')
+    ).toBe('1.215,5')
     expect(field('Brutto-Grundfläche (BGF) in m²').value).toBe('')
     // The rooms of the building beside it as a hint, and never in its place.
     expect(screen.getByText(/Die Räume des Gebäudes ergeben zusammen 50,20 m²\./)).toBeTruthy()

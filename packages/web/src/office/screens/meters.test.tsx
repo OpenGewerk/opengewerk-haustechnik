@@ -608,8 +608,8 @@ describe('an outlier at a measuring point (#651)', () => {
     expect(rowsOf(outlierCaption)[0]).toEqual([
       expect.stringContaining('Unterzähler Sporthalle'),
       `bis ${current.slice(8, 10)}.${current.slice(5, 7)}.${current.slice(0, 4)}`,
-      '4,4 m³',
-      '1,6 m³',
+      '4,43 m³',
+      '1,60 m³',
       '2,8-fach',
       meterWords.seen,
     ])
@@ -633,7 +633,7 @@ describe('an outlier at a measuring point (#651)', () => {
 
     expect(
       await screen.findByText(
-        '132,9 m³ in 30 Tagen, 4,4 m³ je Tag: das 2,8-Fache des Mittels der letzten sechs Monate (1,6 m³ je Tag).',
+        '132,9 m³ in 30 Tagen, 4,43 m³ je Tag: das 2,8-Fache des Mittels der letzten sechs Monate (1,60 m³ je Tag).',
       ),
     ).toBeTruthy()
     await userEvent.click(screen.getByRole('button', { name: meterWords.seen }))

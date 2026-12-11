@@ -221,7 +221,7 @@ export function BuildingToDo({ buildingId }: { readonly buildingId: string }) {
               </Link>
               {situationWords.outlierAfter(
                 each.outlier.keyDate,
-                meterFigure(each.outlier.perDayMilli, each.unit),
+                meterFigure(each.outlier.perDayMilli, each.unit, true),
                 outlierTimes(each.outlier),
               )}
             </NoteBox>
