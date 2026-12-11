@@ -114,13 +114,17 @@ function contractValues(body: unknown, creating: boolean): Record<string, unknow
 async function heldContract(
   tx: TenantTransaction,
   id: string,
+  lock = false,
 ): Promise<typeof contracts.$inferSelect> {
-  const [row] = isUuid(id)
-    ? await tx
-        .select()
-        .from(contracts)
-        .where(and(eq(contracts.id, id as ContractId), isNull(contracts.deletedAt)))
-    : []
+  const reading = () =>
+    tx
+      .select()
+      .from(contracts)
+      .where(and(eq(contracts.id, id as ContractId), isNull(contracts.deletedAt)))
+  // A change locks the contract before it reads it (#689): two changes of its term at
+  // the same moment wait for each other, and the second is checked against what the
+  // first wrote, so that it gets the sentence at the field and not the database's answer.
+  const [row] = isUuid(id) ? await (lock ? reading().for('no key update') : reading()) : []
 
   if (row === undefined) {
     throw new NotFoundException(missing)
@@ -484,7 +488,7 @@ export class ContractsController {
     const values = contractValues(body, false)
 
     return this.database.forTenant(identity, async (tx) => {
-      const held = await heldContract(tx, id)
+      const held = await heldContract(tx, id, true)
 
       if (values['contractorId'] !== undefined && values['contractorId'] !== held.contractorId) {
         await checkContractor(tx, values['contractorId'])
