@@ -129,10 +129,13 @@ export type SignatureToCheck = Pick<
  * 0004, point 11): the signature itself, which its form asks before anything
  * is queued (`signature`); the activity it is for, gone (`activity`) or
  * closed (`closed`); the page, which is not the one the server works out
- * (`page`); its turn among the signatures already there (`turn`); or the
- * person, who does not finish the work order (`person`, #118).
+ * (`page`); its turn among the signatures already there (`turn`); the
+ * person, who does not finish the work order (`person`, #118); or the
+ * collective activity it became a part of, which is signed in its stead
+ * (`collective`, #666).
  */
-export type SigningRefusalAbout = 'signature' | 'activity' | 'closed' | 'page' | 'turn' | 'person'
+export type SigningRefusalAbout =
+  'signature' | 'activity' | 'closed' | 'page' | 'turn' | 'person' | 'collective'
 
 /** Why a signature or a decision is not taken, in a sentence for the person who gave it. */
 export class SigningRefusal extends Error {
@@ -550,7 +553,7 @@ export async function checkSignature(
   if (activity.collectiveId !== null && (await collectiveUnderWay(tx, activity.collectiveId))) {
     throw new SigningRefusal(
       'Unterschrieben wird der Sammelvorgang, einmal für alle seine Anlagen.',
-      'activity',
+      'collective',
     )
   }
 

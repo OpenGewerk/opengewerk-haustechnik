@@ -38,6 +38,11 @@ function signature(id: string, part: Partial<SyncConflict>): SyncConflict {
 describe('a signature the server did not take (#108)', () => {
   it.each([
     ['an order another person finishes now (#665)', { fields: ['activityId'] }, 'person'],
+    [
+      'an activity that is a part of a collective activity now (#666)',
+      { fields: ['collectiveId'] },
+      'collective',
+    ],
     ['a signature out of its turn', { fields: ['role'] }, 'twice'],
     ['a page that changed', { fields: ['pageFingerprint'] }, 'changed'],
     [

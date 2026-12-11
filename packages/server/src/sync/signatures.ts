@@ -62,6 +62,10 @@ const answers: Readonly<Record<SigningRefusalAbout, (sentence: string) => SyncRe
   turn: () => ({ kind: 'conflict', reason: 'changed_elsewhere', fields: ['role'] }),
   // The office gave the order to somebody else while the device was away.
   person: () => ({ kind: 'conflict', reason: 'changed_elsewhere', fields: ['activityId'] }),
+  // The office made the activity a part of a collective activity under way,
+  // which is signed once for all its assets (#666). The device still holds
+  // the activity, so the answer names what changed about it.
+  collective: () => ({ kind: 'conflict', reason: 'changed_elsewhere', fields: ['collectiveId'] }),
 }
 
 /**
