@@ -7,17 +7,12 @@ import {
 import { Button, Choice, Dialog, DialogActions, SelectField } from '@opengewerk/platform-web'
 import { date, today } from '@opengewerk/platform-web/format'
 import { Chip, NoteBox } from '@opengewerk/platform-web/office'
-import {
-  maybeText,
-  request,
-  requestFile,
-  RequestRefused,
-  useRecords,
-} from '@opengewerk/platform-web/sync'
+import { maybeText, request, requestFile, useRecords } from '@opengewerk/platform-web/sync'
 import { useQuery } from '@tanstack/react-query'
 import { Download, X } from 'lucide-react'
 import { useMemo, useState } from 'react'
 
+import { fileTrouble } from '../app/prints.js'
 import { useAreas } from '../session/areas.js'
 import { useCatalogue } from '../sync/catalogue.js'
 import { assetKindChoices } from './register-filter.js'
@@ -191,9 +186,7 @@ export function EvidenceRegisterDialog({
         onClose()
       })
       .catch((error: unknown) => {
-        setTrouble(
-          error instanceof RequestRefused ? error.message : evidenceRegisterDialogWords.offline,
-        )
+        setTrouble(fileTrouble(error, evidenceRegisterDialogWords.offline))
       })
       .finally(() => {
         setWorking(false)

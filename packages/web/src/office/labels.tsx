@@ -27,6 +27,7 @@ import {
   printLabels,
   useLabelsOf,
 } from '../app/labels.js'
+import { fileTrouble } from '../app/prints.js'
 import { useHeldArea } from '../session/areas.js'
 
 /**
@@ -215,7 +216,7 @@ export function PrintLabelsDialog({
       // The labels that were made reach the cards of their assets and rooms.
       await client.synchronise().catch(() => undefined)
     } catch (error) {
-      setTrouble(error instanceof Error ? error.message : 'Der Druck ist nicht gelungen.')
+      setTrouble(fileTrouble(error, 'Der Druck ist nicht gelungen.'))
     } finally {
       setWorking(false)
     }

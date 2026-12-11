@@ -1,10 +1,11 @@
 import { addDays, type IsoDate } from '@opengewerk/haustechnik-domain'
 import { Button, Choice, Dialog, DialogActions, Field } from '@opengewerk/platform-web'
 import { today } from '@opengewerk/platform-web/format'
-import { requestFile, RequestRefused } from '@opengewerk/platform-web/sync'
+import { requestFile } from '@opengewerk/platform-web/sync'
 import { Download } from 'lucide-react'
 import { useState } from 'react'
 
+import { fileTrouble } from '../app/prints.js'
 /**
  * "Als Tabelle" at a plan of rounds (#344, the board "Die Rundgänge eines
  * Plans über einen Zeitraum als Tabelle"): every round of the plan signed in
@@ -82,7 +83,7 @@ export function PlanTableDialog({
         onClose()
       })
       .catch((error: unknown) => {
-        setTrouble(error instanceof RequestRefused ? error.message : planTableWords.offline)
+        setTrouble(fileTrouble(error, planTableWords.offline))
       })
       .finally(() => {
         setWorking(false)

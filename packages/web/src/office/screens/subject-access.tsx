@@ -20,7 +20,7 @@ import { useQuery } from '@tanstack/react-query'
 import { Download, Search } from 'lucide-react'
 import { type FormEvent, useState } from 'react'
 
-import { fetchPdf, savePdf } from '../../app/prints.js'
+import { fetchPdf, fileTrouble, savePdf } from '../../app/prints.js'
 
 /** What the card of the information about a person says (#355, the boards "HT-Einst-Auskunft" and "HT-Einst-Auskunft-Suche"). */
 export const subjectAccessWords = {
@@ -82,7 +82,7 @@ function Downloads({ address, name }: { readonly address: string; readonly name:
     setTrouble(null)
     work()
       .catch((error: unknown) => {
-        setTrouble(error instanceof RequestRefused ? error.message : subjectAccessWords.offline)
+        setTrouble(fileTrouble(error, subjectAccessWords.offline))
       })
       .finally(() => {
         setWorking(false)

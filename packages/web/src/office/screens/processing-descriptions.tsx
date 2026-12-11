@@ -12,7 +12,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { Download, FileText } from 'lucide-react'
 import { useState } from 'react'
 
-import { fetchPdf, savePdf } from '../../app/prints.js'
+import { fetchPdf, fileTrouble, savePdf } from '../../app/prints.js'
 import { PrivacyDocumentsPanels } from './privacy-documents.js'
 import { SubjectAccessPanel } from './subject-access.js'
 
@@ -230,9 +230,7 @@ function PdfButton({ version }: { readonly version: ProcessingVersion }) {
               savePdf(file, `Verfahrensbeschreibung ${day}`)
             })
             .catch((error: unknown) => {
-              setTrouble(
-                error instanceof RequestRefused ? error.message : processingScreenWords.offline,
-              )
+              setTrouble(fileTrouble(error, processingScreenWords.offline))
             })
             .finally(() => {
               setWorking(false)
