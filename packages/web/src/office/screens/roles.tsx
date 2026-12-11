@@ -486,6 +486,8 @@ function RoleForm({
     // shows new rights still goes out, since saving it is what marks them as seen
     // (section 7 of the concept).
     if (role !== null && role.newRights.length === 0 && Object.keys(body).length === 0) {
+      // What an earlier save said no longer holds once this one asks nothing.
+      setTrouble(null)
       void navigate({ to: rolePlaces.role(role.key) })
 
       return
