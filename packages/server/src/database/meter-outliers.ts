@@ -1,4 +1,5 @@
 import {
+  addMonths,
   type Asset,
   type AssetId,
   type IsoDate,
@@ -61,11 +62,15 @@ export async function recordMeterOutliers(tx: TenantTransaction, now: Date): Pro
     }
     const factor = outlierFactorOf(held.point)
     const found = outlierOf(input, factor)
+    // A period long past is no hint, as when a history is taken over from a
+    // list: what it found is told only while it can still be acted on.
+    const recentEnough = (keyDate: IsoDate) => keyDate >= addMonths(dayInGermany(now), -2)
 
     // A figure the hint cannot keep, a consumption times a large factor of a
     // transformer, is no hint: the pass of every other deadline goes on.
     if (
       found !== null &&
+      recentEnough(found.keyDate) &&
       [found.milli, found.perDayMilli, found.meanPerDayMilli].every(
         (figure) => figure <= meterLimits.valueMilli,
       )

@@ -680,6 +680,16 @@ describe('the figures over time', () => {
     )
 
     expect(partly.course.map((row) => row.perSquareMetre)).toEqual([null, null])
+
+    // March alone: everything there is read, only the new meter does not measure yet.
+    const march = await figures<ConsumptionFigures>(
+      'consumption',
+      { propertyId: property, grid: 'month', from: '2026-03', to: '2026-03' },
+      by('u-lead'),
+    )
+
+    expect(march.course.map((row) => row.perSquareMetre)).toEqual([null])
+    expect(march.byBuilding.find((row) => row.label === 'Haus Fläche')?.perSquareMetre).toBeNull()
     expect(early.byBuilding.map((row) => [row.label, row.previousPerSquareMetre])).toEqual([
       ['Haus Fläche', null],
       ['Haus ohne Fläche', null],

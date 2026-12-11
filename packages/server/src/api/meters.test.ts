@@ -941,6 +941,24 @@ describe('an outlier at a measuring point (#651)', () => {
     expect(await hints(huge)).toEqual([])
   })
 
+  it('says nothing of a period long past, as of a history taken over from a list (#651)', async () => {
+    const { building } = await buildingIn()
+    const old = await meterIn(building, 'WZ-57')
+
+    // Readings of a year ago, written now: the jump lies twelve months back.
+    for (let back = 20; back >= 12; back -= 1) {
+      await admin.query(
+        `insert into meter_readings (tenant_id, property_id, area_id, asset_id, key_date, read_on,
+                                     value_milli, source)
+         select tenant_id, property_id, area_id, id, $2, $2, $3, 'by_hand' from assets where id = $1`,
+        [old, monthsBack(back), (20 - back) * 50_000 + (back === 12 ? 400_000 : 0)],
+      )
+    }
+
+    await pass()
+    expect(await hints(old)).toEqual([])
+  })
+
   it('says nothing for a measuring point with too few readings', async () => {
     const { building } = await buildingIn()
     const young = await meterIn(building, 'WZ-55')
