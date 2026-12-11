@@ -8,7 +8,7 @@ import {
   type Report,
   type StatedDefect,
 } from '@opengewerk/haustechnik-domain'
-import { mayNameFile, type TenantTransaction } from '@opengewerk/platform-server'
+import { lockFileNaming, mayNameFile, type TenantTransaction } from '@opengewerk/platform-server'
 import { files } from '@opengewerk/platform-server/schema'
 import { and, desc, eq, inArray, isNull } from 'drizzle-orm'
 
@@ -183,12 +183,18 @@ export async function writeReport(
  * for one it has not, and for one the person did not send themselves (#360):
  * the file of a report is uploaded with it, and a hash of a file of another
  * area is answered like one never sent.
+ *
+ * The evidence names the file in its state, by no key, so the naming is
+ * locked first (#622): a file that goes for good in the meantime is either
+ * gone before it is read here or held by the evidence once it is written.
  */
 async function storedFile(
   tx: TenantTransaction,
   context: WritingContext,
   sha256: string,
 ): Promise<{ readonly sizeBytes: number; readonly mediaType: string } | null> {
+  await lockFileNaming(tx, context.tenantId)
+
   const [row] = await tx
     .select({ sizeBytes: files.sizeBytes, mediaType: files.mediaType })
     .from(files)
@@ -373,6 +379,28 @@ export async function writeCollectiveReport(
     throw new EvidenceRefusal(
       'Der Bericht nennt ein Ergebnis für jede Anlage des Sammelvorgangs, und nur für sie.',
     )
+  }
+
+  // Every duty of its parts is held first, in one order, before its file is
+  // read under the lock of the naming (#622): a report or a correction of one
+  // of them holds its duty before it takes that lock as well, and neither
+  // waits for the other in a circle.
+  const held = await tx
+    .select({ dutyId: activityDuties.dutyId })
+    .from(activityDuties)
+    .where(
+      and(
+        eq(activityDuties.tenantId, context.tenantId),
+        inArray(
+          activityDuties.activityId,
+          parts.map((part) => part.id),
+        ),
+        isNull(activityDuties.deletedAt),
+      ),
+    )
+
+  for (const dutyId of [...new Set(held.map((line) => line.dutyId))].sort()) {
+    await holdTheDuty(tx, context.tenantId, dutyId as DutyId)
   }
 
   const stored = await storedFile(tx, context, report.file.sha256)

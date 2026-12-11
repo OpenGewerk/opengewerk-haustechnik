@@ -69,6 +69,7 @@ import {
   accountsOf,
   CurrentIdentity,
   Database,
+  lockFileNaming,
   mayNameFile,
   newId,
   tableBodyOf,
@@ -614,9 +615,25 @@ export class ImportsController {
         throw new ConflictException(planChanged)
       }
 
+      // The duties that stand already are held first, all of them and in one
+      // order, as a report or a correction holds its duty before it writes:
+      // otherwise the import, which writes from here on, would hold what
+      // they wait for while it waits for a duty one of them holds.
+      for (const dutyId of [
+        ...new Set(
+          plan.create.evidence.flatMap((each) => ('id' in each.duty ? [each.duty.id] : [])),
+        ),
+      ].sort()) {
+        await holdTheDuty(tx, tenantId, dutyId as DutyId)
+      }
+
       // What a line names lies on the server, with the size the page saw,
       // sent by the person importing (#360): a hash of a file of another area
-      // is answered like a file never sent.
+      // is answered like a file never sent. An evidence names its file in its
+      // state, by no key, so the naming is locked before the files are read
+      // (#622).
+      await lockFileNaming(tx, tenantId)
+
       const sent = new Map(chosen.map((file) => [file.name, file]))
       const stored = new Map<string, SentFile & { readonly mediaType: string }>()
       const held = async (sha256: string) => {

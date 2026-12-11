@@ -35,6 +35,7 @@ import {
   connect,
   resetToMigrated,
   testIdentityHeader,
+  waitingForALock,
 } from '../database/test-database.js'
 import { runDeadlinesOf } from '../deadlines/engine.js'
 import { ApiModule } from './api.module.js'
@@ -799,6 +800,101 @@ describe('taking a list of running deadlines over', () => {
         'select deleted_at is not null as withdrawn from duty_dismissals where tenant_id = $1',
       ),
     ).toEqual([{ withdrawn: true }])
+  })
+
+  it('waits for whoever takes files, and is refused once a file of it went in the meantime (#622)', async () => {
+    const tenant = await tenantWith()
+
+    await stockIn(tenant)
+
+    const report = await sentAhead(tenant, 'aufzug-2023.pdf')
+    const holder = await admin.connect()
+    let answered = false
+
+    // As an emptying after the retention holds it while it asks whether
+    // anything names a file, and then takes the file.
+    await holder.query('begin')
+    await holder.query('select public.lock_sync_counter($1), public.lock_audit_chain($1)', [
+      tenant.id,
+    ])
+
+    const answer = taken(tenant, {
+      ...list(line({ performedOn: daysAgo(400), nextDueOn: daysAhead(200), file: report.name })),
+      files: [report],
+    }).then((response) => {
+      answered = true
+
+      return response
+    })
+
+    try {
+      await waitingForALock(admin)
+      expect(answered).toBe(false)
+
+      await holder.query("select set_config('app.taking_file', $1, true)", [
+        `${tenant.id}/${report.sha256}`,
+      ])
+      await holder.query('delete from files where tenant_id = $1 and sha256 = $2', [
+        tenant.id,
+        report.sha256,
+      ])
+    } finally {
+      await holder.query('commit')
+      holder.release()
+    }
+
+    const refused = await answer
+
+    expect(refused.status).toBe(409)
+    expect(refused.body).toMatchObject({
+      message:
+        'Die Datei „aufzug-2023.pdf“ ist nicht auf dem Server. Wählen Sie die Dateien noch einmal.',
+    })
+  })
+
+  it('holds a duty that stands before it locks anything else, as a report or a correction holds it first (#622)', async () => {
+    const tenant = await tenantWith()
+    const first = await stockIn(tenant)
+    const standing = (
+      await made(by('technical_management', tenant), '/duties', {
+        assetId: first.asset,
+        kind: 'probe.elevator_main_test',
+        intervalMonths: 12,
+      })
+    )['id'] as string
+    const holder = await admin.connect()
+    const other = await admin.connect()
+    let answered = false
+
+    // As a correction of an evidence of the duty holds it.
+    await holder.query('begin')
+    await holder.query('select id from duties where id = $1 for no key update', [standing])
+
+    const answer = taken(tenant, list(line({ mark: 'AUF-1' }))).then((response) => {
+      answered = true
+
+      return response
+    })
+
+    try {
+      await waitingForALock(admin)
+      expect(answered).toBe(false)
+
+      // What the correction takes next, after its duty: the import waiting
+      // for the duty holds none of it, so nothing waits in a circle.
+      await other.query('begin')
+      await other.query("set local lock_timeout = '3s'")
+      await other.query('select public.lock_sync_counter($1), public.lock_audit_chain($1)', [
+        tenant.id,
+      ])
+    } finally {
+      await other.query('commit')
+      other.release()
+      await holder.query('commit')
+      holder.release()
+    }
+
+    expect((await answer).status).toBe(201)
   })
 
   it('makes nothing of a list it took over before', async () => {

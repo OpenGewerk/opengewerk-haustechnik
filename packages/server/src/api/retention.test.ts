@@ -9,7 +9,9 @@ import {
   addDays,
   catalogueOf,
   type DutyEvidenceEntry,
+  type DutyId,
   type EmptiedEvidencePage,
+  type EvidenceId,
   type IsoDate,
   type RetentionProposals,
   type RoleKey,
@@ -28,10 +30,12 @@ import {
   connect,
   resetToMigrated,
   testIdentityHeader,
+  waitingForALock,
 } from '../database/test-database.js'
 import { leastState, nextEvidenceNumber } from '../database/test-evidence.js'
 import { runDeadlinesOf } from '../deadlines/engine.js'
 import { stateFingerprint } from '../evidence/fingerprint.js'
+import { writeEvidence } from '../evidence/write.js'
 import { dayInGermany } from '../today.js'
 import { ApiModule } from './api.module.js'
 import { as, testIdentities } from './test-identity.js'
@@ -712,6 +716,70 @@ describe('the retention of an evidence (#340)', () => {
     ])
   })
 
+  it('is refused to a correction while an emptying of it is under way, once the emptying is done (#668)', async () => {
+    const proof = await evidenceOf(duty.years, '2019-04-02', retainedYears(2))
+    let emptied = () => {}
+    let letGo = () => {}
+    const begun = new Promise<void>((resolve) => {
+      emptied = resolve
+    })
+    const done = new Promise<void>((resolve) => {
+      letGo = resolve
+    })
+    // The emptying of whoever leads, in a transaction that stays open until
+    // the correction has started to write.
+    const emptying = database.forTenant({ tenantId: tenant, userId: 'u-lead' }, async (tx) => {
+      await tx.execute(
+        sql`insert into evidence_emptyings (tenant_id, property_id, area_id, evidence_id, confirmed_by)
+            select tenant_id, property_id, area_id, id, 'u-lead' from evidence where id = ${proof}`,
+      )
+      emptied()
+      await done
+    })
+    let answered = false
+
+    await begun
+
+    const correction = http()
+      .post(`/evidence/${proof}/correction`)
+      .set(testIdentityHeader, by('u-lead'))
+      .send({
+        reason: 'Tag falsch.',
+        performedOn: '2019-04-03',
+        result: 'without_defects',
+        examiner: 'Erika Muster',
+        examinerOrganisation: 'Prüfstelle Süd',
+      })
+      .then((response) => {
+        answered = true
+
+        return response
+      })
+
+    try {
+      await waitingForALock(admin)
+      expect(answered).toBe(false)
+    } finally {
+      letGo()
+      await emptying
+    }
+
+    const refused = await correction
+
+    expect(refused.status).toBe(409)
+    expect(refused.body.message).toBe(
+      'Dieser Nachweis ist nach Ablauf der Aufbewahrung gelöscht und wird nicht berichtigt.',
+    )
+    expect(
+      (
+        await admin.query(
+          'select count(*)::int as n from evidence where replaces_evidence_id = $1',
+          [proof],
+        )
+      ).rows,
+    ).toEqual([{ n: 0 }])
+  })
+
   it('says what stays of it, and hands out and takes nothing more', async () => {
     const page = (
       await http()
@@ -758,6 +826,38 @@ describe('the retention of an evidence (#340)', () => {
       .set(testIdentityHeader, by('u-lead'))
       .send({ reason: 'Tag falsch.', performedOn: '2020-03-15', result: 'without_defects' })
       .expect(409)
+    // Also a correction that read the evidence before it was emptied, as the
+    // route does before its transaction, is refused when it writes (#668).
+    await expect(
+      database.forTenant({ tenantId: tenant, userId: 'u-lead' }, (tx) =>
+        writeEvidence(
+          tx,
+          {
+            tenantId: tenant,
+            writtenBy: 'u-lead',
+            at: new Date(),
+            catalogue,
+            nameOf: (userId) => userId,
+          },
+          {
+            dutyId: duty.years as DutyId,
+            activityId: null,
+            origin: 'report',
+            performedOn: '2020-03-15' as IsoDate,
+            result: 'without_defects',
+            resultReason: null,
+            performedBy: null,
+            examiner: { name: 'Erika Muster', organisation: 'Prüfstelle Süd' },
+            signatures: [],
+            files: [],
+            defects: [],
+            replaces: { evidenceId: proof.years1 as EvidenceId, reason: 'Tag falsch.' },
+          },
+        ),
+      ),
+    ).rejects.toThrow(
+      'Dieser Nachweis ist nach Ablauf der Aufbewahrung gelöscht und wird nicht berichtigt.',
+    )
     // And the shell stays as it is, for every role.
     await expect(
       admin.query('delete from evidence where id = $1', [proof.years1]),

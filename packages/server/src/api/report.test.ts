@@ -29,6 +29,7 @@ import {
   connect,
   resetToMigrated,
   testIdentityHeader,
+  waitingForALock,
 } from '../database/test-database.js'
 import { dayInGermany } from '../today.js'
 import { ApiModule } from './api.module.js'
@@ -695,7 +696,7 @@ describe('two reports of one duty', () => {
       })
 
     try {
-      await new Promise((resolve) => setTimeout(resolve, 700))
+      await waitingForALock(admin)
       expect(answered).toBe(false)
     } finally {
       // Let go whatever happened, so that no later test runs in this transaction.
@@ -704,6 +705,48 @@ describe('two reports of one duty', () => {
     }
 
     expect((await answer).status).toBe(201)
+  })
+})
+
+describe('the file of a report and an emptying at the same moment (#622)', () => {
+  it('waits for whoever takes files, and is refused once its file went in the meantime', async () => {
+    const duty = await ownDutyAt(await elevatorIn())
+    const bytes = pdf('Geht beim Leeren')
+    const sha256 = await sent(bytes)
+    const holder = await admin.connect()
+    let answered = false
+
+    // As an emptying after the retention holds it while it asks whether
+    // anything names a file, and then takes the file.
+    await holder.query('begin')
+    await holder.query('select public.lock_sync_counter($1), public.lock_audit_chain($1)', [small])
+
+    const answer = http()
+      .post(`/duties/${duty}/report`)
+      .set(testIdentityHeader, by('u-site'))
+      .send(reportOf({ sha256, sizeBytes: bytes.length }))
+      .then((response) => {
+        answered = true
+
+        return response
+      })
+
+    try {
+      await waitingForALock(admin)
+      expect(answered).toBe(false)
+
+      await holder.query("select set_config('app.taking_file', $1, true)", [`${small}/${sha256}`])
+      await holder.query('delete from files where tenant_id = $1 and sha256 = $2', [small, sha256])
+    } finally {
+      // Let go whatever happened, so that no later test runs in this transaction.
+      await holder.query('commit')
+      holder.release()
+    }
+
+    const refused = await answer
+
+    expect(refused.status).toBe(409)
+    expect(refused.body.message).toBe('Die Datei des Berichts ist nicht auf dem Server.')
   })
 })
 

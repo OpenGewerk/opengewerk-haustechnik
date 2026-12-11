@@ -1,4 +1,5 @@
 import { testDatabase } from '@opengewerk/platform-server/testing'
+import type { Pool } from 'pg'
 
 import { migrationsFolder } from './migrations.js'
 import { madeWithLists } from './schema/made.js'
@@ -35,3 +36,30 @@ export const {
   // the comparison with the building blocks covers them too.
   made: madeWithLists,
 })
+
+/**
+ * Waits until a connection to the test database waits for a lock, ten
+ * seconds at most. A test of two transactions knows then that the request it
+ * started has reached the lock it holds; an answer that has not come yet
+ * shows only that the request is slow, not where it is.
+ */
+export async function waitingForALock(admin: Pool, timeoutMs = 10_000): Promise<void> {
+  const until = Date.now() + timeoutMs
+
+  for (;;) {
+    const { rows } = await admin.query<{ waiting: number }>(
+      `select count(*)::int as waiting from pg_stat_activity
+        where datname = current_database() and wait_event_type = 'Lock'`,
+    )
+
+    if ((rows[0]?.waiting ?? 0) > 0) {
+      return
+    }
+
+    if (Date.now() > until) {
+      throw new Error('No connection waits for a lock.')
+    }
+
+    await new Promise((resolve) => setTimeout(resolve, 50))
+  }
+}

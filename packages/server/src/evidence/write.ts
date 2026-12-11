@@ -35,7 +35,7 @@ import {
   statedReasonProblem,
   type TenantId,
 } from '@opengewerk/haustechnik-domain'
-import type { TenantTransaction } from '@opengewerk/platform-server'
+import { lockFileNaming, type TenantTransaction } from '@opengewerk/platform-server'
 import { and, asc, desc, eq, inArray, isNull } from 'drizzle-orm'
 
 import { circuitsOfPage } from '../activities/circuits.js'
@@ -503,14 +503,30 @@ async function replacedOf(
   }
 
   await holdTheDuty(tx, context.tenantId, dutyId)
+  // A correction names the files of the evidence it replaces, by no key, and
+  // was read before this transaction: an emptying after the retention, which
+  // takes them along, is either done and seen here, or waits until the
+  // correction is written and finds it naming them (#668).
+  await lockFileNaming(tx, context.tenantId)
 
   const [found] = await tx
-    .select({ id: evidence.id, number: evidence.number, dutyId: evidence.dutyId })
+    .select({
+      id: evidence.id,
+      number: evidence.number,
+      dutyId: evidence.dutyId,
+      emptiedAt: evidence.emptiedAt,
+    })
     .from(evidence)
     .where(and(eq(evidence.tenantId, context.tenantId), eq(evidence.id, replaces.evidenceId)))
 
   if (!found) {
     throw new EvidenceRefusal('Den Nachweis, der berichtigt werden soll, gibt es nicht.')
+  }
+
+  if (found.emptiedAt !== null) {
+    throw new EvidenceRefusal(
+      'Dieser Nachweis ist nach Ablauf der Aufbewahrung gelöscht und wird nicht berichtigt.',
+    )
   }
 
   if (found.dutyId !== dutyId) {
