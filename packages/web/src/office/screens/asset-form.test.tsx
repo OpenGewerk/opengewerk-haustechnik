@@ -7,7 +7,7 @@ import type {
 } from '@opengewerk/haustechnik-domain'
 import { today } from '@opengewerk/platform-web/format'
 import { TestServer } from '@opengewerk/platform-web/testing'
-import { onlineManager } from '@tanstack/react-query'
+import { focusManager, onlineManager } from '@tanstack/react-query'
 import { fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
@@ -241,6 +241,7 @@ beforeEach(() => {
 afterEach(() => {
   vi.unstubAllGlobals()
   onlineManager.setOnline(true)
+  focusManager.setFocused(undefined)
 })
 
 describe('the form of a new asset', () => {
@@ -834,7 +835,7 @@ describe('the form of an asset that is there', () => {
   const at = '/anlagen/a-lift/bearbeiten'
   const itself = duplicatesOf('serialNumber=SN-4711&mark=A-1&except=a-lift')
 
-  it('starts with what the asset holds and sends the whole of it to the asset, without its place', async () => {
+  it('starts with what the asset holds and sends what changed of it to the asset, without its place', async () => {
     const router = await mount(at, { '/assets/a-lift': file(), [itself]: theseDuplicates() })
 
     await screen.findByRole('heading', { level: 1, name: 'Aufzug Schulhaus bearbeiten' })
@@ -867,22 +868,336 @@ describe('the form of an asset that is there', () => {
       {
         method: 'PATCH',
         path: '/assets/a-lift',
-        body: {
-          kind: 'probe.elevator',
-          name: 'Aufzug Schulhaus',
-          mark: 'A-1',
-          manufacturer: 'Beispiel Aufzüge',
-          model: 'BA 630',
-          serialNumber: 'SN-4711',
-          yearBuilt: 2012,
-          commissionedOn: '2012-09-03',
-          warrantyEndsOn: null,
-          values: { firefighters_lift: true },
-          meterNumber: null,
-          meterUnit: null,
-        },
+        body: { model: 'BA 630', values: { firefighters_lift: true } },
       },
     ])
+  })
+
+  it('sends only the field changed here, so that what was changed elsewhere meanwhile stays (#633)', async () => {
+    const router = await mount(at, { '/assets/a-lift': file(), [itself]: theseDuplicates() })
+
+    await untilTheKindsAreThere()
+    answerToWrite = answering({ id: 'a-lift' })
+    type('Bezeichnung', 'Aufzug Schulhaus Nord')
+    press('Speichern')
+
+    await waitFor(() => {
+      expect(router.state.location.pathname).toBe('/anlagen/a-lift')
+    })
+    expect(written).toEqual([
+      { method: 'PATCH', path: '/assets/a-lift', body: { name: 'Aufzug Schulhaus Nord' } },
+    ])
+  })
+
+  it('takes a value of a field its kind no longer has out with the next change, as before (#633)', async () => {
+    const router = await mount(at, {
+      '/assets/a-lift': file({ values: { firefighters_lift: true, stops: 4, retired_field: 7 } }),
+      [itself]: theseDuplicates(),
+    })
+
+    await untilTheKindsAreThere()
+    answerToWrite = answering({ id: 'a-lift' })
+    type('Bezeichnung', 'Aufzug Schulhaus Nord')
+    press('Speichern')
+
+    await waitFor(() => {
+      expect(router.state.location.pathname).toBe('/anlagen/a-lift')
+    })
+    expect(written[0]?.body).toEqual({
+      name: 'Aufzug Schulhaus Nord',
+      values: { firefighters_lift: true, stops: 4 },
+    })
+  })
+
+  it('leaves the values a device changed while the file was read again, and sends only the name (#633)', async () => {
+    const router = await mount(at, { '/assets/a-lift': file(), [itself]: theseDuplicates() })
+
+    await untilTheKindsAreThere()
+    answerToWrite = answering({ id: 'a-lift' })
+
+    // Meanwhile a device changes the stops and the name, and the office comes
+    // back to its window: the file is read again under the open form.
+    const answer = globalThis.fetch
+
+    vi.stubGlobal('fetch', (path: string, init?: RequestInit) =>
+      (init?.method ?? 'GET') === 'GET' && path === '/assets/a-lift'
+        ? Promise.resolve(
+            new Response(
+              JSON.stringify(
+                file({ name: 'Aufzug Altbau', values: { firefighters_lift: true, stops: 5 } }),
+              ),
+              { status: 200, headers: { 'content-type': 'application/json' } },
+            ),
+          )
+        : answer(path, init),
+    )
+    focusManager.setFocused(false)
+    focusManager.setFocused(true)
+    await screen.findByRole('heading', { level: 1, name: 'Aufzug Altbau bearbeiten' })
+
+    type('Bezeichnung', 'Aufzug Schulhaus Nord')
+    press('Speichern')
+
+    await waitFor(() => {
+      expect(router.state.location.pathname).toBe('/anlagen/a-lift')
+    })
+    expect(written[0]?.body).toEqual({ name: 'Aufzug Schulhaus Nord' })
+  })
+
+  it('takes a meter its kind no longer has out with the next change, as before (#633)', async () => {
+    const router = await mount(at, {
+      '/assets/a-lift': file({ meterNumber: 'Z-4711', meterUnit: 'kwh' }),
+      [itself]: theseDuplicates(),
+    })
+
+    await untilTheKindsAreThere()
+    answerToWrite = answering({ id: 'a-lift' })
+    type('Bezeichnung', 'Aufzug Schulhaus Nord')
+    press('Speichern')
+
+    await waitFor(() => {
+      expect(router.state.location.pathname).toBe('/anlagen/a-lift')
+    })
+    expect(written[0]?.body).toEqual({
+      name: 'Aufzug Schulhaus Nord',
+      meterNumber: null,
+      meterUnit: null,
+    })
+  })
+
+  it('asks about duplicates only for what was changed here, not for what the file says after it was read again (#633)', async () => {
+    const router = await mount(at, { '/assets/a-lift': file(), [itself]: theseDuplicates() })
+
+    await untilTheKindsAreThere()
+    answerToWrite = answering({ id: 'a-lift' })
+
+    // Meanwhile a device gives the asset another serial number and another
+    // name, and the file is read again under the open form.
+    const answer = globalThis.fetch
+
+    vi.stubGlobal('fetch', (path: string, init?: RequestInit) =>
+      (init?.method ?? 'GET') === 'GET' && path === '/assets/a-lift'
+        ? Promise.resolve(
+            new Response(JSON.stringify(file({ name: 'Aufzug Altbau', serialNumber: 'SN-9999' })), {
+              status: 200,
+              headers: { 'content-type': 'application/json' },
+            }),
+          )
+        : answer(path, init),
+    )
+    focusManager.setFocused(false)
+    focusManager.setFocused(true)
+    await screen.findByRole('heading', { level: 1, name: 'Aufzug Altbau bearbeiten' })
+
+    const reads = watchingReads()
+
+    type('Bezeichnung', 'Aufzug Schulhaus Nord')
+    press('Speichern')
+
+    await waitFor(() => {
+      expect(router.state.location.pathname).toBe('/anlagen/a-lift')
+    })
+    expect(reads.filter((path) => path.startsWith('/assets/duplicates'))).toEqual([])
+    expect(written[0]?.body).toEqual({ name: 'Aufzug Schulhaus Nord' })
+  })
+
+  it('cleans the values of a kind the device learns only after the form was opened from the file, not from the empty form (#633)', async () => {
+    const [probe, ...others] = testCatalogue.packages
+    const withoutTheElevator: CatalogueBundle = {
+      ...testCatalogue,
+      sha256: '5'.repeat(64),
+      packages: [
+        {
+          ...(probe as CatalogueBundle['packages'][number]),
+          assetKinds: (probe?.assetKinds ?? []).filter((entry) => entry.key !== 'probe.elevator'),
+        },
+        ...others,
+      ],
+    }
+    const router = await mount(
+      at,
+      {
+        '/assets/a-lift': file({ values: { firefighters_lift: true, stops: 4, retired_field: 7 } }),
+        [itself]: theseDuplicates(),
+      },
+      'technician',
+      withoutTheElevator,
+    )
+
+    await untilTheKindsAreThere()
+    answerToWrite = answering({ id: 'a-lift' })
+    expect(screen.queryByRole('textbox', { name: 'Haltestellen' })).toBeNull()
+
+    // The catalogue with the kind comes while the form is open.
+    const answer = globalThis.fetch
+
+    vi.stubGlobal('fetch', (path: string, init?: RequestInit) =>
+      (init?.method ?? 'GET') === 'GET' && (path === '/catalogue/checksum' || path === '/catalogue')
+        ? Promise.resolve(
+            new Response(
+              JSON.stringify(
+                path === '/catalogue' ? testCatalogue : { sha256: testCatalogue.sha256 },
+              ),
+              { status: 200, headers: { 'content-type': 'application/json' } },
+            ),
+          )
+        : answer(path, init),
+    )
+    focusManager.setFocused(false)
+    focusManager.setFocused(true)
+    await screen.findByRole('textbox', { name: 'Haltestellen' })
+
+    type('Bezeichnung', 'Aufzug Schulhaus Nord')
+    press('Speichern')
+
+    await waitFor(() => {
+      expect(router.state.location.pathname).toBe('/anlagen/a-lift')
+    })
+    expect(written[0]?.body).toEqual({
+      name: 'Aufzug Schulhaus Nord',
+      values: { firefighters_lift: true, stops: 4 },
+    })
+  })
+
+  it('sends no values that fit their kind only because the form writes them otherwise (#633)', async () => {
+    const [probe, ...others] = testCatalogue.packages
+    const withANote: CatalogueBundle = {
+      ...testCatalogue,
+      sha256: '6'.repeat(64),
+      packages: [
+        {
+          ...(probe as CatalogueBundle['packages'][number]),
+          assetKinds: (probe?.assetKinds ?? []).map((entry) =>
+            entry.key === 'probe.elevator'
+              ? {
+                  ...entry,
+                  definition: {
+                    ...entry.definition,
+                    fields: [
+                      ...entry.definition.fields,
+                      { key: 'emergency_call', label: 'Notruf', kind: 'text' as const },
+                    ],
+                  },
+                }
+              : entry,
+          ),
+        },
+        ...others,
+      ],
+    }
+    // A text with spaces around it, which the server takes and the form
+    // would write without them.
+    const router = await mount(
+      at,
+      {
+        '/assets/a-lift': file({
+          values: { firefighters_lift: true, stops: 4, emergency_call: ' 0621 123 ' },
+        }),
+        [itself]: theseDuplicates(),
+      },
+      'technician',
+      withANote,
+    )
+
+    await untilTheKindsAreThere()
+    answerToWrite = answering({ id: 'a-lift' })
+    type('Bezeichnung', 'Aufzug Schulhaus Nord')
+    press('Speichern')
+
+    await waitFor(() => {
+      expect(router.state.location.pathname).toBe('/anlagen/a-lift')
+    })
+    expect(written[0]?.body).toEqual({ name: 'Aufzug Schulhaus Nord' })
+  })
+
+  it('cleans a value of a field its kind no longer has from the file as it was read last, not as it was opened (#633)', async () => {
+    const router = await mount(at, {
+      '/assets/a-lift': file({ values: { firefighters_lift: true, stops: 4, retired_field: 7 } }),
+      [itself]: theseDuplicates(),
+    })
+
+    await untilTheKindsAreThere()
+    answerToWrite = answering({ id: 'a-lift' })
+
+    // Meanwhile a device changes the stops, and the file is read again under
+    // the open form.
+    const answer = globalThis.fetch
+
+    vi.stubGlobal('fetch', (path: string, init?: RequestInit) =>
+      (init?.method ?? 'GET') === 'GET' && path === '/assets/a-lift'
+        ? Promise.resolve(
+            new Response(
+              JSON.stringify(
+                file({
+                  name: 'Aufzug Altbau',
+                  values: { firefighters_lift: true, stops: 5, retired_field: 7 },
+                }),
+              ),
+              { status: 200, headers: { 'content-type': 'application/json' } },
+            ),
+          )
+        : answer(path, init),
+    )
+    focusManager.setFocused(false)
+    focusManager.setFocused(true)
+    await screen.findByRole('heading', { level: 1, name: 'Aufzug Altbau bearbeiten' })
+
+    type('Bezeichnung', 'Aufzug Schulhaus Nord')
+    press('Speichern')
+
+    await waitFor(() => {
+      expect(router.state.location.pathname).toBe('/anlagen/a-lift')
+    })
+    expect(written[0]?.body).toEqual({
+      name: 'Aufzug Schulhaus Nord',
+      values: { firefighters_lift: true, stops: 5 },
+    })
+  })
+
+  it('keeps the values changed here when it cleans a value of a field its kind no longer has (#633)', async () => {
+    const router = await mount(at, {
+      '/assets/a-lift': file({ values: { firefighters_lift: true, stops: 4, retired_field: 7 } }),
+      [itself]: theseDuplicates(),
+    })
+
+    await untilTheKindsAreThere()
+    answerToWrite = answering({ id: 'a-lift' })
+    type('Haltestellen', '6')
+    press('Speichern')
+
+    await waitFor(() => {
+      expect(router.state.location.pathname).toBe('/anlagen/a-lift')
+    })
+    expect(written[0]?.body).toEqual({ values: { firefighters_lift: true, stops: 6 } })
+  })
+
+  it('writes nothing when nothing was changed, even with a value of a field its kind no longer has (#633)', async () => {
+    const router = await mount(at, {
+      '/assets/a-lift': file({ values: { firefighters_lift: true, stops: 4, retired_field: 7 } }),
+      [itself]: theseDuplicates(),
+    })
+
+    await untilTheKindsAreThere()
+    answerToWrite = answering({ id: 'a-lift' })
+    press('Speichern')
+
+    await waitFor(() => {
+      expect(router.state.location.pathname).toBe('/anlagen/a-lift')
+    })
+    expect(written).toEqual([])
+  })
+
+  it('writes nothing when nothing was changed, and shows the asset (#633)', async () => {
+    const router = await mount(at, { '/assets/a-lift': file(), [itself]: theseDuplicates() })
+
+    await untilTheKindsAreThere()
+    answerToWrite = answering({ id: 'a-lift' })
+    press('Speichern')
+
+    await waitFor(() => {
+      expect(router.state.location.pathname).toBe('/anlagen/a-lift')
+    })
+    expect(written).toEqual([])
   })
 
   it('leaves out what only the kind it had carried, once the kind is corrected', async () => {
@@ -930,7 +1245,8 @@ describe('the form of an asset that is there', () => {
     await waitFor(() => {
       expect(router.state.location.pathname).toBe('/anlagen/a-lift')
     })
-    expect(written.map((write) => write.method)).toEqual(['PATCH'])
+    // Back to what it was, nothing is left to write.
+    expect(written).toEqual([])
   })
 
   it('says nothing about what it was held against when it is saved all the same (#171)', async () => {
