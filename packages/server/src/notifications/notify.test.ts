@@ -427,6 +427,18 @@ describe('a deadline that reminds', () => {
     await withoutTheNorth('u-tech', async () => {
       expect(await reminded()).toEqual(['u-lead'])
     })
+
+    // An access with limits, as one from before could be, is reminded of nothing (#696).
+    await admin.query(
+      'insert into member_limit_properties (tenant_id, user_id, property_id) values ($1, $2, $3)',
+      [operator, 'u-tech', southern],
+    )
+
+    try {
+      expect(await reminded()).toEqual(['u-lead'])
+    } finally {
+      await admin.query("delete from member_limit_properties where user_id = 'u-tech'")
+    }
   })
 
   it('goes by push to the same person, with the kind and the day', async () => {

@@ -837,7 +837,8 @@ describe('the limits of an access', () => {
         .expect(400)
       expect((await limited())?.propertyIds).toEqual([place.school])
 
-      // One that holds both from before keeps its limits through a change of its last day.
+      // One that holds both from before keeps its limits: a change, even of its
+      // last day alone, is refused until the other role or the limits are taken.
       await admin.query(
         "update memberships set roles = '{auditor,site_management}' where user_id = 'u-other'",
       )
