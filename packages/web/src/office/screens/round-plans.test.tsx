@@ -263,11 +263,30 @@ describe('the statutory public holidays of a plan (#200)', () => {
     await waitFor(() => {
       expect(written).toHaveLength(1)
     })
-    expect(written[0]).toMatchObject({
+    // Only what changed goes out (#671).
+    expect(written[0]).toEqual({
       method: 'PATCH',
       path: `/round-plans/${daily.id}`,
       body: { skipHolidays: true },
     })
+  })
+
+  it('sends nothing where nothing in the plan changed (#671)', async () => {
+    answerToWrite = () => ({
+      status: 400,
+      body: { message: 'Es fehlt, was am Plan geändert werden soll.' },
+    })
+    signedIn('site_management', withHolidays)
+    await mountOffice(`/rundgaenge/plaene/${daily.id}`, server, everything)
+    await screen.findByRole('button', { name: 'Speichern' })
+
+    press('Speichern')
+    await act(async () => {
+      await Promise.resolve()
+    })
+
+    expect(written).toEqual([])
+    expect(screen.queryByText('Es fehlt, was am Plan geändert werden soll.')).toBeNull()
   })
 
   it('are not offered where the catalogue holds none for the state of the property', async () => {
@@ -286,6 +305,8 @@ describe('the statutory public holidays of a plan (#200)', () => {
       expect(screen.queryByRole('checkbox', { name: /Gesetzliche Feiertage auslassen/ })).toBeNull()
     })
 
+    // Something to send: a plan where nothing changed sends nothing (#671).
+    type('Vorlauf', '2')
     press('Speichern')
     await waitFor(() => {
       expect(written).toHaveLength(1)

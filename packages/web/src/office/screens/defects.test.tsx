@@ -456,7 +456,7 @@ describe('the page of a defect', () => {
     expect(screen.getByRole('button', { name: 'Bearbeiten' })).toBeDefined()
   })
 
-  it('proposes the deadline of a class chosen while keeping it, and sends class and day', async () => {
+  it('proposes the deadline of a class chosen while keeping it, and sends class and day without the description it left (#671)', async () => {
     const { written, mounted } = mount(
       '/maengel/df-new',
       { '/defects/df-new': reading(unclassed) },
@@ -482,10 +482,42 @@ describe('the page of a defect', () => {
           method: 'PATCH',
           path: '/defects/df-new',
           body: {
-            description: 'Kratzgeräusch an der Schachttür',
             defectClass: 'probe.slight',
             dueOn: '2026-10-18',
           },
+        },
+      ])
+    })
+  })
+
+  it('sends only the description where nothing else changed, and nothing where nothing did (#671)', async () => {
+    const { written, mounted } = mount(
+      '/maengel/df-new',
+      { '/defects/df-new': reading(unclassed) },
+      'site_management',
+      () => ({ status: 200, body: { id: 'df-new' } }),
+    )
+
+    await mounted
+    fireEvent.click(await screen.findByRole('button', { name: 'Bearbeiten' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Speichern' }))
+    await waitFor(() => {
+      expect(screen.queryByRole('button', { name: 'Speichern' })).toBeNull()
+    })
+    expect(written).toEqual([])
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Bearbeiten' }))
+    fireEvent.change(screen.getByLabelText(/^Beschreibung/), {
+      target: { value: 'Kratzgeräusch an der Schachttür, auch nachts' },
+    })
+    fireEvent.click(screen.getByRole('button', { name: 'Speichern' }))
+
+    await waitFor(() => {
+      expect(written).toEqual([
+        {
+          method: 'PATCH',
+          path: '/defects/df-new',
+          body: { description: 'Kratzgeräusch an der Schachttür, auch nachts' },
         },
       ])
     })

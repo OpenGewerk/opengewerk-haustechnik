@@ -81,6 +81,7 @@ import { askAt, makeAt } from '../../sync/made-at.js'
 import { PlanTableDialog } from '../plan-table.js'
 import { planListPlace, planPlaces, roundsPlace } from '../round-template-addresses.js'
 import { useTemplateVersions } from './round-templates.js'
+import { changedFields } from '../../app/changed-fields.js'
 
 /**
  * The plans of the rounds (#113, section 4.5 of the concept), as `plaene()`,
@@ -893,7 +894,7 @@ function PlanForm({
       return
     }
 
-    const sent = await send(
+    const changes =
       planId === null
         ? {
             ...values,
@@ -901,8 +902,19 @@ function PlanForm({
             propertyId: property,
             buildingId: draft.place.startsWith('b:') ? draft.place.slice(2) : null,
           }
-        : { ...values, templateId: draft.templateId },
-    )
+        : changedFields(
+            { ...values, templateId: draft.templateId },
+            {
+              ...calendarValues(kept),
+              performerUserId: kept.everybody ? null : kept.performerUserId,
+              ...(holidayState === null ? {} : { skipHolidays: kept.skipHolidays }),
+              templateId: kept.templateId,
+            },
+            // The calendar is one: its fields name each other (#671).
+            [Object.keys(calendarValues(draft))],
+          )
+    // Nothing changed is nothing to ask the server for; it refuses an empty change.
+    const sent = Object.keys(changes).length === 0 || (await send(changes))
 
     if (sent) {
       setKept(draft)

@@ -43,6 +43,7 @@ import {
   storeListQuery,
   supplierListQuery,
 } from './store-addresses.js'
+import { changedFields } from '../app/changed-fields.js'
 
 /**
  * What the stores are kept with in the office (#325, 4.12 of the concept),
@@ -775,6 +776,19 @@ export function ArticleDialog({
   )
   const [description, setDescription] = useState(article?.description ?? '')
   const [problems, setProblems] = useState<Readonly<Record<string, string>>>({})
+  // The article as the dialog opened with it: what it sends is what differs (#671).
+  const [opened] = useState(() =>
+    article === undefined
+      ? {}
+      : {
+          number: article.number.trim(),
+          designation: article.designation.trim(),
+          ean: article.ean?.trim() || null,
+          unit: article.unit,
+          priceCents: article.priceCents,
+          description: article.description?.trim() || null,
+        },
+  )
 
   function send() {
     const cents = price.trim() === '' ? null : parseEuros(price)
@@ -801,7 +815,13 @@ export function ArticleDialog({
     void ask(() =>
       article === undefined
         ? makeAt(client, '/articles', values)
-        : askAt(client, 'PATCH', `/articles/${encodeURIComponent(article.id)}`, article.id, values),
+        : askAt(
+            client,
+            'PATCH',
+            `/articles/${encodeURIComponent(article.id)}`,
+            article.id,
+            changedFields(values, opened),
+          ),
     )
   }
 
@@ -934,6 +954,18 @@ export function SupplierDialog({
   const [notes, setNotes] = useState(supplier?.notes ?? '')
   const [problems, setProblems] = useState<Readonly<Record<string, string>>>({})
   const orNull = (value: string) => (value.trim() === '' ? null : value.trim())
+  // The supplier as the dialog opened with it: what it sends is what differs (#671).
+  const [opened] = useState(() =>
+    supplier === undefined
+      ? {}
+      : {
+          name: supplier.name.trim(),
+          customerNumber: orNull(supplier.customerNumber ?? ''),
+          phone: orNull(supplier.phone ?? ''),
+          email: orNull(supplier.email ?? ''),
+          notes: orNull(supplier.notes ?? ''),
+        },
+  )
 
   function send() {
     const values = {
@@ -959,7 +991,7 @@ export function SupplierDialog({
             'PATCH',
             `/suppliers/${encodeURIComponent(supplier.id)}`,
             supplier.id,
-            values,
+            changedFields(values, opened),
           ),
     )
   }
