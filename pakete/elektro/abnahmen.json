@@ -397,17 +397,32 @@
     {
       "key": "loop_factor_b",
       "validFrom": "2017-06-01",
-      "checkedOn": "2026-10-22"
+      "checkedOn": "2026-12-11"
+    },
+    {
+      "key": "loop_factor_b",
+      "validFrom": "2025-08-01",
+      "checkedOn": "2026-12-11"
     },
     {
       "key": "loop_factor_c",
       "validFrom": "2017-06-01",
-      "checkedOn": "2026-10-22"
+      "checkedOn": "2026-12-11"
+    },
+    {
+      "key": "loop_factor_c",
+      "validFrom": "2025-08-01",
+      "checkedOn": "2026-12-11"
     },
     {
       "key": "loop_factor_d",
       "validFrom": "2017-06-01",
-      "checkedOn": "2026-10-22"
+      "checkedOn": "2026-12-11"
+    },
+    {
+      "key": "loop_factor_d",
+      "validFrom": "2025-08-01",
+      "checkedOn": "2026-12-11"
     },
     {
       "key": "loop_nominal_voltage",

@@ -1,5 +1,5 @@
 {
-  "note": "Die Grenzwerte der Messungen je Stromkreis bei der Erstprüfung nach DIN VDE 0100-600 und der wiederkehrenden Prüfung der elektrischen Anlage, dieselben Werte wie im Paket Elektro der Handwerkersoftware OpenGewerk. Jede Regel nennt Norm, Ausgabe und Abschnitt. Der Grenzwert der Schleifenimpedanz wird aus der Nennspannung und dem Faktor der Auslösekennlinie des Leitungsschutzschalters berechnet, der des Auslösestroms aus dem Bemessungsdifferenzstrom; beide nennt das Stromkreisverzeichnis für den Stromkreis. Alle gelten ab dem 01.06.2017, dem Ausgabedatum von DIN VDE 0100-600:2017-06; ein früheres Prüfdatum bekommt keinen Grenzwert statt eines erfundenen. Bis zur fachkundigen Abnahme ist jeder Wert eine Hilfe beim Ablesen und keine Freigabe.",
+  "note": "Die Grenzwerte der Messungen je Stromkreis bei der Erstprüfung nach DIN VDE 0100-600 und der wiederkehrenden Prüfung der elektrischen Anlage, dieselben Werte wie im Paket Elektro der Handwerkersoftware OpenGewerk. Jede Regel nennt Norm, Ausgabe und Abschnitt; nur die Faktoren der Auslösekennlinie bis zum 31.07.2025 nennen keine Ausgabe, weil der Zeitraum mehrere umfasst. Der Grenzwert der Schleifenimpedanz wird aus der Nennspannung und dem Faktor der Auslösekennlinie des Leitungsschutzschalters berechnet, der des Auslösestroms aus dem Bemessungsdifferenzstrom; beide nennt das Stromkreisverzeichnis für den Stromkreis. Alle gelten ab dem 01.06.2017, dem Ausgabedatum von DIN VDE 0100-600:2017-06; ein früheres Prüfdatum bekommt keinen Grenzwert statt eines erfundenen. Bis zur fachkundigen Abnahme ist jeder Wert eine Hilfe beim Ablesen und keine Freigabe.",
   "records": [
     {
       "key": "insulation_minimum_up_to_500v",
@@ -14,32 +14,62 @@
     {
       "key": "loop_factor_b",
       "validFrom": "2017-06-01",
+      "validUntil": "2025-07-31",
+      "unit": "factor",
+      "value": 5,
+      "source": "DIN EN 60898-1 (VDE 0641-11), unverzögerte Auslösung Typ B über 3 bis 5 In",
+      "origin": "private_standard",
+      "note": "Ia ist das obere Ende des Bereichs, das der Schalter erreichen muss. Bis zur Ausgabe 2025-08 ist keine Ausgabe genannt, weil der Zeitraum mehrere umfasst; der Wert ist in allen derselbe."
+    },
+    {
+      "key": "loop_factor_b",
+      "validFrom": "2025-08-01",
       "validUntil": null,
       "unit": "factor",
       "value": 5,
-      "source": "DIN EN 60898-1 (VDE 0641-11):2020-11, 5.3.5 mit Tabelle 2, unverzögerte Auslösung Typ B über 3 bis 5 In",
+      "source": "DIN EN 60898-1 (VDE 0641-11):2025-08, 5.3.5 mit Tabelle 2, unverzögerte Auslösung Typ B über 3 bis 5 In",
       "origin": "private_standard",
-      "note": "Ia ist das obere Ende des Bereichs, das der Schalter erreichen muss. Ausgabe und Abschnitt sind nach dem Inhaltsverzeichnis von IEC 60898-1:2015 gesetzt, auf der diese Ausgabe beruht, und noch nicht am Text der deutschen Ausgabe geprüft."
+      "note": "Ia ist das obere Ende des Bereichs, das der Schalter erreichen muss. Abschnitt und Tabelle sind dieselben wie in der zurückgezogenen Ausgabe 2020-11, ebenso der Wert; die Änderungen von 2025 betreffen Kennzeichnung, Luft- und Kriechstrecken, Prüfungen und Klemmen."
     },
     {
       "key": "loop_factor_c",
       "validFrom": "2017-06-01",
+      "validUntil": "2025-07-31",
+      "unit": "factor",
+      "value": 10,
+      "source": "DIN EN 60898-1 (VDE 0641-11), unverzögerte Auslösung Typ C über 5 bis 10 In",
+      "origin": "private_standard",
+      "note": "Bis zur Ausgabe 2025-08 ist keine Ausgabe genannt, weil der Zeitraum mehrere umfasst; der Wert ist in allen derselbe."
+    },
+    {
+      "key": "loop_factor_c",
+      "validFrom": "2025-08-01",
       "validUntil": null,
       "unit": "factor",
       "value": 10,
-      "source": "DIN EN 60898-1 (VDE 0641-11):2020-11, 5.3.5 mit Tabelle 2, unverzögerte Auslösung Typ C über 5 bis 10 In",
+      "source": "DIN EN 60898-1 (VDE 0641-11):2025-08, 5.3.5 mit Tabelle 2, unverzögerte Auslösung Typ C über 5 bis 10 In",
       "origin": "private_standard",
-      "note": "Ausgabe und Abschnitt sind nach dem Inhaltsverzeichnis von IEC 60898-1:2015 gesetzt, auf der diese Ausgabe beruht, und noch nicht am Text der deutschen Ausgabe geprüft."
+      "note": "Abschnitt und Tabelle sind dieselben wie in der zurückgezogenen Ausgabe 2020-11, ebenso der Wert; die Änderungen von 2025 betreffen Kennzeichnung, Luft- und Kriechstrecken, Prüfungen und Klemmen."
     },
     {
       "key": "loop_factor_d",
       "validFrom": "2017-06-01",
+      "validUntil": "2025-07-31",
+      "unit": "factor",
+      "value": 20,
+      "source": "DIN EN 60898-1 (VDE 0641-11), unverzögerte Auslösung Typ D über 10 bis 20 In",
+      "origin": "private_standard",
+      "note": "Bis zur Ausgabe 2025-08 ist keine Ausgabe genannt, weil der Zeitraum mehrere umfasst; der Wert ist in allen derselbe."
+    },
+    {
+      "key": "loop_factor_d",
+      "validFrom": "2025-08-01",
       "validUntil": null,
       "unit": "factor",
       "value": 20,
-      "source": "DIN EN 60898-1 (VDE 0641-11):2020-11, 5.3.5 mit Tabelle 2, unverzögerte Auslösung Typ D über 10 bis 20 In",
+      "source": "DIN EN 60898-1 (VDE 0641-11):2025-08, 5.3.5 mit Tabelle 2, unverzögerte Auslösung Typ D über 10 bis 20 In",
       "origin": "private_standard",
-      "note": "Ausgabe und Abschnitt sind nach dem Inhaltsverzeichnis von IEC 60898-1:2015 gesetzt, auf der diese Ausgabe beruht, und noch nicht am Text der deutschen Ausgabe geprüft."
+      "note": "Abschnitt und Tabelle sind dieselben wie in der zurückgezogenen Ausgabe 2020-11, ebenso der Wert; die Änderungen von 2025 betreffen Kennzeichnung, Luft- und Kriechstrecken, Prüfungen und Klemmen."
     },
     {
       "key": "loop_nominal_voltage",
