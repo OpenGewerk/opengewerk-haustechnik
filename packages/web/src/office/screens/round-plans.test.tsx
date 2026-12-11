@@ -612,6 +612,8 @@ describe('a plan that runs', () => {
     })
 
     await screen.findByRole('button', { name: 'Speichern' })
+    // The form shows the end it was given.
+    expect((screen.getByLabelText(/^Bis/) as HTMLInputElement).value).toBe(addDays(on, 3))
     type('Vorlauf', '2')
     press('Speichern')
     await waitFor(() => {
