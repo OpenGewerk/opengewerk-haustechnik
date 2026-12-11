@@ -661,6 +661,10 @@ describe('the figures over time', () => {
     )
 
     expect(early.course.map((row) => row.perSquareMetre)).toEqual([null, null, 300])
+    expect(early.byBuilding.map((row) => [row.label, row.previousPerSquareMetre])).toEqual([
+      ['Haus Fläche', null],
+      ['Haus ohne Fläche', null],
+    ])
   })
 
   it('count across a replacement on both meters, and nothing while a meter rests', async () => {

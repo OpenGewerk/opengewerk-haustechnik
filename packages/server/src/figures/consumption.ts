@@ -227,8 +227,13 @@ export async function consumptionFigures(
         milli,
         previousMilli,
         netAreaCenti: areaOf(buildingId),
-        perSquareMetre: perSquareMetre(milli, areaOf(buildingId)),
-        previousPerSquareMetre: perSquareMetre(previousMilli, areaOf(buildingId)),
+        // Nothing measured yet in the months is no value per square metre.
+        perSquareMetre: here.some((point) => measures(point, whole.to))
+          ? perSquareMetre(milli, areaOf(buildingId))
+          : null,
+        previousPerSquareMetre: here.some((point) => measures(point, wholeBefore.to))
+          ? perSquareMetre(previousMilli, areaOf(buildingId))
+          : null,
         read: here.some((point) => readBy(point.meter, whole.to)),
         readBefore: here.some((point) => readBy(point.meter, wholeBefore.to)),
       }
