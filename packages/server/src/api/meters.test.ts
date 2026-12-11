@@ -1042,8 +1042,10 @@ describe('an outlier at a measuring point (#651)', () => {
           )
         : admin.query(
             `insert into meter_exchanges (tenant_id, property_id, area_id, asset_id, exchanged_on,
-                                        old_number, old_end_milli, new_number, new_start_milli)
-           select tenant_id, property_id, area_id, id, $2, '13-1', $3, '13-2', $4 from assets where id = $1`,
+                                        old_number, old_end_milli, new_number, new_start_milli,
+                                        created_at, updated_at)
+           select tenant_id, property_id, area_id, id, $2, '13-1', $3, '13-2', $4,
+                  now() - interval '60 days', now() from assets where id = $1`,
             [
               meter,
               addDays(monthsBack(5), 10),
@@ -1071,6 +1073,28 @@ describe('an outlier at a measuring point (#651)', () => {
     await admin.query('update assets set deleted_at = now() where id = $1', [meter])
     await pass()
 
+    expect(await hints(meter)).toEqual([{ key_date: monthsBack(2), seen: true, withdrawn: true }])
+  })
+
+  it('takes back a hint of a measuring point removed also when nothing else is to be looked at (#651)', async () => {
+    const { building } = await buildingIn(large, north)
+    const meter = await meterIn(building, 'WZ-67', large)
+
+    await admin.query(
+      `insert into meter_outliers (tenant_id, property_id, area_id, asset_id, key_date, since, days,
+                                   milli, per_day_milli, mean_per_day_milli, factor_tenths, seen_at)
+       select tenant_id, property_id, area_id, id, $2, $3, 30, 130000, 4333, 1600, 20, now()
+         from assets where id = $1`,
+      [meter, monthsBack(2), monthsBack(3)],
+    )
+    await admin.query('update assets set deleted_at = now() where id = $1', [meter])
+
+    // A year on, every reading and every change of this operator lies far back.
+    const later = new Date(Date.now() + 365 * 24 * 60 * 60 * 1000)
+
+    await inEveryArea(database, { tenantId: large, userId: 'u-lead' }, (tx) =>
+      recordMeterOutliers(tx, later),
+    )
     expect(await hints(meter)).toEqual([{ key_date: monthsBack(2), seen: true, withdrawn: true }])
   })
 

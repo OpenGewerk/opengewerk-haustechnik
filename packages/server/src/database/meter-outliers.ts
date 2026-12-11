@@ -44,8 +44,8 @@ export async function recordMeterOutliers(tx: TenantTransaction, now: Date): Pro
   const since = new Date(now.getTime() - lookBackDays * 24 * 60 * 60 * 1000)
   const earliest = addMonths(dayInGermany(now), -hintMonths)
   // A measuring point with a reading written lately, a correction among
-  // them, a replacement or a rest entered lately, or a multiple changed
-  // lately: each may have a hint to give or to take back.
+  // them, a replacement or a rest entered, changed or removed lately, or a
+  // multiple changed lately: each may have a hint to give or to take back.
   const recent = await tx
     .selectDistinct({ assetId: meterReadings.assetId })
     .from(meterReadings)
@@ -58,7 +58,7 @@ export async function recordMeterOutliers(tx: TenantTransaction, now: Date): Pro
     ...(await tx
       .select({ assetId: meterExchanges.assetId })
       .from(meterExchanges)
-      .where(gte(meterExchanges.createdAt, since))),
+      .where(gte(meterExchanges.updatedAt, since))),
     ...(await tx
       .select({ assetId: meterPauses.assetId })
       .from(meterPauses)
@@ -76,14 +76,16 @@ export async function recordMeterOutliers(tx: TenantTransaction, now: Date): Pro
     ]),
   ] as AssetId[]
 
-  if (ids.length === 0) {
-    return
-  }
-
-  const meters = await tx
-    .select()
-    .from(assets)
-    .where(and(inArray(assets.id, ids), isNotNull(assets.meterNumber), isNull(assets.deletedAt)))
+  // Without one to look at, only the hints of meters gone are asked about below.
+  const meters =
+    ids.length === 0
+      ? []
+      : await tx
+          .select()
+          .from(assets)
+          .where(
+            and(inArray(assets.id, ids), isNotNull(assets.meterNumber), isNull(assets.deletedAt)),
+          )
 
   for (const held of await heldOf(tx, meters as Asset[], await operatorKeyDay(tx))) {
     const input = {
