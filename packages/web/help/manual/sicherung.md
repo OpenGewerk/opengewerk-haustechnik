@@ -4,6 +4,10 @@ Die Sicherung läuft jede Nacht von selbst, zu der Uhrzeit, die der Bereich der 
 
 Wie ein Archiv verschlüsselt wird und wohin es gehört, steht in `docker/.env.example`. Eine Sicherung, die auf derselben Platte liegt wie die Instanz, schützt nicht vor dem Ausfall dieser Platte.
 
+## Auf einem neuen Server
+
+Ist der alte Server weg, gehört zuerst die `docker/.env` der alten Instanz an ihren Platz, vor dem ersten Start. Die Sicherung nimmt sie nicht mit; bewahre eine Kopie an einem zweiten Ort auf. Mit einer neuen, die der erste Start anlegt, lassen sich zweite Faktoren, gespeicherte Passwörter und der Schlüssel der Signatur nicht mehr öffnen. Die Archive legst du in ein Verzeichnis auf dem neuen Server und trägst dessen absoluten Pfad als `BACKUP_TARGET` ein; ist ein Archiv verschlüsselt, bindest du die Datei mit dem privaten Schlüssel für das Zurückspielen ein und nennst ihren Pfad als `BACKUP_AGE_IDENTITY`, wie in `docker/.env.example` beschrieben. Dann startet die Instanz einmal leer mit `sh docker/start.sh`. Danach geht es wie beim Zurückspielen unten: Anwendung und nächtliche Sicherung anhalten mit `docker compose -f docker/compose.yaml stop app backup-schedule`, zurückspielen mit `restore.sh --skip-origin-check` und dem Namen des Archivs, weil der neue Server das Verzeichnis der Sicherungen des alten nicht kennt, und erst wenn beides ohne Fehler durchlief, mit `sh docker/start.sh` starten. Die Schritte im Einzelnen stehen in `docs/betrieb.md` unter „Sichern und zurückspielen“.
+
 ## Von Hand
 
 - Sichern, etwa vor einem Update: `docker compose -f docker/compose.yaml --profile backup run --rm backup backup.sh`
