@@ -876,7 +876,7 @@ jobs:
               "## [Unreleased]\n\n## [0.0.0] - 2026-01-01\n\nDie Einleitung einer Probefassung.",
               1,
           )
-          page = notes.page(changelog, "0.0.0", "sha256:app", "sha256:backup")
+          page = notes.page(changelog, "0.0.0", "sha256:app", "sha256:backup", "sha256:updater")
           problems = [
               problem
               for problem, broken in [
@@ -884,10 +884,14 @@ jobs:
                   ("ohne die Einleitung", "Die Einleitung einer Probefassung." not in page),
                   ("ohne den Abschnitt zur Installation", "## Installieren und aktualisieren" not in page),
                   (
-                      "ohne die Prüfung beider Signaturen",
+                      "ohne die Prüfung aller Signaturen",
                       not all(
                           f"cosign verify ghcr.io/opengewerk/{image}:0.0.0" in page
-                          for image in ("opengewerk-haustechnik", "opengewerk-haustechnik-backup")
+                          for image in (
+                              "opengewerk-haustechnik",
+                              "opengewerk-haustechnik-backup",
+                              "opengewerk-haustechnik-updater",
+                          )
                       ),
                   ),
                   (
@@ -897,8 +901,10 @@ jobs:
                   ("mit Docker Hub, ohne dass gespiegelt wird", "auch auf Docker Hub" in page),
                   (
                       "ohne Docker Hub, wo gespiegelt wird",
-                      "`opengewerk/opengewerk-haustechnik-backup:0.0.0`"
-                      not in notes.page(changelog, "0.0.0", "sha256:app", "sha256:backup", True),
+                      "`opengewerk/opengewerk-haustechnik-updater:0.0.0`"
+                      not in notes.page(
+                          changelog, "0.0.0", "sha256:app", "sha256:backup", "sha256:updater", True
+                      ),
                   ),
               ]
               if broken
@@ -916,6 +922,7 @@ jobs:
           set -eu
           docker build -t "ghcr.io/opengewerk/opengewerk-haustechnik:$VERSION" -f Dockerfile .
           docker build -t "ghcr.io/opengewerk/opengewerk-haustechnik-backup:$VERSION" upstream/opengewerk/docker/backup
+          docker build -t "ghcr.io/opengewerk/opengewerk-haustechnik-updater:$VERSION" upstream/opengewerk/docker/updater
 
       - name: Paket packen
         run: sh docker/pack-kit.sh "$VERSION" "$RUNNER_TEMP/kit"
@@ -929,8 +936,9 @@ jobs:
           tar --no-same-owner -xzf "opengewerk-haustechnik-$VERSION.tar.gz" -C "$RUNNER_TEMP/install"
 
           # Nothing to build from: no source, no package, no Dockerfile of the
-          # application.
-          found=$(find "$RUNNER_TEMP/install" -name package.json -o -name '*.ts' -o -path '*/packages/*' -o -name Dockerfile -not -path '*/docker/backup/*')
+          # application. The backup and the service for updates bring theirs,
+          # which the compose file names for a build.
+          found=$(find "$RUNNER_TEMP/install" -name package.json -o -name '*.ts' -o -path '*/packages/*' -o -name Dockerfile -not -path '*/docker/backup/*' -not -path '*/docker/updater/*')
           if [ -n "$found" ]; then
             echo "Im Paket liegt, was zum Bauen gehört:" >&2
             echo "$found" >&2

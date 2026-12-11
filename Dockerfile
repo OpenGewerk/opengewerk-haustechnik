@@ -77,6 +77,11 @@ COPY --from=build --chown=node:node /anwendung ./
 RUN mkdir -p /var/lib/opengewerk-haustechnik/storage \
   && chown node:node /var/lib/opengewerk-haustechnik/storage
 
+# The same for the folder of the requests for an update (#631), which the
+# application writes and the service for updates reads.
+RUN mkdir -p /var/lib/opengewerk-haustechnik/update-requests \
+  && chown node:node /var/lib/opengewerk-haustechnik/update-requests
+
 # Not as root. An escape from the application then lands on a user with no
 # rights, and the application misses nothing: it writes nothing into the image.
 USER node

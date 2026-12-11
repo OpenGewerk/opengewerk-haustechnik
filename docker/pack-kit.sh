@@ -47,11 +47,12 @@ git -C "$root" archive HEAD -- docker LICENSE \
 
 # What docker/start.sh hands on to (ADR 0010 in the repository opengewerk):
 # the start and the setup of the foundation, the initialisation of the
-# database the compose file mounts, and the folder of the backup image, which
-# the compose file names for a build. The compose file, the names and the
+# database the compose file mounts, and the folders of the backup image and
+# of the service for updates (#631), which the compose file names for a build. The compose file, the names and the
 # tests of the foundation belong to the other application and stay out.
 git -C "$root/upstream/opengewerk" archive HEAD -- \
-  docker/start.sh docker/setup.sh docker/postgres-init docker/postgres-upgrade docker/backup |
+  docker/start.sh docker/setup.sh docker/postgres-init docker/postgres-upgrade docker/backup \
+  docker/updater |
   tar -x -C "$work/$name/upstream/opengewerk"
 
 sh "$root/upstream/opengewerk/docker/kit-images.sh" "$work/$name/docker/compose.yaml" HAUSTECHNIK "$version" "$@"

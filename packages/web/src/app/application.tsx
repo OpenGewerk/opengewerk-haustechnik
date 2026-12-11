@@ -49,6 +49,9 @@ export const application: InterfaceApplication = {
   hosting:
     'Diese Instanz läuft auf einem Server Ihres Hauses. Die Daten verlassen ihn nicht, und niemand außer Ihnen kann sie abschalten.',
   licence: 'AGPL-3.0',
+  // The help on the website, at the foot of the gate (#631): the quick guides
+  // and the manual from the same texts, for whoever cannot sign in.
+  help: 'https://opengewerk.de/haustechnik/hilfe/',
   tenantNameMaxLength,
   tenantNameProblem,
   // The office has them and hands them in itself; see above.

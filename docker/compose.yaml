@@ -235,9 +235,17 @@ services:
       # archives themselves hold every Betreiber and stay out of reach of the
       # application.
       BACKUP_STATUS_PATH: /var/lib/opengewerk-haustechnik/backup-status
+      # The two folders shared with the service for updates (#631): the
+      # requests of the area of the instance go out through the first, what
+      # the service found and how the last update went come in through the
+      # second, read-only.
+      UPDATE_REQUESTS_PATH: /var/lib/opengewerk-haustechnik/update-requests
+      UPDATE_STATUS_PATH: /var/lib/opengewerk-haustechnik/update-status
     volumes:
       - files:/var/lib/opengewerk-haustechnik/storage
       - backup-status:/var/lib/opengewerk-haustechnik/backup-status:ro
+      - update-requests:/var/lib/opengewerk-haustechnik/update-requests
+      - update-status:/var/lib/opengewerk-haustechnik/update-status:ro
     depends_on:
       postgres:
         condition: service_healthy
@@ -436,6 +444,59 @@ services:
       migrate:
         condition: service_completed_successfully
 
+  # The service for updates of the foundation (#631, #1093 in the repository
+  # opengewerk). Asks GitHub once a day for the newest release of this
+  # application, and updates the instance when somebody who runs it asks for
+  # it in the office under Instanz, Aktualisierung: a backup first, then the
+  # kit of the new version with its signature checked, then start.sh of that
+  # version. It runs in a container of its own beside Compose, which
+  # outlives the restart of this service; updater.sh of the foundation says
+  # what it takes from the request and what it checks.
+  #
+  # Through the socket of Docker it can do on this machine what root can,
+  # which an update needs, and so nothing reaches it from outside: no port,
+  # and none of the networks the application, the database or the renderer
+  # are on. The application talks to it through the two volumes alone, each
+  # writable for one side. Without HAUSTECHNIK_DIRECTORY in the .env, which
+  # start.sh writes there on Linux, it still looks for releases, and the
+  # office says how to update by hand. DOCKER_SOCKET names another socket
+  # than the usual one, that of a Docker without root, say.
+  updater:
+    build:
+      context: ../upstream/opengewerk/docker/updater
+    image: ghcr.io/opengewerk/opengewerk-haustechnik-updater:${HAUSTECHNIK_VERSION:-source}
+    # The first version whose release has an image of this service. start.sh
+    # refuses an older one in the .env or the environment and says what to
+    # change; a service the first release had needs no such line.
+    x-since: 0.2.9
+    restart: unless-stopped
+    logging: *logging
+    <<: *hardening
+    # As root, since the socket belongs to root, and of its capabilities with
+    # one: reading the installation whoever it belongs to.
+    cap_add: [DAC_READ_SEARCH]
+    read_only: true
+    tmpfs:
+      - /tmp
+    # A stop reaches the loop at once and not after its pause.
+    init: true
+    environment:
+      INSTALL_DIRECTORY: ${HAUSTECHNIK_DIRECTORY:-}
+    volumes:
+      - ${DOCKER_SOCKET:-/var/run/docker.sock}:/var/run/docker.sock
+      # The installation, to read its version and what it is called. The
+      # update writes to it under its path on the machine, not through here.
+      - ..:/srv/install:ro
+      - update-requests:/var/lib/opengewerk/update-requests:ro
+      - update-status:/var/lib/opengewerk/update-status
+    networks:
+      - updates
+    # After the application, so that the volume of the requests is made from
+    # its image, with the folder belonging to the user it runs as.
+    depends_on:
+      app:
+        condition: service_started
+
 networks:
   # The one Compose makes for every service that names no other.
   default:
@@ -443,6 +504,9 @@ networks:
   # opengewerk). Internal, so that nothing on it reaches beyond the host.
   printing:
     internal: true
+  # The service for updates, alone: it reaches GitHub and nothing of the
+  # stack (#631).
+  updates:
 
 volumes:
   database:
@@ -457,3 +521,9 @@ volumes:
   # The record of the last backup, written by the backup services and read by
   # the application. A few hundred bytes.
   backup-status:
+  # The requests of the office for an update, written by the application and
+  # read by the service for updates (#631).
+  update-requests:
+  # What the service for updates found and how the last update went, written
+  # by it and read by the application.
+  update-status:

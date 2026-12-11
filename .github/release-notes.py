@@ -1,7 +1,7 @@
 """The page of a release (#136): the section of CHANGELOG.md for the version, how
 the kit is installed and how the signatures are checked.
 
-Read by the workflow "Release" with VERSION, APP_DIGEST and BACKUP_DIGEST set,
+Read by the workflow "Release" with VERSION, APP_DIGEST, BACKUP_DIGEST and UPDATER_DIGEST set,
 and DOCKER_HUB "true" where the release is mirrored there, and by its test with
 whatever it hands in. Prints the page.
 """
@@ -87,7 +87,7 @@ def body_of(changelog, version):
     return f'{introduction}\n\n{link}' if introduction else link
 
 
-def page(changelog, version, app_digest, backup_digest, mirrored=False):
+def page(changelog, version, app_digest, backup_digest, updater_digest, mirrored=False):
     body = body_of(changelog, version)
 
     # A version that closes a vulnerability starts its page with a hint, so
@@ -113,9 +113,11 @@ def page(changelog, version, app_digest, backup_digest, mirrored=False):
     mirror = ''
     if mirrored:
         mirror = (
-            '\nDieselben Abbilder liegen mit denselben Digests und Signaturen auch auf Docker Hub, als '
-            f'`opengewerk/opengewerk-haustechnik:{version}` und '
-            f'`opengewerk/opengewerk-haustechnik-backup:{version}`. Das Paket holt sie trotzdem aus '
+            '\nAnwendung, Sicherung und der Dienst für Aktualisierungen liegen mit denselben Digests '
+            'und Signaturen auch auf Docker Hub, als '
+            f'`opengewerk/opengewerk-haustechnik:{version}`, '
+            f'`opengewerk/opengewerk-haustechnik-backup:{version}` und '
+            f'`opengewerk/opengewerk-haustechnik-updater:{version}`. Das Paket holt sie trotzdem aus '
             'ghcr.io, denn Docker Hub begrenzt anonyme Pulls.\n'
         )
 
@@ -127,14 +129,18 @@ Das Paket `opengewerk-haustechnik-{version}.tar.gz` enthält den Ordner `opengew
 
 - `ghcr.io/opengewerk/opengewerk-haustechnik:{version}` (`{app_digest}`)
 - `ghcr.io/opengewerk/opengewerk-haustechnik-backup:{version}` (`{backup_digest}`)
+- `ghcr.io/opengewerk/opengewerk-haustechnik-updater:{version}` (`{updater_digest}`)
 {mirror}
-Gebraucht werden Docker und Docker Compose ab 2.22. Neben OpenGewerk auf demselben Server läuft die Haustechnik mit eigenem Port, eigenem Hostnamen, eigener Datenbank und eigenem Namen des Compose-Projekts. Beide Abbilder sind ohne Schlüssel über Sigstore signiert. Prüfen:
+Gebraucht werden Docker Engine ab 28.3.3 und Docker Compose ab 2.22. Neben OpenGewerk auf demselben Server läuft die Haustechnik mit eigenem Port, eigenem Hostnamen, eigener Datenbank und eigenem Namen des Compose-Projekts. Alle drei Abbilder sind ohne Schlüssel über Sigstore signiert. Prüfen:
 
 ```bash
 cosign verify ghcr.io/opengewerk/opengewerk-haustechnik:{version} \\
   --certificate-identity {identity} \\
   --certificate-oidc-issuer https://token.actions.githubusercontent.com
 cosign verify ghcr.io/opengewerk/opengewerk-haustechnik-backup:{version} \\
+  --certificate-identity {identity} \\
+  --certificate-oidc-issuer https://token.actions.githubusercontent.com
+cosign verify ghcr.io/opengewerk/opengewerk-haustechnik-updater:{version} \\
   --certificate-identity {identity} \\
   --certificate-oidc-issuer https://token.actions.githubusercontent.com
 ```
@@ -159,6 +165,7 @@ def main():
             os.environ['VERSION'],
             os.environ['APP_DIGEST'],
             os.environ['BACKUP_DIGEST'],
+            os.environ['UPDATER_DIGEST'],
             os.environ.get('DOCKER_HUB') == 'true',
         )
     )

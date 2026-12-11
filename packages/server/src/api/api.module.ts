@@ -23,6 +23,7 @@ import {
   IDENTITY_SOURCE,
   type IdentitySource,
   type InstanceSettingsCache,
+  type InstanceUpdates,
   MAIL,
   SIGNING,
   type SigningContext,
@@ -204,6 +205,12 @@ export interface ApiOptions {
    */
   readonly backupStatus?: string | null
   /**
+   * The two folders shared with the service for updates (#631), as the
+   * Compose file mounts them. Left out, the area of the instance has no page
+   * for updates and the route is not there.
+   */
+  readonly updates?: InstanceUpdates | null
+  /**
    * What stands between the page of a label and a machine (#332): the limits
    * per address and per label, the form with its least time, and the slips
    * for photos. Left out, the routes of that page stand wherever the
@@ -301,6 +308,9 @@ export class ApiModule {
       // The words of the mails to an account, for the area of the instance:
       // it tells the lead of every operator of a new mail server in them (#360).
       accountMessages,
+      // The page of the update in the area of the instance (#631), where the
+      // Compose file shares the folders of the service for updates.
+      instanceUpdates: options.updates ?? null,
     })
     // The routes a device syncs through, with the rules of this application
     // and the catalogue its asset kinds come from: the bar of the sync on

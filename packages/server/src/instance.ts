@@ -183,6 +183,7 @@ export async function openInstance(
             signing,
             setupCode: configuration.setupCode,
             instance: { settings: instanceSettings },
+            updates: configuration.updates,
           },
     ),
     {

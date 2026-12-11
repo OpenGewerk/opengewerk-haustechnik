@@ -1,7 +1,7 @@
 name: Release
 
 # A release is a tag v<major>.<minor>.<patch> on a commit of main (#136). It
-# builds the two images an installation runs, for x86_64 and ARM64, pushes
+# builds the three images an installation runs, for x86_64 and ARM64, pushes
 # them to ghcr.io/opengewerk under the version, signs them without a key
 # through Sigstore, and writes the release page with the section of
 # CHANGELOG.md for that version and the installation kit that
@@ -32,7 +32,7 @@ jobs:
     permissions:
       # The release page and its kit.
       contents: write
-      # The two images in ghcr.io.
+      # The three images in ghcr.io.
       packages: write
       # The identity Sigstore signs with, instead of a key someone keeps.
       id-token: write
@@ -121,6 +121,22 @@ jobs:
             org.opencontainers.image.version=${{ steps.version.outputs.version }}
             org.opencontainers.image.licenses=AGPL-3.0-only
 
+      # The service for updates of the foundation (#631), under the name of
+      # this application like the backup: start.sh checks its signature before
+      # it pulls it, and it looks for the releases of this repository.
+      - name: Dienst für Aktualisierungen bauen und veröffentlichen
+        id: updater
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: upstream/opengewerk/docker/updater
+          platforms: linux/amd64,linux/arm64
+          push: true
+          tags: ghcr.io/opengewerk/opengewerk-haustechnik-updater:${{ steps.version.outputs.version }}
+          labels: |
+            org.opencontainers.image.source=https://github.com/OpenGewerk/opengewerk-haustechnik
+            org.opencontainers.image.version=${{ steps.version.outputs.version }}
+            org.opencontainers.image.licenses=AGPL-3.0-only
+
       - name: Cosign bereitstellen
         uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
 
@@ -131,10 +147,34 @@ jobs:
         env:
           APP: ghcr.io/opengewerk/opengewerk-haustechnik@${{ steps.app.outputs.digest }}
           BACKUP: ghcr.io/opengewerk/opengewerk-haustechnik-backup@${{ steps.backup.outputs.digest }}
+          UPDATER: ghcr.io/opengewerk/opengewerk-haustechnik-updater@${{ steps.updater.outputs.digest }}
         run: |
           set -eu
           cosign sign --yes --recursive "$APP"
           cosign sign --yes --recursive "$BACKUP"
+          cosign sign --yes --recursive "$UPDATER"
+
+      # Every image of the kit is pulled without signing in, by every start
+      # of this version. A package that is not public, as the updater is when
+      # it is pushed the first time (#631), would stop each of them at the
+      # pull; asked here without the login of this run, before the kit and the
+      # release page exist. Set public under the packages of the organisation,
+      # then run the job again.
+      - name: Abbilder ohne Anmeldung erreichbar
+        env:
+          APP: ghcr.io/opengewerk/opengewerk-haustechnik@${{ steps.app.outputs.digest }}
+          BACKUP: ghcr.io/opengewerk/opengewerk-haustechnik-backup@${{ steps.backup.outputs.digest }}
+          UPDATER: ghcr.io/opengewerk/opengewerk-haustechnik-updater@${{ steps.updater.outputs.digest }}
+        run: |
+          set -eu
+          DOCKER_CONFIG=$(mktemp -d)
+          export DOCKER_CONFIG
+          for image in "$APP" "$BACKUP" "$UPDATER"; do
+            if ! docker manifest inspect "$image" > /dev/null; then
+              echo "$image lässt sich ohne Anmeldung nicht holen. Das Paket in ghcr.io auf öffentlich stellen und den Lauf wiederholen." >&2
+              exit 1
+            fi
+          done
 
       # The images by the digests just signed (#687 in the repository
       # opengewerk): start.sh checks the signature of each before it pulls it.
@@ -143,11 +183,13 @@ jobs:
           VERSION: ${{ steps.version.outputs.version }}
           APP_DIGEST: ${{ steps.app.outputs.digest }}
           BACKUP_DIGEST: ${{ steps.backup.outputs.digest }}
+          UPDATER_DIGEST: ${{ steps.updater.outputs.digest }}
         run: |
           set -eu
           sh docker/pack-kit.sh "$VERSION" . \
             "ghcr.io/opengewerk/opengewerk-haustechnik@$APP_DIGEST" \
-            "ghcr.io/opengewerk/opengewerk-haustechnik-backup@$BACKUP_DIGEST"
+            "ghcr.io/opengewerk/opengewerk-haustechnik-backup@$BACKUP_DIGEST" \
+            "ghcr.io/opengewerk/opengewerk-haustechnik-updater@$UPDATER_DIGEST"
 
           # The kit signed as well, keyless like the images and by the same
           # run. It decides which images a start checks, against which
@@ -164,6 +206,7 @@ jobs:
           VERSION: ${{ steps.version.outputs.version }}
           APP_DIGEST: ${{ steps.app.outputs.digest }}
           BACKUP_DIGEST: ${{ steps.backup.outputs.digest }}
+          UPDATER_DIGEST: ${{ steps.updater.outputs.digest }}
           # Whether the job below mirrors the release to Docker Hub (#494).
           DOCKER_HUB: ${{ secrets.DOCKERHUB_USERNAME != '' && secrets.DOCKERHUB_TOKEN != '' }}
         run: |

@@ -165,6 +165,20 @@ describe('the office of this application', () => {
     expect(await screen.findByText('Das Änderungsprotokoll sieht nur die Leitung.')).toBeTruthy()
   })
 
+  it('has the update of the instance in the area of the instance (#631)', async () => {
+    answers.set('/instance/access', { operator: true, secondFactor: true })
+    await mount('/instanz/aktualisierung')
+
+    expect(
+      await screen.findByText(
+        'Welche Fassung auf dieser Instanz läuft, und ob es eine neuere gibt.',
+      ),
+    ).toBeTruthy()
+    expect(screen.getByRole('link', { name: /Aktualisierung/ }).getAttribute('aria-current')).toBe(
+      'page',
+    )
+  })
+
   it('has the log of the instance in the area of the instance', async () => {
     answers.set('/instance/access', { operator: true, secondFactor: true })
     answers.set('/instance/log', { changes: [], next: null, titles: {}, people: {}, devices: {} })
