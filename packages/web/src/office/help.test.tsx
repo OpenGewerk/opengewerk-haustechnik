@@ -183,10 +183,11 @@ describe('the manual in the area of the instance', () => {
     await office('/instanz/handbuch/update', runsTheInstance)
 
     expect(await screen.findByRole('heading', { level: 1, name: 'Update' })).toBeTruthy()
-    expect(screen.getByText('sh docker/start.sh', { selector: 'code' })).toBeTruthy()
+    // Once for a kit from a release and once for a checkout.
+    expect(screen.getAllByText('sh docker/start.sh', { selector: 'code' })).toHaveLength(2)
     expect(
       screen.getAllByRole('heading').map((heading) => `${heading.tagName} ${heading.textContent}`),
-    ).toEqual(['H1 Update', 'H2 Schritt für Schritt', 'H2 Auf den Geräten'])
+    ).toEqual(['H1 Update', 'H2 Von Hand', 'H2 Auf den Geräten'])
     expect(screen.getByRole('link', { name: manualWords.back }).getAttribute('href')).toBe(
       '/instanz/handbuch',
     )
