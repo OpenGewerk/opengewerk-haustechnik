@@ -6,7 +6,7 @@ Wie ein Archiv verschlüsselt wird und wohin es gehört, steht in `docker/.env.e
 
 ## Auf einem neuen Server
 
-Ist der alte Server weg, gehört zuerst die `docker/.env` der alten Instanz an ihren Platz, vor dem ersten Start. Mit einer neuen, die der erste Start anlegt, lassen sich zweite Faktoren, gespeicherte Passwörter und der Schlüssel der Signatur nicht mehr öffnen, und die Passwörter der Datenbank passen nicht. Das Archiv muss dort liegen, wohin `BACKUP_TARGET` zeigt. Dann startet die Instanz einmal leer mit `sh docker/start.sh`, und zurückgespielt wird mit `restore.sh --skip-origin-check <archiv>`, weil der neue Server das Verzeichnis der Sicherungen des alten nicht kennt. Die Schritte im Einzelnen stehen in `docs/betrieb.md` unter „Sichern und zurückspielen“.
+Ist der alte Server weg, gehört zuerst die `docker/.env` der alten Instanz an ihren Platz, vor dem ersten Start. Mit einer neuen, die der erste Start anlegt, lassen sich zweite Faktoren, gespeicherte Passwörter und der Schlüssel der Signatur nicht mehr öffnen. Die Archive legst du in ein Verzeichnis auf dem neuen Server und trägst dessen absoluten Pfad als `BACKUP_TARGET` ein; ist ein Archiv verschlüsselt, gehört auch der private Schlüssel als `BACKUP_AGE_IDENTITY` dazu, wie in `docker/.env.example` beschrieben. Dann startet die Instanz einmal leer mit `sh docker/start.sh`, und zurückgespielt wird mit `restore.sh --skip-origin-check` und dem Namen des Archivs, weil der neue Server das Verzeichnis der Sicherungen des alten nicht kennt. Die Schritte im Einzelnen stehen in `docs/betrieb.md` unter „Sichern und zurückspielen“.
 
 ## Von Hand
 
