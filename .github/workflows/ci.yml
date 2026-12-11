@@ -655,6 +655,9 @@ jobs:
   backup:
     name: Sicherung und Rückspielen
     runs-on: ubuntu-latest
+    # A step that hangs, such as a query that waits for a lock, ends the job here
+    # and not after the six hours GitHub allows; a run takes about seven minutes.
+    timeout-minutes: 30
     env:
       APPLICATION_DIRECTORY: ${{ github.workspace }}/docker
 

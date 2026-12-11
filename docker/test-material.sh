@@ -653,9 +653,9 @@ records_for_backup() {
 before_snapshot() {
   # Each count read on its own and checked: value fails only its own
   # subshell, and two empty answers would otherwise compare as equal.
+  started=$(date +%s)
   since=$(value 'select now()') && [ -n "$since" ] || exit 1
   tenants=$(value 'select count(*) from tenants') && [ -n "$tenants" ] || exit 1
-  started=$(date +%s)
   while :; do
     passed=$(value "select count(*) from deadline_runs where succeeded_at > '$since'") &&
       [ -n "$passed" ] || exit 1
