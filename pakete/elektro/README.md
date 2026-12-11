@@ -4,7 +4,8 @@ Elektrische Anlagen und ortsfeste Betriebsmittel, ortsveränderliche Betriebsmit
 Fehlerstrom-Schutzeinrichtungen, Sicherheitsbeleuchtung, Sicherheitsstromversorgung und Blitzschutz
 (Abschnitt 5 des Planungskonzepts). Die erste Fassung bringt die Einträge aus staatlichem Recht und
 aus den Unfallverhütungsvorschriften. Aus privaten Normen kommen seit der Fassung 1.3.0 die Grenzwerte
-der Messungen je Stromkreis, als Regeln mit Norm, Ausgabe und Abschnitt; weitere Verweise auf private
+der Messungen je Stromkreis, als Regeln mit Norm, Ausgabe und Abschnitt (die Faktoren der
+Auslösekennlinie bis zum 31.07.2025 ohne Ausgabe und Abschnitt, siehe `regeln/vde.json`); weitere Verweise auf private
 Normen kommen als neue Fassung, sobald sie am Text der Norm geprüft sind.
 
 Fachkundig abgenommen hat das Paket der Maintainer am 16.10.2026 (Abschnitt 15), jeder Eintrag
@@ -112,7 +113,7 @@ Ihre Gruppe "Messen je Stromkreis" hat einen Block für jeden Stromkreis der Anl
 Stromkreisverzeichnis und keinen weiteren: Schutzleiter RPE, Isolationswiderstand Riso,
 Schleifenimpedanz Zs, Auslösestrom IΔ und Auslösezeit tΔ, dazu der Prüfpunkt "Stromkreis in
 Ordnung" und eine Bemerkung. Vor der Unterschrift braucht jeder Stromkreis seinen Prüfpunkt. Die
-Grenzwerte stehen in `regeln/vde.json`, je Regel mit Norm, Ausgabe und Abschnitt. In Fassung 1 beider
+Grenzwerte stehen in `regeln/vde.json`, je Regel mit Norm, Ausgabe und Abschnitt, außer den Faktoren der Auslösekennlinie bis zum 31.07.2025. In Fassung 1 beider
 Formulare gelten dieselben Werte wie im Paket Elektro der Handwerkersoftware OpenGewerk: der
 Isolationswiderstand mindestens 1 MΩ, die Auslösezeit höchstens 300 ms. Seit Fassung 2 (Paket 1.6.0)
 kommen auch sie aus dem Stromkreis: die Isolation nach seiner Nennspannung nach Tabelle 6.1 der

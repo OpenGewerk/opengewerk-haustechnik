@@ -1,5 +1,5 @@
 {
-  "note": "Die Grenzwerte der Messungen je Stromkreis bei der Erstprüfung nach DIN VDE 0100-600 und der wiederkehrenden Prüfung der elektrischen Anlage, dieselben Werte wie im Paket Elektro der Handwerkersoftware OpenGewerk. Jede Regel nennt Norm, Ausgabe und Abschnitt; nur die Faktoren der Auslösekennlinie bis zum 31.07.2025 nennen keine Ausgabe, weil der Zeitraum mehrere umfasst. Der Grenzwert der Schleifenimpedanz wird aus der Nennspannung und dem Faktor der Auslösekennlinie des Leitungsschutzschalters berechnet, der des Auslösestroms aus dem Bemessungsdifferenzstrom; beide nennt das Stromkreisverzeichnis für den Stromkreis. Alle gelten ab dem 01.06.2017, dem Ausgabedatum von DIN VDE 0100-600:2017-06; ein früheres Prüfdatum bekommt keinen Grenzwert statt eines erfundenen. Bis zur fachkundigen Abnahme ist jeder Wert eine Hilfe beim Ablesen und keine Freigabe.",
+  "note": "Die Grenzwerte der Messungen je Stromkreis bei der Erstprüfung nach DIN VDE 0100-600 und der wiederkehrenden Prüfung der elektrischen Anlage, dieselben Werte wie im Paket Elektro der Handwerkersoftware OpenGewerk. Jede Regel nennt Norm, Ausgabe und Abschnitt; nur die Faktoren der Auslösekennlinie bis zum 31.07.2025 nennen weder Ausgabe noch Abschnitt, weil der Zeitraum mehrere Ausgaben umfasst, deren Gliederung nicht dieselbe sein muss. Der Grenzwert der Schleifenimpedanz wird aus der Nennspannung und dem Faktor der Auslösekennlinie des Leitungsschutzschalters berechnet, der des Auslösestroms aus dem Bemessungsdifferenzstrom; beide nennt das Stromkreisverzeichnis für den Stromkreis. Alle gelten ab dem 01.06.2017, dem Ausgabedatum von DIN VDE 0100-600:2017-06; ein früheres Prüfdatum bekommt keinen Grenzwert statt eines erfundenen. Bis zur fachkundigen Abnahme ist jeder Wert eine Hilfe beim Ablesen und keine Freigabe.",
   "records": [
     {
       "key": "insulation_minimum_up_to_500v",
@@ -19,7 +19,7 @@
       "value": 5,
       "source": "DIN EN 60898-1 (VDE 0641-11), unverzögerte Auslösung Typ B über 3 bis 5 In",
       "origin": "private_standard",
-      "note": "Ia ist das obere Ende des Bereichs, das der Schalter erreichen muss. Bis zur Ausgabe 2025-08 ist keine Ausgabe genannt, weil der Zeitraum mehrere umfasst; der Wert ist in allen derselbe."
+      "note": "Ia ist das obere Ende des Bereichs, das der Schalter erreichen muss. Bis zur Ausgabe 2025-08 sind weder Ausgabe noch Abschnitt genannt, weil der Zeitraum mehrere Ausgaben umfasst; der Wert ist in allen derselbe."
     },
     {
       "key": "loop_factor_b",
@@ -39,7 +39,7 @@
       "value": 10,
       "source": "DIN EN 60898-1 (VDE 0641-11), unverzögerte Auslösung Typ C über 5 bis 10 In",
       "origin": "private_standard",
-      "note": "Bis zur Ausgabe 2025-08 ist keine Ausgabe genannt, weil der Zeitraum mehrere umfasst; der Wert ist in allen derselbe."
+      "note": "Bis zur Ausgabe 2025-08 sind weder Ausgabe noch Abschnitt genannt, weil der Zeitraum mehrere Ausgaben umfasst; der Wert ist in allen derselbe."
     },
     {
       "key": "loop_factor_c",
@@ -59,7 +59,7 @@
       "value": 20,
       "source": "DIN EN 60898-1 (VDE 0641-11), unverzögerte Auslösung Typ D über 10 bis 20 In",
       "origin": "private_standard",
-      "note": "Bis zur Ausgabe 2025-08 ist keine Ausgabe genannt, weil der Zeitraum mehrere umfasst; der Wert ist in allen derselbe."
+      "note": "Bis zur Ausgabe 2025-08 sind weder Ausgabe noch Abschnitt genannt, weil der Zeitraum mehrere Ausgaben umfasst; der Wert ist in allen derselbe."
     },
     {
       "key": "loop_factor_d",
