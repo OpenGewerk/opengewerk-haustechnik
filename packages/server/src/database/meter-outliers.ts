@@ -14,7 +14,14 @@ import { and, gte, inArray, isNotNull, isNull, sql } from 'drizzle-orm'
 
 import { dayInGermany } from '../today.js'
 import { heldOf, operatorKeyDay } from './meter-standing.js'
-import { assets, meterOutliers, meterPoints, meterReadings } from './schema/index.js'
+import {
+  assets,
+  meterExchanges,
+  meterOutliers,
+  meterPauses,
+  meterPoints,
+  meterReadings,
+} from './schema/index.js'
 
 /** How far back a reading written or a multiple changed makes the pass look at its measuring point again. */
 const lookBackDays = 40
@@ -37,16 +44,26 @@ export async function recordMeterOutliers(tx: TenantTransaction, now: Date): Pro
   const since = new Date(now.getTime() - lookBackDays * 24 * 60 * 60 * 1000)
   const earliest = addMonths(dayInGermany(now), -hintMonths)
   // A measuring point with a reading written lately, a correction among
-  // them, or a multiple changed lately: each may have a hint to give or to
-  // take back.
+  // them, a replacement or a rest entered lately, or a multiple changed
+  // lately: each may have a hint to give or to take back.
   const recent = await tx
     .selectDistinct({ assetId: meterReadings.assetId })
     .from(meterReadings)
     .where(and(gte(meterReadings.createdAt, since), isNull(meterReadings.deletedAt)))
-  const changed = await tx
-    .select({ assetId: meterPoints.assetId })
-    .from(meterPoints)
-    .where(gte(meterPoints.updatedAt, since))
+  const changed = [
+    ...(await tx
+      .select({ assetId: meterPoints.assetId })
+      .from(meterPoints)
+      .where(gte(meterPoints.updatedAt, since))),
+    ...(await tx
+      .select({ assetId: meterExchanges.assetId })
+      .from(meterExchanges)
+      .where(gte(meterExchanges.createdAt, since))),
+    ...(await tx
+      .select({ assetId: meterPauses.assetId })
+      .from(meterPauses)
+      .where(gte(meterPauses.updatedAt, since))),
+  ]
   // Every hint not withdrawn, a seen one too: a corrected reading takes it
   // back all the same, and a seen hint stays seen.
   const standing = await tx.select().from(meterOutliers).where(isNull(meterOutliers.withdrawnAt))

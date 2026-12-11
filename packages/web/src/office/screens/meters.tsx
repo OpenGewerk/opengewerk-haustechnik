@@ -132,6 +132,8 @@ export const meterWords = {
   meanSixMonths: 'Mittel 6 Monate',
   deviation: 'Abweichung',
   times: (times: string | null) => (times === null ? 'vorher kein Verbrauch' : `${times}-fach`),
+  // A box on a phone says it in words, where the table marks the figure (#651).
+  outlierMark: 'Ausreißer',
   outlierListNote:
     'Ein Ausreißer ist ein Verbrauch je Tag über dem Vielfachen des Mittels der letzten sechs Monate, das die Messstelle nennt (ausgeliefert das Doppelte). Gemeldet wird erst ab sechs Monaten mit Ständen; eine Zeit mit Zählertausch oder Stilllegung zählt nicht. „Gesehen“ nimmt den Hinweis aus der Liste, an der Messstelle bleibt er im Verlauf.',
   outlierFactor: 'Ausreißer ab',
@@ -688,6 +690,8 @@ function OutlierTable({ meters }: { readonly meters: readonly MeterEntry[] }) {
             placeLine(meter),
             meterWords.outlierPeriod(outlier.keyDate),
             `${meterFigure(outlier.perDayMilli, meter.unit, true)} ${meterWords.perDay.toLowerCase()}`,
+            `${meterWords.meanSixMonths} ${meterFigure(outlier.meanPerDayMilli, meter.unit, true)}`,
+            meterWords.times(outlierTimes(outlier)),
           ].join(' · '),
           right: seenButton(meter.assetId, outlier.id),
         }))}
@@ -1007,7 +1011,11 @@ export function MeterScreen() {
             cards={rows.map((row) => ({
               key: row.keyDate,
               title: date(row.keyDate),
-              sub: [standWords(row, figure), consumptionWords(row.consumption, figure, row)]
+              sub: [
+                standWords(row, figure),
+                consumptionWords(row.consumption, figure, row),
+                shown.outlierKeyDates.includes(row.keyDate) ? meterWords.outlierMark : null,
+              ]
                 .filter(Boolean)
                 .join(' · '),
               right:
@@ -1414,6 +1422,7 @@ function HistoryPanel({
         sub: [
           said_(line.consumption, line.keyDate),
           `${meterWords.previousYear} ${said_(line.previousYear)}`,
+          ...(meter.outlierKeyDates.includes(line.keyDate) ? [meterWords.outlierMark] : []),
         ].join(' · '),
       }))}
     >
