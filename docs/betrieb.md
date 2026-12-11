@@ -80,6 +80,8 @@ docker compose -f docker/compose.yaml --profile backup run --rm backup restore.s
 
 Einzelheiten in der Anleitung zum Betrieb des Fundaments, Abschnitt [„Sicherung und Rückspielen“](https://github.com/OpenGewerk/opengewerk/blob/main/docs/betrieb.md#sicherung-und-rückspielen).
 
+## Weitere Einstellungen
+
 **Speicher.** Die Anwendung hat eine Speichergrenze von 4 GB, ihr Heap endet bei drei Vierteln davon. Läuft sie voll, startet Docker die Anwendung neu, statt dass der Kernel irgendeinen Prozess beendet, womöglich die Datenbank. Auf einer kleineren Maschine gehört die Grenze unter ihren Speicher, mit Platz für Datenbank und Renderer, in `docker/.env`, etwa `HAUSTECHNIK_MEMORY_LIMIT=2g`. Jeder Dienst gibt dazu die Rechte von root ab, die Docker sonst lässt; wo einer etwas behält, steht der Grund an ihm in `docker/compose.yaml`.
 
 **Neben OpenGewerk auf einem Server.** Die Haustechnik hat ein eigenes Compose-Projekt (`opengewerk-haustechnik`), einen eigenen Port (23800 statt 23700), eine eigene Datenbank in einem eigenen PostgreSQL-Container und eigene Volumes, und ihre Variablen beginnen mit `HAUSTECHNIK_`. Davor gehört ein eigener Hostname: ein Browser hält Cookies je Hostname und nicht je Port, zwei Anwendungen unter einem Namen meldeten sich gegenseitig ab.
