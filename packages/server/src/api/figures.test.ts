@@ -651,6 +651,16 @@ describe('the figures over time', () => {
 
     expect(gap.course.map((row) => row.perSquareMetre)).toEqual([null])
     expect(gap.byBuilding.map((row) => row.perSquareMetre)).toEqual([null, null])
+
+    // Before the first reading, and up to it, the building measured nothing:
+    // no value per square metre, and never a nought.
+    const early = await figures<ConsumptionFigures>(
+      'consumption',
+      { propertyId: property, grid: 'month', from: '2025-01', to: '2025-03' },
+      by('u-lead'),
+    )
+
+    expect(early.course.map((row) => row.perSquareMetre)).toEqual([null, null, 300])
   })
 
   it('count across a replacement on both meters, and nothing while a meter rests', async () => {

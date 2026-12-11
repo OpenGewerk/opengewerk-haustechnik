@@ -25,6 +25,7 @@ import {
   sumFactorOf,
   validReadings,
   yearBefore,
+  keyDateIn,
 } from '@opengewerk/haustechnik-domain'
 import { isUuid, type TenantTransaction } from '@opengewerk/platform-server'
 import { and, eq, isNotNull, isNull } from 'drizzle-orm'
@@ -155,9 +156,20 @@ export async function consumptionFigures(
   // none, and the page names it.
   const areaOf = (buildingId: string) => nameOf.get(buildingId)?.netAreaCenti ?? null
   const withArea = shown.filter((point) => areaOf(point.held.asset.buildingId) !== null)
-  const areaOfThoseWithArea = [
-    ...new Set(withArea.map((point) => point.held.asset.buildingId as string)),
-  ].reduce((total, buildingId) => total + (areaOf(buildingId) ?? 0), 0)
+  // A measuring point measures in a period once it has a reading before the
+  // last key date of it: before that it counted nothing, which per square
+  // metre is no value and not a nought. Only the areas of the buildings of
+  // those that measure count.
+  const measures = (point: Point, to: ReportMonth) => {
+    const first = point.meter.input.readings.map((reading) => reading.keyDate).sort()[0]
+
+    return first !== undefined && first < keyDateIn(`${to}-01` as IsoDate, point.meter.keyDay)
+  }
+  const areaOfBuildings = (points: readonly Point[]) =>
+    [...new Set(points.map((point) => point.held.asset.buildingId as string))].reduce(
+      (total, buildingId) => total + (areaOf(buildingId) ?? 0),
+      0,
+    )
   const withoutArea = [
     ...new Set(
       shown
@@ -179,13 +191,16 @@ export async function consumptionFigures(
         label: period.label,
         milli: sum(shown.map((point) => counted(point, period.from, period.to))),
         previousMilli: sum(shown.map((point) => counted(point, before.from, before.to))),
-        perSquareMetre:
-          withArea.length === 0
+        perSquareMetre: (() => {
+          const measuring = withArea.filter((point) => measures(point, period.to))
+
+          return measuring.length === 0
             ? null
             : perSquareMetre(
-                sum(withArea.map((point) => counted(point, period.from, period.to))),
-                areaOfThoseWithArea,
-              ),
+                sum(measuring.map((point) => counted(point, period.from, period.to))),
+                areaOfBuildings(measuring),
+              )
+        })(),
         withGap: needed.filter((point) => own(point, period.from, period.to) === null).length,
         due: shown.some((point) => dueIn(point.meter.keyDay, period.from, today)),
         read: shown.some((point) => readBy(point.meter, period.to)),
