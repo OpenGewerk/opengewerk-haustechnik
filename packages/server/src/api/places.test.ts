@@ -360,6 +360,34 @@ describe('a place', () => {
       .send({ areaCenti: 4_000 })
       .expect(403)
       .expect((answer) => expect(answer.body.message).toBe(missingRight('location.write')))
+    // Nor when a room is made with one; made without, it is theirs to make.
+    const floorId = String(place.floor['id'])
+
+    await http()
+      .post(`/floors/${floorId}/rooms`)
+      .set(testIdentityHeader, by('u-tech'))
+      .send({ number: '0.99', areaCenti: 999_999_999 })
+      .expect(403)
+      .expect((answer) => expect(answer.body.message).toBe(missingRight('location.write')))
+    await http()
+      .post(`/floors/${floorId}/rooms`)
+      .set(testIdentityHeader, by('u-tech'))
+      .send({ number: '0.98', areaCenti: null })
+      .expect(201)
+    await http()
+      .post(`/floors/${floorId}/rooms`)
+      .set(testIdentityHeader, header)
+      .send({ number: '0.97', areaCenti: 1_200 })
+      .expect(201)
+      .expect((answer) => expect(answer.body.areaCenti).toBe(1_200))
+    expect(
+      (
+        await admin.query<{ count: string }>(
+          "select count(*) from rooms where number = '0.99' and floor_id = $1",
+          [floorId],
+        )
+      ).rows[0]?.count,
+    ).toBe('0')
 
     const { rows } = await admin.query<{
       table_name: string

@@ -45,6 +45,23 @@ const missing = 'Diesen Raum gibt es nicht oder nicht mehr.'
 const roomFields = ['number', 'name', 'use', 'areaCenti'] as const
 
 /**
+ * The area of a room is kept by whoever keeps the places (#649), on every
+ * way in: a change of it, the taking away of one included, and a new room
+ * that names one. The sync asks the same (`operationRights`).
+ */
+export function refuseAreaUnlessKept(
+  identity: Asking,
+  areaCenti: unknown,
+  creating: boolean,
+): void {
+  const names = areaCenti !== undefined && (!creating || areaCenti !== null)
+
+  if (names && !isAllowed(identity, 'location.write')) {
+    throw new ForbiddenException(missingRight('location.write'))
+  }
+}
+
+/**
  * A room. Completing and correcting what is known about it is "aufnehmen",
  * like bringing it into being; moving it to another floor and removing it
  * belong to the structure of the property (section 7 of the concept), and
@@ -76,10 +93,7 @@ export class RoomsController {
 
     requireSomething(values)
 
-    // Its area is kept by whoever keeps the places (#649), as in the sync.
-    if (values.areaCenti !== undefined && !isAllowed(identity, 'location.write')) {
-      throw new ForbiddenException(missingRight('location.write'))
-    }
+    refuseAreaUnlessKept(identity, values.areaCenti, false)
 
     refuse(roomProblems(values))
 

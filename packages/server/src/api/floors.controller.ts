@@ -13,6 +13,7 @@ import { and, eq, isNull } from 'drizzle-orm'
 import { floors, rooms } from '../database/schema/index.js'
 import { RequiresPermission } from './authorization.js'
 import { type Asking, fieldsOf, placeOf, refuse } from './places.js'
+import { refuseAreaUnlessKept } from './rooms.controller.js'
 
 const missing = 'Dieses Geschoss gibt es nicht oder nicht mehr.'
 
@@ -103,6 +104,7 @@ export class FloorsController {
   ): Promise<Room> {
     const values = fieldsOf(body, roomFields, roomFields)
 
+    refuseAreaUnlessKept(identity, values.areaCenti, true)
     refuse(roomProblems({ number: null, name: null, use: null, ...values }))
 
     return this.database.forTenant(identity, async (tx) => {
