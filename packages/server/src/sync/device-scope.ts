@@ -98,7 +98,7 @@ export async function deviceScope(
     removals[0] === undefined || removals[0].count === '0'
       ? ''
       : fingerprintOf([`count:${removals[0].count}`, `latest:${removals[0].latest ?? ''}`])
-  // How many rooms, assets and buildings moved to another place or area, and
+  // How many rooms, assets, buildings, properties and labels moved to another place or area, and
   // the last time one did (#616). The moves lie in no area: what moved out of sight
   // is exactly what the person no longer reads.
   const { rows: moves } = await tx.execute<{ count: string; latest: string | null }>(
