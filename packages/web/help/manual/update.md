@@ -12,7 +12,7 @@ Ein Update ist derselbe Befehl wie die Installation. Er migriert die Datenbank u
 
 1. Im Ordner der Installation sichern: `docker compose -f docker/compose.yaml --profile backup run --rm backup backup.sh`
 2. Das Paket der neuen Fassung von der Seite des Releases laden und gegen seine Signatur prüfen, wie es dort steht.
-3. In den Ordner über der Installation entpacken, etwa nach `/opt`: `tar --no-same-owner -xzf opengewerk-haustechnik-X.Y.Z.tar.gz -C /opt`. Das Paket legt den Inhalt in den Ordner `opengewerk-haustechnik` und überschreibt dort die Dateien der alten Fassung; die `.env` bleibt.
+3. In den Ordner über der Installation entpacken, etwa nach `/opt`: `tar --no-same-owner -xzf opengewerk-haustechnik-X.Y.Z.tar.gz -C /opt`. Das Paket legt den Inhalt in den Ordner `opengewerk-haustechnik` und überschreibt dort die Dateien der alten Fassung; die `.env` bleibt. Heißt der Ordner deiner Installation anders, entpackst du an einen anderen Ort und kopierst den Inhalt von `opengewerk-haustechnik` über deinen.
 4. Im Ordner der Installation starten: `sh docker/start.sh`. Er holt die Abbilder der neuen Fassung, migriert und startet danach.
 5. Im Browser anmelden und nachsehen, ob alles steht.
 

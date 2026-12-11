@@ -33,6 +33,20 @@ Der Dienst braucht den Socket von Docker und kann damit auf der Maschine, was ro
 
 Das geht nur mit einem Paket aus einem Release, ab 0.2.9, und nur dort, wo der Dienst den Pfad der Installation auf der Maschine kennt. Den schreibt `sh docker/start.sh` auf Linux als `HAUSTECHNIK_DIRECTORY` in die `.env`, nach einem Umzug des Ordners den neuen. Unter Docker Desktop auf Windows oder macOS bleibt er leer, weil die Engine dort andere Pfade sieht als die Konsole. Dann und in einem Checkout sagt die Seite, wie von Hand aktualisiert wird. Läuft Docker ohne root, nennt `DOCKER_SOCKET` in der `.env` seinen Socket, etwa `/run/user/1000/docker.sock`. Was der Dienst tut, zeigt `docker compose -f docker/compose.yaml logs updater`. Auf 0.2.9 selbst aktualisiert eine Instanz einmal von Hand, danach geht es über den Knopf. Beim ersten Release mit diesem Dienst ist sein Paket in ghcr.io noch privat; der Workflow "Release" hält dann an, bis es unter den Paketen der Organisation öffentlich gestellt ist.
 
+**Zurück nach einem Update.** Vor jedes Update gehört eine Sicherung; das Update aus dem Bereich der Instanz macht sie selbst. Sie ist der Weg zurück, wenn ein Update nach der Migration abbricht, beim Neustart oder bei der Prüfung der Fassung, oder wenn eine Migration durchläuft, das Ergebnis aber nicht stimmt. Zurück geht es in dieser Reihenfolge, anders als unter „Sichern und zurückspielen“ unten. Zuerst die neue Fassung anhalten:
+
+```bash
+docker compose -f docker/compose.yaml stop app backup-schedule
+```
+
+Dann die Sicherung von vor dem Update mit ihrem Namen zurückspielen, noch mit den Dateien der neuen Fassung:
+
+```bash
+docker compose -f docker/compose.yaml --profile backup run --rm backup restore.sh <archiv>
+```
+
+Hier folgt noch kein `sh docker/start.sh`: Das der neuen Fassung brächte die Datenbank mit ihren Migrationen gleich wieder auf den neuen Stand. Nur wenn `restore.sh` ohne Fehler durchlief, geht es weiter; scheitert es, bleibt die Anwendung angehalten, bis die Ursache behoben und die Sicherung noch einmal zurückgespielt ist. Danach das Paket der alten Fassung an dieselbe Stelle entpacken und erst dann `sh docker/start.sh`. Einzelheiten, auch für den Weg zurück auf eine Fassung, deren Start die Anmeldung nach dem Zurückspielen noch nicht selbst freigibt, stehen in der Anleitung zum Betrieb des Fundaments, Abschnitt [„Aktualisieren“](https://github.com/OpenGewerk/opengewerk/blob/main/docs/betrieb.md#aktualisieren).
+
 **Das Paket selbst ist ebenso signiert**, seit 0.2.5. Es legt fest, welche Abbilder der Start prüft und gegen welchen Workflow, also gehört es vor dem Entpacken geprüft: neben `opengewerk-haustechnik-<fassung>.tar.gz` liegt auf der Release-Seite `opengewerk-haustechnik-<fassung>.tar.gz.sigstore.json`, und `cosign verify-blob` mit dem Befehl aus den Hinweisen jedes Releases bestätigt, dass das Paket aus dem Workflow "Release" genau dieses Tags stammt. Die Prüfsumme daneben sagt nur, dass beides zusammen hochgeladen wurde.
 
 ## Sichern und zurückspielen
