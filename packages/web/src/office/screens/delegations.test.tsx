@@ -439,3 +439,29 @@ describe('the delegations under "Konto"', () => {
     expect(screen.queryByRole('table', { name: /Ihre Pflichtenübertragungen/ })).toBeNull()
   })
 })
+
+describe('the dialog of a draft (#683)', () => {
+  it('sends only what was changed in it', async () => {
+    const user = userEvent.setup()
+    const { written, done } = mounted('management', '/pflichtenuebertragungen/albrecht')
+
+    await done
+    await user.click(await screen.findByRole('button', { name: 'Bearbeiten' }))
+
+    const dialog = within(await screen.findByRole('dialog', { name: 'Übertragung bearbeiten' }))
+
+    await user.clear(dialog.getByLabelText(/^Aufgaben/))
+    await user.type(dialog.getByLabelText(/^Aufgaben/), 'Organisation aller Prüfungen.')
+    await user.click(dialog.getByRole('button', { name: 'Speichern' }))
+
+    await waitFor(() => {
+      expect(written).toEqual([
+        {
+          method: 'PATCH',
+          path: '/delegations/albrecht',
+          body: { tasks: 'Organisation aller Prüfungen.' },
+        },
+      ])
+    })
+  })
+})

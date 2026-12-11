@@ -269,3 +269,26 @@ describe('the note on a qualification', () => {
     )
   })
 })
+
+describe('the dialog of a qualification (#683)', () => {
+  it('sends only what was changed in it', async () => {
+    const user = userEvent.setup()
+    const { written, done } = mounted('management', '/qualifikationen')
+
+    await done
+    await user.click(
+      await screen.findByRole('button', { name: 'Elektrofachkraft von Murat Yilmaz bearbeiten' }),
+    )
+
+    const dialog = within(await screen.findByRole('dialog', { name: 'Qualifikation bearbeiten' }))
+
+    await user.type(dialog.getByLabelText(/^Notiz/), 'Schulung im Haus')
+    await user.click(dialog.getByRole('button', { name: 'Speichern' }))
+
+    await waitFor(() => {
+      expect(written).toEqual([
+        { method: 'PATCH', path: '/qualifications/yilmaz', body: { note: 'Schulung im Haus' } },
+      ])
+    })
+  })
+})

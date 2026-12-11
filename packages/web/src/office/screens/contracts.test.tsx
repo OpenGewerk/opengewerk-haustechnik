@@ -271,3 +271,52 @@ describe('the page of a contract', () => {
     }
   })
 })
+
+describe('the dialog of a contract (#683)', () => {
+  it('sends only what was changed in it, the notice with its unit', async () => {
+    const { written, done } = mounted('technical_management', '/vertraege/k-lifts')
+
+    await done
+    await untilTheRightsAreKnown()
+    await screen.findByRole('heading', { name: 'Wartung der Aufzüge' })
+    await userEvent.click(screen.getByRole('button', { name: 'Bearbeiten' }))
+
+    const dialog = within(
+      await screen.findByRole('dialog', { name: 'Wartung der Aufzüge bearbeiten' }),
+    )
+
+    await userEvent.clear(dialog.getByLabelText(/^Preis/))
+    await userEvent.type(dialog.getByLabelText(/^Preis/), '5.000 € netto im Jahr')
+    await userEvent.selectOptions(dialog.getByLabelText(/^Einheit/), 'weeks')
+    await userEvent.click(dialog.getByRole('button', { name: 'Speichern' }))
+
+    await waitFor(() => {
+      expect(written).toEqual([
+        {
+          method: 'PATCH',
+          path: '/contracts/k-lifts',
+          body: { noticeAmount: 3, noticeUnit: 'weeks', price: '5.000 € netto im Jahr' },
+        },
+      ])
+    })
+  })
+
+  it('asks nothing of the server where nothing was changed', async () => {
+    const { written, done } = mounted('technical_management', '/vertraege/k-lifts')
+
+    await done
+    await untilTheRightsAreKnown()
+    await screen.findByRole('heading', { name: 'Wartung der Aufzüge' })
+    await userEvent.click(screen.getByRole('button', { name: 'Bearbeiten' }))
+    await userEvent.click(
+      within(
+        await screen.findByRole('dialog', { name: 'Wartung der Aufzüge bearbeiten' }),
+      ).getByRole('button', { name: 'Speichern' }),
+    )
+
+    await waitFor(() => {
+      expect(screen.queryByRole('dialog', { name: 'Wartung der Aufzüge bearbeiten' })).toBeNull()
+    })
+    expect(written).toEqual([])
+  })
+})

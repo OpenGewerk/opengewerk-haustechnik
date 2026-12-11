@@ -25,6 +25,7 @@ import { Check, Plus } from 'lucide-react'
 import { type ReactNode, useMemo, useState } from 'react'
 
 import { useCatalogue } from '../sync/catalogue.js'
+import { changedFields } from '../app/changed-fields.js'
 import { askAt, makeAt } from '../sync/made-at.js'
 import { contractorKey, contractorListQuery } from './contractor-addresses.js'
 
@@ -327,6 +328,21 @@ export function ContractorDialog({
   const [people, setPeople] = useState<readonly ContactDraft[]>([])
   const [peopleProblems, setPeopleProblems] = useState<Readonly<Record<number, string>>>({})
   const [problems, setProblems] = useState<Readonly<Record<string, string>>>({})
+  // The firm as the dialog opened with it: what it sends is what differs (#683).
+  const [opened] = useState(() =>
+    contractor === undefined
+      ? {}
+      : {
+          name: contractor.name.trim(),
+          street: contractor.street?.trim() || null,
+          postalCode: contractor.postalCode?.trim() || null,
+          city: contractor.city?.trim() || null,
+          phone: contractor.phone?.trim() || null,
+          email: contractor.email?.trim() || null,
+          services: contractorServices.filter((service) => contractor.services.includes(service)),
+          note: contractor.note?.trim() || null,
+        },
+  )
   const orNull = (value: string) => (value.trim() === '' ? null : value.trim())
   const problemOf = (field: string) =>
     problems[field] === undefined ? {} : { problem: problems[field] }
@@ -359,6 +375,16 @@ export function ContractorDialog({
       return
     }
 
+    // The address is street, postal code and city; one goes out with the others.
+    const changes = changedFields(values, opened, [['street', 'postalCode', 'city']])
+
+    // Nothing changed is nothing to ask the server for.
+    if (contractor !== undefined && Object.keys(changes).length === 0) {
+      onClose()
+
+      return
+    }
+
     void ask(() =>
       contractor === undefined
         ? makeAt(client, '/contractors', {
@@ -370,7 +396,7 @@ export function ContractorDialog({
             'PATCH',
             `/contractors/${encodeURIComponent(contractor.id)}`,
             contractor.id,
-            values,
+            changes,
           ),
     )
   }

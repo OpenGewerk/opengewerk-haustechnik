@@ -399,3 +399,53 @@ describe('the page of an own kind', () => {
     expect(await screen.findByRole('heading', { level: 1, name: 'Nicht im Katalog' })).toBeDefined()
   })
 })
+
+describe('the dialogs of a kind of the operator (#683)', () => {
+  it('send only what was changed in them, of the kind and of a field', async () => {
+    const written: Written[] = []
+
+    signedInOffice(
+      'management',
+      [],
+      { ...servingCatalogue(withOwn), '/own-kinds': reading },
+      (write) => {
+        written.push(write)
+
+        return { status: 200, body: {} }
+      },
+    )
+    await mountOffice('/katalog/eigen/arten/hebeanlage', new TestServer(), [])
+    fireEvent.click(
+      (await screen.findAllByRole('button', { name: 'Bearbeiten' }))[0] as HTMLElement,
+    )
+
+    const kind = await screen.findByRole('dialog', { name: 'Hebeanlage ändern' })
+
+    fireEvent.change(within(kind).getByLabelText(/^Bezeichnung/), {
+      target: { value: 'Abwasserhebeanlage' },
+    })
+    fireEvent.click(within(kind).getByRole('button', { name: 'Speichern' }))
+
+    await vi.waitFor(() => {
+      expect(written).toEqual([
+        { method: 'PATCH', path: '/own-kinds/k-1', body: { label: 'Abwasserhebeanlage' } },
+      ])
+    })
+
+    written.length = 0
+    fireEvent.click(screen.getAllByRole('button', { name: 'Bearbeiten' })[2] as HTMLElement)
+
+    const field = await screen.findByRole('dialog', { name: 'Pumpen ändern' })
+
+    fireEvent.change(within(field).getByLabelText(/^Bezeichnung/), {
+      target: { value: 'Pumpenzahl' },
+    })
+    fireEvent.click(within(field).getByRole('button', { name: 'Speichern' }))
+
+    await vi.waitFor(() => {
+      expect(written).toEqual([
+        { method: 'PATCH', path: '/own-kinds/fields/f-2', body: { label: 'Pumpenzahl' } },
+      ])
+    })
+  })
+})

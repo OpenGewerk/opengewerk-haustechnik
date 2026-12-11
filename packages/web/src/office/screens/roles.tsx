@@ -30,6 +30,7 @@ import { Link, useNavigate, useParams, useSearch } from '@tanstack/react-router'
 import { Check, Info, Lock, Pencil, Plus, X } from 'lucide-react'
 import { useState } from 'react'
 import { saysWhy } from '../../app/says-why.js'
+import { changedFields } from '../../app/changed-fields.js'
 
 /**
  * "Einstellungen", "Rollen" (section 7 of the concept, #346, the boards
@@ -450,18 +451,45 @@ function RoleForm({
   const [problems, setProblems] = useState<Readonly<Record<string, string>>>({})
   const [removing, setRemoving] = useState(false)
   const held = withImplied(chosen)
+  // The role as the form opened with it, or as it last saved it: what it sends is what
+  // differs (#683). The rights compare as a set, in one order, whatever order they were
+  // ticked in. The form stays on the page of the role after saving, so what it saved is
+  // what the next change is measured against.
+  const [opened, setOpened] = useState<Readonly<Record<string, unknown>>>(() =>
+    role === null
+      ? {}
+      : {
+          label: role.label.trim(),
+          rights: [...withImplied(offeredHeld(role))].sort(),
+          secondFactor: role.secondFactor,
+        },
+  )
 
   const toggle = (right: Right, on: boolean) => {
     setChosen((before) => (on ? [...before, right] : before.filter((each) => each !== right)))
   }
 
   const send = () => {
-    const body = { label: label.trim(), rights: held, secondFactor }
-    const found = ownRoleProblems(body)
+    const values = { label: label.trim(), rights: held, secondFactor }
+    const found = ownRoleProblems(values)
 
     setProblems(found)
 
     if (Object.keys(found).length > 0) {
+      return
+    }
+
+    const compared = { ...values, rights: [...held].sort() }
+    const body = role === null ? values : changedFields(compared, opened)
+
+    // Nothing changed is nothing to ask the server for: back to the role. A role that
+    // shows new rights still goes out, since saving it is what marks them as seen
+    // (section 7 of the concept).
+    if (role !== null && role.newRights.length === 0 && Object.keys(body).length === 0) {
+      // What an earlier save said no longer holds once this one asks nothing.
+      setTrouble(null)
+      void navigate({ to: rolePlaces.role(role.key) })
+
       return
     }
 
@@ -472,6 +500,7 @@ function RoleForm({
       body: JSON.stringify(body),
     })
       .then(async (saved) => {
+        setOpened(compared)
         await changed()
         void navigate({ to: rolePlaces.role(saved.key) })
       })

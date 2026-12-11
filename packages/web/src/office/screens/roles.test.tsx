@@ -254,10 +254,9 @@ describe('a role of the tenant’s own', () => {
         {
           method: 'PATCH',
           path: `/roles/${caretaker.key}`,
+          // Only what was changed in the form goes out (#683): here the rights.
           body: {
-            label: 'Hausmeisterei',
-            rights: withImplied([...caretakerRights, 'contractor.read']),
-            secondFactor: false,
+            rights: [...withImplied([...caretakerRights, 'contractor.read'])].sort(),
           },
         },
       ])
@@ -289,6 +288,59 @@ describe('a shipped role', () => {
 
     await waitFor(() => {
       expect(router.state.location.href).toBe('/einstellungen/rollen/neu?von=site_management')
+    })
+  })
+
+  it('saves a role with new rights unchanged, which marks them as seen, and asks nothing of one without (#683)', async () => {
+    answerToWrite = () => ({ status: 200, body: { ...caretaker, newRights: [] } })
+    await mount(`/einstellungen/rollen/${caretaker.key}`)
+    await screen.findByRole('heading', { level: 1, name: 'Hausmeisterei' })
+    await untilTheRightsAreKnown()
+    fireEvent.click(screen.getByRole('button', { name: 'Speichern' }))
+
+    await waitFor(() => {
+      expect(written).toEqual([{ method: 'PATCH', path: `/roles/${caretaker.key}`, body: {} }])
+    })
+
+    document.body.innerHTML = ''
+    await mount(`/einstellungen/rollen/${stores.key}`)
+    await screen.findByRole('heading', { level: 1, name: 'Lagerverwaltung' })
+    await untilTheRightsAreKnown()
+    fireEvent.click(screen.getByRole('button', { name: 'Speichern' }))
+
+    await screen.findByRole('heading', { level: 1, name: 'Lagerverwaltung' })
+    expect(written).toEqual([])
+  })
+
+  it('measures a second change against what the first saved, so that a label set back goes out (#683)', async () => {
+    answerToWrite = (write) => ({ status: 200, body: { ...stores, ...(write.body as object) } })
+    await mount(`/einstellungen/rollen/${stores.key}`)
+    await screen.findByRole('heading', { level: 1, name: 'Lagerverwaltung' })
+    await untilTheRightsAreKnown()
+    fireEvent.change(screen.getByLabelText(/^Bezeichnung/), { target: { value: 'Lager' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Speichern' }))
+
+    await waitFor(() => {
+      expect(written).toEqual([
+        { method: 'PATCH', path: `/roles/${stores.key}`, body: { label: 'Lager' } },
+      ])
+    })
+
+    await waitFor(() => {
+      expect(
+        (screen.getByRole('button', { name: 'Speichern' }) as HTMLButtonElement).disabled,
+      ).toBe(false)
+    })
+    fireEvent.change(screen.getByLabelText(/^Bezeichnung/), {
+      target: { value: 'Lagerverwaltung' },
+    })
+    fireEvent.click(screen.getByRole('button', { name: 'Speichern' }))
+
+    await waitFor(() => {
+      expect(written).toEqual([
+        { method: 'PATCH', path: `/roles/${stores.key}`, body: { label: 'Lager' } },
+        { method: 'PATCH', path: `/roles/${stores.key}`, body: { label: 'Lagerverwaltung' } },
+      ])
     })
   })
 })

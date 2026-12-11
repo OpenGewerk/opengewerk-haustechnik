@@ -112,6 +112,38 @@ function termsFrom(body: unknown): Readonly<Record<string, unknown>> {
 }
 
 /**
+ * The terms a change of a draft names, over the ones the draft holds (#683): a
+ * term the body leaves out stays as it is, so that a dialog sends only what
+ * was changed in it and a term somebody else changed meanwhile keeps their
+ * value. The terms as a whole are checked after, as at the start.
+ */
+function changedTermsFrom(body: unknown, held: HeldDelegation): Readonly<Record<string, unknown>> {
+  if (typeof body !== 'object' || body === null || Array.isArray(body)) {
+    throw new BadRequestException('Erwartet werden die Bedingungen einer Pflichtenübertragung.')
+  }
+
+  const given = body as Readonly<Record<string, unknown>>
+  const { delegation } = held
+  const kept: Readonly<Record<string, unknown>> = {
+    delegateUserId: delegation.delegateUserId,
+    areaIds: held.areaIds,
+    scope: delegation.scope,
+    packages: delegation.packages,
+    costGroups: delegation.costGroups,
+    tasks: delegation.tasks,
+    powers: delegation.powers,
+    startsOn: delegation.startsOn,
+    endsOn: delegation.endsOn,
+  }
+
+  return termsFrom(
+    Object.fromEntries(
+      Object.entries(kept).map(([term, value]) => [term, term in given ? given[term] : value]),
+    ),
+  )
+}
+
+/**
  * The delegations of the operator's duties (#336, section 4.3 of the
  * concept): written, signed for the operator and revoked by whoever may
  * delegate, which is the Leitung; read and signed by the person a
@@ -284,7 +316,10 @@ export class DelegationsController {
     return this.reading(identity, id)
   }
 
-  /** A delegation nobody has signed yet, changed as a whole. */
+  /**
+   * A delegation nobody has signed yet: the terms a change names over the ones it
+   * holds, checked as a whole (#683).
+   */
   @Patch(':id')
   @RequiresPermission('duty.delegate')
   async change(
@@ -292,14 +327,14 @@ export class DelegationsController {
     @Param('id') id: string,
     @Body() body: unknown,
   ): Promise<DelegationReading> {
-    const given = termsFrom(body)
-
-    refuse(delegationProblems(given))
-
-    const terms = delegationTermsOf(given)
-
     await this.database.forTenant(identity, async (tx) => {
       const held = await this.draftOf(tx, id)
+      const given = changedTermsFrom(body, held)
+
+      refuse(delegationProblems(given))
+
+      const terms = delegationTermsOf(given)
+
       await checkAreas(tx, terms.areaIds)
 
       const delegateName = await this.delegateNamed(
@@ -531,6 +566,14 @@ export class DelegationsController {
     if (!isUuid(id)) {
       throw new NotFoundException(missing)
     }
+
+    // Two changes of one draft at the same moment wait for each other here, so that
+    // the second lays its terms over what the first wrote (#687).
+    await tx
+      .select({ id: dutyDelegations.id })
+      .from(dutyDelegations)
+      .where(eq(dutyDelegations.id, id as DutyDelegationId))
+      .for('no key update')
 
     const [held] = await heldDelegations(tx, eq(dutyDelegations.id, id as DutyDelegationId))
 

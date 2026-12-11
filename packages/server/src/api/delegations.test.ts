@@ -23,6 +23,7 @@ import {
   connect,
   resetToMigrated,
   testIdentityHeader,
+  waitingForALock,
 } from '../database/test-database.js'
 import { delegationSource } from '../deadlines/sources.js'
 import { applyDelegations } from '../delegations/apply.js'
@@ -304,6 +305,78 @@ describe('a delegation of duties', () => {
     ).toBe(
       'Sich selbst überträgt niemand Pflichten: für den Betreiber unterschreibt eine andere Person.',
     )
+  })
+
+  it('changes the terms a change names and keeps every other one as it stands (#683)', async () => {
+    const made = await written()
+
+    // Two dialogs open on the same draft: one changes the tasks, the other the end.
+    await http()
+      .patch(`/delegations/${made.id}`)
+      .set(testIdentityHeader, by('u-lead'))
+      .send({ tasks: 'Organisation aller Prüfungen im Bereich.' })
+      .expect(200)
+
+    const after = (
+      await http()
+        .patch(`/delegations/${made.id}`)
+        .set(testIdentityHeader, by('u-lead'))
+        .send({ endsOn: addDays(today, 180) })
+        .expect(200)
+    ).body as DelegationReading
+
+    expect([after.tasks, after.endsOn, after.powers, after.delegateUserId]).toEqual([
+      'Organisation aller Prüfungen im Bereich.',
+      addDays(today, 180),
+      'Weisungsbefugnis gegenüber der Haustechnik im Bereich.',
+      'u-duties',
+    ])
+    // The terms are checked as a whole: an end before the start it holds is refused.
+    await http()
+      .patch(`/delegations/${made.id}`)
+      .set(testIdentityHeader, by('u-lead'))
+      .send({ endsOn: addDays(today, -1) })
+      .expect(400)
+    await http()
+      .patch(`/delegations/${made.id}`)
+      .set(testIdentityHeader, by('u-lead'))
+      .send([{ tasks: 'Etwas anderes.' }])
+      .expect(400)
+  })
+
+  it('waits for a change of the same draft at the same moment and keeps what it wrote (#687)', async () => {
+    const made = await written()
+    const holder = await admin.connect()
+    let answered = false
+
+    // Another change holds the draft and writes the tasks.
+    await holder.query('begin')
+    await holder.query('select id from duty_delegations where id = $1 for no key update', [made.id])
+    await holder.query(`update duty_delegations set tasks = 'Vom anderen Dialog.' where id = $1`, [
+      made.id,
+    ])
+
+    const answer = http()
+      .patch(`/delegations/${made.id}`)
+      .set(testIdentityHeader, by('u-lead'))
+      .send({ endsOn: addDays(today, 180) })
+      .then((response) => {
+        answered = true
+
+        return response
+      })
+
+    try {
+      await waitingForALock(admin)
+      expect(answered).toBe(false)
+    } finally {
+      await holder.query('commit')
+      holder.release()
+    }
+
+    const after = (await answer).body as DelegationReading
+
+    expect([after.tasks, after.endsOn]).toEqual(['Vom anderen Dialog.', addDays(today, 180)])
   })
 
   it('holds once both have signed, and from the first signature on changes in no way, also not in the database', async () => {

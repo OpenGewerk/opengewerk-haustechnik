@@ -29,6 +29,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { Check } from 'lucide-react'
 import { type ReactNode, useMemo, useState } from 'react'
 
+import { changedFields } from '../app/changed-fields.js'
 import { askAt, makeAt } from '../sync/made-at.js'
 import { contractKey, firmContractsQuery } from './contract-addresses.js'
 import { ContractorField } from './contractor-field.js'
@@ -149,6 +150,24 @@ export function ContractDialog({
   const [price, setPrice] = useState(contract?.price ?? '')
   const [note, setNote] = useState(contract?.note ?? '')
   const [problems, setProblems] = useState<Readonly<Record<string, string>>>({})
+  // The contract as the dialog opened with it: what it sends is what differs (#683).
+  const [opened] = useState(() =>
+    contract === undefined
+      ? {}
+      : {
+          title: contract.title.trim(),
+          contractorId: contract.contractorId,
+          startsOn: contract.startsOn.trim(),
+          endsOn: contract.endsOn?.trim() || null,
+          renewalMonths: contract.renewalMonths,
+          noticeAmount: contract.noticeAmount,
+          noticeUnit: contract.noticeAmount === null ? null : contract.noticeUnit,
+          cancelledTo: contract.cancelledTo?.trim() || null,
+          responseTime: contract.responseTime?.trim() || null,
+          price: contract.price?.trim() || null,
+          note: contract.note?.trim() || null,
+        },
+  )
   const orNull = (value: string) => (value.trim() === '' ? null : value.trim())
   const problemOf = (field: string) =>
     problems[field] === undefined ? {} : { problem: problems[field] }
@@ -186,6 +205,16 @@ export function ContractDialog({
       return
     }
 
+    // The notice is its amount with its unit; one goes out with the other.
+    const changes = changedFields(values, opened, [['noticeAmount', 'noticeUnit']])
+
+    // Nothing changed is nothing to ask the server for.
+    if (contract !== undefined && Object.keys(changes).length === 0) {
+      onClose()
+
+      return
+    }
+
     void ask(() =>
       contract === undefined
         ? makeAt(client, '/contracts', values)
@@ -194,7 +223,7 @@ export function ContractDialog({
             'PATCH',
             `/contracts/${encodeURIComponent(contract.id)}`,
             contract.id,
-            values,
+            changes,
           ),
     )
   }
