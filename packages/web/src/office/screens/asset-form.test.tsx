@@ -1001,7 +1001,7 @@ describe('the form of an asset that is there', () => {
     expect(written[0]?.body).toEqual({ name: 'Aufzug Schulhaus Nord' })
   })
 
-  it('leaves the values of a kind the device learns only after the form was opened (#633)', async () => {
+  it('cleans the values of a kind the device learns only after the form was opened from the file, not from the empty form (#633)', async () => {
     const [probe, ...others] = testCatalogue.packages
     const withoutTheElevator: CatalogueBundle = {
       ...testCatalogue,
@@ -1017,7 +1017,7 @@ describe('the form of an asset that is there', () => {
     const router = await mount(
       at,
       {
-        '/assets/a-lift': file(),
+        '/assets/a-lift': file({ values: { firefighters_lift: true, stops: 4, retired_field: 7 } }),
         [itself]: theseDuplicates(),
       },
       'technician',
@@ -1053,7 +1053,78 @@ describe('the form of an asset that is there', () => {
     await waitFor(() => {
       expect(router.state.location.pathname).toBe('/anlagen/a-lift')
     })
+    expect(written[0]?.body).toEqual({
+      name: 'Aufzug Schulhaus Nord',
+      values: { firefighters_lift: true, stops: 4 },
+    })
+  })
+
+  it('sends no values that fit their kind only because the form writes them otherwise (#633)', async () => {
+    const [probe, ...others] = testCatalogue.packages
+    const withANote: CatalogueBundle = {
+      ...testCatalogue,
+      sha256: '6'.repeat(64),
+      packages: [
+        {
+          ...(probe as CatalogueBundle['packages'][number]),
+          assetKinds: (probe?.assetKinds ?? []).map((entry) =>
+            entry.key === 'probe.elevator'
+              ? {
+                  ...entry,
+                  definition: {
+                    ...entry.definition,
+                    fields: [
+                      ...entry.definition.fields,
+                      { key: 'emergency_call', label: 'Notruf', kind: 'text' as const },
+                    ],
+                  },
+                }
+              : entry,
+          ),
+        },
+        ...others,
+      ],
+    }
+    // A text with spaces around it, which the server takes and the form
+    // would write without them.
+    const router = await mount(
+      at,
+      {
+        '/assets/a-lift': file({
+          values: { firefighters_lift: true, stops: 4, emergency_call: ' 0621 123 ' },
+        }),
+        [itself]: theseDuplicates(),
+      },
+      'technician',
+      withANote,
+    )
+
+    await untilTheKindsAreThere()
+    answerToWrite = answering({ id: 'a-lift' })
+    type('Bezeichnung', 'Aufzug Schulhaus Nord')
+    press('Speichern')
+
+    await waitFor(() => {
+      expect(router.state.location.pathname).toBe('/anlagen/a-lift')
+    })
     expect(written[0]?.body).toEqual({ name: 'Aufzug Schulhaus Nord' })
+  })
+
+  it('keeps the values changed here when it cleans a value of a field its kind no longer has (#633)', async () => {
+    const router = await mount(at, {
+      '/assets/a-lift': file({ values: { firefighters_lift: true, stops: 4, retired_field: 7 } }),
+      [itself]: theseDuplicates(),
+    })
+
+    await untilTheKindsAreThere()
+    answerToWrite = answering({ id: 'a-lift' })
+    type('Haltestellen', '6')
+    press('Speichern')
+
+    await waitFor(() => {
+      expect(router.state.location.pathname).toBe('/anlagen/a-lift')
+    })
+    expect(written[0]?.body).toEqual({ values: { firefighters_lift: true, stops: 6 } })
   })
 
   it('writes nothing when nothing was changed, even with a value of a field its kind no longer has (#633)', async () => {

@@ -319,16 +319,6 @@ function AssetForm({
   // changed here and leaves what somebody else changed meanwhile (#633,
   // opengewerk/opengewerk#1057).
   const [opened] = useState<Typed>(typed)
-  // The values and the meter the asset held when the form was opened, as it
-  // held them. The file may be read again while the form is open, and what
-  // came then is what somebody else changed. Only for a kind this device
-  // knew then: of one it did not, the form shows no values to keep, and a
-  // catalogue that comes later would otherwise empty them.
-  const [held] = useState<Readonly<Record<string, unknown>> | undefined>(() =>
-    asset && catalogue.assetKind(asset.kind, today()) !== null
-      ? { values: asset.values, meterNumber: asset.meterNumber, meterUnit: asset.meterUnit }
-      : undefined,
-  )
   const [problems, setProblems] = useState<Readonly<Record<string, string>>>({})
   const [trouble, setTrouble] = useState<string | null>(null)
   const [working, setWorking] = useState(false)
@@ -470,10 +460,15 @@ function AssetForm({
   /**
    * Of what the form says, what differs from what it said when it was opened.
    * The values of the kind are one field, as in the exchange. A change that
-   * writes something takes the values and the meter along where the asset
-   * held what its kind no longer has, a value of a field or a meter, as they
-   * always went; the server holds them after the change against the kind and
-   * would refuse it otherwise.
+   * writes something takes the values and the meter along where what the
+   * asset holds does not fit its kind any more, a value of a field it no
+   * longer has or a meter, as they always went: the server holds them after
+   * the change against the kind and would refuse it otherwise. They are
+   * cleaned from the asset as its file holds it now, so that what a device
+   * changed meanwhile stays, and from nothing the form shows, which knows no
+   * values of a kind that came with the catalogue only after it was opened.
+   * Values that fit go nowhere they were not changed, also where the form
+   * would write them a little otherwise, without the spaces around a text.
    */
   const changedHere = (values: ReturnType<typeof wanted>) => {
     const before: Readonly<Record<string, unknown>> = wanted(opened)
@@ -483,13 +478,21 @@ function AssetForm({
       ),
     )
 
-    if (Object.keys(changes).length > 0 && held !== undefined) {
-      const said: Readonly<Record<string, unknown>> = values
+    if (Object.keys(changes).length > 0 && asset !== undefined && kind !== null) {
+      if (
+        !('values' in changes) &&
+        Object.keys(assetValueProblems(kind, asset.values)).length > 0
+      ) {
+        changes['values'] = valuesOf(kind, typedValues(kind, asset.values))
+      }
 
-      for (const field of ['values', 'meterNumber', 'meterUnit']) {
-        if (said[field] !== undefined && canonical(said[field]) !== canonical(held[field])) {
-          changes[field] = said[field]
-        }
+      if (
+        !('meterNumber' in changes) &&
+        !('meterUnit' in changes) &&
+        Object.keys(meterProblems(kind, { ...asset })).length > 0
+      ) {
+        changes['meterNumber'] = values.meterNumber ?? null
+        changes['meterUnit'] = values.meterUnit ?? null
       }
     }
 
