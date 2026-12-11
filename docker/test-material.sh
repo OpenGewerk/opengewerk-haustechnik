@@ -644,6 +644,27 @@ records_for_backup() {
   echo "Die E-Mails der Fristen sind nach ${waited} Sekunden aufgegeben."
 }
 
+# Before the snapshot of the backup (#678): seed has just started the
+# application again, and its pass of the deadlines runs ten seconds after a
+# start and then once a minute. A pass on the records as seed left them can
+# still change rows. Waited for until a pass has finished for every Betreiber
+# after this moment, so that the snapshot and the backup hold what it wrote,
+# and the pass after the restore finds nothing left to write.
+before_snapshot() {
+  since=$(value 'select now()')
+  waited=0
+  until test "$(value "select count(*) from deadline_runs where succeeded_at > '$since'")" = \
+    "$(value 'select count(*) from tenants')"; do
+    waited=$((waited + 1))
+    if [ "$waited" -gt 150 ]; then
+      echo 'Der Lauf der Fristen ist in zweieinhalb Minuten nicht für jeden Betreiber durchgelaufen.'
+      exit 1
+    fi
+    sleep 1
+  done
+  echo "Ein ganzer Lauf der Fristen ist nach ${waited} Sekunden durch."
+}
+
 # An account and its place at the Betreiber on the older state, written with
 # SQL: the application of this checkout does not run on that state.
 records_for_update() {

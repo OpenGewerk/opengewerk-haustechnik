@@ -221,6 +221,43 @@ jobs:
             "opengewerk-haustechnik-$VERSION.tar.gz.sha256" \
             "opengewerk-haustechnik-$VERSION.tar.gz.sigstore.json"
 
+  # A real update from the release before to this one, through the updater
+  # of an installation, with a request written the way the application writes
+  # it when the area of the instance starts one (#680), by the script of the
+  # foundation with the names of this application. After the release page,
+  # since the updater offers only the latest release and fetches the kit from
+  # there with its signature. Green as well, with a sentence, where the
+  # release before has no updater (before 0.2.9) or a newer release is the
+  # latest by now. Red with "ging nicht durch" means the run of the update
+  # failed or /health names another version, or the new one without getting
+  # ready: the release is out, and an update to it from the area of the
+  # instance does not get through until a correction is. Red with "nicht
+  # geprüft" means the job cannot tell whether an update gets through, and
+  # running it again tries once more.
+  update:
+    name: Update von der vorigen Fassung prüfen
+    needs: release
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    permissions:
+      contents: read
+    steps:
+      - name: Repository auschecken
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+          submodules: true
+
+      - name: cosign installieren
+        uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
+
+      - name: Von der vorigen Fassung über den Dienst für Aktualisierungen aktualisieren
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ needs.release.outputs.version }}
+          APPLICATION_DIRECTORY: ${{ github.workspace }}/docker
+        run: sh upstream/opengewerk/docker/test-release-update.sh "$VERSION"
+
   # The same images on Docker Hub, with their signatures, after the release
   # page exists (#494). Without the secrets the called workflow does nothing.
   docker-hub:
