@@ -469,13 +469,14 @@ describe('a test of the electrical installation measured on its circuits (#350)'
 
     expect(html).toContain('<h2>Messen je Stromkreis</h2>')
     expect(html).toContain(
-      '<tr class="board"><td colspan="9"><strong>UV 1</strong><span class="muted">, Unterverteilung</span></td></tr>',
+      '<tr class="board"><td colspan="8"><strong>UV 1</strong><span class="muted">, Unterverteilung</span></td></tr>',
     )
     expect(html).toContain(
       '<td><strong>F3</strong> Steckdosen Werkbank</td><td class="muted protection">B 16 A, RCD 30 mA</td>',
     )
-    expect(html).toContain('<td class="figure"><strong class="out">3,40</strong></td>')
-    expect(html).toContain('<td class="figure muted">≤ 2,875</td>')
+    expect(html).toContain(
+      '<td class="figure"><strong class="out">3,40</strong><span class="limit">≤ 2,875</span></td>',
+    )
     expect(html).toContain('Zs aus Charakteristik und Nennstrom (DIN VDE 0100-410')
     expect(html).toContain('RPE ohne Grenzwert')
     // The answers of the circuits stand in the table and not once more as points.
