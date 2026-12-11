@@ -1126,7 +1126,7 @@ describe('an outlier at a measuring point (#651)', () => {
     expect((await pageOf(meter)).outlierKeyDates).toEqual([])
   })
 
-  it('keeps a small mean above nought, which would say there was no consumption (#651)', async () => {
+  it('keeps a small mean as found, above nought and with the multiple it gives (#651)', async () => {
     const { building } = await buildingIn()
     const meter = await meterIn(building, 'WZ-62')
 
@@ -1145,6 +1145,8 @@ describe('an outlier at a measuring point (#651)', () => {
 
     expect(outlier?.meanPerDayMilli).toBeGreaterThan(0)
     expect(outlierTimes(outlier ?? { perDayMilli: 0, meanPerDayMilli: 0 })).not.toBeNull()
+    // About a thousand times the mean, as found, and not what rounding made of it.
+    expect((outlier?.perDayMilli ?? 0) / (outlier?.meanPerDayMilli ?? 1)).toBeGreaterThan(500)
   })
 
   it('hands out the hints themselves as a table under the filter "Ausreißer" (#651)', async () => {

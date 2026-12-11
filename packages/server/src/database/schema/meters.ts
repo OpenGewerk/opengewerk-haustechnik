@@ -9,6 +9,7 @@ import {
 import { memberships, tenantColumn } from '@opengewerk/platform-server/schema'
 import { sql } from 'drizzle-orm'
 import {
+  doublePrecision,
   bigint,
   boolean,
   check,
@@ -383,8 +384,10 @@ export const meterOutliers = pgTable(
     days: integer('days').notNull(),
     /** The consumption of the period, and per day that and the mean, in thousandths of the unit. */
     milli: figure('milli').notNull(),
-    perDayMilli: figure('per_day_milli').notNull(),
-    meanPerDayMilli: figure('mean_per_day_milli').notNull(),
+    // Per day as found, unrounded: a small mean stays what it was, and so
+    // does the multiple it gives (#651).
+    perDayMilli: doublePrecision('per_day_milli').notNull(),
+    meanPerDayMilli: doublePrecision('mean_per_day_milli').notNull(),
     /** The multiple it lay above, in tenths. */
     factorTenths: smallint('factor_tenths').notNull(),
     seenAt: timestamp('seen_at', { withTimezone: true }),

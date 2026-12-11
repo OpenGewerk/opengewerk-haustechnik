@@ -809,6 +809,9 @@ describe('a new place', () => {
     for (const [first, second] of [
       ['10', '1 0'],
       ['1 0', '10'],
+      // Too large to read, and written like the hundredths of one that is not.
+      ['100000,01', '10000001'],
+      ['10000001', '100000,01'],
     ] as const) {
       const plan = planOf(
         [

@@ -480,10 +480,17 @@ export function planStructure(
    * so that "10" and "1 0" are two statements and the second is not dropped
    * unread, anything else by its words.
    */
-  const sameness = (field: string, value: string): string =>
-    field === 'grossArea' || field === 'netArea'
-      ? `area:${String(areaCentiFrom(value))}`
-      : nameKey(value)
+  const sameness = (field: string, value: string): string => {
+    if (field !== 'grossArea' && field !== 'netArea') {
+      return nameKey(value)
+    }
+
+    // A number read and a text that could not be read are never the same,
+    // also where they are written alike ("10000001" is too large to read).
+    const read = areaCentiFrom(value)
+
+    return typeof read === 'number' ? `area:${String(read)}` : `unread:${value}`
+  }
 
   /** Notes what a line says about a new place. Two lines that say different things are a problem. */
   const note = (place: Place, line: number, values: Readonly<Record<string, string>>) => {

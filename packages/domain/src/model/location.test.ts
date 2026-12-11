@@ -252,6 +252,9 @@ describe('the areas of a building and a room (#649)', () => {
     expect(areaCentiFrom('12qm')).toBe(1_200)
     expect(areaCentiFrom('1m²2')).toBe('1m²2')
     expect(areaCentiFrom('m²')).toBe('m²')
+    // A long run of spaces is read at once, as text that is no area.
+    expect(areaCentiFrom(`1${' '.repeat(50_000)}x`)).toBe(`1${' '.repeat(50_000)}x`)
+    expect(areaCentiFrom('12 M²')).toBe(1_200)
     expect(areaCentiFrom(areaInput(152_050))).toBe(152_050)
     expect(areaInput(null)).toBe('')
   })

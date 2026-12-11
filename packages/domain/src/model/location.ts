@@ -174,6 +174,9 @@ function areaProblem(problems: Problems, record: Readonly<Record<string, unknown
   }
 }
 
+/** The units an area may be written with, after its number. */
+const areaUnits = ['m²', 'm2', 'qm'] as const
+
 /**
  * An area as somebody types it, in square metres, into hundredths: "1.480",
  * "38,2", "1480.25" or "1.480,25 m²". Empty is no area. What cannot be read
@@ -186,8 +189,10 @@ export function areaCentiFrom(typed: string | undefined | null): number | string
     return null
   }
 
-  // The unit only after the number, never within it or alone.
-  const trimmed = given.replace(/\s*(m²|m2|qm)$/i, '').trim()
+  // The unit only after the number, never within it or alone; read without
+  // a pattern, so that a long run of spaces costs nothing.
+  const unit = areaUnits.find((each) => given.toLowerCase().endsWith(each))
+  const trimmed = unit === undefined ? given : given.slice(0, -unit.length).trim()
 
   if (trimmed === '') {
     return given

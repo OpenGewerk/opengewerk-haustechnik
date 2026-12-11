@@ -120,9 +120,9 @@ export async function recordMeterOutliers(tx: TenantTransaction, now: Date): Pro
           since: found.since,
           days: found.days,
           milli: found.milli,
-          perDayMilli: keptPositive(found.perDayMilli),
-          // A small mean stays above nought, which says there was none (#651).
-          meanPerDayMilli: keptPositive(found.meanPerDayMilli),
+          // Unrounded: a small mean stays above nought, and the multiple as found (#651).
+          perDayMilli: found.perDayMilli,
+          meanPerDayMilli: found.meanPerDayMilli,
           factorTenths: Math.round(factor * 10),
         })
         .onConflictDoNothing()
@@ -175,11 +175,6 @@ export async function recordMeterOutliers(tx: TenantTransaction, now: Date): Pro
       .set({ withdrawnAt: now, updatedAt: sql`now()` })
       .where(and(inArray(meterOutliers.id, orphaned), isNull(meterOutliers.withdrawnAt)))
   }
-}
-
-/** A figure per day in whole thousandths, at least one where it is above nought. */
-function keptPositive(figure: number): number {
-  return figure > 0 ? Math.max(1, Math.round(figure)) : 0
 }
 
 /** A hint as the pages show it. */
