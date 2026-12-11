@@ -861,7 +861,7 @@ describe('the limits of an access', () => {
     ).toBe(
       'Auf Liegenschaften oder Anlagenarten beschränkt wird nur ein Zugang, der allein Prüfer ist.',
     )
-    // Nor one that is a Prüfer and holds another role besides (#651).
+    // Nor one that is a Prüfer and holds another role besides (#696).
     expect(
       (
         await http()

@@ -55,12 +55,12 @@ export function trimmed(column: unknown, most: number) {
   return sql`${column} = btrim(${column}) and char_length(${column}) between 1 and ${sql.raw(String(most))}`
 }
 
-/** A text the row may leave empty, trimmed and bounded when it is there. */
 /** An area in hundredths of a square metre (#649): none, or from nought up to the largest. */
 export function areaShaped(column: unknown) {
   return sql`${column} is null or ${column} between 0 and ${sql.raw(String(locationLimits.largestAreaCenti))}`
 }
 
+/** A text the row may leave empty, trimmed and bounded when it is there. */
 export function optionalTrimmed(column: unknown, most: number) {
   return sql`${column} is null or (${trimmed(column, most)})`
 }

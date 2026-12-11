@@ -428,6 +428,8 @@ describe('the consumption of the meters', () => {
       expect(rowsOf(courseCaption)).toEqual([])
     })
     // Gas follows the weather, and is shown without a correction for it.
-    expect(screen.getAllByText(/Wärme steht ohne Witterungsbereinigung/).length).toBeGreaterThan(0)
+    expect(
+      screen.getAllByText(/Wärme, Fernwärme und Gas stehen ohne Witterungsbereinigung/).length,
+    ).toBeGreaterThan(0)
   })
 })

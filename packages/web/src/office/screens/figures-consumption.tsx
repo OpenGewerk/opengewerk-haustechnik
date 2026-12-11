@@ -37,7 +37,7 @@ export const consumptionWords = {
   withoutArea: (names: readonly string[]) =>
     `Ohne Nettoraumfläche und deshalb in keinem Wert je m²: ${names.join(', ')}.`,
   weather:
-    'Wärme steht ohne Witterungsbereinigung: Ein milder Winter senkt den Verbrauch, ohne dass sich am Gebäude etwas geändert hat.',
+    'Wärme, Fernwärme und Gas stehen ohne Witterungsbereinigung: Ein milder Winter senkt den Verbrauch, ohne dass sich am Gebäude etwas geändert hat.',
   noArea: 'Keine NRF',
 }
 

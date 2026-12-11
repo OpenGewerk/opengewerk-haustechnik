@@ -2035,7 +2035,9 @@ function MeterDialogs({
           mainMeterId: field('mainMeterId') === '' ? null : field('mainMeterId'),
           controlId: field('controlId'),
           keyDay: field('keyDay') === '' ? null : Number(field('keyDay')),
-          outlierFactor: outlier === '' ? null : Number(outlier),
+          // What cannot be read goes as typed, and the server names what is wrong with it.
+          outlierFactor:
+            outlier === '' ? null : Number.isFinite(Number(outlier)) ? Number(outlier) : outlier,
         })
       }
       break
