@@ -13,7 +13,7 @@ import { leavePush, useWho } from '@opengewerk/platform-web/session'
 import { EntrySuggestion } from '@opengewerk/platform-web/shell'
 import { InRouter } from '@opengewerk/platform-web/testing'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { render, screen } from '@testing-library/react'
+import { render, screen, within } from '@testing-library/react'
 import { userEvent } from '@testing-library/user-event'
 import type { ReactNode } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -102,8 +102,15 @@ describe('the gate of this application', () => {
         'Haustechnik' +
         'Liegenschaft, Anlage, Pflicht, Nachweis. Was fällig ist, und womit es belegt ist.' +
         'Diese Instanz läuft auf einem Server Ihres Hauses. Die Daten verlassen ihn nicht, und niemand außer Ihnen kann sie abschalten.' +
-        'AGPL-3.0',
+        'AGPL-3.0' +
+        // The help on the website, for whoever cannot sign in (#631).
+        'Hilfe',
     )
+    expect(
+      within(screen.getByRole('complementary'))
+        .getByRole('link', { name: 'Hilfe' })
+        .getAttribute('href'),
+    ).toBe('https://opengewerk.de/haustechnik/hilfe/')
   })
 
   it('says under the sign in that the role Leitung needs a second factor', () => {
