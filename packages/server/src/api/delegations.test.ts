@@ -23,6 +23,7 @@ import {
   connect,
   resetToMigrated,
   testIdentityHeader,
+  waitingForALock,
 } from '../database/test-database.js'
 import { delegationSource } from '../deadlines/sources.js'
 import { applyDelegations } from '../delegations/apply.js'
@@ -341,6 +342,41 @@ describe('a delegation of duties', () => {
       .set(testIdentityHeader, by('u-lead'))
       .send([{ tasks: 'Etwas anderes.' }])
       .expect(400)
+  })
+
+  it('waits for a change of the same draft at the same moment and keeps what it wrote (#687)', async () => {
+    const made = await written()
+    const holder = await admin.connect()
+    let answered = false
+
+    // Another change holds the draft and writes the tasks.
+    await holder.query('begin')
+    await holder.query('select id from duty_delegations where id = $1 for no key update', [made.id])
+    await holder.query(`update duty_delegations set tasks = 'Vom anderen Dialog.' where id = $1`, [
+      made.id,
+    ])
+
+    const answer = http()
+      .patch(`/delegations/${made.id}`)
+      .set(testIdentityHeader, by('u-lead'))
+      .send({ endsOn: addDays(today, 180) })
+      .then((response) => {
+        answered = true
+
+        return response
+      })
+
+    try {
+      await waitingForALock(admin)
+      expect(answered).toBe(false)
+    } finally {
+      await holder.query('commit')
+      holder.release()
+    }
+
+    const after = (await answer).body as DelegationReading
+
+    expect([after.tasks, after.endsOn]).toEqual(['Vom anderen Dialog.', addDays(today, 180)])
   })
 
   it('holds once both have signed, and from the first signature on changes in no way, also not in the database', async () => {

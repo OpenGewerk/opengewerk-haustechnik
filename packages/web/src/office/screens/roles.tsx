@@ -480,8 +480,10 @@ function RoleForm({
     const body =
       role === null ? values : changedFields({ ...values, rights: [...held].sort() }, opened)
 
-    // Nothing changed is nothing to ask the server for: back to the role.
-    if (role !== null && Object.keys(body).length === 0) {
+    // Nothing changed is nothing to ask the server for: back to the role. A role that
+    // shows new rights still goes out, since saving it is what marks them as seen
+    // (section 7 of the concept).
+    if (role !== null && role.newRights.length === 0 && Object.keys(body).length === 0) {
       void navigate({ to: rolePlaces.role(role.key) })
 
       return

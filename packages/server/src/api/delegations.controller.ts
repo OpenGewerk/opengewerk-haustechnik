@@ -564,6 +564,14 @@ export class DelegationsController {
       throw new NotFoundException(missing)
     }
 
+    // Two changes of one draft at the same moment wait for each other here, so that
+    // the second lays its terms over what the first wrote (#687).
+    await tx
+      .select({ id: dutyDelegations.id })
+      .from(dutyDelegations)
+      .where(eq(dutyDelegations.id, id as DutyDelegationId))
+      .for('no key update')
+
     const [held] = await heldDelegations(tx, eq(dutyDelegations.id, id as DutyDelegationId))
 
     if (held === undefined) {

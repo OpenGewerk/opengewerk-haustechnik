@@ -248,6 +248,22 @@ describe('the roles of a tenant', () => {
       'contractor.read',
     ])
 
+    // Saved with nothing changed, as the form does (#683): what is new is seen, nothing else moves.
+    expect(
+      (
+        await http()
+          .patch(`/roles/${role.key}`)
+          .set(testIdentityHeader, by('u-lead'))
+          .send({})
+          .expect(200)
+      ).body,
+    ).toMatchObject({ label: 'Lager', rights: ['store.read'], newRights: [] })
+    await admin.query(
+      `update tenant_roles set offered_rights = array_remove(offered_rights, 'contractor.read')
+        where tenant_id = $1 and key = $2`,
+      [north, role.key],
+    )
+
     const changed = (
       await http()
         .patch(`/roles/${role.key}`)
