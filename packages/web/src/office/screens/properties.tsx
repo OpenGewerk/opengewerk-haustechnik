@@ -1,5 +1,6 @@
 import {
   addressWords,
+  areaText,
   type Area,
   byNameIn,
   byUrgency,
@@ -820,6 +821,9 @@ function Buildings({
 
   const year = (building: RecordState) =>
     typeof building['yearBuilt'] === 'number' ? String(building['yearBuilt']) : ''
+  // The net room area (#649), the reference of the consumption per square metre.
+  const netArea = (building: RecordState) =>
+    typeof building['netAreaCenti'] === 'number' ? areaText(building['netAreaCenti']) : ''
 
   return (
     <TablePanel
@@ -832,7 +836,14 @@ function Buildings({
             {text(building, 'name')}
           </Link>
         ),
-        sub: [kindsOf(building).join(', '), ownArea(building)].filter(Boolean).join(' · '),
+        // On a phone the box says the net room area the table has a column for.
+        sub: [
+          kindsOf(building).join(', '),
+          netArea(building) === '' ? '' : `NRF ${netArea(building)}`,
+          ownArea(building),
+        ]
+          .filter(Boolean)
+          .join(' · '),
         right:
           year(building) === '' ? undefined : <span className="numeric">{year(building)}</span>,
       }))}
@@ -842,6 +853,9 @@ function Buildings({
           <Column className="min-w-[220px]">Gebäude</Column>
           <Column numeric className="w-[64px] min-w-[56px]">
             Baujahr
+          </Column>
+          <Column numeric className="w-[104px] min-w-[96px]">
+            NRF
           </Column>
           {columns.map(({ key }) => (
             <Column key={key} numeric className="w-[80px]">
@@ -869,6 +883,9 @@ function Buildings({
               </div>
             </Cell>
             <Cell numeric>{year(building)}</Cell>
+            <Cell numeric className="whitespace-nowrap">
+              {netArea(building)}
+            </Cell>
             {columns.map(({ key }) => (
               <NumberCell
                 key={key}

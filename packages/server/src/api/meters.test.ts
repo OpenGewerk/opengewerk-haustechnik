@@ -8,8 +8,10 @@ import {
   type IsoDate,
   keyDateFor,
   type MeterDetails,
+  type BuildingSituation,
   type MeterList,
   missingRight,
+  outlierTimes,
   type RoleKey,
   shippedRoles,
   type SyncValue,
@@ -27,6 +29,8 @@ import {
   resetToMigrated,
   testIdentityHeader,
 } from '../database/test-database.js'
+import { inEveryArea } from '../database/every-area.js'
+import { recordMeterOutliers } from '../database/meter-outliers.js'
 import { dayInGermany } from '../today.js'
 import { ApiModule } from './api.module.js'
 import { as, testIdentities } from './test-identity.js'
@@ -789,5 +793,474 @@ describe('a reading made on site (#120)', () => {
       { outcome: 'conflict', reason: 'set_by_server', fields: ['recordedBy'] },
       { outcome: 'conflict', reason: 'set_by_server', fields: ['source'] },
     ])
+  })
+})
+
+describe('an outlier at a measuring point (#651)', () => {
+  /** The pass of the deadlines, as far as the outliers go. */
+  const pass = () =>
+    inEveryArea(database, { tenantId: small, userId: 'u-lead' }, (tx) =>
+      recordMeterOutliers(tx, new Date()),
+    )
+  /** Eight months of about 50 m³, then the jump of the last month: 130 m³. */
+  async function jumped(building: string, mark: string): Promise<string> {
+    const meter = await meterIn(building, mark)
+    let value = 4_000_000
+
+    for (let back = 8; back >= 1; back -= 1) {
+      await read(meter, monthsBack(back), value)
+      value += 50_000
+    }
+
+    await read(meter, current, value + 80_000)
+
+    return meter
+  }
+  const hints = async (meter: string) =>
+    (
+      await admin.query<{ key_date: string; seen: boolean; withdrawn: boolean }>(
+        `select to_char(key_date, 'YYYY-MM-DD') as key_date, seen_at is not null as seen,
+                withdrawn_at is not null as withdrawn
+           from meter_outliers where asset_id = $1`,
+        [meter],
+      )
+    ).rows
+
+  it('is found once by the pass, named in the list, on the page and in the Lagebild, and marked seen by whoever cares for the meters', async () => {
+    const { building } = await buildingIn()
+    const meter = await jumped(building, 'WZ-51')
+    const usual = await meterIn(building, 'WZ-52')
+
+    for (let back = 8; back >= 0; back -= 1) {
+      await read(usual, monthsBack(back), 1_000_000 + (8 - back) * 50_000)
+    }
+
+    await pass()
+    await pass()
+
+    expect(await hints(meter)).toEqual([{ key_date: current, seen: false, withdrawn: false }])
+    expect(await hints(usual)).toEqual([])
+
+    const list = await listed('?state=outlier')
+
+    expect(list.meters.map((entry) => entry.assetId)).toContain(meter)
+    expect(list.meters.map((entry) => entry.assetId)).not.toContain(usual)
+    expect(list.outliers).toBe(list.meters.length)
+
+    const page = await pageOf(meter)
+
+    expect(page.outlier).toMatchObject({ keyDate: current, milli: 130_000, factor: 2 })
+    expect(page.outlierKeyDates).toEqual([current])
+
+    const situation = (
+      await http()
+        .get(`/overview/buildings/${building}`)
+        .set(testIdentityHeader, by('u-lead'))
+        .expect(200)
+    ).body as BuildingSituation
+
+    expect(situation.outliers?.map((each) => each.assetId)).toEqual([meter])
+
+    // Seen only by whoever cares for the meters, and once.
+    const id = page.outlier?.id ?? ''
+
+    await send('put', `/meters/${meter}/outliers/${id}/seen`, {}, by('u-tech')).expect(403)
+
+    const seen = (await send('put', `/meters/${meter}/outliers/${id}/seen`).expect(200))
+      .body as MeterDetails
+
+    expect(seen.outlier).toBeNull()
+    expect(seen.outlierKeyDates).toEqual([current])
+    await send('put', `/meters/${meter}/outliers/${id}/seen`).expect(404)
+    expect((await listed('?state=outlier')).meters.map((entry) => entry.assetId)).not.toContain(
+      meter,
+    )
+
+    // Seen stays seen: the pass does not find it again.
+    await pass()
+    expect(await hints(meter)).toEqual([{ key_date: current, seen: true, withdrawn: false }])
+  })
+
+  it('is withdrawn by the pass after a correction or a larger multiple, and nobody changes its figures', async () => {
+    const { building } = await buildingIn()
+    const corrected = await jumped(building, 'WZ-53')
+    const larger = await jumped(building, 'WZ-54')
+
+    await pass()
+
+    const wrong = (await pageOf(corrected)).rows.find((row) => row.keyDate === current)?.reading?.id
+
+    await readingOf(
+      corrected,
+      {
+        readOn: current,
+        valueMilli: 4_400_000,
+        correctsId: wrong,
+        correctionReason: 'Zahlendreher',
+      },
+      by('u-lead'),
+    ).expect(201)
+    // Far above what any month makes of 130 m³ against 50 m³, a February included.
+    await send('put', `/meters/${larger}`, { outlierFactor: 3.5 }).expect(200)
+    await send('put', `/meters/${larger}`, { outlierFactor: 1 }).expect(400, /1,1 bis 100/)
+    await pass()
+
+    expect(await hints(corrected)).toEqual([{ key_date: current, seen: false, withdrawn: true }])
+    expect(await hints(larger)).toEqual([{ key_date: current, seen: false, withdrawn: true }])
+    expect((await pageOf(larger)).outlierFactor).toBe(3.5)
+    expect((await pageOf(larger)).outlier).toBeNull()
+
+    // Not even the application changes what the pass found.
+    await expect(
+      database.forTenant({ tenantId: small, userId: 'u-lead' }, (tx) =>
+        tx.execute(sql`update meter_outliers set milli = 1 where asset_id = ${larger}`),
+      ),
+    ).rejects.toThrow()
+  })
+
+  it('keeps no hint it cannot hold, and the pass goes on (#651)', async () => {
+    const { building } = await buildingIn()
+    const huge = await meterIn(building, 'WZ-56')
+
+    // A transformer of 100000: the jump of the last month is beyond any figure a hint keeps.
+    await admin.query(
+      `insert into meter_points (tenant_id, property_id, area_id, asset_id, conversion_factor)
+       select tenant_id, property_id, area_id, id, 100000 from assets where id = $1`,
+      [huge],
+    )
+
+    for (let back = 8; back >= 0; back -= 1) {
+      await admin.query(
+        `insert into meter_readings (tenant_id, property_id, area_id, asset_id, key_date, read_on,
+                                     value_milli, source)
+         select tenant_id, property_id, area_id, id, $2, $2, $3, 'by_hand' from assets where id = $1`,
+        [huge, monthsBack(back), (8 - back) * 2_000_000_000 + (back === 0 ? 200_000_000_000 : 0)],
+      )
+    }
+
+    await expect(pass()).resolves.toBeUndefined()
+    expect(await hints(huge)).toEqual([])
+  })
+
+  it('marks seen with the newest hint every open one before it, and keeps none with a figure below nought (#651)', async () => {
+    const { building } = await buildingIn()
+    const twice = await jumped(building, 'WZ-58')
+    const { rows } = await admin.query<{ tenant_id: string; property_id: string; area_id: string }>(
+      'select tenant_id, property_id, area_id from assets where id = $1',
+      [twice],
+    )
+    const at = rows[0]
+
+    await pass()
+    // An open hint of the month before, as a pass wrote it then.
+    await admin.query(
+      `insert into meter_outliers (tenant_id, property_id, area_id, asset_id, key_date, since, days,
+                                   milli, per_day_milli, mean_per_day_milli, factor_tenths)
+       values ($1, $2, $3, $4, $5, $6, 30, 120000, 4000, 1600, 20)`,
+      [at?.tenant_id, at?.property_id, at?.area_id, twice, monthsBack(1), monthsBack(2)],
+    )
+
+    const newest = (await pageOf(twice)).outlier?.id ?? ''
+
+    await send('put', `/meters/${twice}/outliers/${newest}/seen`).expect(200)
+    expect((await hints(twice)).map((each) => each.seen)).toEqual([true, true])
+
+    // Falling readings, written behind every check: the pass keeps no hint and goes on.
+    const falling = await meterIn(building, 'WZ-59')
+
+    for (let back = 8; back >= 0; back -= 1) {
+      await admin.query(
+        `insert into meter_readings (tenant_id, property_id, area_id, asset_id, key_date, read_on,
+                                     value_milli, source)
+         select tenant_id, property_id, area_id, id, $2, $2, $3, 'by_hand' from assets where id = $1`,
+        [falling, monthsBack(back), back === 0 ? 900_000 : 800_000 - (8 - back) * 50_000],
+      )
+    }
+
+    await expect(pass()).resolves.toBeUndefined()
+    expect(await hints(falling)).toEqual([])
+  })
+
+  it('looks again at readings written long ago once the multiple gets smaller (#651)', async () => {
+    const { building } = await buildingIn()
+    const meter = await meterIn(building, 'WZ-60')
+
+    // The readings were all written two months ago, the last one ahead of its key date.
+    for (let back = 8; back >= 0; back -= 1) {
+      await admin.query(
+        `insert into meter_readings (tenant_id, property_id, area_id, asset_id, key_date, read_on,
+                                     value_milli, source, created_at)
+         select tenant_id, property_id, area_id, id, $2, $2, $3, 'by_hand',
+                now() - interval '60 days' from assets where id = $1`,
+        [meter, monthsBack(back), 4_000_000 + (8 - back) * 50_000 + (back === 0 ? 80_000 : 0)],
+      )
+    }
+
+    await send('put', `/meters/${meter}`, { outlierFactor: 4 }).expect(200)
+    await pass()
+    expect(await hints(meter)).toEqual([])
+
+    // The multiple comes down today.
+    await send('put', `/meters/${meter}`, { outlierFactor: 2 }).expect(200)
+    await pass()
+    expect(await hints(meter)).toEqual([{ key_date: current, seen: false, withdrawn: false }])
+  })
+
+  it.each([['replacement'], ['rest']])(
+    'looks again at readings written long ago once a %s is entered later (#651)',
+    async (entered) => {
+      const { building } = await buildingIn()
+      const meter = await meterIn(building, entered === 'rest' ? 'WZ-65' : 'WZ-64')
+      const values: number[] = []
+      let value = 4_000_000
+
+      // About 50 a month, 200 in one month, 130 in the last one; all written two months ago.
+      for (let back = 8; back >= 0; back -= 1) {
+        value += back === 8 ? 0 : back === 4 ? 200_000 : back === 0 ? 130_000 : 50_000
+        values.push(value)
+        await admin.query(
+          `insert into meter_readings (tenant_id, property_id, area_id, asset_id, key_date, read_on,
+                                     value_milli, source, created_at)
+         select tenant_id, property_id, area_id, id, $2, $2, $3, 'by_hand',
+                now() - interval '60 days' from assets where id = $1`,
+          [meter, monthsBack(back), value],
+        )
+      }
+
+      // With the 200 in the mean, 130 is no outlier.
+      await pass()
+      expect(await hints(meter)).toEqual([])
+
+      // The 200 was a replacement of the meter, or fell in a rest, entered
+      // today: that month leaves the mean.
+      await (entered === 'rest'
+        ? admin.query(
+            `insert into meter_pauses (tenant_id, property_id, area_id, asset_id, starts_on, ends_on,
+                                     reason)
+           select tenant_id, property_id, area_id, id, $2, $3, 'Umbau' from assets where id = $1`,
+            [meter, addDays(monthsBack(5), 10), addDays(monthsBack(5), 12)],
+          )
+        : admin.query(
+            `insert into meter_exchanges (tenant_id, property_id, area_id, asset_id, exchanged_on,
+                                        old_number, old_end_milli, new_number, new_start_milli,
+                                        created_at, updated_at)
+           select tenant_id, property_id, area_id, id, $2, '13-1', $3, '13-2', $4,
+                  now() - interval '60 days', now() from assets where id = $1`,
+            [
+              meter,
+              addDays(monthsBack(5), 10),
+              (values[3] ?? 0) + 20_000,
+              (values[4] ?? 0) - 30_000,
+            ],
+          ))
+      await pass()
+      expect(await hints(meter)).toEqual([{ key_date: current, seen: false, withdrawn: false }])
+    },
+  )
+
+  it('takes back a hint seen already once its measuring point is removed, whatever its readings (#651)', async () => {
+    const { building } = await buildingIn()
+    const meter = await meterIn(building, 'WZ-66')
+
+    // A hint seen long ago, of a measuring point nobody wrote to for weeks.
+    await admin.query(
+      `insert into meter_outliers (tenant_id, property_id, area_id, asset_id, key_date, since, days,
+                                   milli, per_day_milli, mean_per_day_milli, factor_tenths, seen_at)
+       select tenant_id, property_id, area_id, id, $2, $3, 30, 130000, 4333, 1600, 20,
+              now() - interval '50 days' from assets where id = $1`,
+      [meter, monthsBack(2), monthsBack(3)],
+    )
+    await admin.query('update assets set deleted_at = now() where id = $1', [meter])
+    await pass()
+
+    expect(await hints(meter)).toEqual([{ key_date: monthsBack(2), seen: true, withdrawn: true }])
+  })
+
+  it('takes back a hint of a measuring point removed also when nothing else is to be looked at (#651)', async () => {
+    const { building } = await buildingIn(large, north)
+    const meter = await meterIn(building, 'WZ-67', large)
+
+    await admin.query(
+      `insert into meter_outliers (tenant_id, property_id, area_id, asset_id, key_date, since, days,
+                                   milli, per_day_milli, mean_per_day_milli, factor_tenths, seen_at)
+       select tenant_id, property_id, area_id, id, $2, $3, 30, 130000, 4333, 1600, 20, now()
+         from assets where id = $1`,
+      [meter, monthsBack(2), monthsBack(3)],
+    )
+    await admin.query('update assets set deleted_at = now() where id = $1', [meter])
+
+    // A year on, every reading and every change of this operator lies far back.
+    const later = new Date(Date.now() + 365 * 24 * 60 * 60 * 1000)
+
+    await inEveryArea(database, { tenantId: large, userId: 'u-lead' }, (tx) =>
+      recordMeterOutliers(tx, later),
+    )
+    expect(await hints(meter)).toEqual([{ key_date: monthsBack(2), seen: true, withdrawn: true }])
+  })
+
+  it('finds an earlier key date of the last two months once the multiple gets smaller (#651)', async () => {
+    const { building } = await buildingIn()
+    const meter = await meterIn(building, 'WZ-68')
+    let value = 4_000_000
+
+    // 50 a month, 75 in the month before the last, 50 in the last.
+    for (let back = 8; back >= 0; back -= 1) {
+      value += back === 8 ? 0 : back === 1 ? 75_000 : 50_000
+      await admin.query(
+        `insert into meter_readings (tenant_id, property_id, area_id, asset_id, key_date, read_on,
+                                     value_milli, source)
+         select tenant_id, property_id, area_id, id, $2, $2, $3, 'by_hand' from assets where id = $1`,
+        [meter, monthsBack(back), value],
+      )
+    }
+
+    await pass()
+    expect(await hints(meter)).toEqual([])
+
+    await send('put', `/meters/${meter}`, { outlierFactor: 1.1 }).expect(200)
+    await pass()
+    expect(await hints(meter)).toEqual([{ key_date: monthsBack(1), seen: false, withdrawn: false }])
+  })
+
+  it('takes back a hint seen already once its reading is taken away, as by a round opened again (#651)', async () => {
+    const { building } = await buildingIn()
+    const meter = await meterIn(building, 'WZ-69')
+
+    for (let back = 8; back >= 0; back -= 1) {
+      await admin.query(
+        `insert into meter_readings (tenant_id, property_id, area_id, asset_id, key_date, read_on,
+                                     value_milli, source, created_at)
+         select tenant_id, property_id, area_id, id, $2, $2, $3, 'by_hand',
+                now() - interval '60 days' from assets where id = $1`,
+        [meter, monthsBack(back), 4_000_000 + (8 - back) * 50_000 + (back === 0 ? 80_000 : 0)],
+      )
+    }
+
+    await admin.query(
+      `insert into meter_outliers (tenant_id, property_id, area_id, asset_id, key_date, since, days,
+                                   milli, per_day_milli, mean_per_day_milli, factor_tenths, seen_at)
+       select tenant_id, property_id, area_id, id, $2, $3, 30, 130000, 4333, 1600, 20,
+              now() - interval '50 days' from assets where id = $1`,
+      [meter, current, monthsBack(1)],
+    )
+    // The round of the last reading is opened again today, which takes the
+    // reading away as the trigger of the round does it (0103).
+    const client = await admin.connect()
+
+    try {
+      await client.query('begin')
+      await client.query("set local session_replication_role = 'replica'")
+      await client.query(
+        'update meter_readings set deleted_at = now() where asset_id = $1 and key_date = $2',
+        [meter, current],
+      )
+      await client.query('commit')
+    } finally {
+      client.release()
+    }
+    await pass()
+
+    expect(await hints(meter)).toEqual([{ key_date: current, seen: true, withdrawn: true }])
+  })
+
+  it('takes back a hint seen already once a correction shows none, and it stays seen (#651)', async () => {
+    const { building } = await buildingIn()
+    const meter = await jumped(building, 'WZ-61')
+
+    await pass()
+
+    const id = (await pageOf(meter)).outlier?.id ?? ''
+
+    await send('put', `/meters/${meter}/outliers/${id}/seen`).expect(200)
+
+    const wrong = (await pageOf(meter)).rows.find((row) => row.keyDate === current)?.reading?.id
+
+    await readingOf(
+      meter,
+      {
+        readOn: current,
+        valueMilli: 4_400_000,
+        correctsId: wrong,
+        correctionReason: 'Zahlendreher',
+      },
+      by('u-lead'),
+    ).expect(201)
+    await pass()
+
+    expect(await hints(meter)).toEqual([{ key_date: current, seen: true, withdrawn: true }])
+    expect((await pageOf(meter)).outlierKeyDates).toEqual([])
+  })
+
+  it('keeps a small mean as found, above nought and with the multiple it gives (#651)', async () => {
+    const { building } = await buildingIn()
+    const meter = await meterIn(building, 'WZ-62')
+
+    for (let back = 8; back >= 0; back -= 1) {
+      await admin.query(
+        `insert into meter_readings (tenant_id, property_id, area_id, asset_id, key_date, read_on,
+                                     value_milli, source)
+         select tenant_id, property_id, area_id, id, $2, $2, $3, 'by_hand' from assets where id = $1`,
+        [meter, monthsBack(back), back === 0 ? 1_007 : 8 - back],
+      )
+    }
+
+    await pass()
+
+    const outlier = (await pageOf(meter)).outlier
+
+    expect(outlier?.meanPerDayMilli).toBeGreaterThan(0)
+    expect(outlierTimes(outlier ?? { perDayMilli: 0, meanPerDayMilli: 0 })).not.toBeNull()
+    // About a thousand times the mean, as found, and not what rounding made of it.
+    expect((outlier?.perDayMilli ?? 0) / (outlier?.meanPerDayMilli ?? 1)).toBeGreaterThan(500)
+  })
+
+  it('hands out the hints themselves as a table under the filter "Ausreißer" (#651)', async () => {
+    const { building } = await buildingIn()
+    const meter = await jumped(building, 'WZ-63')
+
+    await pass()
+
+    const answer = await http()
+      .get('/meters/table?state=outlier&format=csv')
+      .set(testIdentityHeader, by('u-lead'))
+      .expect(200)
+    const text = answer.text
+
+    expect(text).toContain('Zeitraum ab')
+    expect(text).toContain('Mittel 6 Monate je Tag')
+    expect(text).not.toContain('Zählernummer')
+    expect(text).toContain('WZ-63')
+    expect((await pageOf(meter)).outlier).not.toBeNull()
+  })
+
+  it('says nothing of a period long past, as of a history taken over from a list (#651)', async () => {
+    const { building } = await buildingIn()
+    const old = await meterIn(building, 'WZ-57')
+
+    // Readings of a year ago, written now: the jump lies twelve months back.
+    for (let back = 20; back >= 12; back -= 1) {
+      await admin.query(
+        `insert into meter_readings (tenant_id, property_id, area_id, asset_id, key_date, read_on,
+                                     value_milli, source)
+         select tenant_id, property_id, area_id, id, $2, $2, $3, 'by_hand' from assets where id = $1`,
+        [old, monthsBack(back), (20 - back) * 50_000 + (back === 12 ? 400_000 : 0)],
+      )
+    }
+
+    await pass()
+    expect(await hints(old)).toEqual([])
+  })
+
+  it('says nothing for a measuring point with too few readings', async () => {
+    const { building } = await buildingIn()
+    const young = await meterIn(building, 'WZ-55')
+
+    await read(young, monthsBack(3), 4_000_000)
+    await read(young, monthsBack(2), 4_050_000)
+    await read(young, monthsBack(1), 4_100_000)
+    await read(young, current, 4_400_000)
+    await pass()
+
+    expect(await hints(young)).toEqual([])
   })
 })

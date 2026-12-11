@@ -53,6 +53,9 @@ const house = {
   shortCode: 'S',
   kinds: '["school"]',
   yearBuilt: 1975,
+  // Its areas in hundredths of a square metre (#649): the net room area only.
+  grossAreaCenti: null,
+  netAreaCenti: 121_550,
   ownAreaId: null,
 }
 /** Its kinds stand in another order than the form lists them in. */
@@ -73,13 +76,21 @@ const first = { id: 'f-first', ...inHouse, name: '1. Obergeschoss', level: 1 }
 const gymGround = { id: 'f-gym', ...place, buildingId: gym.id, name: 'Erdgeschoss', level: 0 }
 
 const onGround = { ...inHouse, floorId: ground.id }
-const store = { id: 'r-store', ...onGround, number: 'E.2', name: 'Lager', use: null }
+const store = {
+  id: 'r-store',
+  ...onGround,
+  number: 'E.2',
+  name: 'Lager',
+  use: null,
+  areaCenti: 1_200,
+}
 const boilerRoom = {
   id: 'r-boiler',
   ...onGround,
   number: 'E.14',
   name: 'Heizraum',
   use: 'Haustechnik',
+  areaCenti: 3_820,
 }
 const hall = {
   id: 'r-hall',
@@ -384,6 +395,8 @@ describe('the form of a new building', () => {
           shortCode: 'M',
           kinds: ['assembly', 'school'],
           yearBuilt: 2008,
+          grossAreaCenti: null,
+          netAreaCenti: null,
           ownAreaId: null,
         },
       },
@@ -410,6 +423,8 @@ describe('the form of a new building', () => {
       shortCode: null,
       kinds: ['restaurant'],
       yearBuilt: null,
+      grossAreaCenti: null,
+      netAreaCenti: null,
       ownAreaId: null,
     })
   })
@@ -552,6 +567,8 @@ describe('the area of a building', () => {
       shortCode: null,
       kinds: ['school'],
       yearBuilt: null,
+      grossAreaCenti: null,
+      netAreaCenti: null,
       ownAreaId: nord.id,
     })
   })
@@ -599,6 +616,8 @@ describe('the area of a building', () => {
       shortCode: null,
       kinds: ['school'],
       yearBuilt: null,
+      grossAreaCenti: null,
+      netAreaCenti: null,
     })
   })
 })
@@ -669,6 +688,52 @@ describe('the form of a building there is', () => {
     expect(asked).toEqual([
       { what: 'change', entity: 'buildings', id: 'b-gym', values: { kinds: ['school', 'garage'] } },
     ])
+  })
+
+  it('starts with its areas in square metres, sends one in hundredths and says the sum of the rooms (#649)', async () => {
+    const user = userEvent.setup()
+    const asked = takingChanges()
+    const router = await mount(address)
+
+    expect(
+      (
+        (await screen.findByRole('textbox', {
+          name: 'Nettoraumfläche (NRF) in m²',
+        })) as HTMLInputElement
+      ).value,
+    ).toBe('1.215,5')
+    expect(field('Brutto-Grundfläche (BGF) in m²').value).toBe('')
+    // The rooms of the building beside it as a hint, and never in its place.
+    expect(screen.getByText(/Die Räume des Gebäudes ergeben zusammen 50,20 m²\./)).toBeTruthy()
+
+    await user.type(field('Brutto-Grundfläche (BGF) in m²'), '1.480')
+    await user.click(screen.getByRole('button', { name: 'Speichern' }))
+
+    await waitFor(() => {
+      expect(router.state.location.pathname).toBe('/gebaeude/b-house')
+    })
+    expect(asked).toEqual([
+      { what: 'change', entity: 'buildings', id: 'b-house', values: { grossAreaCenti: 148_000 } },
+    ])
+  })
+
+  it('holds an area the model refuses before anything is sent (#649)', async () => {
+    const user = userEvent.setup()
+    const asked = takingChanges()
+
+    await mount(address)
+    await user.type(
+      await screen.findByRole('textbox', { name: 'Brutto-Grundfläche (BGF) in m²' }),
+      '-20',
+    )
+    await user.click(screen.getByRole('button', { name: 'Speichern' }))
+
+    expect(
+      await screen.findByText(
+        'Eine Fläche ist eine Zahl in Quadratmetern von 0 bis 10.000.000, mit höchstens zwei Stellen nach dem Komma.',
+      ),
+    ).toBeTruthy()
+    expect(asked).toEqual([])
   })
 
   it('takes a short code and a year away', async () => {
@@ -1403,6 +1468,26 @@ describe('the form of a room there is', () => {
     expect(written).toEqual([])
   })
 
+  it('starts with its area in square metres and sends a changed one in hundredths through the outbox (#649)', async () => {
+    const user = userEvent.setup()
+    const router = await mount(address)
+
+    expect(
+      ((await screen.findByRole('textbox', { name: 'Fläche in m²' })) as HTMLInputElement).value,
+    ).toBe('38,2')
+
+    await user.clear(field('Fläche in m²'))
+    await user.type(field('Fläche in m²'), '40')
+    await user.click(screen.getByRole('button', { name: 'Speichern' }))
+
+    await waitFor(() => {
+      expect(router.state.location.pathname).toBe('/raeume/r-boiler')
+    })
+    expect(server.operations()[0]?.patches.map((patch) => [patch.field, patch.to])).toEqual([
+      ['areaCenti', 4_000],
+    ])
+  })
+
   it('offers whoever only takes stock neither the removal nor the move', async () => {
     signedIn('site_management')
     await mount(address)
@@ -1411,6 +1496,8 @@ describe('the form of a room there is', () => {
     await untilTheRightsAreKnown()
     expect(screen.queryByRole('button', { name: 'Raum entfernen' })).toBeNull()
     expect(screen.queryByRole('button', { name: 'In ein anderes Geschoss verlegen' })).toBeNull()
+    // Nor the area, which whoever keeps the places keeps (#649).
+    expect(screen.queryByRole('textbox', { name: 'Fläche in m²' })).toBeNull()
 
     // And nothing about a connection for what is not offered in the first place.
     await untilTheOfficeKnowsItIsOffline()

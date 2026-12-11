@@ -862,6 +862,20 @@
       "when": 1797004050857,
       "tag": "0122_place_moves",
       "breakpoints": true
+    },
+    {
+      "idx": 123,
+      "version": "7",
+      "when": 1797004949922,
+      "tag": "0123_building_and_room_areas",
+      "breakpoints": true
+    },
+    {
+      "idx": 124,
+      "version": "7",
+      "when": 1797008446653,
+      "tag": "0124_meter_outliers",
+      "breakpoints": true
     }
   ]
 }

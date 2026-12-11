@@ -44,6 +44,14 @@ export interface Building extends Synced {
   readonly shortCode: string | null
   readonly kinds: readonly BuildingKind[]
   readonly yearBuilt: number | null
+  /** The gross floor area after DIN 277, in hundredths of a square metre (#649). */
+  readonly grossAreaCenti: number | null
+  /**
+   * The net room area after DIN 277, in hundredths of a square metre (#649):
+   * what the consumption per square metre is reckoned on, as in the energy
+   * certificate of a building that is no dwelling.
+   */
+  readonly netAreaCenti: number | null
 }
 
 /** A floor of a building, ordered by its level: nought is the ground floor. */
@@ -66,6 +74,8 @@ export interface Room extends Synced {
   readonly number: string | null
   readonly name: string | null
   readonly use: string | null
+  /** Its area in hundredths of a square metre (#649). */
+  readonly areaCenti: number | null
 }
 
 /**
@@ -135,7 +145,115 @@ export const locationLimits = {
   latestYearBuilt: 2100,
   lowestLevel: -20,
   highestLevel: 200,
+  /** The largest area of a building or a room, in hundredths of a square metre: ten million square metres. */
+  largestAreaCenti: 1_000_000_000,
 } as const
+
+/** The fields that hold an area, each in hundredths of a square metre (#649). */
+export const areaFields = ['grossAreaCenti', 'netAreaCenti', 'areaCenti'] as const
+
+const areaSentence =
+  'Eine Fläche ist eine Zahl in Quadratmetern von 0 bis 10.000.000, mit höchstens zwei Stellen nach dem Komma.'
+
+/** What a number that is no area hears: it is stored in hundredths, which a form converts and a route does not. */
+const areaCentiSentence =
+  'Eine Fläche ist eine ganze Zahl in Hundertsteln eines Quadratmeters von 0 bis 1.000.000.000.'
+
+/** Whether a value is an area as stored: a whole number of hundredths, from nought up to the largest. */
+function isArea(value: unknown): boolean {
+  return wholeFromTo(value, 0, locationLimits.largestAreaCenti)
+}
+
+/** The problem of an area field where it has one; nothing, nothing given and null are fine. */
+function areaProblem(problems: Problems, record: Readonly<Record<string, unknown>>, field: string) {
+  const value = record[field]
+
+  if (value !== undefined && value !== null && !isArea(value)) {
+    // Text is what a form could not read; a number came as hundredths.
+    problems[field] = typeof value === 'number' ? areaCentiSentence : areaSentence
+  }
+}
+
+/** The units an area may be written with, after its number. */
+const areaUnits = ['m²', 'm2', 'qm'] as const
+
+/**
+ * An area as somebody types it, in square metres, into hundredths: "1.480",
+ * "38,2", "1480.25" or "1.480,25 m²". Empty is no area. What cannot be read
+ * comes back as it was typed, so that the check names it (#649).
+ */
+export function areaCentiFrom(typed: string | undefined | null): number | string | null {
+  const given = (typed ?? '').trim()
+
+  if (given === '') {
+    return null
+  }
+
+  // The unit only after the number, never within it or alone; read without
+  // a pattern, so that a long run of spaces costs nothing.
+  const unit = areaUnits.find((each) => given.toLowerCase().endsWith(each))
+  const trimmed = unit === undefined ? given : given.slice(0, -unit.length).trim()
+
+  if (trimmed === '') {
+    return given
+  }
+
+  // A comma is the decimal separator; with one, every point groups thousands.
+  // Without one, a point followed by exactly three digits groups thousands
+  // ("1.480"), any other point is the decimal separator ("1480.25").
+  let normalised: string
+
+  if (trimmed.includes(',')) {
+    // The points stand between groups of three, or there are none.
+    const [whole = ''] = trimmed.split(',')
+
+    if (!/^\d+$|^\d{1,3}(\.\d{3})+$/.test(whole)) {
+      return trimmed
+    }
+
+    normalised = trimmed.replace(/\./g, '').replace(',', '.')
+  } else if (/^\d{1,3}(\.\d{3})+$/.test(trimmed)) {
+    normalised = trimmed.replace(/\./g, '')
+  } else {
+    normalised = trimmed
+  }
+
+  if (!/^\d+(\.\d{1,2})?$/.test(normalised)) {
+    return trimmed
+  }
+
+  const [whole = '0', fraction = ''] = normalised.split('.')
+  const centi = Number(whole) * 100 + Number(fraction.padEnd(2, '0'))
+
+  return centi > locationLimits.largestAreaCenti ? trimmed : centi
+}
+
+const areaFormats = new Map<boolean, Intl.NumberFormat>()
+
+/** An area in hundredths as the office shows it: "1.480 m²", "38,20 m²". */
+export function areaText(centi: number): string {
+  const whole = centi % 100 === 0
+  const format =
+    areaFormats.get(whole) ??
+    new Intl.NumberFormat('de-DE', {
+      minimumFractionDigits: whole ? 0 : 2,
+      maximumFractionDigits: whole ? 0 : 2,
+    })
+
+  areaFormats.set(whole, format)
+
+  return `${format.format(centi / 100)} m²`
+}
+
+/** An area in hundredths as a field of a form holds it: "1480", "38,2". */
+export function areaInput(centi: number | null): string {
+  if (centi === null) {
+    return ''
+  }
+
+  // With the points of the thousands, as the boards write it, which `areaCentiFrom` reads back.
+  return (centi / 100).toLocaleString('de-DE', { maximumFractionDigits: 2 })
+}
 
 /**
  * What is wrong with a property, one sentence per field, empty when nothing
@@ -213,6 +331,9 @@ export function buildingProblems(building: Readonly<Record<string, unknown>>): R
       `Das Baujahr ist eine ganze Zahl von ${String(locationLimits.earliestYearBuilt)} bis ${String(locationLimits.latestYearBuilt)}.`
   }
 
+  areaProblem(problems, building, 'grossAreaCenti')
+  areaProblem(problems, building, 'netAreaCenti')
+
   return problems
 }
 
@@ -275,6 +396,8 @@ export function roomProblems(room: Readonly<Record<string, unknown>>): Readonly<
   ) {
     problems['number'] = 'Ein Raum hat eine Nummer oder eine Bezeichnung.'
   }
+
+  areaProblem(problems, room, 'areaCenti')
 
   return problems
 }

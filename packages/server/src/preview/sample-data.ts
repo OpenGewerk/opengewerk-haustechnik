@@ -69,6 +69,8 @@ interface SampleRoom {
   readonly number: string
   readonly name: string
   readonly use?: string
+  /** Its area in hundredths of a square metre (#649). */
+  readonly areaCenti?: number
   /** Duties that hang on the room itself, of the operator's own. */
   readonly duties?: readonly SampleDuty[]
   readonly documents?: readonly SampleDocument[]
@@ -215,6 +217,9 @@ interface SampleBuilding {
   readonly shortCode: string
   readonly kinds: readonly string[]
   readonly yearBuilt: number
+  /** Its areas after DIN 277 in hundredths of a square metre (#649); a building without stays without. */
+  readonly grossAreaCenti?: number
+  readonly netAreaCenti?: number
   /** An area of its own, where it is not the one of its property (#306). */
   readonly ownArea?: PreviewArea
   readonly closures?: readonly SampleClosure[]
@@ -335,13 +340,15 @@ export const sampleProperties: readonly SampleProperty[] = [
         shortCode: 'A',
         kinds: ['office'],
         yearBuilt: 1998,
+        grossAreaCenti: 184_000,
+        netAreaCenti: 152_050,
         floors: [
           {
             name: 'Erdgeschoss',
             level: 0,
             rooms: [
-              { number: '0.01', name: 'Empfang' },
-              { number: '0.12', name: 'Technikraum', use: 'Haustechnik' },
+              { number: '0.01', name: 'Empfang', areaCenti: 2_450 },
+              { number: '0.12', name: 'Technikraum', use: 'Haustechnik', areaCenti: 1_820 },
             ],
           },
           {

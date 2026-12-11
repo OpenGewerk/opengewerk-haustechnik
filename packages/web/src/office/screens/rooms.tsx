@@ -1,8 +1,9 @@
-import type {
-  Catalogue,
-  DutyReading,
-  LifecycleState,
-  RecordState,
+import {
+  areaText,
+  type Catalogue,
+  type DutyReading,
+  type LifecycleState,
+  type RecordState,
 } from '@opengewerk/haustechnik-domain'
 import { Button, cardLink, Cell, Column, Panel, Status, TablePanel } from '@opengewerk/platform-web'
 import { today } from '@opengewerk/platform-web/format'
@@ -138,11 +139,19 @@ export function RoomScreen() {
         crumbs={placePath(placeAbove({ property, building, floor }), officePlaces)}
         phoneBack={{ to: officePlaces.floor(String(floor['id'])), label: text(floor, 'name') }}
         badges={
-          use === null ? null : (
-            <Status tone="neutral" icon={DoorOpen}>
-              Nutzung: {use}
-            </Status>
-          )
+          <>
+            {use === null ? null : (
+              <Status tone="neutral" icon={DoorOpen}>
+                Nutzung: {use}
+              </Status>
+            )}
+            {/* Its area (#649), where it is known. */}
+            {typeof room['areaCenti'] === 'number' ? (
+              <span className="numeric text-[13px] text-ink-muted">
+                {areaText(room['areaCenti'])}
+              </span>
+            ) : null}
+          </>
         }
         actions={
           <>

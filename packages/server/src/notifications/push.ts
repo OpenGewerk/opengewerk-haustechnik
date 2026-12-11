@@ -24,6 +24,7 @@ import {
   type Of,
   stillAnswered,
   stillAssigned,
+  stillOutlier,
   stillReceived,
   stillRejected,
   stillWaiting,
@@ -35,6 +36,7 @@ import {
   faultAnsweredPush,
   faultReceivedPush,
   immediatePush,
+  meterOutlierPush,
   rejectedPush,
   taskDuePush,
   testPush,
@@ -363,6 +365,35 @@ export async function pushFaultAnswered(
       userId: reporter,
       text: faultAnsweredPush(notification.step),
       urls: { office: own, site: own },
+      expiresAt: hoursAfter(context.now, 24),
+    },
+    context.now,
+  )
+}
+
+/** The push message of an outlier at a meter, to one who cares for the meters of its area, or none (#651). */
+export async function pushMeterOutlier(
+  database: Database,
+  tenantId: TenantId,
+  notification: Of<'meter_outlier'>,
+  context: PushNotifyContext,
+): Promise<readonly string[]> {
+  const assetId = await ask(database, tenantId, (tx) => stillOutlier(tx, notification))
+
+  if (assetId === null) {
+    return []
+  }
+
+  return write(
+    database,
+    tenantId,
+    notification,
+    {
+      kind: 'meter_outlier',
+      userId: notification.userId,
+      text: meterOutlierPush(),
+      // The meters are a page of the office alone.
+      urls: { office: `/zaehler/${assetId}`, site: onSite },
       expiresAt: hoursAfter(context.now, 24),
     },
     context.now,

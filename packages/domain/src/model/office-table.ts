@@ -52,6 +52,7 @@ import {
 import { type DocumentHome, type DocumentKind, documentKindLabel } from './document.js'
 import { roomTitle } from './location.js'
 import { meterMediumLabel, meterUnitSymbol } from './meter.js'
+import { outlierTimes } from './meter-outlier.js'
 import { type MeterEntry, meterStateLabel } from './meter-register.js'
 import type { PlaceTarget } from './target.js'
 import type { WorkOrderEntry } from './work-order-register.js'
@@ -214,6 +215,9 @@ export const propertyTableColumns = {
   building: 'Gebäude',
   address: 'Adresse',
   area: 'Bereich',
+  // The areas of a building after DIN 277 (#649), in square metres.
+  grossArea: 'BGF in m²',
+  netArea: 'NRF in m²',
 } as const
 
 // --- The deadlines ----------------------------------------------------------------------------
@@ -800,6 +804,55 @@ export function meterTableRows(
       meter.lastReading === null ? null : meter.lastReading.valueMilli / 1000,
       meter.lastReading === null ? null : { day: meter.lastReading.readOn },
       meterStateLabel[meter.state],
+    ]
+  })
+}
+
+/**
+ * The columns of "Zähler" with the filter "Ausreißer" as a table (#651):
+ * what the list shows there, the period, the figures per day and the
+ * multiple of the mean, which the table of every other filter does not hold.
+ */
+export const meterOutlierTableColumns = {
+  meter: 'Messstelle',
+  place: 'Ort',
+  unit: 'Einheit',
+  since: 'Zeitraum ab',
+  keyDate: 'Zeitraum bis',
+  days: 'Tage',
+  consumption: 'Verbrauch',
+  perDay: 'Je Tag',
+  meanSixMonths: 'Mittel 6 Monate je Tag',
+  times: 'Abweichung, fach',
+} as const
+
+/** The measuring points with a hint, one row each; one without a hint has none. */
+export function meterOutlierTableRows(
+  meters: readonly MeterEntry[],
+  names: PlaceNames | null,
+): readonly TableRow[] {
+  return meters.flatMap((meter) => {
+    const { outlier } = meter
+
+    if (outlier === null) {
+      return []
+    }
+
+    const times = outlierTimes(outlier)
+
+    return [
+      [
+        meterTitle(meter),
+        names === null ? null : meterPlaceWords(meter, names),
+        meterUnitSymbol[meter.unit],
+        { day: outlier.since },
+        { day: outlier.keyDate },
+        outlier.days,
+        outlier.milli / 1000,
+        outlier.perDayMilli / 1000,
+        outlier.meanPerDayMilli / 1000,
+        times === null ? null : outlier.perDayMilli / outlier.meanPerDayMilli,
+      ],
     ]
   })
 }

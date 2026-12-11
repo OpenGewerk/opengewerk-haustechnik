@@ -403,6 +403,47 @@ describe('taking stock without a connection', () => {
     ])
   })
 
+  it('takes the area of a room through the outbox from whoever keeps the places, and refuses one that is no area (#649)', async () => {
+    const room = newId<'room'>()
+
+    expect(
+      await outcomes('u-lead', [
+        operation('rooms', 'create', room, {
+          floorId: place.floor,
+          number: '0.21',
+          areaCenti: 2_450,
+        }),
+        operation('rooms', 'update', room, { areaCenti: 2_510 }, { areaCenti: 2_450 }),
+      ]),
+    ).toEqual([applied, applied])
+    expect(await rowOf('u-lead', 'rooms', room)).toMatchObject({ areaCenti: 2_510 })
+
+    const refused = await send('u-lead', [
+      operation('rooms', 'update', room, { areaCenti: -5 }, { areaCenti: 2_510 }),
+    ]).expect(400)
+
+    expect(refused.body.message).toBe(
+      'Eine Fläche ist eine ganze Zahl in Hundertsteln eines Quadratmeters von 0 bis 1.000.000.000.',
+    )
+
+    // On site the area stays as it is: recording a room does not reach it.
+    for (const sent of [
+      operation('rooms', 'update', room, { areaCenti: 2_600 }, { areaCenti: 2_510 }),
+      operation('rooms', 'create', newId<'room'>(), {
+        floorId: place.floor,
+        number: '0.22',
+        areaCenti: 1_200,
+      }),
+    ]) {
+      expect((await send('u-tech', [sent]).expect(400)).body).toMatchObject({
+        message: missingRight('location.write'),
+        operationId: sent.id,
+      })
+    }
+
+    expect(await rowOf('u-lead', 'rooms', room)).toMatchObject({ areaCenti: 2_510 })
+  })
+
   it('refuses what the rules of domain refuse, with the sentence of the form, and names the operation', async () => {
     const refusal = async (sent: Sent) => {
       const answer = await send('u-tech', [sent]).expect(400)

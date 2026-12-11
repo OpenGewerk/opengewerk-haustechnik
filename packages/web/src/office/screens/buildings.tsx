@@ -1,4 +1,5 @@
 import {
+  areaText,
   type Catalogue,
   costGroupAbove,
   costGroupName,
@@ -77,6 +78,16 @@ export function BuildingScreen() {
   const area = areas.length > 1 ? areaName(areas, building['areaId']) : null
   const roomsHere = rooms.filter((room) => room['buildingId'] === buildingId).length
   const year = typeof building['yearBuilt'] === 'number' ? building['yearBuilt'] : null
+  // The areas after DIN 277 beside the year (#649), each where it is known.
+  const areaWords = (
+    [
+      ['BGF', building['grossAreaCenti']],
+      ['NRF', building['netAreaCenti']],
+    ] as const
+  )
+    .filter(([, centi]) => typeof centi === 'number')
+    .map(([short, centi]) => `${short} ${areaText(centi as number)}`)
+    .join(', ')
 
   return (
     <Screen>
@@ -96,6 +107,9 @@ export function BuildingScreen() {
             ))}
             {year === null ? null : (
               <span className="numeric text-[13px] text-ink-muted">Baujahr {year}</span>
+            )}
+            {areaWords === '' ? null : (
+              <span className="numeric text-[13px] text-ink-muted">{areaWords}</span>
             )}
             {area === null ? null : <AreaBadge name={area} />}
           </>

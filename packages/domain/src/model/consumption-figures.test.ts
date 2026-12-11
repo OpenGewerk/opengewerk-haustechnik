@@ -11,6 +11,9 @@ import {
   readBy,
   restOf,
   sumFactorOf,
+  perSquareMetre,
+  perSquareMetreFigure,
+  perSquareMetreInTable,
 } from './consumption-figures.js'
 
 const today = '2026-10-17' as IsoDate
@@ -150,5 +153,18 @@ describe('the periods of the course', () => {
       { key: '2026-Q2', label: '2. Quartal 2026', from: '2026-04', to: '2026-06' },
       { key: '2026-Q3', label: '3. Quartal 2026', from: '2026-07', to: '2026-07' },
     ])
+  })
+})
+
+describe('a figure per square metre (#650)', () => {
+  it('stands in litres for water and in its unit otherwise, and a table carries enough places', () => {
+    // 3,0 m³ on 1.520,50 m² of net room area: 1,97 litres per square metre.
+    const water = perSquareMetre(3_000, 152_050) ?? 0
+
+    expect(perSquareMetreFigure(water, 'cubic_metres')).toBe('1,97 l/m²')
+    expect(perSquareMetreInTable(water, 'cubic_metres')).toBe(0.00197)
+    expect(perSquareMetreFigure(1_910, 'kilowatt_hours')).toBe('1,91 kWh/m²')
+    expect(perSquareMetreInTable(1_914, 'kilowatt_hours')).toBe(1.91)
+    expect(perSquareMetre(3_000, null)).toBeNull()
   })
 })

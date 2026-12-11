@@ -13,11 +13,12 @@ import { and, eq, isNull } from 'drizzle-orm'
 import { floors, rooms } from '../database/schema/index.js'
 import { RequiresPermission } from './authorization.js'
 import { type Asking, fieldsOf, placeOf, refuse } from './places.js'
+import { refuseAreaUnlessKept } from './rooms.controller.js'
 
 const missing = 'Dieses Geschoss gibt es nicht oder nicht mehr.'
 
 const floorFields = ['name', 'level'] as const
-const roomFields = ['number', 'name', 'use'] as const
+const roomFields = ['number', 'name', 'use', 'areaCenti'] as const
 
 /**
  * A floor and its rooms. Bringing a room into being is "aufnehmen" (section 7
@@ -103,6 +104,7 @@ export class FloorsController {
   ): Promise<Room> {
     const values = fieldsOf(body, roomFields, roomFields)
 
+    refuseAreaUnlessKept(identity, values.areaCenti, true)
     refuse(roomProblems({ number: null, name: null, use: null, ...values }))
 
     return this.database.forTenant(identity, async (tx) => {
@@ -118,6 +120,7 @@ export class FloorsController {
           number: (values.number ?? null) as string | null,
           name: (values.name ?? null) as string | null,
           use: (values.use ?? null) as string | null,
+          areaCenti: (values.areaCenti ?? null) as number | null,
         })
         .returning()
 

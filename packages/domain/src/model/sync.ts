@@ -493,9 +493,13 @@ const placeTarget: Readonly<Record<string, OfflineValues>> = {
 export const offlineEdits: Readonly<Record<string, OfflineEdits>> = {
   // A room on its floor, with its number, name and use. Moving it to another
   // floor and removing it is for whoever keeps the places.
+  // Its area travels the same way (#649), the office keeps it through the
+  // outbox; an operation that names it takes the right of whoever keeps the
+  // places (`operationRights`), so recording a room on site does not reach
+  // it, and a device offers no field for it.
   rooms: {
-    create: { floorId: true, number: true, name: true, use: true },
-    change: { number: true, name: true, use: true },
+    create: { floorId: true, number: true, name: true, use: true, areaCenti: true },
+    change: { number: true, name: true, use: true, areaCenti: true },
   },
   // An asset in its building, on request in a room or under another asset.
   // Moving and removing it is "pflegen" and needs a connection.
@@ -885,6 +889,10 @@ export const syncFieldNames: Readonly<Record<string, string>> = {
   shortCode: 'Kürzel',
   kinds: 'Gebäudearten',
   yearBuilt: 'Baujahr',
+  // The areas of a building and a room (#649).
+  grossAreaCenti: 'Brutto-Grundfläche',
+  netAreaCenti: 'Nettoraumfläche',
+  areaCenti: 'Fläche',
   level: 'Ebene',
   number: 'Nummer',
   use: 'Nutzung',
@@ -1106,6 +1114,8 @@ export const syncFieldNames: Readonly<Record<string, string>> = {
   notedOn: 'Notiz seit',
   lockReason: 'Grund der Sperre',
   lockedOn: 'Gesperrt seit',
+  // The multiple of the mean an outlier lies above (#651), kept in the office.
+  outlierFactorTenths: 'Ausreißer ab dem Vielfachen',
   keyDate: 'Stichtag',
   // The day of the month of the key date, of the operator or of one measuring
   // point, and the confirmation of a figure that jumps (#120).

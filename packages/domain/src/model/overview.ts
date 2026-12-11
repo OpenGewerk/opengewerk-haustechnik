@@ -3,6 +3,8 @@ import type { IsoDate } from '@opengewerk/platform-domain'
 import type { ActivityKind } from './activity.js'
 import type { DefectEntry } from './defect-register.js'
 import type { DutyEntry } from './duty-register.js'
+import type { MeterUnit } from './meter.js'
+import type { MeterOutlierLine } from './meter-register.js'
 
 /**
  * The overview of the operator's responsibility (section 4.3 of the concept,
@@ -161,4 +163,18 @@ export interface BuildingSituation extends PlaceToDo {
   readonly openFaults: number | null
   /** The duties of the building nobody answers for (#336), which the Lagebild says above its numbers. */
   readonly withoutResponsible: number
+  /**
+   * The measuring points of the building with a hint of an outlier not yet
+   * seen (#651). Null for whoever may not read the assets.
+   */
+  readonly outliers: readonly BuildingOutlier[] | null
+}
+
+/** A measuring point with an outlier, as the Lagebild names it under what is to do. */
+export interface BuildingOutlier {
+  readonly assetId: string
+  readonly mark: string | null
+  readonly name: string
+  readonly unit: MeterUnit
+  readonly outlier: MeterOutlierLine
 }

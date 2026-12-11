@@ -1,10 +1,13 @@
 import {
+  areaText,
   type ConsumptionBuildingRow,
   type ConsumptionCourseRow,
   type ConsumptionFigures,
   type ConsumptionMeterRow,
+  followsTheWeather,
   type MediumKey,
   meterFigure,
+  perSquareMetreFigure,
   type ReportGrid,
   reportGridLabel,
   type SumUnit,
@@ -28,7 +31,24 @@ export const consumptionWords = {
   notRead: 'noch kein Stand',
   rest: 'Rest ohne Unterzähler',
   takenOver: 'mit übernommenem Stand',
-} as const
+  // The consumption per square metre (#650).
+  perArea:
+    'Je m² rechnet auf die Nettoraumfläche der Gebäude, die eine tragen, und nur mit deren Verbrauch. Fehlt ein Stand oder die Fläche, steht dort eine Lücke und nie eine Null.',
+  withoutArea: (names: readonly string[]) =>
+    `Ohne Nettoraumfläche und deshalb in keinem Wert je m²: ${names.join(', ')}.`,
+  weather:
+    'Wärme, Fernwärme und Gas stehen ohne Witterungsbereinigung: Ein milder Winter senkt den Verbrauch, ohne dass sich am Gebäude etwas geändert hat.',
+  noArea: 'Keine NRF',
+}
+
+/** A figure per square metre as a cell says it, "Lücke" for a gap. */
+function PerArea({ value, unit }: { readonly value: number | null; readonly unit: SumUnit }) {
+  return value === null ? (
+    <span className="text-ink-faint">{consumptionWords.gap}</span>
+  ) : (
+    <>{perSquareMetreFigure(value, unit)}</>
+  )
+}
 
 /** The unit a medium is summed in. */
 export function unitOf(key: MediumKey): SumUnit {
@@ -109,10 +129,12 @@ function Course({
   rows,
   grid,
   unit,
+  note,
 }: {
   readonly rows: readonly ConsumptionCourseRow[]
   readonly grid: ReportGrid
   readonly unit: SumUnit
+  readonly note: string
 }) {
   const shown = (row: ConsumptionCourseRow) =>
     row.due ? (
@@ -125,13 +147,17 @@ function Course({
     <TablePanel
       title="Verlauf"
       caption="Verbrauch je Zeitraum mit dem Vorjahr und den Messstellen mit Lücke"
-      note={consumptionWords.course}
+      note={note}
       cards={rows.map((row) => ({
         key: row.key,
         title: row.label,
         sub: [
           row.due ? amountText(row.milli, unit, row.read) : consumptionWords.notDue,
           `Vorjahr: ${amountText(row.previousMilli, unit, row.readBefore)}`,
+          // Like the table, a period not yet due has no figure per square metre.
+          !row.due || row.perSquareMetre === null
+            ? null
+            : perSquareMetreFigure(row.perSquareMetre, unit),
           row.withGap > 0 ? `${String(row.withGap)} mit Lücke` : null,
         ]
           .filter((part) => part !== null)
@@ -151,6 +177,9 @@ function Course({
           <Column numeric className="w-[120px] min-w-[100px]">
             Veränderung
           </Column>
+          <Column numeric className="w-[130px] min-w-[110px]">
+            Je m² NRF
+          </Column>
           <Column numeric className="w-[110px] min-w-[96px]">
             Mit Lücke
           </Column>
@@ -165,6 +194,9 @@ function Course({
               <Amount milli={row.previousMilli} unit={unit} read={row.readBefore} />
             </Cell>
             <ChangeCell row={row} />
+            <Cell numeric className="whitespace-nowrap">
+              {row.due ? <PerArea value={row.perSquareMetre} unit={unit} /> : null}
+            </Cell>
             <Cell numeric>
               <span className={row.withGap > 0 ? 'text-conflict' : 'text-ink-faint'}>
                 {String(row.withGap)}
@@ -180,18 +212,34 @@ function Course({
 function Buildings({
   rows,
   unit,
+  note,
 }: {
   readonly rows: readonly ConsumptionBuildingRow[]
   readonly unit: SumUnit
+  readonly note: string
 }) {
+  const perArea = (value: number | null, row: ConsumptionBuildingRow) =>
+    row.netAreaCenti === null ? (
+      <span className="text-ink-faint">{consumptionWords.noArea}</span>
+    ) : (
+      <PerArea value={value} unit={unit} />
+    )
+
   return (
     <TablePanel
       title="Je Gebäude"
-      caption="Verbrauch je Gebäude im Zeitraum mit dem Vorjahr"
+      caption="Verbrauch je Gebäude im Zeitraum mit dem Vorjahr, je m² Nettoraumfläche"
+      note={note}
       cards={rows.map((row) => ({
         key: row.buildingId,
         title: row.label,
-        sub: [row.sub, amountText(row.milli, unit, row.read)].join(' · '),
+        sub: [
+          row.sub,
+          amountText(row.milli, unit, row.read),
+          row.perSquareMetre === null ? null : perSquareMetreFigure(row.perSquareMetre, unit),
+        ]
+          .filter((part) => part !== null)
+          .join(' · '),
         right: changeOf(row),
       }))}
     >
@@ -206,6 +254,15 @@ function Buildings({
           </Column>
           <Column numeric className="w-[120px] min-w-[100px]">
             Veränderung
+          </Column>
+          <Column numeric className="w-[110px] min-w-[96px]">
+            NRF
+          </Column>
+          <Column numeric className="w-[130px] min-w-[110px]">
+            Je m²
+          </Column>
+          <Column numeric className="w-[130px] min-w-[110px]">
+            Vorjahr je m²
           </Column>
         </tr>
       </thead>
@@ -225,6 +282,19 @@ function Buildings({
               <Amount milli={row.previousMilli} unit={unit} read={row.readBefore} />
             </Cell>
             <ChangeCell row={row} />
+            <Cell numeric className="whitespace-nowrap">
+              {row.netAreaCenti === null ? (
+                <span className="text-ink-faint">{consumptionWords.noArea}</span>
+              ) : (
+                areaText(row.netAreaCenti)
+              )}
+            </Cell>
+            <Cell numeric className="whitespace-nowrap">
+              {perArea(row.perSquareMetre, row)}
+            </Cell>
+            <Cell numeric className="whitespace-nowrap">
+              {perArea(row.previousPerSquareMetre, row)}
+            </Cell>
           </tr>
         ))}
       </tbody>
@@ -327,11 +397,23 @@ export function ConsumptionTables({
   }
 
   const unit = unitOf(figures.chosen)
+  // What a figure per square metre counts, which building it leaves out, and
+  // for heat that the weather is not corrected for (#650).
+  const perArea = [
+    consumptionWords.perArea,
+    ...(figures.withoutArea.length > 0 ? [consumptionWords.withoutArea(figures.withoutArea)] : []),
+    ...(followsTheWeather(figures.chosen) ? [consumptionWords.weather] : []),
+  ].join(' ')
 
   return (
     <>
-      <Course rows={figures.course} grid={grid} unit={unit} />
-      <Buildings rows={figures.byBuilding} unit={unit} />
+      <Course
+        rows={figures.course}
+        grid={grid}
+        unit={unit}
+        note={`${consumptionWords.course} ${perArea}`}
+      />
+      <Buildings rows={figures.byBuilding} unit={unit} note={perArea} />
       <Meters rows={figures.byMeter} unit={unit} />
     </>
   )

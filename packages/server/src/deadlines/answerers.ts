@@ -1,7 +1,12 @@
 import type { MayAnswer, TenantTransaction } from '@opengewerk/platform-server'
 import { and, inArray } from 'drizzle-orm'
 
-import { memberAllAreas, memberAreas } from '../database/schema/index.js'
+import {
+  memberAllAreas,
+  memberAreas,
+  memberLimitAssetKinds,
+  memberLimitProperties,
+} from '../database/schema/index.js'
 
 /** What of a deadline decides who may answer for it: the area it lies in, none for one in no area. */
 interface InAnArea {
@@ -64,10 +69,28 @@ export const mayAnswerForDeadlines: MayAnswer<InAnArea> = async (tx, asked) => {
     ),
   ]
   const sees = await areasSeenBy(tx, people, areas)
+  // An access with limits answers for no deadline (#696): it is a Prüfer von
+  // außen, who reads and is reminded of nothing, whatever role it holds besides.
+  const limited =
+    people.length === 0
+      ? new Set<string>()
+      : new Set(
+          [
+            ...(await tx
+              .select({ userId: memberLimitProperties.userId })
+              .from(memberLimitProperties)
+              .where(inArray(memberLimitProperties.userId, people))),
+            ...(await tx
+              .select({ userId: memberLimitAssetKinds.userId })
+              .from(memberLimitAssetKinds)
+              .where(inArray(memberLimitAssetKinds.userId, people))),
+          ].map((row) => row.userId),
+        )
 
   return asked.map(({ deadline, userIds }) => {
     const { areaId } = deadline
+    const free = userIds.filter((userId) => !limited.has(userId))
 
-    return new Set(areaId === null ? userIds : userIds.filter((userId) => sees(userId, areaId)))
+    return new Set(areaId === null ? free : free.filter((userId) => sees(userId, areaId)))
   })
 }

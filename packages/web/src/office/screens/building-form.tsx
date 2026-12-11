@@ -1,5 +1,8 @@
 import {
   type Area,
+  areaCentiFrom,
+  areaInput,
+  areaText,
   buildingKindLabel,
   buildingKinds,
   buildingProblems,
@@ -117,6 +120,49 @@ const placeFields: readonly FormField[] = [
   { name: 'yearBuilt', label: 'Baujahr', numeric: true },
 ]
 
+/** The areas of a building after DIN 277 (#649), in square metres; the net room area is the reference of the consumption. */
+const areaHint =
+  'Nach DIN 277. Der Bezug für den Verbrauch je Quadratmeter; ohne sie steht kein Kennwert da.'
+
+function areaFields(roomsSum: number | null): readonly FormField[] {
+  return [
+    {
+      name: 'grossArea',
+      label: 'Brutto-Grundfläche (BGF) in m²',
+      hint: 'Nach DIN 277, mit den Außenwänden.',
+      numeric: true,
+      // A row of its own with the net room area, as the board draws it.
+      place: 'lg:col-span-2 lg:col-start-1',
+    },
+    {
+      name: 'netArea',
+      label: 'Nettoraumfläche (NRF) in m²',
+      hint:
+        roomsSum === null
+          ? areaHint
+          : `${areaHint} Die Räume des Gebäudes ergeben zusammen ${areaText(roomsSum)}.`,
+      numeric: true,
+      place: 'lg:col-span-2',
+    },
+  ]
+}
+
+/** The building as the form starts with it: its areas in square metres, as they are typed. */
+function asTyped(building: RecordState | null): RecordState | null {
+  if (building === null) {
+    return null
+  }
+
+  const centi = (field: string) =>
+    typeof building[field] === 'number' ? (building[field] as number) : null
+
+  return {
+    ...building,
+    grossArea: areaInput(centi('grossAreaCenti')),
+    netArea: areaInput(centi('netAreaCenti')),
+  }
+}
+
 /**
  * Finds what the form stands on, and says so when it is not there.
  *
@@ -189,6 +235,15 @@ function BuildingForm({
   const [openedKinds] = useState<readonly string[]>(() => kindKeysOf(building))
   const asksArea = areas.length > 1
   const ofTheProperty = property['areaId']
+  // The sum of the rooms of the building, beside the net room area as a hint
+  // and never in its place (decided 11.12.2026).
+  const rooms = useRecords('rooms')
+  const roomAreas = rooms
+    .filter((room) => room['buildingId'] === buildingId)
+    .map((room) => room['areaCenti'])
+    .filter((area): area is number => typeof area === 'number')
+  const roomsSum = editing && roomAreas.length > 0 ? roomAreas.reduce((a, b) => a + b, 0) : null
+  // The area of its own stands before the areas of DIN 277, as the board draws it.
   const fields: readonly FormField[] = asksArea
     ? [
         ...placeFields,
@@ -204,8 +259,9 @@ function BuildingForm({
           hint: buildingAreaWords.hint,
           place: 'lg:col-span-2',
         },
+        ...areaFields(roomsSum),
       ]
-    : placeFields
+    : [...placeFields, ...areaFields(roomsSum)]
 
   const back = () => {
     void navigate({
@@ -219,6 +275,8 @@ function BuildingForm({
     shortCode: asTextOrNull(values['shortCode']),
     kinds: chosen,
     yearBuilt: yearOf(values['yearBuilt']),
+    grossAreaCenti: areaCentiFrom(values['grossArea']),
+    netAreaCenti: areaCentiFrom(values['netArea']),
     // Empty is the area of the property.
     ...(asksArea ? { ownAreaId: asTextOrNull(values['ownAreaId']) } : {}),
   })
@@ -253,7 +311,7 @@ function BuildingForm({
       <Panel className="max-w-[860px] px-5! py-[18px]!">
         <RecordForm
           fields={fields}
-          record={building}
+          record={asTyped(building)}
           columns="lg:grid-cols-4"
           starred
           divided={false}

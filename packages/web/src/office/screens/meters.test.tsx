@@ -83,6 +83,7 @@ const main: MeterEntry = {
   mainMeterId: null,
   lastReading: { keyDate: back(1), readOn: back(1), valueMilli: 4_812_000 },
   state: 'missing',
+  outlier: null,
 }
 const gym: MeterEntry = {
   ...main,
@@ -111,6 +112,7 @@ const list: MeterList = {
   total: 3,
   properties: 1,
   counts: { missing: 1, paused: 0, locked: 1 },
+  outliers: 1,
   // The server lists the sub meter last; the screen puts it under its main meter.
   meters: [main, workshop, gym],
 }
@@ -157,6 +159,8 @@ const details: MeterDetails = {
   operatorKeyDay: 1,
   conversionFactor: null,
   controlId: 'GLT-SH-WZ01',
+  outlierFactor: null,
+  outlierKeyDates: [],
   mainMeter: null,
   subMeters: [{ assetId: gym.assetId, mark: gym.mark, name: gym.name }],
   note: { text: 'Schacht im Hof, Deckel schwer.', name: 'Jana Roth', on: '2026-03-12' as IsoDate },
@@ -189,6 +193,20 @@ const details: MeterDetails = {
   ],
 }
 
+/** A hint of an outlier up to the current key date (#651). */
+const hint = {
+  id: 'mo-1',
+  keyDate: current,
+  since: back(1),
+  days: 30,
+  milli: 132_900,
+  perDayMilli: 4_430,
+  meanPerDayMilli: 1_600,
+  factor: 2,
+  foundOn: current,
+}
+const jumped: MeterDetails = { ...details, outlier: hint, outlierKeyDates: [back(1)] }
+
 const locked: MeterDetails = {
   ...details,
   assetId: workshop.assetId,
@@ -216,6 +234,8 @@ function signedIn(role: RoleKey) {
       ...servingCatalogue(testCatalogue),
       [listPath]: list,
       [`${listPath}&state=missing`]: { ...list, total: 1, meters: [main] },
+      [`${listPath}&state=outlier`]: { ...list, total: 1, meters: [{ ...gym, outlier: hint }] },
+      [`/meters/${gym.assetId}`]: { ...jumped, assetId: gym.assetId, name: gym.name },
       [`/meters/${main.assetId}`]: details,
       [`/meters/${workshop.assetId}`]: locked,
       [`/meters?property=${school.id}`]: list,
@@ -571,5 +591,86 @@ describe('the page of a measuring point', () => {
       expect(written).toHaveLength(1)
     })
     expect(written[0]).toMatchObject({ method: 'DELETE', path: `/meters/${workshop.assetId}/lock` })
+  })
+})
+
+describe('an outlier at a measuring point (#651)', () => {
+  const outlierCaption =
+    'Messstellen mit einem Ausreißer: Zeitraum, Verbrauch je Tag, Mittel der sechs Monate davor und Abweichung'
+
+  it('narrows the list to the measuring points with a hint, and marks one seen', async () => {
+    await mountOffice('/zaehler', server, everything)
+    fireEvent.click(await screen.findByRole('button', { name: meterWords.outlierCount(1) }))
+
+    await waitFor(() => {
+      expect(rowsOf(outlierCaption)).toHaveLength(1)
+    })
+    expect(rowsOf(outlierCaption)[0]).toEqual([
+      expect.stringContaining('Unterzähler Sporthalle'),
+      `bis ${current.slice(8, 10)}.${current.slice(5, 7)}.${current.slice(0, 4)}`,
+      '4,43 m³',
+      '1,60 m³',
+      '2,8-fach',
+      meterWords.seen,
+    ])
+
+    await userEvent.click(
+      within(screen.getByRole('table', { name: outlierCaption })).getByRole('button', {
+        name: meterWords.seen,
+      }),
+    )
+    await waitFor(() => {
+      expect(written).toHaveLength(1)
+    })
+    expect(written[0]).toMatchObject({
+      method: 'PUT',
+      path: `/meters/${gym.assetId}/outliers/mo-1/seen`,
+    })
+  })
+
+  it('stands above the readings with "Gesehen" for whoever cares for the meters', async () => {
+    await mountOffice(`/zaehler/${gym.assetId}`, server, everything)
+
+    expect(
+      await screen.findByText(
+        '132,9 m³ in 30 Tagen, 4,43 m³ je Tag: das 2,8-Fache des Mittels der letzten sechs Monate (1,60 m³ je Tag).',
+      ),
+    ).toBeTruthy()
+    await userEvent.click(screen.getByRole('button', { name: meterWords.seen }))
+    await waitFor(() => {
+      expect(written).toHaveLength(1)
+    })
+    expect(written[0]).toMatchObject({
+      method: 'PUT',
+      path: `/meters/${gym.assetId}/outliers/mo-1/seen`,
+    })
+  })
+
+  it('offers "Gesehen" to nobody who does not care for the meters', async () => {
+    signedIn('technician')
+    await mountOffice(`/zaehler/${gym.assetId}`, server, everything)
+    await screen.findAllByText(meterWords.outlierTitle(current))
+    expect(screen.queryByRole('button', { name: meterWords.seen })).toBeNull()
+  })
+
+  it('takes the multiple of the measuring point with a comma, and empty for twice the mean', async () => {
+    await mountOffice(`/zaehler/${main.assetId}`, server, everything)
+    await userEvent.click(await screen.findByRole('button', { name: meterWords.edit }))
+
+    const dialog = await screen.findByRole('dialog', { name: 'Messstelle bearbeiten' })
+
+    await userEvent.type(
+      within(dialog).getByLabelText(meterWords.outlierFactorField, { exact: false }),
+      '2,5',
+    )
+    await userEvent.click(within(dialog).getByRole('button', { name: meterWords.save }))
+    await waitFor(() => {
+      expect(written).toHaveLength(1)
+    })
+    expect(written[0]).toMatchObject({
+      method: 'PUT',
+      path: `/meters/${main.assetId}`,
+      body: { outlierFactor: 2.5 },
+    })
   })
 })

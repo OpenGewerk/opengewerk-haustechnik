@@ -308,6 +308,106 @@ describe('a place', () => {
       )
   })
 
+  it('carries the areas of a building and a room, set, changed and emptied, each in the change log (#649)', async () => {
+    const place = await wholePlace()
+    const buildingId = String(place.building['id'])
+    const roomId = String(place.room['id'])
+    const header = by('u-duties')
+
+    await http()
+      .patch(`/buildings/${buildingId}`)
+      .set(testIdentityHeader, header)
+      .send({ grossAreaCenti: 148_000, netAreaCenti: 121_550 })
+      .expect(200)
+      .expect((answer) =>
+        expect(answer.body).toMatchObject({ grossAreaCenti: 148_000, netAreaCenti: 121_550 }),
+      )
+    await http()
+      .patch(`/buildings/${buildingId}`)
+      .set(testIdentityHeader, header)
+      .send({ netAreaCenti: null })
+      .expect(200)
+      .expect((answer) =>
+        expect(answer.body).toMatchObject({ grossAreaCenti: 148_000, netAreaCenti: null }),
+      )
+    await http()
+      .patch(`/rooms/${roomId}`)
+      .set(testIdentityHeader, header)
+      .send({ areaCenti: 3_820 })
+      .expect(200)
+      .expect((answer) => expect(answer.body.areaCenti).toBe(3_820))
+
+    // A route takes hundredths, and says so.
+    const sentence =
+      'Eine Fläche ist eine ganze Zahl in Hundertsteln eines Quadratmeters von 0 bis 1.000.000.000.'
+
+    await http()
+      .patch(`/buildings/${buildingId}`)
+      .set(testIdentityHeader, header)
+      .send({ grossAreaCenti: -1 })
+      .expect(400)
+      .expect((answer) => expect(answer.body.message).toBe(sentence))
+    await http()
+      .patch(`/rooms/${roomId}`)
+      .set(testIdentityHeader, header)
+      .send({ areaCenti: 12.5 })
+      .expect(400)
+      .expect((answer) => expect(answer.body.message).toBe(sentence))
+    // Whoever records rooms on site changes their number, not their area.
+    await http()
+      .patch(`/rooms/${roomId}`)
+      .set(testIdentityHeader, by('u-tech'))
+      .send({ areaCenti: 4_000 })
+      .expect(403)
+      .expect((answer) => expect(answer.body.message).toBe(missingRight('location.write')))
+    // Nor when a room is made with one; made without, it is theirs to make.
+    const floorId = String(place.floor['id'])
+
+    await http()
+      .post(`/floors/${floorId}/rooms`)
+      .set(testIdentityHeader, by('u-tech'))
+      .send({ number: '0.99', areaCenti: 999_999_999 })
+      .expect(403)
+      .expect((answer) => expect(answer.body.message).toBe(missingRight('location.write')))
+    await http()
+      .post(`/floors/${floorId}/rooms`)
+      .set(testIdentityHeader, by('u-tech'))
+      .send({ number: '0.98', areaCenti: null })
+      .expect(201)
+    await http()
+      .post(`/floors/${floorId}/rooms`)
+      .set(testIdentityHeader, header)
+      .send({ number: '0.97', areaCenti: 1_200 })
+      .expect(201)
+      .expect((answer) => expect(answer.body.areaCenti).toBe(1_200))
+    expect(
+      (
+        await admin.query<{ count: string }>(
+          "select count(*) from rooms where number = '0.99' and floor_id = $1",
+          [floorId],
+        )
+      ).rows[0]?.count,
+    ).toBe('0')
+
+    const { rows } = await admin.query<{
+      table_name: string
+      field: string
+      new_value: string | null
+    }>(
+      `select table_name, field, new_value from audit_entries
+        where record_id = any($1::uuid[]) and field like '%area_centi'
+        order by sequence`,
+      [[buildingId, roomId]],
+    )
+
+    expect(rows).toEqual([
+      { table_name: 'buildings', field: 'gross_area_centi', new_value: '148000' },
+      { table_name: 'buildings', field: 'net_area_centi', new_value: '121550' },
+      { table_name: 'buildings', field: 'net_area_centi', new_value: null },
+      { table_name: 'rooms', field: 'area_centi', new_value: '3820' },
+    ])
+  })
+
   it('keeps a note at a property, with its line breaks and without its edges, and none once it is emptied', async () => {
     const without = await wholePlace()
 

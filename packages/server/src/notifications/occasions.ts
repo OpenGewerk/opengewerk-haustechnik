@@ -11,6 +11,7 @@ import {
   dueDeadlines,
   dueTasks,
   invitationByMail,
+  newMeterOutliers,
   type Notification,
   type NotifyContext,
   rejectedOrders,
@@ -22,6 +23,7 @@ import {
   pushAssigned,
   pushDeadlineDue,
   pushImmediate,
+  pushMeterOutlier,
   type PushNotifyContext,
   pushFaultAnswered,
   pushFaultReceived,
@@ -90,6 +92,11 @@ export const occasions = occasionsOf<Notification, NotificationExtra>({
     causeOf,
     raise: { push: (database, tenantId, now) => answeredFaults(database, tenantId, now) },
     push: pushFaultAnswered,
+  },
+  meter_outlier: {
+    causeOf,
+    raise: { push: (database, tenantId, now) => newMeterOutliers(database, tenantId, now) },
+    push: pushMeterOutlier,
   },
 })
 

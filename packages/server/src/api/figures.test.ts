@@ -582,6 +582,130 @@ describe('the figures over time', () => {
     ])
   })
 
+  it('reckon the consumption per square metre of net room area, and leave out a building without one (#650)', async () => {
+    const { property, building } = await buildingIn('north', 'Haus Fläche')
+    const other = (
+      await http()
+        .post(`/properties/${property}/buildings`)
+        .set(testIdentityHeader, by('u-lead'))
+        .send({ name: 'Haus ohne Fläche', kinds: ['school'] })
+        .expect(201)
+    ).body.id as string
+
+    // 100 m² of net room area at the first building, nought at the second, which is none.
+    await http()
+      .patch(`/buildings/${building}`)
+      .set(testIdentityHeader, by('u-lead'))
+      .send({ netAreaCenti: 10_000 })
+      .expect(200)
+    await http()
+      .patch(`/buildings/${other}`)
+      .set(testIdentityHeader, by('u-lead'))
+      .send({ netAreaCenti: 0 })
+      .expect(200)
+
+    const main = await meterIn(building, 'HZ-11')
+    const sub = await meterIn(building, 'UZ-11')
+    const elsewhere = await meterIn(other, 'HZ-12')
+
+    await under(sub, main)
+    await readingsOf(main, {
+      '2025-02-01': 100,
+      '2025-03-01': 130,
+      '2026-02-01': 500,
+      '2026-03-01': 540,
+    })
+    await readingsOf(sub, {
+      '2025-02-01': 10,
+      '2025-03-01': 20,
+      '2026-02-01': 200,
+      '2026-03-01': 215,
+    })
+    await readingsOf(elsewhere, { '2026-02-01': 1_000, '2026-03-01': 1_500 })
+
+    const shown = await figures<ConsumptionFigures>(
+      'consumption',
+      { propertyId: property, grid: 'month', from: '2026-03', to: '2026-03' },
+      by('u-lead'),
+    )
+
+    // The main meter with its sub-meter once, 40 m³ on 100 m², and the 500 m³
+    // of the building without an area in no figure per square metre.
+    expect(shown.course.map((row) => [row.milli, row.perSquareMetre])).toEqual([[540_000, 400]])
+    expect(
+      shown.byBuilding.map((row) => [
+        row.label,
+        row.netAreaCenti,
+        row.perSquareMetre,
+        row.previousPerSquareMetre,
+      ]),
+    ).toEqual([
+      ['Haus Fläche', 10_000, 400, 300],
+      ['Haus ohne Fläche', null, null, null],
+    ])
+    expect(shown.withoutArea).toEqual(['Haus ohne Fläche'])
+
+    // A gap stays a gap: in April the sub-meter has no reading, and there is no figure.
+    await readingsOf(main, { '2026-04-01': 580 })
+
+    const gap = await figures<ConsumptionFigures>(
+      'consumption',
+      { propertyId: property, grid: 'month', from: '2026-04', to: '2026-04' },
+      by('u-lead'),
+    )
+
+    expect(gap.course.map((row) => row.perSquareMetre)).toEqual([null])
+    expect(gap.byBuilding.map((row) => row.perSquareMetre)).toEqual([null, null])
+
+    // Before the first reading, and up to it, the building measured nothing:
+    // no value per square metre, and never a nought.
+    const early = await figures<ConsumptionFigures>(
+      'consumption',
+      { propertyId: property, grid: 'month', from: '2025-01', to: '2025-03' },
+      by('u-lead'),
+    )
+
+    expect(early.course.map((row) => row.perSquareMetre)).toEqual([null, null, 300])
+
+    // A quarter in which the meters begin to measure in its middle: March
+    // alone is no figure for the quarter.
+    const quarter = await figures<ConsumptionFigures>(
+      'consumption',
+      { propertyId: property, grid: 'quarter', from: '2025-01', to: '2025-03' },
+      by('u-lead'),
+    )
+
+    expect(quarter.course.map((row) => row.perSquareMetre)).toEqual([null])
+
+    // A third meter of the building that reads from April on: until then the
+    // building counts in no figure per square metre, not with its whole area.
+    const late = await meterIn(building, 'HZ-13')
+
+    await readingsOf(late, { '2026-03-01': 10, '2026-04-01': 20 })
+
+    const partly = await figures<ConsumptionFigures>(
+      'consumption',
+      { propertyId: property, grid: 'month', from: '2026-03', to: '2026-04' },
+      by('u-lead'),
+    )
+
+    expect(partly.course.map((row) => row.perSquareMetre)).toEqual([null, null])
+
+    // March alone: everything there is read, only the new meter does not measure yet.
+    const march = await figures<ConsumptionFigures>(
+      'consumption',
+      { propertyId: property, grid: 'month', from: '2026-03', to: '2026-03' },
+      by('u-lead'),
+    )
+
+    expect(march.course.map((row) => row.perSquareMetre)).toEqual([null])
+    expect(march.byBuilding.find((row) => row.label === 'Haus Fläche')?.perSquareMetre).toBeNull()
+    expect(early.byBuilding.map((row) => [row.label, row.previousPerSquareMetre])).toEqual([
+      ['Haus Fläche', null],
+      ['Haus ohne Fläche', null],
+    ])
+  })
+
   it('count across a replacement on both meters, and nothing while a meter rests', async () => {
     const { building } = await buildingIn('north', 'Haus Tausch')
     const replaced = await meterIn(building, 'WZ-01')
@@ -707,10 +831,10 @@ describe('the figures over time', () => {
         .trim()
         .split(/\r?\n/u),
     ).toEqual([
-      'Nach;Name;Ort;Verbrauch;Vorjahr;Einheit;Hinweis',
-      'Zeitraum;Februar 2026;;2,5;;m³;im Vorjahr noch kein Stand',
-      'Gebäude;Haus Tabelle;Wohnanlage Haus Tabelle;2,5;;m³;im Vorjahr noch kein Stand',
-      'Messstelle;WZ-20 Wasserzähler WZ-20;Haus Tabelle;2,5;;m³;im Vorjahr noch kein Stand',
+      'Nach;Name;Ort;Verbrauch;Vorjahr;Einheit;NRF in m²;Je m² NRF;Vorjahr je m² NRF;Hinweis',
+      'Zeitraum;Februar 2026;;2,5;;m³;;;;im Vorjahr noch kein Stand',
+      'Gebäude;Haus Tabelle;Wohnanlage Haus Tabelle;2,5;;m³;;;;"keine NRF, im Vorjahr noch kein Stand"',
+      'Messstelle;WZ-20 Wasserzähler WZ-20;Haus Tabelle;2,5;;m³;;;;im Vorjahr noch kein Stand',
     ])
     expect(
       (

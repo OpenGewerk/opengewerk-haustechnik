@@ -806,6 +806,57 @@ describe('an auditor from outside', () => {
 })
 
 describe('the limits of an access', () => {
+  it('never go without somebody taking them away, and take no role besides (#696)', async () => {
+    const limited = async () =>
+      (
+        (await http().get('/areas/limits').set(testIdentityHeader, by('u-lead')).expect(200))
+          .body as MemberLimitsOf[]
+      ).find((each) => each.userId === 'u-other')
+
+    // An access as one could be before: a Prüfer with a role besides, and limits.
+    await http()
+      .patch('/staff/u-other')
+      .set(testIdentityHeader, by('u-lead'))
+      .send({
+        roles: ['auditor'],
+        lastDay: addDays(today, 30),
+        additions: {
+          all: true,
+          areaIds: [],
+          limits: { propertyIds: [place.school], assetKinds: [] },
+        },
+      })
+      .expect(200)
+
+    try {
+      // A role besides is refused while it holds limits, and they stay.
+      await http()
+        .patch('/staff/u-other')
+        .set(testIdentityHeader, by('u-lead'))
+        .send({ roles: ['auditor', 'site_management'], lastDay: addDays(today, 30) })
+        .expect(400)
+      expect((await limited())?.propertyIds).toEqual([place.school])
+
+      // One that holds both from before keeps its limits: a change, even of its
+      // last day alone, is refused until the other role or the limits are taken.
+      await admin.query(
+        "update memberships set roles = '{auditor,site_management}' where user_id = 'u-other'",
+      )
+      await http()
+        .patch('/staff/u-other')
+        .set(testIdentityHeader, by('u-lead'))
+        .send({ roles: ['auditor', 'site_management'], lastDay: addDays(today, 20) })
+        .expect(400)
+      expect((await limited())?.propertyIds).toEqual([place.school])
+    } finally {
+      await http()
+        .patch('/staff/u-other')
+        .set(testIdentityHeader, by('u-lead'))
+        .send({ roles: ['technician'], lastDay: null, additions: { all: true, areaIds: [] } })
+        .expect(200)
+    }
+  })
+
   it('are set with the role of an auditor and go with another role', async () => {
     const limits = { propertyIds: [place.school], assetKinds: ['probe.elevator'] }
 
@@ -858,7 +909,25 @@ describe('the limits of an access', () => {
           .send({ roles: ['technician'], additions: { all: true, areaIds: [], limits } })
           .expect(400)
       ).body.message,
-    ).toBe('Auf Liegenschaften oder Anlagenarten beschränkt wird nur ein Zugang als Prüfer.')
+    ).toBe(
+      'Auf Liegenschaften oder Anlagenarten beschränkt wird nur ein Zugang, der allein Prüfer ist.',
+    )
+    // Nor one that is a Prüfer and holds another role besides (#696).
+    expect(
+      (
+        await http()
+          .patch('/staff/u-tech')
+          .set(testIdentityHeader, by('u-lead'))
+          .send({
+            roles: ['auditor', 'site_management'],
+            lastDay: addDays(today, 30),
+            additions: { all: true, areaIds: [], limits },
+          })
+          .expect(400)
+      ).body.message,
+    ).toBe(
+      'Auf Liegenschaften oder Anlagenarten beschränkt wird nur ein Zugang, der allein Prüfer ist.',
+    )
     await http()
       .post('/staff')
       .set(testIdentityHeader, by('u-lead'))

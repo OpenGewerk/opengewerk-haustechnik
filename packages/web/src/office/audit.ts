@@ -97,7 +97,7 @@ export const auditScreenWords: AuditScreenWords = {
     buildings: 'mit seinen Schließzeiten',
     rooms: 'mit seinen Etiketten',
     assets:
-      'mit ihrem Lebenszyklus, dem, was sie versorgt, ihren Etiketten, ihren Verteilern, ihren Wechselrichtern und bei einem Zähler seinen Ständen',
+      'mit ihrem Lebenszyklus, dem, was sie versorgt, ihren Etiketten, ihren Verteilern, ihren Wechselrichtern und bei einem Zähler seinen Ständen und Ausreißern',
     // The electrical structure below a low-voltage installation (#349).
     distribution_boards: 'mit seinen Feldern und Stromkreisen',
     circuits: 'mit seinen Betriebsmitteln',

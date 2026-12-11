@@ -69,6 +69,7 @@ const boilerRoom = {
   number: 'E.14',
   name: 'Heizraum',
   use: 'Haustechnik',
+  areaCenti: 3_820,
 }
 /** A room that has only a number. */
 const numbered = { id: 'r-numbered', ...onGround, number: 'E.20', name: null, use: null }
@@ -317,6 +318,7 @@ const situation: BuildingSituation = {
   missingReadings: 1,
   openFaults: 3,
   withoutResponsible: 0,
+  outliers: [],
   keyDate: '2026-10-01' as BuildingSituation['keyDate'],
   lastActivities: [
     {
@@ -413,6 +415,41 @@ describe('the Lagebild of a building (#121)', () => {
     await screen.findByRole('list', { name: 'Was an diesem Gebäude zu tun ist' })
 
     expect(screen.queryByText(/Außer Betrieb durch Mangel/)).toBeNull()
+  })
+
+  it('names an outlier at a meter of the building under what is to do, leading to its measuring point (#651)', async () => {
+    signedInOffice('technician', [nord, sued], {
+      [`/overview/buildings/${house.id}`]: {
+        ...situation,
+        outliers: [
+          {
+            assetId: 'as-wz01',
+            mark: 'WZ-01',
+            name: 'Hauptwasserzähler Schulhaus',
+            unit: 'cubic_metres',
+            outlier: {
+              id: 'mo-1',
+              keyDate: '2026-10-01' as BuildingSituation['keyDate'],
+              since: '2026-09-01' as BuildingSituation['keyDate'],
+              days: 30,
+              milli: 132_900,
+              perDayMilli: 4_430,
+              meanPerDayMilli: 1_600,
+              factor: 2,
+              foundOn: '2026-10-05' as BuildingSituation['keyDate'],
+            },
+          },
+        ],
+      },
+    })
+    await mount(`/gebaeude/${house.id}`)
+
+    const link = await screen.findByRole('link', { name: 'WZ-01 Hauptwasserzähler Schulhaus' })
+
+    expect(link.getAttribute('href')).toBe('/zaehler/as-wz01')
+    expect(link.parentElement?.textContent).toBe(
+      'Ausreißer an WZ-01 Hauptwasserzähler Schulhaus: bis zum 01.10.2026 4,43 m³ je Tag, das 2,8-Fache des Üblichen.',
+    )
   })
 
   it('counts what is to do there, each number a link to its list narrowed to the building', async () => {
@@ -660,11 +697,12 @@ describe('the page of a floor', () => {
 
     expect(rowsOf('Räume des Geschosses')).toEqual([
       // E.2 before E.10, although "E.10" sorts first as a text.
-      ['E.2', 'Lager', '', '0'],
-      ['E.10', 'Hausmeister', 'Büro', '1'],
-      ['E.14', 'Heizraum', 'Haustechnik', '3'],
-      ['E.20', '', '', '0'],
-      ['', 'Treppenhaus', '', '0'],
+      ['E.2', 'Lager', '', '', '0'],
+      ['E.10', 'Hausmeister', 'Büro', '', '1'],
+      // Its area, where it has one (#649).
+      ['E.14', 'Heizraum', 'Haustechnik', '38,20 m²', '3'],
+      ['E.20', '', '', '', '0'],
+      ['', 'Treppenhaus', '', '', '0'],
     ])
     expect(screen.getByText('5 Räume')).toBeTruthy()
   })
@@ -711,7 +749,7 @@ describe('the page of a floor', () => {
     ).toEqual([
       'E.2 Lager0 Anlagen',
       'E.10 HausmeisterBüro · 1 Anlage',
-      'E.14 HeizraumHaustechnik · 3 Anlagen',
+      'E.14 HeizraumHaustechnik · 38,20 m² · 3 Anlagen',
       'E.200 Anlagen',
       'Treppenhaus0 Anlagen',
     ])

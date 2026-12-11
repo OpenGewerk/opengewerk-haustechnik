@@ -8,6 +8,7 @@ import {
   answeredFaults,
   dueDeadlines,
   dueTasks,
+  newMeterOutliers,
   receivedFaults,
   rejectedOrders,
   waitingActivities,
@@ -426,6 +427,18 @@ describe('a deadline that reminds', () => {
     await withoutTheNorth('u-tech', async () => {
       expect(await reminded()).toEqual(['u-lead'])
     })
+
+    // An access with limits, as one from before could be, is reminded of nothing (#696).
+    await admin.query(
+      'insert into member_limit_properties (tenant_id, user_id, property_id) values ($1, $2, $3)',
+      [operator, 'u-tech', southern],
+    )
+
+    try {
+      expect(await reminded()).toEqual(['u-lead'])
+    } finally {
+      await admin.query("delete from member_limit_properties where user_id = 'u-tech'")
+    }
   })
 
   it('goes by push to the same person, with the kind and the day', async () => {
@@ -1118,5 +1131,137 @@ describe('a fault that is reported', () => {
     await admin.query("update memberships set blocked_at = now() where user_id = 'u-site'")
 
     expect(await answeredFaults(database, operator, new Date())).toEqual([])
+  })
+})
+
+describe('an outlier at a meter (#651)', () => {
+  let meter = ''
+
+  beforeAll(async () => {
+    const { id: building } = await one<{ id: string }>(
+      `insert into buildings (tenant_id, property_id, area_id, area_from_property_id, name, kinds)
+       values ($1, $2, $3, $2, 'Schulhaus', '{school}') returning id`,
+      [operator, northern, north],
+    )
+
+    meter = (
+      await one<{ id: string }>(
+        `insert into assets (tenant_id, property_id, area_id, building_id, kind, name, mark,
+                             meter_number, meter_unit)
+         values ($1, $2, $3, $4, 'probe.water_meter', 'Hauptwasserzähler', 'WZ-01', '13-882914',
+                 'cubic_metres')
+         returning id`,
+        [operator, northern, north, building],
+      )
+    ).id
+  })
+
+  /** A hint as the pass writes it, found a moment ago unless it says when. */
+  async function anOutlier(keyDate: string, at: string | null = null): Promise<string> {
+    return (
+      await one<{ id: string }>(
+        `insert into meter_outliers (tenant_id, property_id, area_id, asset_id, key_date, since,
+                                     days, milli, per_day_milli, mean_per_day_milli, factor_tenths,
+                                     created_at)
+         values ($1, $2, $3, $4, $5::date, $5::date - 30, 30, 133000, 4433, 1600, 20,
+                 coalesce($6::timestamptz, now()))
+         returning id`,
+        [operator, northern, north, meter, keyDate, at],
+      )
+    ).id
+  }
+
+  // Everybody here has a device that takes push.
+  it('is told to everybody who cares for the meters of its area, once, and not once it is seen', async () => {
+    const found = await anOutlier('2026-10-01')
+    const seen = await anOutlier('2026-09-01')
+    const old = await anOutlier('2026-08-01', '2026-01-01T08:00:00Z')
+
+    await admin.query('update meter_outliers set seen_at = now() where id = $1', [seen])
+
+    const raised = await newMeterOutliers(database, operator, new Date())
+
+    // The Leitung, who sees every area, and the Objektleitung of the north;
+    // not the technician, who reads meters and does not care for them, nor
+    // the south.
+    // One found long ago is not told when push is switched on later.
+    expect(raised.some((each) => each.meterOutlierId === old)).toBe(false)
+    expect(raised.map((each) => `${each.meterOutlierId}:${each.userId}`).sort()).toEqual(
+      [`${found}:u-lead`, `${found}:u-site`].sort(),
+    )
+
+    for (const each of raised) {
+      await notifyPush(database, operator, each, { now: new Date() })
+    }
+
+    expect((await pushed()).filter((each) => each.kind === 'meter_outlier')).toEqual(
+      ['u-lead', 'u-site'].map((user) => ({
+        user,
+        kind: 'meter_outlier',
+        title: 'Ausreißer an einem Zähler',
+        body: 'Eine Messstelle in Ihren Bereichen verbraucht deutlich mehr als üblich.',
+        url: `/zaehler/${meter}`,
+        cause: `meter_outlier:${found}:${user}`,
+      })),
+    )
+    expect(await newMeterOutliers(database, operator, new Date())).toEqual([])
+  })
+
+  it('is told to no access with limits, whatever role it holds besides', async () => {
+    const found = await anOutlier('2026-12-01')
+
+    // An Objektleitung of the north limited to another property, as an access
+    // from before limits were for a Prüfer alone could be.
+    await admin.query(
+      'insert into member_limit_properties (tenant_id, user_id, property_id) values ($1, $2, $3)',
+      [operator, 'u-site', southern],
+    )
+
+    try {
+      expect(
+        (await newMeterOutliers(database, operator, new Date()))
+          .filter((each) => each.meterOutlierId === found)
+          .map((each) => each.userId),
+      ).toEqual(['u-lead'])
+    } finally {
+      await admin.query("delete from member_limit_properties where user_id = 'u-site'")
+    }
+  })
+
+  it('is told to nobody while its measuring point is marked deleted, before the pass takes it back', async () => {
+    const found = await anOutlier('2026-07-01')
+    const raisedFor = async () =>
+      (await newMeterOutliers(database, operator, new Date())).filter(
+        (each) => each.meterOutlierId === found,
+      )
+
+    await admin.query('update assets set deleted_at = now() where id = $1', [meter])
+
+    try {
+      expect(await raisedFor()).toEqual([])
+    } finally {
+      await admin.query('update assets set deleted_at = null where id = $1', [meter])
+    }
+
+    expect((await raisedFor()).length).toBeGreaterThan(0)
+    await admin.query('update meter_outliers set seen_at = now() where id = $1', [found])
+  })
+
+  it('is told to nobody who switched it off, and no more once withdrawn', async () => {
+    const withdrawn = await anOutlier('2026-11-01')
+
+    await switchedOff('u-site', 'meter_outlier')
+    expect(
+      (await newMeterOutliers(database, operator, new Date()))
+        .filter((each) => each.meterOutlierId === withdrawn)
+        .map((each) => each.userId),
+    ).toEqual(['u-lead'])
+
+    await admin.query('update meter_outliers set withdrawn_at = now() where id = $1', [withdrawn])
+    expect(
+      (await newMeterOutliers(database, operator, new Date())).filter(
+        (each) => each.meterOutlierId === withdrawn,
+      ),
+    ).toEqual([])
   })
 })

@@ -3,12 +3,20 @@ import {
   Body,
   Controller,
   Delete,
+  ForbiddenException,
   Get,
   Param,
   Patch,
   Put,
 } from '@nestjs/common'
-import { type Floor, type Room, type RoomId, roomProblems } from '@opengewerk/haustechnik-domain'
+import {
+  type Floor,
+  isAllowed,
+  missingRight,
+  type Room,
+  type RoomId,
+  roomProblems,
+} from '@opengewerk/haustechnik-domain'
 import {
   CurrentIdentity,
   Database,
@@ -34,7 +42,24 @@ import { type Asking, fieldsOf, placeOf, refuse } from './places.js'
 
 const missing = 'Diesen Raum gibt es nicht oder nicht mehr.'
 
-const roomFields = ['number', 'name', 'use'] as const
+const roomFields = ['number', 'name', 'use', 'areaCenti'] as const
+
+/**
+ * The area of a room is kept by whoever keeps the places (#649), on every
+ * way in: a change of it, the taking away of one included, and a new room
+ * that names one. The sync asks the same (`operationRights`).
+ */
+export function refuseAreaUnlessKept(
+  identity: Asking,
+  areaCenti: unknown,
+  creating: boolean,
+): void {
+  const names = areaCenti !== undefined && (!creating || areaCenti !== null)
+
+  if (names && !isAllowed(identity, 'location.write')) {
+    throw new ForbiddenException(missingRight('location.write'))
+  }
+}
 
 /**
  * A room. Completing and correcting what is known about it is "aufnehmen",
@@ -53,7 +78,7 @@ export class RoomsController {
   }
 
   /**
-   * Number, name and use. A room keeps a number or a name: whether it does is
+   * Number, name, use and area (#649). A room keeps a number or a name: whether it does is
    * asked of the room as it will be, the fields of the body over the ones it
    * has.
    */
@@ -67,6 +92,9 @@ export class RoomsController {
     const values = fieldsOf(body, roomFields, roomFields)
 
     requireSomething(values)
+
+    refuseAreaUnlessKept(identity, values.areaCenti, false)
+
     refuse(roomProblems(values))
 
     return this.database.forTenant(identity, async (tx) => {
