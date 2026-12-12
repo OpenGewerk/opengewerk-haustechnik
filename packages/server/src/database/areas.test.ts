@@ -349,6 +349,39 @@ async function placeIn(where: 'north' | 'south'): Promise<void> {
      values ($1, $2, $3, $4, $5, $6, '0.01')`,
     [at.room, tenant, at.floor, at.building, at.property, areaId],
   )
+  // A locking system of the property with a key that locks the room, a copy
+  // of it and the label of the copy (#655).
+  const { rows: systems } = await admin.query<{ id: string }>(
+    `insert into locking_systems (tenant_id, property_id, area_id, name)
+     values ($1, $2, $3, 'Schließanlage') returning id`,
+    [tenant, at.property, areaId],
+  )
+  const { rows: madeKeys } = await admin.query<{ id: string }>(
+    `insert into keys (tenant_id, locking_system_id, property_id, area_id, number, name)
+     values ($1, $2, $3, $4, 'T-03', 'Technikräume') returning id`,
+    [tenant, systems[0]?.id, at.property, areaId],
+  )
+  await admin.query(
+    `insert into key_rooms (tenant_id, key_id, room_id, property_id, area_id)
+     values ($1, $2, $3, $4, $5)`,
+    [tenant, madeKeys[0]?.id, at.room, at.property, areaId],
+  )
+  const { rows: copies } = await admin.query<{ id: string }>(
+    `insert into key_copies (tenant_id, key_id, property_id, area_id, number)
+     values ($1, $2, $3, $4, 1) returning id`,
+    [tenant, madeKeys[0]?.id, at.property, areaId],
+  )
+  await admin.query(
+    `insert into key_copy_labels (tenant_id, copy_id, property_id, area_id, code)
+     values ($1, $2, $3, $4, $5)`,
+    [
+      tenant,
+      copies[0]?.id,
+      at.property,
+      areaId,
+      where === 'north' ? 'KEYN0RTH00000001' : 'KEYS0VTH00000001',
+    ],
+  )
   await admin.query(
     `insert into assets (id, tenant_id, property_id, area_id, building_id, room_id, kind, number, name)
      values ($1, $2, $3, $4, $5, $6, 'probe.elevator', $7, 'Aufzug')`,
@@ -856,7 +889,12 @@ describe('a person with the north', () => {
       'fault_reports',
       'floors',
       'inverters',
+      'key_copies',
+      'key_copy_labels',
+      'key_rooms',
+      'keys',
       'labels',
+      'locking_systems',
       'meter_exchanges',
       'meter_outliers',
       'meter_pauses',
@@ -1117,7 +1155,12 @@ describe('a property moved to another area', () => {
         'fault_reports',
         'floors',
         'inverters',
+        'key_copies',
+        'key_copy_labels',
+        'key_rooms',
+        'keys',
         'labels',
+        'locking_systems',
         'meter_exchanges',
         'meter_outliers',
         'meter_pauses',
@@ -1213,6 +1256,12 @@ describe('a building with an area of its own', () => {
       'evidence_emptyings',
       'evidence_signed_prints',
       'evidence_voidings',
+      // The locking systems of the property, their keys, rooms and copies (#655).
+      'key_copies',
+      'key_copy_labels',
+      'key_rooms',
+      'keys',
+      'locking_systems',
       // The ways into the property itself, with their showings and deliveries (#654).
       'place_access_deliveries',
       'place_access_reveals',

@@ -1,0 +1,923 @@
+import {
+  BadRequestException,
+  Body,
+  ConflictException,
+  Controller,
+  Delete,
+  Get,
+  Header,
+  NotFoundException,
+  Param,
+  Patch,
+  Post,
+  Query,
+  StreamableFile,
+  UnprocessableEntityException,
+} from '@nestjs/common'
+import {
+  byNameIn,
+  byNumberIn,
+  type Key,
+  type KeyCopyEntry,
+  keyCopiesProblem,
+  keyCopyName,
+  type KeyEntry,
+  type KeyId,
+  type KeyPage,
+  keyProblem,
+  type KeyRoomName,
+  type LockingSystem,
+  type LockingSystemEntry,
+  type LockingSystemId,
+  type LockingSystemPage,
+  lockingSystemProblem,
+  type Property,
+  type PropertyId,
+  roomTitle,
+  type RoomId,
+} from '@opengewerk/haustechnik-domain'
+import {
+  CurrentIdentity,
+  Database,
+  isUniqueViolation,
+  isUuid,
+  pick,
+  tableAnswer,
+  tableFormatOf,
+  type TenantTransaction,
+} from '@opengewerk/platform-server'
+import { and, count, eq, inArray, isNull, max } from 'drizzle-orm'
+
+import {
+  keyCopies,
+  keyCopyLabels,
+  keyRooms,
+  keys,
+  lockingSystems,
+  properties,
+  rooms,
+} from '../database/schema/index.js'
+import { dayInGermany } from '../today.js'
+import { RequiresPermission } from './authorization.js'
+import { type Asking, refuseOutsideItsArea } from './places.js'
+
+// The locking systems of the properties (#655, section 4.13 of the concept):
+// one per property, its keys with a number and the rooms each locks, and the
+// copies of a key, each with a number of its own. Read by whoever may read
+// the keys (`key.read`), kept by whoever may keep them (`key.write`, from the
+// Objektleitung on), both in the own areas, which the database decides. Kept
+// in the office only and with a connection; nothing of it goes to a device
+// before #656.
+
+const missingProperty = 'Diese Liegenschaft gibt es nicht oder nicht mehr.'
+const missingSystem = 'Diese Schließanlage gibt es nicht oder nicht mehr.'
+const missingKey = 'Diesen Schlüssel gibt es nicht oder nicht mehr.'
+const missingCopy = 'Dieses Exemplar gibt es nicht oder nicht mehr.'
+const missingRoom = 'Einen der Räume gibt es an der Liegenschaft nicht oder nicht mehr.'
+const numberTaken = 'Diese Nummer trägt schon ein Schlüssel der Schließanlage.'
+const copiesMeanwhile =
+  'Währenddessen hat jemand anderes Exemplare angelegt. Bitte noch einmal versuchen.'
+
+/** Text, a sentence for anything else, null for an empty one where `empty` allows it. */
+function textOf(name: string, value: unknown, empty: 'null' | 'kept'): string | null | undefined {
+  if (value === undefined) {
+    return undefined
+  }
+
+  if (value === null) {
+    return empty === 'null' ? null : ''
+  }
+
+  if (typeof value !== 'string') {
+    throw new BadRequestException(`${name} ist Text.`)
+  }
+
+  const trimmed = value.trim()
+
+  return trimmed === '' && empty === 'null' ? null : trimmed
+}
+
+/** What a form of a locking system sends, checked for its shape. */
+function systemFrom(body: unknown) {
+  const said = pick(body, ['propertyId', 'name', 'description'] as const)
+
+  if (said.propertyId !== undefined && typeof said.propertyId !== 'string') {
+    throw new BadRequestException('propertyId ist die Kennung der Liegenschaft.')
+  }
+
+  return {
+    propertyId: said.propertyId as string | undefined,
+    name: textOf('name', said.name, 'kept'),
+    description: textOf('description', said.description, 'null'),
+  }
+}
+
+/** What a form of a key sends, checked for its shape. */
+function keyFrom(body: unknown) {
+  const said = pick(body, ['number', 'name', 'locksEveryRoom', 'roomIds', 'copies'] as const)
+
+  if (said.locksEveryRoom !== undefined && typeof said.locksEveryRoom !== 'boolean') {
+    throw new BadRequestException('locksEveryRoom ist wahr oder falsch.')
+  }
+
+  if (
+    said.roomIds !== undefined &&
+    (!Array.isArray(said.roomIds) || said.roomIds.some((id) => typeof id !== 'string'))
+  ) {
+    throw new BadRequestException('roomIds ist eine Liste von Kennungen.')
+  }
+
+  if (said.copies !== undefined && typeof said.copies !== 'number') {
+    throw new BadRequestException('copies ist eine Zahl.')
+  }
+
+  return {
+    number: textOf('number', said.number, 'kept'),
+    name: textOf('name', said.name, 'kept'),
+    locksEveryRoom: said.locksEveryRoom as boolean | undefined,
+    roomIds:
+      said.roomIds === undefined ? undefined : [...new Set(said.roomIds as readonly string[])],
+    copies: said.copies as number | undefined,
+  }
+}
+
+/** Says a problem of the rules as the answer of the route. */
+function refuseProblem(problem: string | null): void {
+  if (problem !== null) {
+    throw new UnprocessableEntityException(problem)
+  }
+}
+
+/**
+ * The property, there for the person asking and in their own area, held
+ * until the change is written: a move of the property to another area or its
+ * removal waits for the change, or the change for it. The property is locked
+ * before its locking system, as removing it does (the property, then its
+ * systems by trigger), so the two never wait on each other the other way
+ * round. Asked again under the lock, where the area may have changed.
+ */
+async function heldProperty(tx: TenantTransaction, propertyId: string): Promise<Property> {
+  if (!isUuid(propertyId)) {
+    throw new NotFoundException(missingProperty)
+  }
+
+  const read = () =>
+    tx
+      .select()
+      .from(properties)
+      .where(and(eq(properties.id, propertyId as PropertyId), isNull(properties.deletedAt)))
+
+  const [seen] = await read()
+
+  if (seen === undefined) {
+    throw new NotFoundException(missingProperty)
+  }
+
+  await refuseOutsideItsArea(tx, seen as Property)
+
+  const [held] = await read().for('share')
+
+  if (held === undefined) {
+    throw new NotFoundException(missingProperty)
+  }
+
+  await refuseOutsideItsArea(tx, held as Property)
+
+  return held as Property
+}
+
+/** A locking system that is there for the person asking, or the sentence that it is not. */
+async function systemOf(tx: TenantTransaction, id: string) {
+  if (!isUuid(id)) {
+    throw new NotFoundException(missingSystem)
+  }
+
+  const [system] = await tx
+    .select()
+    .from(lockingSystems)
+    .where(and(eq(lockingSystems.id, id as LockingSystemId), isNull(lockingSystems.deletedAt)))
+
+  if (system === undefined) {
+    throw new NotFoundException(missingSystem)
+  }
+
+  return system
+}
+
+/** The locking system to change, held after its property, which `heldProperty` holds first. */
+async function heldSystem(tx: TenantTransaction, id: string, lock: 'share' | 'no key update') {
+  const seen = await systemOf(tx, id)
+
+  await heldProperty(tx, seen.propertyId)
+
+  const [held] = await tx
+    .select()
+    .from(lockingSystems)
+    .where(and(eq(lockingSystems.id, seen.id), isNull(lockingSystems.deletedAt)))
+    .for(lock)
+
+  if (held === undefined) {
+    throw new NotFoundException(missingSystem)
+  }
+
+  return held
+}
+
+/** A key that is there for the person asking, or the sentence that it is not. */
+async function keyOf(tx: TenantTransaction, id: string) {
+  if (!isUuid(id)) {
+    throw new NotFoundException(missingKey)
+  }
+
+  const [key] = await tx
+    .select()
+    .from(keys)
+    .where(and(eq(keys.id, id as KeyId), isNull(keys.deletedAt)))
+
+  if (key === undefined) {
+    throw new NotFoundException(missingKey)
+  }
+
+  return key
+}
+
+/** The key to change, held after its property and its system, in that order. */
+export async function heldKey(tx: TenantTransaction, id: string) {
+  const seen = await keyOf(tx, id)
+
+  await heldSystem(tx, seen.lockingSystemId, 'share')
+
+  const [held] = await tx
+    .select()
+    .from(keys)
+    .where(and(eq(keys.id, seen.id), isNull(keys.deletedAt)))
+    .for('no key update')
+
+  if (held === undefined) {
+    throw new NotFoundException(missingKey)
+  }
+
+  return held
+}
+
+/**
+ * The rooms a form names, each a room of the property that the person asking
+ * sees, held until the key is written: a room removed meanwhile would
+ * otherwise stand in the list of a key.
+ */
+async function roomsAt(
+  tx: TenantTransaction,
+  propertyId: PropertyId,
+  roomIds: readonly string[],
+): Promise<readonly RoomId[]> {
+  if (roomIds.length === 0) {
+    return []
+  }
+
+  if (roomIds.some((id) => !isUuid(id))) {
+    throw new UnprocessableEntityException(missingRoom)
+  }
+
+  const found = await tx
+    .select({ id: rooms.id })
+    .from(rooms)
+    .where(
+      and(
+        inArray(rooms.id, roomIds as RoomId[]),
+        eq(rooms.propertyId, propertyId),
+        isNull(rooms.deletedAt),
+      ),
+    )
+    .for('share')
+
+  if (found.length !== roomIds.length) {
+    throw new UnprocessableEntityException(missingRoom)
+  }
+
+  return found.map((room) => room.id)
+}
+
+/** The rooms each of these keys locks: those the person sees by name, the others counted. */
+async function roomsOfKeys(
+  tx: TenantTransaction,
+  keyIds: readonly KeyId[],
+): Promise<ReadonlyMap<string, { rooms: KeyRoomName[]; hidden: number }>> {
+  const held = new Map<string, { rooms: KeyRoomName[]; hidden: number }>()
+
+  if (keyIds.length === 0) {
+    return held
+  }
+
+  // The room joined as the person sees it: a room in an area they do not
+  // hold stays out of the join and is only counted (2.8 of the concept).
+  const rows = await tx
+    .select({
+      keyId: keyRooms.keyId,
+      roomId: keyRooms.roomId,
+      number: rooms.number,
+      name: rooms.name,
+    })
+    .from(keyRooms)
+    .leftJoin(rooms, and(eq(rooms.id, keyRooms.roomId), isNull(rooms.deletedAt)))
+    .where(and(inArray(keyRooms.keyId, [...keyIds]), isNull(keyRooms.deletedAt)))
+
+  for (const row of rows) {
+    const entry = held.get(row.keyId) ?? { rooms: [], hidden: 0 }
+
+    if (row.number === null && row.name === null) {
+      entry.hidden += 1
+    } else {
+      entry.rooms.push({ id: row.roomId, name: roomTitle(row) })
+    }
+
+    held.set(row.keyId, entry)
+  }
+
+  for (const entry of held.values()) {
+    entry.rooms.sort((left, right) => byNameIn(left.name, right.name))
+  }
+
+  return held
+}
+
+/** How many copies each of these keys has, lost ones included. */
+async function copiesOfKeys(
+  tx: TenantTransaction,
+  keyIds: readonly KeyId[],
+): Promise<ReadonlyMap<string, number>> {
+  if (keyIds.length === 0) {
+    return new Map()
+  }
+
+  const rows = await tx
+    .select({ keyId: keyCopies.keyId, copies: count() })
+    .from(keyCopies)
+    .where(and(inArray(keyCopies.keyId, [...keyIds]), isNull(keyCopies.deletedAt)))
+    .groupBy(keyCopies.keyId)
+
+  return new Map(rows.map((row) => [row.keyId, row.copies]))
+}
+
+/** The keys of a locking system as its page lists them, by number. */
+async function keysOf(tx: TenantTransaction, systemId: LockingSystemId): Promise<KeyEntry[]> {
+  const found = await tx
+    .select()
+    .from(keys)
+    .where(and(eq(keys.lockingSystemId, systemId), isNull(keys.deletedAt)))
+  const locks = await roomsOfKeys(
+    tx,
+    found.map((key) => key.id),
+  )
+  const copies = await copiesOfKeys(
+    tx,
+    found.map((key) => key.id),
+  )
+
+  return found
+    .map((key) => ({
+      id: key.id,
+      number: key.number,
+      name: key.name,
+      locksEveryRoom: key.locksEveryRoom,
+      rooms: locks.get(key.id)?.rooms ?? [],
+      hiddenRooms: locks.get(key.id)?.hidden ?? 0,
+      copies: copies.get(key.id) ?? 0,
+    }))
+    .sort((left, right) => byNumberIn(left, right))
+}
+
+/** The name of a property for a page, as the person asking may read it. */
+async function propertyName(tx: TenantTransaction, propertyId: PropertyId): Promise<string> {
+  const [property] = await tx
+    .select({ name: properties.name })
+    .from(properties)
+    .where(eq(properties.id, propertyId))
+
+  return property?.name ?? 'Liegenschaft'
+}
+
+/**
+ * Writes the rooms a key locks: marks the rows of the rooms it no longer
+ * locks among those the person asking sees, adds the new ones, and leaves the
+ * rows of rooms in an area they do not hold as they are. A key that locks
+ * every room has no rows at all, the hidden ones included.
+ */
+async function writeRooms(
+  tx: TenantTransaction,
+  identity: Asking,
+  key: { id: KeyId; propertyId: PropertyId; areaId: Key['areaId'] },
+  locksEveryRoom: boolean,
+  wanted: readonly RoomId[],
+): Promise<void> {
+  const held = await tx
+    .select({ id: keyRooms.id, roomId: keyRooms.roomId, seen: rooms.id })
+    .from(keyRooms)
+    .leftJoin(rooms, and(eq(rooms.id, keyRooms.roomId), isNull(rooms.deletedAt)))
+    .where(and(eq(keyRooms.keyId, key.id), isNull(keyRooms.deletedAt)))
+  const gone = held.filter(
+    (row) => locksEveryRoom || (row.seen !== null && !wanted.includes(row.roomId)),
+  )
+
+  if (gone.length > 0) {
+    await tx
+      .update(keyRooms)
+      .set({ deletedAt: new Date() })
+      .where(
+        inArray(
+          keyRooms.id,
+          gone.map((row) => row.id),
+        ),
+      )
+  }
+
+  const there = new Set(held.map((row) => row.roomId))
+  const added = locksEveryRoom ? [] : wanted.filter((roomId) => !there.has(roomId))
+
+  if (added.length > 0) {
+    await tx.insert(keyRooms).values(
+      added.map((roomId) => ({
+        tenantId: identity.tenantId,
+        keyId: key.id,
+        roomId,
+        propertyId: key.propertyId,
+        areaId: key.areaId,
+      })),
+    )
+  }
+}
+
+/** Makes this many copies of a key, numbered after the highest it ever had. */
+async function makeCopies(
+  tx: TenantTransaction,
+  identity: Asking,
+  key: { id: KeyId; propertyId: PropertyId; areaId: Key['areaId'] },
+  wanted: number,
+): Promise<void> {
+  // Numbers are never taken twice: a removed copy keeps its number.
+  const [highest] = await tx
+    .select({ number: max(keyCopies.number) })
+    .from(keyCopies)
+    .where(eq(keyCopies.keyId, key.id))
+  const [live] = await tx
+    .select({ held: count() })
+    .from(keyCopies)
+    .where(and(eq(keyCopies.keyId, key.id), isNull(keyCopies.deletedAt)))
+  const after = highest?.number ?? 0
+
+  refuseProblem(keyCopiesProblem(wanted, live?.held ?? 0))
+  refuseProblem(
+    after + wanted > 999 ? 'Die Nummern der Exemplare dieses Schlüssels sind aufgebraucht.' : null,
+  )
+
+  await tx.insert(keyCopies).values(
+    Array.from({ length: wanted }, (_, index) => ({
+      tenantId: identity.tenantId,
+      keyId: key.id,
+      propertyId: key.propertyId,
+      areaId: key.areaId,
+      number: after + index + 1,
+    })),
+  )
+}
+
+/** A unique number or copy number taken meanwhile, said as a sentence. */
+function sayTaken(error: unknown): never {
+  if (isUniqueViolation(error, 'keys_number_once')) {
+    throw new ConflictException(numberTaken)
+  }
+
+  if (isUniqueViolation(error, 'key_copies_number_once')) {
+    throw new ConflictException(copiesMeanwhile)
+  }
+
+  throw error
+}
+
+/**
+ * The locking systems (#655): the list of those in the own areas, making one
+ * at a property, and the page of one with its keys. The plan of a system as
+ * a matrix, keys against rooms, is the table to hand out (decided on
+ * 11.12.2026), not a screen of its own.
+ */
+@Controller('locking-systems')
+export class LockingSystemsController {
+  constructor(private readonly database: Database) {}
+
+  @Get()
+  @RequiresPermission('key.read')
+  list(@CurrentIdentity() identity: Asking): Promise<LockingSystemEntry[]> {
+    return this.database.forTenant(identity, async (tx) => {
+      const systems = await tx
+        .select({ system: lockingSystems, property: properties.name })
+        .from(lockingSystems)
+        .innerJoin(properties, eq(properties.id, lockingSystems.propertyId))
+        .where(isNull(lockingSystems.deletedAt))
+      const keyCounts = await tx
+        .select({ systemId: keys.lockingSystemId, keys: count() })
+        .from(keys)
+        .where(isNull(keys.deletedAt))
+        .groupBy(keys.lockingSystemId)
+      const copyCounts = await tx
+        .select({ systemId: keys.lockingSystemId, copies: count() })
+        .from(keyCopies)
+        .innerJoin(keys, eq(keys.id, keyCopies.keyId))
+        .where(and(isNull(keyCopies.deletedAt), isNull(keys.deletedAt)))
+        .groupBy(keys.lockingSystemId)
+      const keysOfSystem = new Map(keyCounts.map((row) => [row.systemId, row.keys]))
+      const copiesOfSystem = new Map(copyCounts.map((row) => [row.systemId, row.copies]))
+
+      return systems
+        .map(({ system, property }) => ({
+          id: system.id,
+          propertyId: system.propertyId,
+          property,
+          name: system.name,
+          description: system.description,
+          keys: keysOfSystem.get(system.id) ?? 0,
+          copies: copiesOfSystem.get(system.id) ?? 0,
+        }))
+        .sort(
+          (left, right) =>
+            byNameIn(left.property, right.property) || byNameIn(left.name, right.name),
+        )
+    })
+  }
+
+  @Post()
+  @RequiresPermission('key.write')
+  create(@CurrentIdentity() identity: Asking, @Body() body: unknown): Promise<LockingSystem> {
+    const said = systemFrom(body)
+
+    if (said.propertyId === undefined) {
+      throw new BadRequestException('propertyId ist die Kennung der Liegenschaft.')
+    }
+
+    const values = { name: said.name ?? '', description: said.description ?? null }
+
+    refuseProblem(lockingSystemProblem(values))
+
+    return this.database.forTenant(identity, async (tx) => {
+      const property = await heldProperty(tx, said.propertyId as string)
+      const [created] = await tx
+        .insert(lockingSystems)
+        .values({
+          tenantId: identity.tenantId,
+          propertyId: property.id,
+          areaId: property.areaId,
+          ...values,
+        })
+        .returning()
+
+      return created as LockingSystem
+    })
+  }
+
+  @Get(':id')
+  @RequiresPermission('key.read')
+  page(@CurrentIdentity() identity: Asking, @Param('id') id: string): Promise<LockingSystemPage> {
+    return this.database.forTenant(identity, async (tx) => {
+      const system = await systemOf(tx, id)
+
+      return {
+        system: system as LockingSystem,
+        property: await propertyName(tx, system.propertyId),
+        keys: await keysOf(tx, system.id),
+      }
+    })
+  }
+
+  /** The plan of the system as a table, keys against rooms, `?format=xlsx` or `csv`. */
+  @Get(':id/table')
+  @RequiresPermission('key.read')
+  @Header('Cache-Control', 'no-store')
+  table(
+    @CurrentIdentity() identity: Asking,
+    @Param('id') id: string,
+    @Query() query: Record<string, unknown>,
+  ): Promise<StreamableFile> {
+    const format = tableFormatOf(query)
+    const today = dayInGermany()
+
+    return this.database.forTenant(identity, async (tx) => {
+      const system = await systemOf(tx, id)
+      const listed = await keysOf(tx, system.id)
+      const seen = new Map<string, string>()
+
+      for (const key of listed) {
+        for (const room of key.rooms) {
+          seen.set(room.id, room.name)
+        }
+      }
+
+      const columns = [...seen.entries()].sort((left, right) => byNameIn(left[1], right[1]))
+
+      return tableAnswer(
+        {
+          name: system.name,
+          columns: [
+            'Nummer',
+            'Bezeichnung',
+            'Exemplare',
+            'Alle Räume',
+            ...columns.map(([, name]) => name),
+            'Räume in anderen Bereichen',
+          ],
+          rows: listed.map((key) => [
+            key.number,
+            key.name,
+            key.copies,
+            key.locksEveryRoom ? 'ja' : '',
+            ...columns.map(([roomId]) =>
+              key.locksEveryRoom || key.rooms.some((room) => room.id === roomId) ? 'x' : '',
+            ),
+            key.hiddenRooms,
+          ]),
+        },
+        format,
+        today,
+      )
+    })
+  }
+
+  @Patch(':id')
+  @RequiresPermission('key.write')
+  update(
+    @CurrentIdentity() identity: Asking,
+    @Param('id') id: string,
+    @Body() body: unknown,
+  ): Promise<LockingSystem> {
+    const said = systemFrom(body)
+
+    if (said.propertyId !== undefined) {
+      throw new UnprocessableEntityException(
+        'Eine Schließanlage bleibt an ihrer Liegenschaft. Legen Sie an der anderen eine neue an.',
+      )
+    }
+
+    return this.database.forTenant(identity, async (tx) => {
+      const system = await heldSystem(tx, id, 'no key update')
+      const values = {
+        name: said.name ?? system.name,
+        description: said.description === undefined ? system.description : said.description,
+      }
+
+      refuseProblem(lockingSystemProblem(values))
+
+      const [updated] = await tx
+        .update(lockingSystems)
+        .set(values)
+        .where(eq(lockingSystems.id, system.id))
+        .returning()
+
+      return updated as LockingSystem
+    })
+  }
+
+  /** Marked as removed, and with it, by the database, its keys, their rooms and copies. */
+  @Delete(':id')
+  @RequiresPermission('key.write')
+  remove(@CurrentIdentity() identity: Asking, @Param('id') id: string) {
+    return this.database.forTenant(identity, async (tx) => {
+      const system = await heldSystem(tx, id, 'no key update')
+
+      await tx
+        .update(lockingSystems)
+        .set({ deletedAt: new Date() })
+        .where(eq(lockingSystems.id, system.id))
+
+      return { removed: system.id }
+    })
+  }
+
+  /** A new key of the system, with the rooms it locks and its first copies. */
+  @Post(':id/keys')
+  @RequiresPermission('key.write')
+  async createKey(
+    @CurrentIdentity() identity: Asking,
+    @Param('id') id: string,
+    @Body() body: unknown,
+  ): Promise<Key> {
+    const said = keyFrom(body)
+    const values = {
+      number: said.number ?? '',
+      name: said.name ?? '',
+      locksEveryRoom: said.locksEveryRoom ?? false,
+      roomIds: said.roomIds ?? [],
+    }
+
+    refuseProblem(keyProblem(values))
+    refuseProblem(keyCopiesProblem(said.copies ?? 1, 0))
+
+    try {
+      return await this.database.forTenant(identity, async (tx) => {
+        const system = await heldSystem(tx, id, 'share')
+        const locked = await roomsAt(tx, system.propertyId, values.roomIds)
+        const [created] = await tx
+          .insert(keys)
+          .values({
+            tenantId: identity.tenantId,
+            lockingSystemId: system.id,
+            propertyId: system.propertyId,
+            areaId: system.areaId,
+            number: values.number,
+            name: values.name,
+            locksEveryRoom: values.locksEveryRoom,
+          })
+          .returning()
+        const key = created as Key
+
+        await writeRooms(tx, identity, key, key.locksEveryRoom, locked)
+        await makeCopies(tx, identity, key, said.copies ?? 1)
+
+        return key
+      })
+    } catch (error) {
+      sayTaken(error)
+    }
+  }
+}
+
+/**
+ * A key of a locking system (#655): its page with the rooms it locks and its
+ * copies, changing and removing it, and making further copies. A copy that
+ * is lost stays, with its state (#656); removing one is for a copy made in
+ * error.
+ */
+@Controller('keys')
+export class KeysController {
+  constructor(private readonly database: Database) {}
+
+  @Get(':id')
+  @RequiresPermission('key.read')
+  page(@CurrentIdentity() identity: Asking, @Param('id') id: string): Promise<KeyPage> {
+    return this.database.forTenant(identity, async (tx) => {
+      const key = await keyOf(tx, id)
+      const system = await systemOf(tx, key.lockingSystemId)
+      const locks = (await roomsOfKeys(tx, [key.id])).get(key.id)
+      const copies = await tx
+        .select()
+        .from(keyCopies)
+        .where(and(eq(keyCopies.keyId, key.id), isNull(keyCopies.deletedAt)))
+      const labelled =
+        copies.length === 0
+          ? []
+          : await tx
+              .select({ copyId: keyCopyLabels.copyId })
+              .from(keyCopyLabels)
+              .where(
+                and(
+                  inArray(
+                    keyCopyLabels.copyId,
+                    copies.map((copy) => copy.id),
+                  ),
+                  isNull(keyCopyLabels.blockedAt),
+                  isNull(keyCopyLabels.deletedAt),
+                ),
+              )
+      const withLabel = new Set(labelled.map((row) => row.copyId))
+
+      return {
+        key: key as Key,
+        system: { id: system.id, name: system.name },
+        property: await propertyName(tx, key.propertyId),
+        rooms: locks?.rooms ?? [],
+        hiddenRooms: locks?.hidden ?? 0,
+        copies: copies
+          .sort((left, right) => left.number - right.number)
+          .map((copy): KeyCopyEntry => ({
+            id: copy.id,
+            number: copy.number,
+            name: keyCopyName(key.number, copy.number),
+            lostAt: copy.lostAt === null ? null : copy.lostAt.toISOString(),
+            lostReason: copy.lostReason,
+            labelled: withLabel.has(copy.id),
+          })),
+      }
+    })
+  }
+
+  @Patch(':id')
+  @RequiresPermission('key.write')
+  async update(
+    @CurrentIdentity() identity: Asking,
+    @Param('id') id: string,
+    @Body() body: unknown,
+  ): Promise<Key> {
+    const said = keyFrom(body)
+
+    if (said.copies !== undefined) {
+      throw new UnprocessableEntityException(
+        'Weitere Exemplare entstehen an der Seite des Schlüssels, nicht beim Ändern.',
+      )
+    }
+
+    try {
+      return await this.database.forTenant(identity, async (tx) => {
+        const key = await heldKey(tx, id)
+        const values = {
+          number: said.number ?? key.number,
+          name: said.name ?? key.name,
+          locksEveryRoom: said.locksEveryRoom ?? key.locksEveryRoom,
+          roomIds: said.roomIds ?? [],
+        }
+
+        refuseProblem(keyProblem(values))
+
+        const [updated] = await tx
+          .update(keys)
+          .set({ number: values.number, name: values.name, locksEveryRoom: values.locksEveryRoom })
+          .where(eq(keys.id, key.id))
+          .returning()
+
+        // The rooms are written when the form names them, or when the key
+        // now locks every room, which leaves no row of a room.
+        if (said.roomIds !== undefined || values.locksEveryRoom) {
+          const locked = await roomsAt(tx, key.propertyId, values.roomIds)
+
+          await writeRooms(tx, identity, key, values.locksEveryRoom, locked)
+        }
+
+        return updated as Key
+      })
+    } catch (error) {
+      sayTaken(error)
+    }
+  }
+
+  /** Marked as removed, and with it, by the database, its rooms, copies and their labels. */
+  @Delete(':id')
+  @RequiresPermission('key.write')
+  remove(@CurrentIdentity() identity: Asking, @Param('id') id: string) {
+    return this.database.forTenant(identity, async (tx) => {
+      const key = await heldKey(tx, id)
+
+      await tx.update(keys).set({ deletedAt: new Date() }).where(eq(keys.id, key.id))
+
+      return { removed: key.id }
+    })
+  }
+
+  /** Further copies of the key, numbered after the highest it ever had. */
+  @Post(':id/copies')
+  @RequiresPermission('key.write')
+  async createCopies(
+    @CurrentIdentity() identity: Asking,
+    @Param('id') id: string,
+    @Body() body: unknown,
+  ): Promise<{ readonly made: number }> {
+    const { count: wanted } = pick(body, ['count'] as const)
+
+    if (typeof wanted !== 'number') {
+      throw new BadRequestException('count ist die Zahl der Exemplare.')
+    }
+
+    refuseProblem(keyCopiesProblem(wanted, 0))
+
+    try {
+      return await this.database.forTenant(identity, async (tx) => {
+        const key = await heldKey(tx, id)
+
+        await makeCopies(tx, identity, key, wanted)
+
+        return { made: wanted }
+      })
+    } catch (error) {
+      sayTaken(error)
+    }
+  }
+
+  /** A copy made in error, marked as removed with its label; its number is not taken again. */
+  @Delete(':id/copies/:copyId')
+  @RequiresPermission('key.write')
+  removeCopy(
+    @CurrentIdentity() identity: Asking,
+    @Param('id') id: string,
+    @Param('copyId') copyId: string,
+  ) {
+    return this.database.forTenant(identity, async (tx) => {
+      const key = await heldKey(tx, id)
+
+      if (!isUuid(copyId)) {
+        throw new NotFoundException(missingCopy)
+      }
+
+      const removed = await tx
+        .update(keyCopies)
+        .set({ deletedAt: new Date() })
+        .where(
+          and(
+            eq(keyCopies.id, copyId as KeyCopyEntry['id']),
+            eq(keyCopies.keyId, key.id),
+            isNull(keyCopies.deletedAt),
+          ),
+        )
+        .returning({ id: keyCopies.id })
+
+      if (removed.length === 0) {
+        throw new NotFoundException(missingCopy)
+      }
+
+      return { removed: copyId }
+    })
+  }
+}

@@ -26,6 +26,8 @@ import {
   type Catalogue,
   type FreeLabels,
   type FreePrint,
+  type KeyCopyId,
+  keyCopyName,
   isLabelCode,
   labelBatchMost,
   labelCountMax,
@@ -65,6 +67,8 @@ import {
   assets,
   buildings,
   floors,
+  keyCopies,
+  keyCopyLabels,
   labelCodeIndex,
   labels,
   oneValidLabelIndexes,
@@ -79,6 +83,7 @@ import { assetFaces, blankFace, keeperOf, roomFaces } from '../labels/faces.js'
 import { dayInGermany } from '../today.js'
 import { assetRegister, registerQuestion } from './asset-register.js'
 import { RequiresPermission } from './authorization.js'
+import { heldKey } from './keys.controller.js'
 import { type Asking, placeOf } from './places.js'
 import { renderFailed } from './prints.controller.js'
 
@@ -1085,3 +1090,206 @@ export class FreeLabelsController {
 const freeLabelGone =
   'Dieses Etikett ist nicht mehr frei: es hängt an einer Anlage oder einem Raum, ist gesperrt oder gehört zu einer anderen Liegenschaft.'
 const freePrintGone = 'Von diesem Druck ist hier kein Etikett mehr frei.'
+
+const keyLabelCodeIndex = 'key_copy_labels_code_once'
+
+/**
+ * The labels on the copies of a key (#655, the board "Ein Schlüssel mit
+ * seinen Exemplaren"): one for each copy that is not lost, the one it has or
+ * a new one, so that a copy is found on site by a scan (#656). What stands on
+ * one: the property, the name of the key and the name of the copy, "T-03/2".
+ * Made and blocked by whoever keeps the keys, within the own areas.
+ */
+@Controller('keys/:keyId/labels')
+export class KeyLabelsController extends LabelPrinting {
+  constructor(
+    database: Database,
+    @Inject(RENDERER) render: Renderer,
+    @Inject(TRUSTED_ORIGINS) origins: readonly string[],
+  ) {
+    super(database, render, origins)
+  }
+
+  /** Without `copyIds`, every copy of the key that is not lost; with them, these. */
+  @Post('print')
+  @HttpCode(200)
+  @RequiresPermission('key.write')
+  async print(
+    @CurrentIdentity() identity: Asking,
+    @Param('keyId') keyId: string,
+    @Body() body: unknown,
+    @Res({ passthrough: true }) response: Response,
+  ): Promise<StreamableFile> {
+    const said = saidIn(body)
+    const format = formatOf(said['format'])
+    const start = whole(said['start'], 1)
+    const chosen = said['copyIds']
+
+    if (
+      chosen !== undefined &&
+      (!Array.isArray(chosen) || chosen.some((id) => typeof id !== 'string' || !isUuid(id)))
+    ) {
+      throw new BadRequestException('copyIds ist eine Liste von Kennungen der Exemplare.')
+    }
+
+    this.origin()
+
+    const { title, faces } = await this.makingOnCopies((draw) =>
+      this.database.forTenant(identity, async (tx) => {
+        const key = await heldKey(tx, keyId)
+        const [property] = await tx
+          .select({ name: properties.name })
+          .from(properties)
+          .where(eq(properties.id, key.propertyId))
+        const copies = (
+          await tx
+            .select()
+            .from(keyCopies)
+            .where(
+              and(
+                eq(keyCopies.keyId, key.id),
+                isNull(keyCopies.deletedAt),
+                isNull(keyCopies.lostAt),
+                chosen === undefined
+                  ? undefined
+                  : inArray(keyCopies.id, chosen as readonly KeyCopyId[] as KeyCopyId[]),
+              ),
+            )
+            .for('share')
+        ).sort((left, right) => left.number - right.number)
+
+        if (chosen !== undefined && copies.length !== new Set(chosen as string[]).size) {
+          throw new UnprocessableEntityException(
+            'Eines der Exemplare gibt es an diesem Schlüssel nicht, oder es ist verloren.',
+          )
+        }
+
+        if (copies.length === 0) {
+          throw new UnprocessableEntityException(
+            'Dieser Schlüssel hat kein Exemplar, das ein Etikett bekommen kann.',
+          )
+        }
+
+        this.checked(format, copies.length, start, labelBatchMost)
+
+        const held = await tx
+          .select({ copyId: keyCopyLabels.copyId, code: keyCopyLabels.code })
+          .from(keyCopyLabels)
+          .where(
+            and(
+              inArray(
+                keyCopyLabels.copyId,
+                copies.map((copy) => copy.id),
+              ),
+              isNull(keyCopyLabels.blockedAt),
+              isNull(keyCopyLabels.deletedAt),
+            ),
+          )
+        const codes = new Map(held.map((row) => [row.copyId, row.code]))
+
+        for (const copy of copies) {
+          if (!codes.has(copy.id)) {
+            const code = draw()
+
+            await tx.insert(keyCopyLabels).values({
+              tenantId: identity.tenantId,
+              copyId: copy.id,
+              propertyId: copy.propertyId,
+              areaId: copy.areaId,
+              code,
+            })
+            codes.set(copy.id, code)
+          }
+        }
+
+        return {
+          title: `Etiketten ${key.number} ${key.name}`,
+          faces: copies.map(
+            (copy) =>
+              ({
+                keeper: property?.name ?? '',
+                name: key.name,
+                place: keyCopyName(key.number, copy.number),
+                code: codes.get(copy.id),
+              }) as LabelFace,
+          ),
+        }
+      }),
+    )
+
+    return this.pdf(response, faces, format, start, title)
+  }
+
+  /**
+   * The valid label of a copy, blocked for good: it opens nothing any more and
+   * is not printed again; the next print makes a new one. A copy without a
+   * valid label answers that it has none.
+   */
+  @Post(':copyId/block')
+  @HttpCode(200)
+  @RequiresPermission('key.write')
+  blockLabel(
+    @CurrentIdentity() identity: Asking,
+    @Param('keyId') keyId: string,
+    @Param('copyId') copyId: string,
+  ): Promise<{ readonly blocked: number }> {
+    return this.database.forTenant(identity, async (tx) => {
+      const key = await heldKey(tx, keyId)
+
+      if (!isUuid(copyId)) {
+        throw new NotFoundException(missingLabel)
+      }
+
+      const [copy] = await tx
+        .select({ id: keyCopies.id })
+        .from(keyCopies)
+        .where(
+          and(
+            eq(keyCopies.id, copyId as KeyCopyId),
+            eq(keyCopies.keyId, key.id),
+            isNull(keyCopies.deletedAt),
+          ),
+        )
+        .for('share')
+
+      if (copy === undefined) {
+        throw new NotFoundException('Dieses Exemplar gibt es nicht oder nicht mehr.')
+      }
+
+      const blocked = await tx
+        .update(keyCopyLabels)
+        .set({ blockedAt: new Date() })
+        .where(
+          and(
+            eq(keyCopyLabels.copyId, copy.id),
+            isNull(keyCopyLabels.blockedAt),
+            isNull(keyCopyLabels.deletedAt),
+          ),
+        )
+        .returning({ id: keyCopyLabels.id })
+
+      if (blocked.length === 0) {
+        throw new NotFoundException(missingLabel)
+      }
+
+      return { blocked: blocked.length }
+    })
+  }
+
+  /** As `making`, for the labels of the copies and their own index. */
+  private async makingOnCopies<Written>(write: (draw: () => string) => Promise<Written>) {
+    try {
+      return await withLabelCode(keyLabelCodeIndex, write)
+    } catch (error) {
+      if (isUniqueViolation(error, 'key_copy_labels_one_valid_per_copy')) {
+        throw new ConflictException(madeMeanwhile)
+      }
+
+      if (error instanceof LabelCodeUnavailableError) {
+        throw new ServiceUnavailableException(error.message)
+      }
+
+      throw error
+    }
+  }
+}

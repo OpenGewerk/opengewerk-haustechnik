@@ -227,6 +227,18 @@ export const rights = [
    */
   'code.write',
   /**
+   * The locking systems of the properties (#655, section 4.13 of the concept):
+   * their keys with a number and what each locks, and the copies of a key with
+   * their state. In the own areas.
+   */
+  'key.read',
+  /**
+   * Keeping the locking systems: making one, its keys and their copies,
+   * changing and removing them, and printing the labels of the copies
+   * (decided on 11.12.2026: from the Objektleitung).
+   */
+  'key.write',
+  /**
    * The contractors of the tenant (#328, section 4.11 of the concept): their
    * address, contacts and services, their people to talk to and their papers
    * with their files. Not their name: that stands at every duty, activity and
@@ -369,6 +381,8 @@ export const rightLabel: Readonly<Record<Right, string>> = {
   'store.write': 'Lager führen',
   'code.reveal': 'Codes ansehen und aufdecken',
   'code.write': 'Codes pflegen',
+  'key.read': 'Schließanlagen und Schlüssel ansehen',
+  'key.write': 'Schließanlagen und Schlüssel pflegen',
   'contractor.read': 'Fremdfirmen ansehen',
   'contractor.write': 'Fremdfirmen pflegen',
   'contract.read': 'Verträge ansehen',
@@ -505,6 +519,9 @@ const siteManagement: readonly Right[] = [
   'store.write',
   // The ways into the places of the own areas and their codes (#654).
   'code.write',
+  // The locking systems of the own areas, their keys and copies (#655).
+  'key.read',
+  'key.write',
   // The contracts with the firms, read in the own areas (#329).
   'contract.read',
   // Who may carry out what, to assign an activity with the note (#337).

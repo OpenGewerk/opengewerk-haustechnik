@@ -268,6 +268,15 @@ const ContractorScreen = lazyRouteComponent(
   () => import('./screens/contractors.js'),
   'ContractorScreen',
 )
+const LockingSystemListScreen = lazyRouteComponent(
+  () => import('./screens/keys.js'),
+  'LockingSystemListScreen',
+)
+const LockingSystemScreen = lazyRouteComponent(
+  () => import('./screens/keys.js'),
+  'LockingSystemScreen',
+)
+const KeyScreen = lazyRouteComponent(() => import('./screens/keys.js'), 'KeyScreen')
 const StaffScreen = lazyRouteComponent(() => import('./screens/staff.js'), 'StaffScreen')
 const RolesScreen = lazyRouteComponent(() => import('./screens/roles.js'), 'RolesScreen')
 const RoleScreen = lazyRouteComponent(() => import('./screens/roles.js'), 'RoleScreen')
@@ -810,6 +819,22 @@ export function officeRoutes() {
       getParentRoute: () => office,
       path: '/lager/$storeId/artikel/$articleId',
       component: StoreArticleScreen,
+    }),
+    // The locking systems (#655): the list, one system and one key.
+    createRoute({
+      getParentRoute: () => office,
+      path: '/schluessel',
+      component: LockingSystemListScreen,
+    }),
+    createRoute({
+      getParentRoute: () => office,
+      path: '/schluessel/anlagen/$systemId',
+      component: LockingSystemScreen,
+    }),
+    createRoute({
+      getParentRoute: () => office,
+      path: '/schluessel/$keyId',
+      component: KeyScreen,
     }),
     // The contractors of the operator (#328): the list and one firm.
     createRoute({

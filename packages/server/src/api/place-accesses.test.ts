@@ -925,7 +925,8 @@ describe('the trace of a code (#654)', () => {
         tx.execute(sql`delete from place_access_deliveries where access_id = ${access.id}`),
       )
 
-    await expect(deleting()).rejects.toThrow()
+    // Refused by the lock that keeps the delivery of a code that holds (#700).
+    await expect(deleting()).rejects.toMatchObject({ cause: { code: 'HT021' } })
 
     // Once the code is replaced, the delivery of the old one may go.
     await http()

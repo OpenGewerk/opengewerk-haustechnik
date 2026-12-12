@@ -30,7 +30,7 @@ guarded_route=/staff
 # The tables counted before the backup and after the restore. The area and
 # the place of the account in it come with the account: a Betreiber gets its
 # first area with its first membership.
-counted_tables='auth_users memberships tenant_roles account_corrections password_resets second_factor_changes account_mail_server_changes update_notices areas member_areas invitations invitation_area_choices invitation_areas properties buildings contacts place_accesses place_access_deliveries place_access_reveals building_closures assets files file_uploads mail_settings deadline_settings deadline_runs duties duty_dismissals evidence deadlines activities activity_duties activity_answers work_orders work_order_participants work_order_notes defects fault_categories fault_reports fault_report_settings fault_report_contacts meter_points meter_readings meter_exchanges meter_pauses meter_outliers meter_settings distribution_boards board_sections circuits equipment inverters pv_strings pv_modules work_order_settings activity_signatures work_order_decisions service_reports service_report_records briefings work_permits articles suppliers stores store_articles stock_movements work_order_materials store_labels contractors contracts contract_items qualification_kinds qualifications member_limit_properties member_limit_asset_kinds invitation_limit_properties invitation_limit_asset_kinds auditor_reads evidence_voidings evidence_emptyings evidence_retention_settings activity_emptyings defect_emptyings record_retention_settings retention_removals place_moves membership_settings membership_removals processing_descriptions privacy_documents processing_record_settings processing_record_activities audit_redactions round_records prints attachments attachment_versions labels imports import_records own_asset_kinds own_asset_fields asset_kind_names defect_class_terms round_templates round_template_versions round_plans tasks mail_outbox push_subscriptions push_opt_outs push_outbox'
+counted_tables='auth_users memberships tenant_roles account_corrections password_resets second_factor_changes account_mail_server_changes update_notices areas member_areas invitations invitation_area_choices invitation_areas properties buildings contacts place_accesses place_access_deliveries place_access_reveals locking_systems keys key_copies key_copy_labels building_closures assets files file_uploads mail_settings deadline_settings deadline_runs duties duty_dismissals evidence deadlines activities activity_duties activity_answers work_orders work_order_participants work_order_notes defects fault_categories fault_reports fault_report_settings fault_report_contacts meter_points meter_readings meter_exchanges meter_pauses meter_outliers meter_settings distribution_boards board_sections circuits equipment inverters pv_strings pv_modules work_order_settings activity_signatures work_order_decisions service_reports service_report_records briefings work_permits articles suppliers stores store_articles stock_movements work_order_materials store_labels contractors contracts contract_items qualification_kinds qualifications member_limit_properties member_limit_asset_kinds invitation_limit_properties invitation_limit_asset_kinds auditor_reads evidence_voidings evidence_emptyings evidence_retention_settings activity_emptyings defect_emptyings record_retention_settings retention_removals place_moves membership_settings membership_removals processing_descriptions privacy_documents processing_record_settings processing_record_activities audit_redactions round_records prints attachments attachment_versions labels imports import_records own_asset_kinds own_asset_fields asset_kind_names defect_class_terms round_templates round_template_versions round_plans tasks mail_outbox push_subscriptions push_opt_outs push_outbox'
 
 # The migrations, and how many of them make the older state an update starts
 # from: the first, without the sequence for work orders that the second brings.
@@ -162,6 +162,21 @@ records_for_backup() {
     insert into place_access_reveals (tenant_id, access_id, property_id, area_id, user_id, revealed_at, value_set_at)
     select tenant_id, access_id, property_id, area_id, user_id, now(), value_set_at
       from place_access_deliveries where tenant_id = '$first_tenant';"
+  # A locking system of the property (opengewerk-haustechnik#655), with a key,
+  # a copy of it and the label of the copy.
+  sql "
+    insert into locking_systems (tenant_id, property_id, area_id, name)
+    select tenant_id, id, area_id, 'Schließanlage Probe'
+      from properties where tenant_id = '$first_tenant';
+    insert into keys (tenant_id, locking_system_id, property_id, area_id, number, name)
+    select tenant_id, id, property_id, area_id, 'T-01', 'Technik'
+      from locking_systems where tenant_id = '$first_tenant';
+    insert into key_copies (tenant_id, key_id, property_id, area_id, number)
+    select tenant_id, id, property_id, area_id, 1
+      from keys where tenant_id = '$first_tenant';
+    insert into key_copy_labels (tenant_id, copy_id, property_id, area_id, code)
+    select tenant_id, id, property_id, area_id, 'PR0BE0000000KEY1'
+      from key_copies where tenant_id = '$first_tenant';"
   # A time the building is closed (opengewerk-haustechnik#86), on the property
   # and in the area of it.
   sql "

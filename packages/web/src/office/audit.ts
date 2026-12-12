@@ -10,6 +10,7 @@ import { boardLanding } from '../app/structure-places.js'
 import { activityPlaces } from './activity-addresses.js'
 import { contractPlaces } from './contract-addresses.js'
 import { contractorPlaces } from './contractor-addresses.js'
+import { keyPlaces } from './key-addresses.js'
 import { defectPlaces } from './defect-addresses.js'
 import { documentPlaces } from './document-addresses.js'
 import { faultPlaces } from './fault-addresses.js'
@@ -48,6 +49,9 @@ const screens: Readonly<Record<string, (id: string) => string>> = {
   round_plans: planPlaces.plan,
   contractors: contractorPlaces.contractor,
   contracts: contractPlaces.contract,
+  // A locking system and a key, each at its page (#655).
+  locking_systems: keyPlaces.system,
+  keys: keyPlaces.key,
   fault_reports: faultPlaces.report,
   // An import is one entry of the log, and its page lists what it made (#174).
   imports: importPage,
@@ -72,6 +76,8 @@ const links: Words = {
   round_plans: 'Zum Plan',
   contractors: 'Zur Fremdfirma',
   contracts: 'Zum Vertrag',
+  locking_systems: 'Zur Schließanlage',
+  keys: 'Zum Schlüssel',
   fault_reports: 'Zur Störmeldung',
   imports: 'Zum Import',
   own_asset_kinds: 'Zu den eigenen Anlagenarten',
