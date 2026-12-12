@@ -174,7 +174,9 @@ export function PlaceAccessesCard({
         )
       }
     } catch (error) {
-      setTrouble(saysWhy(error) ? error.message : placeAccessWords.offline)
+      if (asking === asked.current) {
+        setTrouble(saysWhy(error) ? error.message : placeAccessWords.offline)
+      }
     }
   }
 
