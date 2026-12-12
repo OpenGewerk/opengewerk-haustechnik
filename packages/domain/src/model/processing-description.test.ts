@@ -32,6 +32,7 @@ const template = [
   '## 7. Wie lange aufbewahrt wird',
   '',
   '- Ein Vorgang bleibt {{activity-years}}, ein Mangel {{defect-years}}, eine Aufgabe {{task-years}}; die Personen entfernt er {{people-years}}.',
+  '- Wer einen Code aufgedeckt hat, löscht er {{reveal-years}} danach.',
 ].join('\n')
 
 const made = {
@@ -98,6 +99,7 @@ describe('the description of the processing from its template (#357)', () => {
           task: 1,
           reading_person: 15,
           booking_person: 5,
+          access_reveal: null,
         },
       },
     })
@@ -106,7 +108,7 @@ describe('the description of the processing from its template (#357)', () => {
       '- Ein Vorgang bleibt zehn Jahre, ein Mangel fünf Jahre, eine Aufgabe ein Jahr; die Personen entfernt er 15 Jahre nach der Ablesung, fünf Jahre nach Buchung oder Entnahme.',
     )
     expect(longer).toContain(
-      '| Aufbewahrung ohne Nachweis | Vorgang ohne Nachweis 10 Jahre, Mangel nach Beseitigung 5 Jahre, Erledigte Aufgabe 1 Jahr, Person am Zählerstand 15 Jahre, Person an der Buchung im Lager 5 Jahre; verlängert, wo es mehr sind als das Gesetz |',
+      '| Aufbewahrung ohne Nachweis | Vorgang ohne Nachweis 10 Jahre, Mangel nach Beseitigung 5 Jahre, Erledigte Aufgabe 1 Jahr, Person am Zählerstand 15 Jahre, Person an der Buchung im Lager 5 Jahre, Aufgedeckter Code 1 Jahr; verlängert, wo es mehr sind als das Gesetz |',
     )
   })
 
@@ -170,7 +172,7 @@ describe('the description of the processing from its template (#357)', () => {
       {
         label: 'Aufbewahrung ohne Nachweis',
         value:
-          'Vorgang ohne Nachweis 6 Jahre, Mangel nach Beseitigung 5 Jahre, Erledigte Aufgabe 1 Jahr, Person am Zählerstand 3 Jahre, Person an der Buchung im Lager 3 Jahre; die gesetzlichen',
+          'Vorgang ohne Nachweis 6 Jahre, Mangel nach Beseitigung 5 Jahre, Erledigte Aufgabe 1 Jahr, Person am Zählerstand 3 Jahre, Person an der Buchung im Lager 3 Jahre, Aufgedeckter Code 1 Jahr; die gesetzlichen',
       },
       {
         label: 'Angaben eines beendeten Zugangs entfernen',

@@ -62,6 +62,9 @@ const places: Readonly<Record<string, readonly Why[]>> = {
   'packages/server/src/notifications/outside-answers.ts#faultReportContacts': ['outside-answer'],
   'packages/server/src/notifications/push.ts#pushSubscriptions': ['access-data'],
   'packages/server/src/retention/removal.ts#tasks': ['done-task'],
+  // A showing of a code and the device it went to, a year later (#654).
+  'packages/server/src/retention/removal.ts#placeAccessReveals': ['code-trace'],
+  'packages/server/src/retention/removal.ts#placeAccessDeliveries': ['code-trace'],
   // An address that waits for its link goes when another one replaces it, when it is discarded and
   // when its link is opened (opengewerk/opengewerk#754).
   'upstream/opengewerk/packages/platform/server/src/authentication/address-confirmation.ts#authAddressConfirmations':
@@ -163,6 +166,8 @@ const inMigrations: Readonly<Record<string, readonly Why[]>> = {
   // 0113: the nonce of a value of the change log goes with the value the
   // Leitung blacks out (#589).
   audit_value_nonces: [{ byHand: 'ein Wert im Änderungsprotokoll, den die Leitung schwärzt' }],
+  // 0126: the code of a way in goes the moment the way in is marked (#654).
+  secrets: ['code'],
 }
 
 /**

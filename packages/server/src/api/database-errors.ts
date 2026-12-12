@@ -69,6 +69,11 @@ export const applicationConflicts: Readonly<Record<string, string>> = {
   HT019: 'Eine eigene Rolle führt den Betreiber nicht und hält kein Recht, das der Leitung bleibt.',
   // A duty of a collective activity itself, which has none of its own (#551).
   HT020: 'Ein Sammelvorgang trägt keine eigene Pflicht; jede Anlage darin trägt ihre.',
+  // A showing or a delivery of a code changed or removed before its year (#654).
+  HT021:
+    'Wer einen Code gesehen hat und welches Gerät einen bekam, bleibt, wie es geschrieben wurde. Nach einem Jahr löscht es der Fristenlauf.',
+  // A way in deleted rather than marked (#654).
+  HT022: 'Ein Zugang wird als entfernt markiert und nicht gelöscht.',
 }
 
 export const { answerFor, DatabaseExceptionFilter } = databaseErrors(applicationConflicts)

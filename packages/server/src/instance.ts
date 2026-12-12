@@ -181,6 +181,8 @@ export async function openInstance(
             mail,
             push,
             signing,
+            // The codes of the ways in, sealed like the password of a mail server (#654).
+            sealing: SecretKey.from(configuration.sessionSecret),
             setupCode: configuration.setupCode,
             instance: { settings: instanceSettings },
             updates: configuration.updates,

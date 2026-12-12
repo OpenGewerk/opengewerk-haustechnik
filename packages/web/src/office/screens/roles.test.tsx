@@ -127,20 +127,20 @@ describe('the list of the roles', () => {
         'Pflicht',
         'Ansehen',
       ],
-      ['Technische Leitung', 'mitgeliefert', '42 von 44', '1', '', 'Ansehen'],
-      ['Objektleitung', 'mitgeliefert', '33 von 44', '2', '', 'Ansehen'],
-      ['Haustechnik', 'mitgeliefert', '21 von 44', '3', '', 'Ansehen'],
-      ['Melder', 'mitgeliefert', '4 von 44', '0', '', 'Ansehen'],
-      ['Prüfer', 'mitgeliefert', '3 von 44', '1', '', 'Ansehen'],
+      ['Technische Leitung', 'mitgeliefert', '44 von 46', '1', '', 'Ansehen'],
+      ['Objektleitung', 'mitgeliefert', '35 von 46', '2', '', 'Ansehen'],
+      ['Haustechnik', 'mitgeliefert', '22 von 46', '3', '', 'Ansehen'],
+      ['Melder', 'mitgeliefert', '4 von 46', '0', '', 'Ansehen'],
+      ['Prüfer', 'mitgeliefert', '3 von 46', '1', '', 'Ansehen'],
       [
         'Hausmeisterei',
         'eigene',
-        `${String(caretakerRights.length)} von 441 neues Recht`,
+        `${String(caretakerRights.length)} von 461 neues Recht`,
         '2',
         '',
         'Bearbeiten',
       ],
-      ['Lagerverwaltung', 'eigene', '2 von 44', '0', 'Pflicht', 'BearbeitenEntfernen'],
+      ['Lagerverwaltung', 'eigene', '2 von 46', '0', 'Pflicht', 'BearbeitenEntfernen'],
     ])
     expect(
       screen.getByText(

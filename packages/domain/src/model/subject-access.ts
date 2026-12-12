@@ -327,6 +327,19 @@ export const subjectAccessParts = {
     sources: ['stores.user_id'],
     printed: true,
   },
+  // The codes of the ways in the person saw, and which reached their devices (#654).
+  codes: {
+    title: 'Codes',
+    note: 'Welche Codes die Person aufgedeckt hat und welche auf ihre Geräte kamen, ohne den Code.',
+    columns: [
+      column('access', 'Zugang'),
+      place,
+      column('what', 'Was'),
+      column('at', 'Am', 'moment'),
+    ],
+    sources: ['place_access_reveals.user_id', 'place_access_deliveries.user_id'],
+    printed: true,
+  },
   faults: {
     title: 'Störmeldungen',
     note: null,

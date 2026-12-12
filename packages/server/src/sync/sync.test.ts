@@ -2915,10 +2915,19 @@ describe('what a device holds', () => {
     expect(Object.keys(narrowed).sort()).toEqual([...syncEntities].sort())
     // The qualifications of the own person and nobody else's, whatever the
     // areas (#337).
-    const { qualifications: own, ...rest } = narrowed
+    // The own showings of a code as well, and the ways in by the open work
+    // their codes go with (#654).
+    const {
+      qualifications: own,
+      place_access_reveals: reveals,
+      place_accesses: ways,
+      ...rest
+    } = narrowed
 
     expect(new Set(Object.values(rest))).toEqual(new Set(['all']))
     expect(own).toMatch(/^own:[0-9a-f]+$/)
+    expect(reveals).toBe(own)
+    expect(ways).toMatch(/^all:open-work:[0-9a-f]+$/)
     expect((await narrowedFor('u-tech'))['qualifications']).not.toBe(own)
   })
 

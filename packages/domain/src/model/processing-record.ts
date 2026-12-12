@@ -25,6 +25,8 @@ export type DeletionRuleKey =
   | 'remedied-defect'
   | 'done-task'
   | 'person-at-record'
+  | 'code-trace'
+  | 'code'
   | 'access-data'
   | 'sessions'
   | 'password-link'
@@ -174,6 +176,17 @@ export const processingActivities = [
       'Behörden, Versicherern und Prüforganisationen Einsicht in Pflichten und Nachweise geben',
     legalBasis: 'Art. 6 Abs. 1 lit. c DSGVO',
     deletion: ['access-data'],
+  },
+  {
+    key: 'codes',
+    title: 'Zugänge und Codes',
+    sections: ['3.23'],
+    subjects: 'Beschäftigte',
+    data: 'Wer einen Code eines Zugangs aufgedeckt hat und wann, und auf welches Gerät ein Code kam',
+    purpose:
+      'Nachvollziehen, wer eine Liegenschaft oder einen Raum öffnen konnte, und den Code nur dort halten, wo gearbeitet wird',
+    legalBasis: 'Art. 6 Abs. 1 lit. f DSGVO',
+    deletion: ['code-trace', 'code'],
   },
   {
     key: 'privacy',

@@ -123,6 +123,7 @@ export * from './model/circuit-table.js'
 export * from './model/signature.js'
 export * from './model/service-report.js'
 // The stores, on the building block of the foundation (#325).
+export * from './model/place-access.js'
 export * from './model/store.js'
 export * from './model/vehicle.js'
 // The contractors of the operator, tenant-wide (#328).

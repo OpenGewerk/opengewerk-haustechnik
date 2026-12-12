@@ -45,6 +45,7 @@ export const recordRetentionSettings = pgTable(
     taskYears: years('task'),
     readingPersonYears: years('reading_person'),
     bookingPersonYears: years('booking_person'),
+    accessRevealYears: years('access_reveal'),
     ...timestamps,
   },
   (table) => [
@@ -57,6 +58,7 @@ export const recordRetentionSettings = pgTable(
         ['task', table.taskYears],
         ['reading_person', table.readingPersonYears],
         ['booking_person', table.bookingPersonYears],
+        ['access_reveal', table.accessRevealYears],
       ] as const
     ).map(([kind, column]) =>
       check(

@@ -216,6 +216,8 @@ describe('the rights of an operation', () => {
       meter_readings: { create: true },
       // A task for oneself, and one's own done, without a network (#124).
       tasks: { create: true, change: true },
+      // That a code was shown, also without a network (#654).
+      place_access_reveals: { create: true },
     })
     expect(site).toContain(permissionFor('attachments', 'delete'))
     expect(permissionFor('circuits', 'delete')).toBe('asset.write')

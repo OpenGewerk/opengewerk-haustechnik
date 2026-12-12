@@ -36,6 +36,7 @@ import {
   distributionBoards,
   floors,
   inverters,
+  placeAccesses,
   properties,
   pvStrings,
   rooms,
@@ -593,6 +594,31 @@ async function versionPlace(
   return document ? null : missing('attachmentId')
 }
 
+/**
+ * A showing of a code (#654): property and area come from its access, which
+ * has to be there for the person asking. Whether the device held that value
+ * is the next question (`revealedOnSite`).
+ */
+async function revealPlace(
+  tx: TenantTransaction,
+  values: Record<string, unknown>,
+): Promise<SyncRefusal | null> {
+  const access = await found<{ propertyId: string; areaId: string }>(
+    tx,
+    placeAccesses,
+    values['accessId'],
+  )
+
+  if (!access) {
+    return missing('accessId')
+  }
+
+  values['propertyId'] = access.propertyId
+  values['areaId'] = access.areaId
+
+  return null
+}
+
 const placeOf: Readonly<
   Record<
     string,
@@ -630,6 +656,7 @@ const placeOf: Readonly<
   // A task hangs where a document may, a defect aside, which `offlineEdits`
   // does not let a task name (#124).
   tasks: documentPlace,
+  place_access_reveals: revealPlace,
 }
 
 /**

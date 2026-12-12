@@ -1652,6 +1652,7 @@ describe('the years', () => {
       task: 2,
       reading_person: null,
       booking_person: null,
+      access_reveal: null,
     })
 
     // An activity ended in 2019 is now kept to the end of 2029.

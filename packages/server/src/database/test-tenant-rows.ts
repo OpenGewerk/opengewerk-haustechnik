@@ -45,6 +45,7 @@ export function rowsOf(tenant: Tenant): readonly Row[] {
   const device = randomUUID()
   const area = randomUUID()
   const property = randomUUID()
+  const placeAccess = randomUUID()
   const building = randomUUID()
   const floor = randomUUID()
   const asset = randomUUID()
@@ -332,6 +333,44 @@ export function rowsOf(tenant: Tenant): readonly Row[] {
         area_id: area,
         family_name: 'Becker',
         role: 'Hausmeister',
+      },
+    },
+    // A way into the property with its sealed code (#654), the code shown
+    // once on a device that got it.
+    {
+      table: 'place_accesses',
+      values: {
+        id: placeAccess,
+        tenant_id: tenant.id,
+        property_id: property,
+        area_id: area,
+        designation: 'Schlüsseltresor Hof',
+        hint: 'Links neben dem Hoftor.',
+        value_set_at: '2026-12-01T08:00:00.000Z',
+      },
+    },
+    {
+      table: 'place_access_deliveries',
+      values: {
+        tenant_id: tenant.id,
+        access_id: placeAccess,
+        property_id: property,
+        area_id: area,
+        user_id: tenant.colleagueId,
+        device_id: 'phone',
+        value_set_at: '2026-12-01T08:00:00.000Z',
+      },
+    },
+    {
+      table: 'place_access_reveals',
+      values: {
+        tenant_id: tenant.id,
+        access_id: placeAccess,
+        property_id: property,
+        area_id: area,
+        user_id: tenant.colleagueId,
+        revealed_at: '2026-12-02T07:42:00.000Z',
+        value_set_at: '2026-12-01T08:00:00.000Z',
       },
     },
     {

@@ -24,6 +24,7 @@ import { shutDownOn } from '../../app/shut-down.js'
 import { byLevel, byNumber, kindsOf, placeAbove, titleOfRoom } from '../../app/place-records.js'
 import { useCatalogue } from '../../sync/catalogue.js'
 import { SiteDocuments } from '../documents.js'
+import { SitePlaceAccesses } from '../place-accesses.js'
 import {
   assetTitle,
   byName,
@@ -157,6 +158,8 @@ export function SitePropertyScreen() {
             <SiteText>{note}</SiteText>
           </Panel>
         ) : null}
+        {/* The ways in, with the code where there is open work (#654). */}
+        <SitePlaceAccesses propertyId={String(property.id)} />
         <Panel title="Gebäude">
           {buildings.length === 0 ? (
             <SiteText muted>{noBuilding}</SiteText>

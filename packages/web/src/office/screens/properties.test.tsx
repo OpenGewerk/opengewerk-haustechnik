@@ -1714,3 +1714,107 @@ describe('the form of a property there is', () => {
     expect(screen.queryByRole('textbox', { name: 'Name' })).toBeNull()
   })
 })
+
+describe('the ways into a property (#654)', () => {
+  const ways = [
+    {
+      id: 'a-safe',
+      propertyId: school.id,
+      roomId: null,
+      room: null,
+      designation: 'Schlüsseltresor Hof',
+      hint: 'Links neben dem Hoftor',
+      valueSetAt: '2026-12-01T08:00:00.000Z',
+    },
+    {
+      id: 'a-keys',
+      propertyId: school.id,
+      roomId: null,
+      room: null,
+      designation: 'Schlüssel Technikräume',
+      hint: 'Liegt im Sekretariat',
+      valueSetAt: null,
+    },
+  ]
+
+  function card(): HTMLElement {
+    return screen.getByRole('region', { name: 'Zugänge' })
+  }
+
+  it('shows what each opens and its hint, and a code only on request', async () => {
+    answers.set(`/properties/${school.id}/accesses`, ways)
+    answerToWrite = () => ({ status: 201, body: { state: 'readable', value: '4712' } })
+    await mount(`/liegenschaften/${school.id}`)
+
+    await screen.findByRole('region', { name: 'Zugänge' })
+    expect(await within(card()).findByText('Links neben dem Hoftor')).toBeTruthy()
+    expect(within(card()).getByText('nur Hinweis')).toBeTruthy()
+    expect(within(card()).queryByText('4712')).toBeNull()
+
+    fireEvent.click(within(card()).getByRole('button', { name: 'Aufdecken' }))
+
+    expect(await within(card()).findByText('4712')).toBeTruthy()
+    expect(written.map((write) => `${write.method} ${write.path}`)).toEqual([
+      `POST /properties/${school.id}/accesses/a-safe/reveal`,
+    ])
+    expect(
+      within(card()).getByText(/steht im Protokoll und verschwindet in 60 Sekunden/),
+    ).toBeTruthy()
+  })
+
+  it('adds one with its code, and sends only what changed in one that is there', async () => {
+    answers.set(`/properties/${school.id}/accesses`, ways)
+    answerToWrite = () => ({ status: 201, body: { id: 'a-new' } })
+    await mount(`/liegenschaften/${school.id}`)
+
+    await screen.findByRole('region', { name: 'Zugänge' })
+    fireEvent.click(within(card()).getByRole('button', { name: 'Hinzufügen' }))
+
+    const adding = await screen.findByRole('dialog', { name: 'Zugang hinzufügen' })
+
+    await userEvent.type(within(adding).getByLabelText(/^Was er öffnet/), 'Serverraum E.07')
+    await userEvent.type(within(adding).getByLabelText('Code oder Kombination'), '0815')
+    await userEvent.click(within(adding).getByRole('button', { name: 'Speichern' }))
+
+    await waitFor(() => {
+      expect(written).toEqual([
+        {
+          method: 'POST',
+          path: `/properties/${school.id}/accesses`,
+          body: { designation: 'Serverraum E.07', hint: null, roomId: null, value: '0815' },
+        },
+      ])
+    })
+
+    written = []
+    fireEvent.click(within(card()).getByRole('button', { name: 'Schlüsseltresor Hof' }))
+
+    const changing = await screen.findByRole('dialog', { name: 'Schlüsseltresor Hof bearbeiten' })
+
+    await userEvent.clear(within(changing).getByLabelText('Hinweis'))
+    await userEvent.type(within(changing).getByLabelText('Hinweis'), 'Rechts')
+    await userEvent.click(within(changing).getByRole('button', { name: 'Speichern' }))
+
+    await waitFor(() => {
+      expect(written).toEqual([
+        {
+          method: 'PATCH',
+          path: `/properties/${school.id}/accesses/a-safe`,
+          // The code stays as it is: an empty field sends none.
+          body: { hint: 'Rechts' },
+        },
+      ])
+    })
+  })
+
+  it('offers the Haustechnik to see a code, and to keep none', async () => {
+    signedIn('technician')
+    answers.set(`/properties/${school.id}/accesses`, ways)
+    await mount(`/liegenschaften/${school.id}`)
+
+    await screen.findByRole('region', { name: 'Zugänge' })
+    expect(await within(card()).findByRole('button', { name: 'Aufdecken' })).toBeTruthy()
+    expect(within(card()).queryByRole('button', { name: 'Hinzufügen' })).toBeNull()
+    expect(within(card()).queryByRole('button', { name: 'Schlüsseltresor Hof' })).toBeNull()
+  })
+})

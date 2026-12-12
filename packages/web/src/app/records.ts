@@ -149,6 +149,9 @@ export const records: RecordWords = {
       'Die Einweisung wurde nicht angenommen, weil sich der Auftrag inzwischen geändert hat: er ist abgeschlossen, eine andere Firma führt ihn aus, oder jemand anderes führt ihn. Bitte den Auftrag ansehen und, wenn nötig, neu einweisen.',
     work_permits:
       'Der Erlaubnisschein wurde nicht angenommen, weil sich der Auftrag inzwischen geändert hat: er ist abgeschlossen, eine andere Firma führt ihn aus, oder jemand anderes führt ihn. Bitte den Auftrag ansehen und den Erlaubnisschein, wenn nötig, neu ausstellen.',
+    // That a code was shown on the device (#654).
+    place_access_reveals:
+      'Das Aufdecken wurde nicht angenommen, weil dieses Gerät den Code so nicht bekommen hat oder es den Zugang nicht mehr gibt. Bitte im Büro nachfragen, wenn der Code gebraucht wird.',
   },
   // A possible duplicate of an asset taken stock of on site is decided in a
   // card of its own, with what was sent beside the asset (#99).

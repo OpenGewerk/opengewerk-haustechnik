@@ -49,6 +49,7 @@ import { AuditedExceptionFilter, AuditorReadsInterceptor } from '../limits/audit
 import { tenantCatalogue } from '../own-kinds/catalogue.js'
 import { access } from '../authentication/access.js'
 import { CATALOGUE, shippedCatalogue } from '../catalogue.js'
+import { SEALING, type Sealing } from '../secrets/sealing.js'
 import { changeNumberRange, numberRangesOf } from '../database/number-ranges.js'
 import { deadlineRulesFor } from '../deadlines/routes.js'
 import { namedByImports } from '../imports/first-values.js'
@@ -97,6 +98,7 @@ import { RoundTemplatesController } from './round-templates.controller.js'
 import { RoundsController } from './rounds.controller.js'
 import { SearchController } from './search.controller.js'
 import { TasksController } from './tasks.controller.js'
+import { PlaceAccessesController } from './place-accesses.controller.js'
 import { syncRoutesFor } from './sync-routes.js'
 import { MeterSettingsController, MetersController } from './meters.controller.js'
 import { EvidenceRetentionController } from './retention.controller.js'
@@ -199,6 +201,12 @@ export interface ApiOptions {
    */
   readonly signing?: SigningContext | null
   /**
+   * The key the codes of the ways into a place are sealed with (#654). Left
+   * out, a way in takes no code and shows none, as in a test that is not
+   * about them.
+   */
+  readonly sealing?: Sealing
+  /**
    * Where the backups record their last run (`BACKUP_STATUS_PATH`, #127).
    * Left out, the office is told that nothing is known about backups, which
    * is the truth on a machine that makes none.
@@ -282,6 +290,7 @@ export class ApiModule {
       mail = null,
       push = null,
       signing = null,
+      sealing = null,
       backupStatus = null,
     } = options
     // The page of a label for somebody without an account (#332) is the one
@@ -315,7 +324,7 @@ export class ApiModule {
     // The routes a device syncs through, with the rules of this application
     // and the catalogue its asset kinds come from: the bar of the sync on
     // every screen asks them.
-    const syncing = syncParts({ access, routes: syncRoutesFor(catalogue, database) })
+    const syncing = syncParts({ access, routes: syncRoutesFor(catalogue, database, sealing) })
     // The change log of a tenant for its Leitung, read by the foundation in
     // the words of this application, the keys of its catalogue among them: a
     // duty from the catalogue is named by its kind (#245).
@@ -508,6 +517,8 @@ export class ApiModule {
         SearchController,
         // Who a task may go to (#124); the tasks themselves travel through the sync.
         TasksController,
+        // The ways into a property and its rooms, and their codes (#654).
+        PlaceAccessesController,
       ],
       providers: [
         { provide: Database, useValue: database },
@@ -525,6 +536,7 @@ export class ApiModule {
         { provide: MAIL, useValue: mail },
         { provide: PUSH, useValue: push },
         { provide: SIGNING, useValue: signing },
+        { provide: SEALING, useValue: sealing },
         // What prints a page, for the routes that hand out a PDF.
         { provide: RENDERER, useValue: renderer },
         Printer,

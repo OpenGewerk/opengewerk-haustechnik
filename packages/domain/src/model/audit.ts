@@ -331,6 +331,35 @@ export const auditVocabulary: AuditVocabulary = {
         withdrawn_at: 'Zurückgenommen',
       },
     },
+    // The ways into a property or a room (#654). The value is sealed in the
+    // secrets and never stands here; that it was set, and when, does.
+    place_accesses: {
+      label: 'Zugang',
+      fields: {
+        room_id: 'Raum',
+        designation: 'Was er öffnet',
+        hint: 'Hinweis',
+        value_set_at: 'Code gesetzt am',
+      },
+    },
+    place_access_reveals: {
+      label: 'Aufgedeckter Code',
+      fields: {
+        access_id: 'Zugang',
+        user_id: 'Person',
+        revealed_at: 'Aufgedeckt am',
+        value_set_at: 'Code gesetzt am',
+      },
+    },
+    place_access_deliveries: {
+      label: 'Code auf einem Gerät',
+      fields: {
+        access_id: 'Zugang',
+        user_id: 'Person',
+        device_id: 'Gerät',
+        value_set_at: 'Code gesetzt am',
+      },
+    },
     // The day of the month the readings of the operator are due on (#120).
     meter_settings: { label: 'Stichtag der Zähler', fields: { key_day: 'Tag des Stichtags' } },
     // The electrical structure below a low-voltage installation, in the
@@ -650,6 +679,7 @@ export const auditVocabulary: AuditVocabulary = {
         task_years: 'Erledigte Aufgabe, Jahre',
         reading_person_years: 'Person am Zählerstand, Jahre',
         booking_person_years: 'Person an der Buchung im Lager, Jahre',
+        access_reveal_years: 'Aufgedeckter Code, Jahre',
       },
     },
     retention_removals: {
@@ -1183,6 +1213,8 @@ export const auditVocabulary: AuditVocabulary = {
     remedy_work_order_id: 'work_orders',
     origin_defect_id: 'defects',
     defect_id: 'defects',
+    // The way in a showing or a delivery of a code names (#654).
+    access_id: 'place_accesses',
     work_order_id: 'work_orders',
     evidence_id: 'evidence',
     replaces_evidence_id: 'evidence',
@@ -1316,6 +1348,9 @@ export const auditVocabulary: AuditVocabulary = {
     stores: ['name'],
     store_articles: ['article_id'],
     stock_movements: ['kind'],
+    // A showing of a code by when, a delivery by the device it went to (#654).
+    place_access_reveals: ['revealed_at'],
+    place_access_deliveries: ['device_id'],
     work_order_materials: ['article_id'],
     store_labels: ['code'],
     // A contractor by its name (#328).

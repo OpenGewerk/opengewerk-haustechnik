@@ -16,6 +16,7 @@ export const recordRetentionKinds = [
   'task',
   'reading_person',
   'booking_person',
+  'access_reveal',
 ] as const
 
 export type RecordRetentionKind = (typeof recordRetentionKinds)[number]
@@ -25,7 +26,8 @@ export type RecordRetentionKind = (typeof recordRetentionKinds)[number]
  * an activity six from the end of the year it ended (section 257 HGB, section
  * 147 AO), a defect five from the day it was remedied (section 634a BGB), the
  * person at a reading and a booking three (section 195 BGB). A task has no law
- * of its own and stays a year. An operator lengthens them and never shortens.
+ * of its own and stays a year, and so does a showing of a code (#654, decided
+ * on 11.12.2026). An operator lengthens them and never shortens.
  */
 export const recordRetentionYears: Readonly<Record<RecordRetentionKind, number>> = {
   activity: 6,
@@ -33,6 +35,7 @@ export const recordRetentionYears: Readonly<Record<RecordRetentionKind, number>>
   task: 1,
   reading_person: 3,
   booking_person: 3,
+  access_reveal: 1,
 }
 
 /** The most years a setting takes. */
@@ -48,6 +51,7 @@ export const recordRetentionLabels: Readonly<Record<RecordRetentionKind, string>
   task: 'Erledigte Aufgabe',
   reading_person: 'Person am Zählerstand',
   booking_person: 'Person an der Buchung im Lager',
+  access_reveal: 'Aufgedeckter Code',
 }
 
 /** From when each kind counts, as the office says it. */
@@ -57,6 +61,7 @@ export const recordRetentionFrom: Readonly<Record<RecordRetentionKind, string>> 
   task: 'ab der Erledigung',
   reading_person: 'ab der Ablesung',
   booking_person: 'ab der Buchung',
+  access_reveal: 'ab dem Aufdecken',
 }
 
 /** What is wrong with each year a form sends, by kind, or nothing. */

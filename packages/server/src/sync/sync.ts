@@ -21,6 +21,7 @@ import { unseenDuplicate } from './duplicates.js'
 import { walkedByItsPerson } from './handed-on.js'
 import { assigned } from './labels.js'
 import { placed } from './places.js'
+import { revealedOnSite } from './place-accesses.js'
 import { readOnSite } from './readings.js'
 import { ownKindRules, recordRules } from './record-rules.js'
 import { followed, reported, type Sender, signed, visited } from './signatures.js'
@@ -223,6 +224,8 @@ export function syncFor(catalogue: Catalogue): ServerSync<Sender> {
       contractDocumentKept,
       handedOut,
       readOnSite,
+      // A showing of a code names a value its device held (#654).
+      revealedOnSite,
       // A round handed on takes nothing more from the device before (#559).
       walkedByItsPerson,
       answered(catalogue),

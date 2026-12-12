@@ -7,6 +7,8 @@ import {
 } from '@opengewerk/platform-server'
 import { and, type SQL, sql } from 'drizzle-orm'
 
+import { propertiesWithOpenWork } from './place-accesses.js'
+
 // What the device of one person holds (ADR 0006, points 1 to 3). The areas
 // are drawn by the database already: a row of a property outside the person's
 // areas is not read at all (ADR 0003). What is decided here is what a device
@@ -74,6 +76,12 @@ export interface DeviceScope {
    * the device. Empty for an access without limits.
    */
   readonly limitedPlaces?: string
+  /**
+   * The properties where the person has open work (#654), sorted: a device
+   * holds the codes of their ways in, and takes them up or lets them go
+   * when this changes.
+   */
+  readonly openWork?: readonly string[]
 }
 
 /**
@@ -163,6 +171,7 @@ export async function deviceScope(
       activityIds: [],
       defectIds: [],
       taskIds: [],
+      openWork: [...(await propertiesWithOpenWork(tx, userId))].sort(),
       userId,
       emptied,
       tasksRemoved,
@@ -195,6 +204,7 @@ export async function deviceScope(
   return {
     everyArea: false,
     userId,
+    openWork: [...(await propertiesWithOpenWork(tx, userId))].sort(),
     emptied,
     tasksRemoved,
     placesMoved,
@@ -224,6 +234,8 @@ const placeEntities = [
   'buildings',
   'floors',
   'contacts',
+  // The ways into the places (#654), with the code where there is open work.
+  'place_accesses',
   'building_closures',
   // The plans of the rounds there: a device reads the lead of a round.
   'round_plans',
@@ -318,6 +330,7 @@ const placesRead: Reading = { rights: ['location.read'] }
 const assetsRead: Reading = { rights: ['asset.read'] }
 const workRead: Reading = { rights: ['activity.read'] }
 const storesRead: Reading = { rights: ['store.read'] }
+const codesRead: Reading = { rights: ['code.reveal'] }
 
 /**
  * What each kind of record asks of whoever holds it on a device (#360): the
@@ -345,6 +358,9 @@ const readings: Readonly<Record<string, Reading>> = {
   buildings: placesRead,
   floors: placesRead,
   contacts: placesRead,
+  // The ways in and the own showings of their codes (#654).
+  place_accesses: codesRead,
+  place_access_reveals: codesRead,
   building_closures: placesRead,
   rooms: placesRead,
   round_templates: workRead,
@@ -625,6 +641,12 @@ export function pullScope(scope: DeviceScope, reads: PullRights): PullScope {
   // a device, and the office reads it from the server.
   const own = sql`${column('qualifications', 'user_id')} = ${scope.userId}`
   const ownValue = `own:${fingerprintOf([scope.userId])}`
+  // The own showings of a code (#654), never another's: who saw which code
+  // is for the office to read.
+  const ownReveals = sql`${column('place_access_reveals', 'user_id')} = ${scope.userId}`
+  // The ways in, taken up again whenever the properties with open work
+  // change: those are where a device holds a code (#654).
+  const openWork = `open-work:${fingerprintOf(scope.openWork ?? [])}`
   // The value of an entity, with the words of what its rights keep from it
   // and, for what an emptied activity held, the activities emptied (#409).
   const valueOf = (entity: string, value: string) => {
@@ -642,11 +664,26 @@ export function pullScope(scope: DeviceScope, reads: PullRights): PullScope {
 
   if (scope.everyArea) {
     return {
-      narrow: (entity) => narrowedBy(entity, entity === 'qualifications' ? own : undefined),
+      narrow: (entity) =>
+        narrowedBy(
+          entity,
+          entity === 'qualifications'
+            ? own
+            : entity === 'place_access_reveals'
+              ? ownReveals
+              : undefined,
+        ),
       narrowed: Object.fromEntries(
         syncEntities.map((entity) => [
           entity,
-          valueOf(entity, entity === 'qualifications' ? ownValue : 'all'),
+          valueOf(
+            entity,
+            entity === 'qualifications' || entity === 'place_access_reveals'
+              ? ownValue
+              : entity === 'place_accesses'
+                ? `all:${openWork}`
+                : 'all',
+          ),
         ]),
       ),
       ...answering,
@@ -671,6 +708,7 @@ export function pullScope(scope: DeviceScope, reads: PullRights): PullScope {
     defects: sql`${column('defects', 'id')} = any(${idArray(scope.defectIds)})`,
     tasks: sql`${column('tasks', 'id')} = any(${idArray(scope.taskIds)})`,
     qualifications: own,
+    place_access_reveals: ownReveals,
   }
   // And by the moves of rooms and assets (#616): one that moves out of sight
   // changes no property and no building they see.
@@ -690,6 +728,9 @@ export function pullScope(scope: DeviceScope, reads: PullRights): PullScope {
     tasks: `tasks:${fingerprintOf(scope.taskIds)}`,
     // The own qualifications (#337), and the kinds of the operator they name.
     qualifications: ownValue,
+    // The ways in by the places, and by the open work their codes go with (#654).
+    place_accesses: `${places}:${openWork}`,
+    place_access_reveals: ownValue,
     qualification_kinds: operator,
     round_templates: operator,
     round_template_versions: operator,

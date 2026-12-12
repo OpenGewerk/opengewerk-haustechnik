@@ -291,6 +291,20 @@ async function tenantRows(tx: TenantTransaction, userId: string) {
           from stores s where s.user_id = ${u}`,
   )
 
+  const codes = await rowsOf(
+    tx,
+    sql`select a.designation as access, ${propertyOf(sql`a.property_id`)} as place,
+               'aufgedeckt' as what, r.revealed_at as at
+          from place_access_reveals r join place_accesses a on a.id = r.access_id
+         where r.user_id = ${u}
+        union all
+        select a.designation as access, ${propertyOf(sql`a.property_id`)} as place,
+               'auf das Gerät ' || d.device_id as what, d.created_at as at
+          from place_access_deliveries d join place_accesses a on a.id = d.access_id
+         where d.user_id = ${u}
+         order by at`,
+  )
+
   const faults = await rowsOf(
     tx,
     sql`select f.received_at as at, ${propertyOf(sql`f.property_id`)} as place, f.description as text,
@@ -447,6 +461,7 @@ async function tenantRows(tx: TenantTransaction, userId: string) {
     meters,
     stock,
     vehicles,
+    codes,
     faults,
     qualifications,
     documents,
@@ -573,6 +588,7 @@ export async function accountParts(
     part('meters', here.meters),
     part('stock', here.stock),
     part('vehicles', here.vehicles),
+    part('codes', here.codes),
     part('faults', here.faults),
     part('qualifications', here.qualifications),
     part('documents', here.documents),

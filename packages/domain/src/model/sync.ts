@@ -293,6 +293,18 @@ export const syncPolicies: Readonly<Record<string, SyncPolicy>> = {
   // The day of the month the readings of the operator are due on (#120): set
   // under "Einstellungen", held by every device to name the key date.
   meter_settings: officeOnly,
+  // The ways into a property or a room (#654): kept in the office, with a
+  // connection; a device holds what each opens and its hint, and the sealed
+  // value only while its person has open work at the property.
+  place_accesses: { ...officeOnly, reserved: [areaFromProperty] },
+  // That a value was shown on a device (#654), written there also without a
+  // network and never changed. Which access and which value, by when it was
+  // set; its place follows the access, and who it was the server writes.
+  place_access_reveals: {
+    create: true,
+    change: 'never',
+    reserved: ['propertyId', 'areaId', 'userId'],
+  },
   // Whether the service report names the people who did the work and the
   // times of their notes (#324): set under "Einstellungen", held by every
   // device, whose page of a report says what will stand on it.
@@ -634,6 +646,10 @@ export const offlineEdits: Readonly<Record<string, OfflineEdits>> = {
   meter_readings: {
     create: { assetId: true, readOn: true, valueMilli: true, jumpConfirmed: true },
   },
+  // That a code was shown (#654): which access, when, and which value.
+  place_access_reveals: {
+    create: { accessId: true, revealedAt: true, valueSetAt: true },
+  },
   // A signature, with when, on which device and for which page it was given.
   activity_signatures: {
     create: {
@@ -801,6 +817,8 @@ export const syncEntityNames: Readonly<Record<string, string>> = {
   buildings: 'Gebäude',
   floors: 'Geschoss',
   contacts: 'Ansprechpartner',
+  place_accesses: 'Zugang',
+  place_access_reveals: 'Aufgedeckter Code',
   building_closures: 'Schließzeit',
   round_templates: 'Vorlage eines Rundgangs',
   round_template_versions: 'Fassung einer Vorlage',
@@ -870,6 +888,7 @@ export const syncFieldNames: Readonly<Record<string, string>> = {
   buildingId: 'Gebäude',
   floorId: 'Geschoss',
   roomId: 'Raum',
+  accessId: 'Zugang',
   assetId: 'Anlage',
   parentAssetId: 'Gehört zu',
   activityId: 'Vorgang',
@@ -1146,4 +1165,8 @@ export const syncFieldNames: Readonly<Record<string, string>> = {
   // A store that is a vehicle, and its number plate (#653).
   vehicle: 'Fahrzeug',
   plate: 'Kennzeichen',
+  // The ways in (#654): a hint where and how, and when the code was set and shown.
+  hint: 'Hinweis',
+  valueSetAt: 'Code gesetzt am',
+  revealedAt: 'Aufgedeckt am',
 }

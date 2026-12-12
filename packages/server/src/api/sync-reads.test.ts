@@ -98,6 +98,9 @@ const readBy: Readonly<Record<string, readonly Right[]>> = {
   labels: ['asset.read'],
   // GET /articles, /suppliers, /stores and the stock of a store.
   articles: ['store.read'],
+  // The ways in and the own showings of their codes (#654).
+  place_accesses: ['code.reveal'],
+  place_access_reveals: ['code.reveal'],
   suppliers: ['store.read'],
   stores: ['store.read'],
   store_articles: ['store.read'],
