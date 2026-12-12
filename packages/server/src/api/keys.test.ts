@@ -578,6 +578,34 @@ describe('a key (#655)', () => {
       .expect(422)
   })
 
+  it('counts for a key that locks every room the rooms in areas the person does not see (#705)', async () => {
+    // The second room in a building of the south, beside the first in the north.
+    const made = await systemWithKey(area.north, 1, area.south)
+
+    await http()
+      .patch(`/keys/${made.key}`)
+      .set(testIdentityHeader, by('u-site'))
+      .send({ locksEveryRoom: true, roomIds: [] })
+      .expect(200)
+
+    // On the page of the key and in the system, the room of the south counted, never named.
+    const seenByOwn = await keyPage(made.key, by('u-own'))
+
+    expect(seenByOwn.hiddenRooms).toBe(1)
+    expect(JSON.stringify(seenByOwn)).not.toContain('Heizraum')
+
+    const system = (
+      await http()
+        .get(`/locking-systems/${made.system}`)
+        .set(testIdentityHeader, by('u-own'))
+        .expect(200)
+    ).body as { keys: { hiddenRooms: number }[] }
+
+    expect(system.keys[0]?.hiddenRooms).toBe(1)
+    // Whoever sees every area sees no room out of sight.
+    expect((await keyPage(made.key, by('u-site'))).hiddenRooms).toBe(0)
+  })
+
   it('keeps the rooms in an area the person does not hold when the rooms change', async () => {
     // The second room in a building of the south, beside the first in the north.
     const made = await systemWithKey(area.north, 1, area.south)

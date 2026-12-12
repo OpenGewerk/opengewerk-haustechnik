@@ -50,7 +50,7 @@ import {
   tableFormatOf,
   type TenantTransaction,
 } from '@opengewerk/platform-server'
-import { and, count, desc, eq, inArray, isNull, max, type SQL } from 'drizzle-orm'
+import { and, count, desc, eq, inArray, isNull, max, sql, type SQL } from 'drizzle-orm'
 
 import {
   buildings,
@@ -376,6 +376,23 @@ async function copiesOfKeys(
 }
 
 /** The keys of a locking system as its page lists them, by number. */
+/**
+ * How many rooms of a property lie in areas the person does not see (#705):
+ * a key that locks every room locks them as well, and a page says how many
+ * without naming one. Counted by the database in every area, and only for a
+ * property the person sees.
+ */
+async function roomsOutOfSight(tx: TenantTransaction, propertyId: PropertyId): Promise<number> {
+  const { rows } = await tx.execute<{ counted: number; seen: number }>(
+    sql`select property_rooms_counted(${propertyId}::uuid) as counted,
+               (select count(*)::int from rooms r
+                 where r.property_id = ${propertyId}::uuid and r.deleted_at is null) as seen`,
+  )
+  const row = rows[0]
+
+  return row === undefined ? 0 : Math.max(0, Number(row.counted) - Number(row.seen))
+}
+
 async function keysOf(tx: TenantTransaction, systemId: LockingSystemId): Promise<KeyEntry[]> {
   const found = await tx
     .select()
@@ -389,6 +406,10 @@ async function keysOf(tx: TenantTransaction, systemId: LockingSystemId): Promise
     tx,
     found.map((key) => key.id),
   )
+  // A key that locks every room has no rows of its rooms: those out of sight
+  // are counted over the property, once for the system.
+  const master = found.find((key) => key.locksEveryRoom)
+  const outOfSight = master === undefined ? 0 : await roomsOutOfSight(tx, master.propertyId)
 
   return found
     .map((key) => ({
@@ -397,7 +418,7 @@ async function keysOf(tx: TenantTransaction, systemId: LockingSystemId): Promise
       name: key.name,
       locksEveryRoom: key.locksEveryRoom,
       rooms: locks.get(key.id)?.rooms ?? [],
-      hiddenRooms: locks.get(key.id)?.hidden ?? 0,
+      hiddenRooms: key.locksEveryRoom ? outOfSight : (locks.get(key.id)?.hidden ?? 0),
       copies: copies.get(key.id) ?? 0,
     }))
     .sort((left, right) => byNumberIn(left, right))
@@ -897,7 +918,9 @@ export class KeysController {
         system: { id: system.id, name: system.name },
         property: await propertyName(tx, key.propertyId),
         rooms: locks?.rooms ?? [],
-        hiddenRooms: locks?.hidden ?? 0,
+        hiddenRooms: key.locksEveryRoom
+          ? await roomsOutOfSight(tx, key.propertyId)
+          : (locks?.hidden ?? 0),
         copies: copies
           .sort((left, right) => left.number - right.number)
           .map((copy): KeyCopyEntry => ({
