@@ -541,7 +541,59 @@ describe('taking a copy back (#656)', () => {
     ])
     expect(await keysOf('u-site')).toEqual([
       expect.objectContaining({ what: 'ausgegeben', drawing: null }),
-      expect.objectContaining({ what: 'zurückgenommen', drawing: null, day: today() }),
+      // Who took it back finds their own signature there.
+      expect.objectContaining({ what: 'zurückgenommen', drawing: drawingInThePrint, day: today() }),
+    ])
+
+    // Lost, recorded by somebody else with a reason: the recipient learns the day, not the reason.
+    const lostIssue = (
+      await issued(made.key, made.copies[1]?.id ?? '', {
+        recipientKind: 'staff',
+        recipientUserId: 'u-tech',
+        contractorId: null,
+        personName: 'Tobias Wendt',
+      }).expect(201)
+    ).body as { id: string }
+
+    await ended(lostIssue.id, {
+      kind: 'lost',
+      endedOn: today(),
+      lostReason: 'In der Turnhalle',
+    }).expect(201)
+
+    const lost = (await keysOf('u-tech')).filter((row) => row['what'] === 'verloren')
+
+    expect(lost).toEqual([expect.objectContaining({ day: today(), reason: null, drawing: null })])
+  })
+
+  it('stands once in the information to a person who took their own copy back', async () => {
+    const made = await keyIn(area.north)
+    const issue = (
+      await issued(made.key, made.copies[0]?.id ?? '', {
+        recipientKind: 'staff',
+        recipientUserId: 'u-site',
+        contractorId: null,
+        personName: 'Dennis Roth',
+      }).expect(201)
+    ).body as { id: string }
+
+    await ended(issue.id, { kind: 'returned', endedOn: today(), path: drawing }).expect(201)
+
+    const rows = (
+      (
+        await http()
+          .get('/settings/subject-access/people/u-site?format=json')
+          .set(testIdentityHeader, by('u-lead'))
+          .expect(200)
+      ).body as { parts: { key: string; rows: Record<string, unknown>[] }[] }
+    ).parts
+      .find((part) => part.key === 'keys')
+      ?.rows.filter((row) => row['place'] === `Schulzentrum ${made.property.slice(-6)}`)
+
+    expect(rows?.map((row) => row['what']).sort()).toEqual([
+      'ausgegeben',
+      'bekommen',
+      'zurückgenommen',
     ])
   })
 

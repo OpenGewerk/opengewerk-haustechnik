@@ -319,7 +319,7 @@ async function tenantRows(tx: TenantTransaction, userId: string) {
         union all
         select i.state->>'copy' as copy, ${propertyOf(sql`r.property_id`)} as place,
                case r.kind when 'lost' then 'als verloren eingetragen' else 'zurückgenommen' end as what,
-               r.created_at as at, r.ended_on::text as day, r.lost_reason as reason, null::text as drawing
+               r.created_at as at, r.ended_on::text as day, r.lost_reason as reason, r.path as drawing
           from key_returns r join key_issues i on i.id = r.issue_id where r.recorded_by = ${u}
         union all
         -- The end of a copy the person had, recorded by somebody else: its day,

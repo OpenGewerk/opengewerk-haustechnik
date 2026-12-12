@@ -343,7 +343,7 @@ export const subjectAccessParts = {
   // The copies of keys the person got, handed out or took back (#656).
   keys: {
     title: 'Schlüssel',
-    note: 'Welche Exemplare die Person bekam, zurückgab oder verlor und welche sie ausgab oder zurücknahm. Der Zeitpunkt ist bei einer Ausgabe der der Unterschrift, bei einer Rückgabe oder einem Verlust der, an dem sie erfasst wurde. Der Schriftzug steht bei dem, was die Person bekam.',
+    note: 'Welche Exemplare die Person bekam, zurückgab oder verlor und welche sie ausgab oder zurücknahm. Der Zeitpunkt ist bei einer Ausgabe der der Unterschrift, bei einer Rückgabe oder einem Verlust der, an dem sie erfasst wurde. Der Schriftzug steht bei dem, was die Person bekam oder zurücknahm.',
     columns: [
       column('copy', 'Exemplar'),
       place,
