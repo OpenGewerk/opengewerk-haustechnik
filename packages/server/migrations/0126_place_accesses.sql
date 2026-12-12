@@ -105,9 +105,12 @@ GRANT SELECT, INSERT, DELETE ON "place_access_reveals" TO "opengewerk_app";--> s
 GRANT SELECT, INSERT, DELETE ON "place_access_deliveries" TO "opengewerk_app";--> statement-breakpoint
 CREATE TRIGGER "audit_changes" AFTER INSERT OR UPDATE OR DELETE ON "place_accesses"
 	FOR EACH ROW EXECUTE FUNCTION "record_change"();--> statement-breakpoint
-CREATE TRIGGER "audit_changes" AFTER INSERT OR UPDATE OR DELETE ON "place_access_reveals"
+-- A showing and a delivery are logged as they are written. That the pass of
+-- the deadlines removes them a year later the log does not copy, as for a
+-- task (0101): what goes stands there as a count (`retention_removals`).
+CREATE TRIGGER "audit_changes" AFTER INSERT OR UPDATE ON "place_access_reveals"
 	FOR EACH ROW EXECUTE FUNCTION "record_change"();--> statement-breakpoint
-CREATE TRIGGER "audit_changes" AFTER INSERT OR UPDATE OR DELETE ON "place_access_deliveries"
+CREATE TRIGGER "audit_changes" AFTER INSERT OR UPDATE ON "place_access_deliveries"
 	FOR EACH ROW EXECUTE FUNCTION "record_change"();--> statement-breakpoint
 CREATE TRIGGER "stamp_sync_columns" BEFORE INSERT OR UPDATE ON "place_accesses"
 	FOR EACH ROW EXECUTE FUNCTION "stamp_sync_columns"();--> statement-breakpoint

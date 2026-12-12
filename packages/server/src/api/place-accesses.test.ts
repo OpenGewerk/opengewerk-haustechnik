@@ -745,6 +745,15 @@ describe('the trace of a code (#654)', () => {
     ).toBe(0)
     // A device that holds its own showings lets the removed ones go.
     expect((await narrowedFor('u-tech'))['place_access_reveals']).not.toBe(before)
+    // And the log copies nothing of what went: it says how many, not who.
+    expect(
+      (
+        await admin.query(
+          `select 1 from audit_entries
+            where table_name in ('place_access_reveals', 'place_access_deliveries') and operation = 'delete'`,
+        )
+      ).rowCount,
+    ).toBe(0)
   })
 
   it('lets the own showings go from a device whose person loses their area', async () => {

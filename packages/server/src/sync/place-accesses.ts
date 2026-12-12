@@ -52,7 +52,9 @@ export const placeAccessDelivery = accessDelivery({
  * as the one responsible, the one doing it or one working on the order, or
  * nobody's yet, neither with a person nor with anybody working on it, nor
  * given to a contractor, as every device of the area holds it. One that is done, or that went to
- * somebody else, takes the value off the device with the next exchange.
+ * somebody else, takes the value off the device with the next exchange. Only
+ * properties with a way in that has a code count: work elsewhere changes
+ * nothing a device holds, and the narrowing of the ways in stays as it is.
  */
 export async function propertiesWithOpenWork(
   tx: TenantTransaction,
@@ -61,6 +63,8 @@ export async function propertiesWithOpenWork(
   const { rows } = await tx.execute<{ property_id: string }>(sql`
     select distinct property_id from activities
      where deleted_at is null
+       and property_id in (select a.property_id from place_accesses a
+                            where a.deleted_at is null and a.value_set_at is not null)
        and status in ('open', 'started')
        and (responsible_user_id = ${userId} or performer_user_id = ${userId}
             or (responsible_user_id is null and performer_user_id is null
