@@ -42,6 +42,9 @@ export const placeAccessWords = {
   reveal: 'Aufdecken',
   onlyHint: 'nur Hinweis',
   empty: 'An dieser Liegenschaft ist noch kein Zugang eingetragen.',
+  loading: 'Die Zugänge werden geladen …',
+  failed: 'Die Zugänge ließen sich nicht laden.',
+  again: 'Noch einmal laden',
   note: 'Ein Code zeigt sich nur auf Anfrage, und jedes Aufdecken steht mit Person und Zeit im Protokoll.',
   shown: (at: string) =>
     `Aufgedeckt von Ihnen um ${at}. Das steht im Protokoll und verschwindet in 60 Sekunden.`,
@@ -100,9 +103,12 @@ export function PlaceAccessesCard({
   const keeps = useRight('code.write') && holds
   const accesses = useQuery({ ...placeAccessesQuery(propertyId), enabled: reads })
   const [open, setOpen] = useState<ListedPlaceAccess | 'new' | null>(null)
+  // The code shown, with the moment it was set: a code changed meanwhile is
+  // not the one that was shown, and goes from the screen.
   const [shown, setShown] = useState<{
     readonly id: string
     readonly value: string
+    readonly valueSetAt: string | null
     readonly at: Date
   } | null>(null)
   const [trouble, setTrouble] = useState<string | null>(null)
@@ -138,7 +144,12 @@ export function PlaceAccessesCard({
       )
 
       if (answer.state === 'readable') {
-        setShown({ id: access.id, value: answer.value, at: new Date() })
+        setShown({
+          id: access.id,
+          value: answer.value,
+          valueSetAt: access.valueSetAt,
+          at: new Date(),
+        })
       } else {
         setTrouble(
           answer.state === 'unreadable' ? placeAccessWords.unreadable : placeAccessWords.none,
@@ -166,7 +177,23 @@ export function PlaceAccessesCard({
         ) : null
       }
     >
-      {list.length === 0 ? (
+      {accesses.data === undefined ? (
+        accesses.isError ? (
+          <div className="flex flex-wrap items-center gap-3">
+            <p className="text-[14px]">{placeAccessWords.failed}</p>
+            <Button
+              size="small"
+              onClick={() => {
+                void accesses.refetch()
+              }}
+            >
+              {placeAccessWords.again}
+            </Button>
+          </div>
+        ) : (
+          <p className="text-[14px] text-ink-muted">{placeAccessWords.loading}</p>
+        )
+      ) : list.length === 0 ? (
         <p className="text-[14px] text-ink-muted">{placeAccessWords.empty}</p>
       ) : (
         <ul aria-label={placeAccessWords.title} className="flex flex-col">
@@ -198,7 +225,7 @@ export function PlaceAccessesCard({
                 <span className="shrink-0 text-[12px] text-ink-muted">
                   {placeAccessWords.onlyHint}
                 </span>
-              ) : shown?.id === access.id ? (
+              ) : shown?.id === access.id && shown.valueSetAt === access.valueSetAt ? (
                 <span className="shrink-0 font-mono text-[18px] font-bold tracking-[3px]">
                   {shown.value}
                 </span>

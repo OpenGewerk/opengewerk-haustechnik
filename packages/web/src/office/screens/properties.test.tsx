@@ -1807,6 +1807,36 @@ describe('the ways into a property (#654)', () => {
     })
   })
 
+  it('lets a shown code go once the code is changed', async () => {
+    answers.set(`/properties/${school.id}/accesses`, ways)
+    answerToWrite = (write) =>
+      write.path.endsWith('/reveal')
+        ? { status: 201, body: { state: 'readable', value: '4712' } }
+        : { status: 200, body: {} }
+    await mount(`/liegenschaften/${school.id}`)
+
+    await screen.findByRole('region', { name: 'Zugänge' })
+    fireEvent.click(await within(card()).findByRole('button', { name: 'Aufdecken' }))
+    expect(await within(card()).findByText('4712')).toBeTruthy()
+
+    // A new code, which the list then names by its new moment.
+    answers.set(`/properties/${school.id}/accesses`, [
+      { ...ways[0], valueSetAt: '2026-12-12T09:00:00.000Z' },
+      ways[1],
+    ])
+    fireEvent.click(within(card()).getByRole('button', { name: 'Schlüsseltresor Hof' }))
+
+    const changing = await screen.findByRole('dialog', { name: 'Schlüsseltresor Hof bearbeiten' })
+
+    await userEvent.type(within(changing).getByLabelText('Code oder Kombination'), '0000')
+    await userEvent.click(within(changing).getByRole('button', { name: 'Speichern' }))
+
+    await waitFor(() => {
+      expect(within(card()).queryByText('4712')).toBeNull()
+    })
+    expect(within(card()).getAllByRole('button', { name: 'Aufdecken' })).toHaveLength(1)
+  })
+
   it('offers the Haustechnik to see a code, and to keep none', async () => {
     signedIn('technician')
     answers.set(`/properties/${school.id}/accesses`, ways)

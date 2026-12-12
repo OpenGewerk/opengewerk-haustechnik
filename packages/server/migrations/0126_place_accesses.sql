@@ -174,6 +174,9 @@ DECLARE
 	moving text[] := CASE WHEN tg_table_name = 'place_access_reveals'
 	                      THEN ARRAY['property_id', 'area_id', 'updated_at', 'version', 'updated_by', 'device_id', 'change_sequence']
 	                      ELSE ARRAY['property_id', 'area_id', 'updated_at'] END;
+	-- The moment the year counts from: a showing from when it was shown, a
+	-- delivery from when it was written. Read apart, as each table has only one.
+	since timestamptz;
 BEGIN
 	IF tg_op = 'UPDATE' AND (to_jsonb(new) - moving) = (to_jsonb(old) - moving) THEN
 		RETURN new;
@@ -184,10 +187,14 @@ BEGIN
 			RETURN old;
 		END IF;
 
+		IF tg_table_name = 'place_access_reveals' THEN
+			since := (to_jsonb(old) ->> 'revealed_at')::timestamptz;
+		ELSE
+			since := old.created_at;
+		END IF;
+
 		IF public.session_is_the_deadline_run()
-		   AND public.record_retention_ended('access_reveal',
-		         ((CASE WHEN tg_table_name = 'place_access_reveals' THEN old.revealed_at ELSE old.created_at END)
-		           AT TIME ZONE 'Europe/Berlin')::date) THEN
+		   AND public.record_retention_ended('access_reveal', (since AT TIME ZONE 'Europe/Berlin')::date) THEN
 			RETURN old;
 		END IF;
 	END IF;

@@ -36,7 +36,13 @@ export function SitePlaceAccesses({ propertyId }: { readonly propertyId: string 
   const accesses = useRecords('place_accesses').filter(
     (each) => each['propertyId'] === propertyId && each['deletedAt'] === null,
   )
-  const [shown, setShown] = useState<{ readonly id: string; readonly at: Date } | null>(null)
+  // The code shown, with the moment it was set that the trace names: a code
+  // changed meanwhile is not the one that was shown, and asks anew.
+  const [shown, setShown] = useState<{
+    readonly id: string
+    readonly valueSetAt: unknown
+    readonly at: Date
+  } | null>(null)
   const [trouble, setTrouble] = useState<string | null>(null)
 
   // A code stands for a minute, then goes from the screen.
@@ -61,10 +67,11 @@ export function SitePlaceAccesses({ propertyId }: { readonly propertyId: string 
   async function show(access: RecordState) {
     setTrouble(null)
 
+    const valueSetAt = access['valueSetAt'] ?? null
     const made = await client.create('place_access_reveals', {
       accessId: access.id,
       revealedAt: new Date().toISOString(),
-      valueSetAt: access['valueSetAt'] ?? null,
+      valueSetAt,
     })
 
     if (made.outcome === 'refused') {
@@ -73,7 +80,7 @@ export function SitePlaceAccesses({ propertyId }: { readonly propertyId: string 
       return
     }
 
-    setShown({ id: String(access.id), at: new Date() })
+    setShown({ id: String(access.id), valueSetAt, at: new Date() })
   }
 
   return (
@@ -97,7 +104,8 @@ export function SitePlaceAccesses({ propertyId }: { readonly propertyId: string 
                 <SiteText muted>{sitePlaceAccessWords.unreadable}</SiteText>
               ) : access['valueState'] !== 'readable' ? null : value === null ? (
                 <SiteText muted>{sitePlaceAccessWords.notHere}</SiteText>
-              ) : shown?.id === String(access.id) ? (
+              ) : shown?.id === String(access.id) &&
+                shown.valueSetAt === (access['valueSetAt'] ?? null) ? (
                 <div className="flex flex-col gap-1.5 rounded-lg bg-sunken px-3.5 py-3">
                   <span className="font-mono text-[32px] font-bold tracking-[6px]">{value}</span>
                   <span className="text-[14px] text-ink-muted">

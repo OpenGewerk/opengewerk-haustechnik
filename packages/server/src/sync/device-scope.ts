@@ -55,6 +55,12 @@ export interface DeviceScope {
    */
   readonly tasksRemoved?: string
   /**
+   * A fingerprint over the passes that removed showings of a code a year
+   * after them (#654), empty while none did: what the own showings on a
+   * device are named by, so that it lets the removed ones go.
+   */
+  readonly revealsRemoved?: string
+  /**
    * A fingerprint over the rooms, assets, buildings and labels that moved to
    * another place or area (#616), empty while none did. Such a move changes no property and
    * no building the person sees, and a pull leaves the record out from then
@@ -115,6 +121,19 @@ export async function deviceScope(
     removals[0] === undefined || removals[0].count === '0'
       ? ''
       : fingerprintOf([`count:${removals[0].count}`, `latest:${removals[0].latest ?? ''}`])
+  // And the passes that removed showings of a code a year after them (#654),
+  // so that a device lets its own go as well.
+  const { rows: revealRemovals } = await tx.execute<{ count: string; latest: string | null }>(
+    sql`select count(*)::text as count, max(created_at)::text as latest
+          from retention_removals where kind = 'access_reveal'`,
+  )
+  const revealsRemoved =
+    revealRemovals[0] === undefined || revealRemovals[0].count === '0'
+      ? ''
+      : fingerprintOf([
+          `count:${revealRemovals[0].count}`,
+          `latest:${revealRemovals[0].latest ?? ''}`,
+        ])
   // How many rooms, assets, buildings, properties and labels moved to another place or area, and
   // the last time one did (#616). The moves lie in no area: what moved out of sight
   // is exactly what the person no longer reads.
@@ -175,6 +194,7 @@ export async function deviceScope(
       userId,
       emptied,
       tasksRemoved,
+      revealsRemoved,
       placesMoved,
       placesAndKindsMoved,
       limits,
@@ -207,6 +227,7 @@ export async function deviceScope(
     openWork: [...(await propertiesWithOpenWork(tx, userId))].sort(),
     emptied,
     tasksRemoved,
+    revealsRemoved,
     placesMoved,
     placesAndKindsMoved,
     limits,
@@ -644,6 +665,10 @@ export function pullScope(scope: DeviceScope, reads: PullRights): PullScope {
   // The own showings of a code (#654), never another's: who saw which code
   // is for the office to read.
   const ownReveals = sql`${column('place_access_reveals', 'user_id')} = ${scope.userId}`
+  const ownRevealsValue =
+    scope.revealsRemoved === undefined || scope.revealsRemoved === ''
+      ? ownValue
+      : `${ownValue}:removed-${scope.revealsRemoved}`
   // The ways in, taken up again whenever the properties with open work
   // change: those are where a device holds a code (#654).
   const openWork = `open-work:${fingerprintOf(scope.openWork ?? [])}`
@@ -678,11 +703,13 @@ export function pullScope(scope: DeviceScope, reads: PullRights): PullScope {
           entity,
           valueOf(
             entity,
-            entity === 'qualifications' || entity === 'place_access_reveals'
+            entity === 'qualifications'
               ? ownValue
-              : entity === 'place_accesses'
-                ? `all:${openWork}`
-                : 'all',
+              : entity === 'place_access_reveals'
+                ? ownRevealsValue
+                : entity === 'place_accesses'
+                  ? `all:${openWork}`
+                  : 'all',
           ),
         ]),
       ),
@@ -730,7 +757,7 @@ export function pullScope(scope: DeviceScope, reads: PullRights): PullScope {
     qualifications: ownValue,
     // The ways in by the places, and by the open work their codes go with (#654).
     place_accesses: `${places}:${openWork}`,
-    place_access_reveals: ownValue,
+    place_access_reveals: ownRevealsValue,
     qualification_kinds: operator,
     round_templates: operator,
     round_template_versions: operator,

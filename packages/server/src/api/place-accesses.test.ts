@@ -176,6 +176,46 @@ function shownOnDevice(
     })
 }
 
+/** Writes past the locks that keep a trace as written, as a restore would hold it. */
+async function pastTheLocks(statement: string, values: unknown[]): Promise<void> {
+  const client = await admin.connect()
+
+  try {
+    await client.query('begin')
+    await client.query('set local session_replication_role = replica')
+    await client.query(statement, values)
+    await client.query('commit')
+  } finally {
+    client.release()
+  }
+}
+
+/** What the exchange says the rows of a device are narrowed to. */
+async function narrowedFor(
+  userId: keyof typeof people & string,
+  deviceId = 'phone',
+): Promise<Readonly<Record<string, string>>> {
+  let since = 0
+
+  for (;;) {
+    const answer = await http()
+      .get(`/sync?since=${String(since)}`)
+      .set(testIdentityHeader, onDevice(by(userId), deviceId))
+      .expect(200)
+    const body = answer.body as {
+      readonly cursor: number
+      readonly hasMore: boolean
+      readonly narrowed: Readonly<Record<string, string>>
+    }
+
+    if (!body.hasMore) {
+      return body.narrowed
+    }
+
+    since = body.cursor
+  }
+}
+
 async function revealsOf(
   access: string,
 ): Promise<{ user_id: string; value_set_at: Date | null }[]> {
@@ -474,9 +514,14 @@ describe('the code of a way in on a device (#654)', () => {
 
     expect(delivered).toEqual([{ user_id: 'u-tech', device_id: 'phone' }])
 
-    // Done, the code leaves the device with the next exchange.
+    // Done, the code leaves the device with the next exchange: the narrowing
+    // of the ways in changes, so that a device lets every row go and takes
+    // them anew, as it did when the work came.
+    const withWork = (await narrowedFor('u-tech'))['place_accesses']
+
     await admin.query("update activities set status = 'done' where id = $1", [work])
     expect((await onDeviceRow())?.['value']).toBeUndefined()
+    expect((await narrowedFor('u-tech'))['place_accesses']).not.toBe(withWork)
   })
 
   it('never stands in the office, which shows it at the route', async () => {
@@ -570,20 +615,11 @@ describe('the trace of a code (#654)', () => {
     await revealed(property, access.id).expect(201)
     // One of the two shown more than a year ago, past the lock that keeps it
     // as written.
-    const client = await admin.connect()
-
-    try {
-      await client.query('begin')
-      await client.query('set local session_replication_role = replica')
-      await client.query(
-        `update place_access_reveals set revealed_at = now() - interval '13 months'
-          where id = (select id from place_access_reveals where access_id = $1 order by created_at limit 1)`,
-        [access.id],
-      )
-      await client.query('commit')
-    } finally {
-      client.release()
-    }
+    await pastTheLocks(
+      `update place_access_reveals set revealed_at = now() - interval '13 months'
+        where id = (select id from place_access_reveals where access_id = $1 order by created_at limit 1)`,
+      [access.id],
+    )
 
     // Before the pass, and as anybody, the database refuses it.
     await expect(
@@ -592,9 +628,50 @@ describe('the trace of a code (#654)', () => {
       ),
     ).rejects.toThrow()
 
+    // And a device that got the code more than a year ago.
+    await admin.query(
+      `insert into place_access_deliveries (tenant_id, access_id, property_id, area_id, user_id, device_id, value_set_at)
+       select tenant_id, id, property_id, area_id, 'u-tech', 'old-phone', value_set_at from place_accesses where id = $1`,
+      [access.id],
+    )
+    await pastTheLocks(
+      `update place_access_deliveries set created_at = now() - interval '13 months'
+        where access_id = $1 and device_id = 'old-phone'`,
+      [access.id],
+    )
+
+    const before = (await narrowedFor('u-tech'))['place_access_reveals']
     const removed = await removeAfterRetention(database, small)
 
-    expect(removed.access_reveal).toBeGreaterThanOrEqual(1)
+    expect(removed.access_reveal).toBeGreaterThanOrEqual(2)
     expect(await revealsOf(access.id)).toHaveLength(1)
+    expect(
+      (
+        await admin.query(
+          "select 1 from place_access_deliveries where access_id = $1 and device_id = 'old-phone'",
+          [access.id],
+        )
+      ).rowCount,
+    ).toBe(0)
+    // A device that holds its own showings lets the removed ones go.
+    expect((await narrowedFor('u-tech'))['place_access_reveals']).not.toBe(before)
+  })
+
+  it('takes a showing made on site before the office removed the way in', async () => {
+    const { property } = await propertyIn(area.north)
+    const access = (await added(property, { designation: 'Tresor', value: code }).expect(201))
+      .body as { id: string; valueSetAt: string }
+
+    await workAt(property, 'u-tech')
+    await pulledAccesses('u-tech')
+    await http()
+      .delete(`/properties/${property}/accesses/${access.id}`)
+      .set(testIdentityHeader, by('u-site'))
+      .expect(200)
+
+    const taken = await shownOnDevice('u-tech', access.id, access.valueSetAt).expect(201)
+
+    expect(taken.body.receipts[0]).toMatchObject({ outcome: 'applied' })
+    expect((await revealsOf(access.id)).map((row) => row.user_id)).toEqual(['u-tech'])
   })
 })

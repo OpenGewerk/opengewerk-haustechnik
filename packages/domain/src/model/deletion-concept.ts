@@ -107,20 +107,6 @@ export function deletionRules(facts: DeletionFacts): readonly DeletionRule[] {
       proofs: ['B454', 'B455'],
     },
     {
-      key: 'code-trace',
-      data: 'Wer einen Code eines Zugangs aufgedeckt hat und auf welches Gerät ein Code kam',
-      when: `${years(facts, 'access_reveal')} danach, mit dem Fristenlauf`,
-      setting: 'Jahre unter „Aufbewahrung“',
-      proofs: ['B505'],
-    },
-    {
-      key: 'code',
-      data: 'Der versiegelte Code eines Zugangs',
-      when: 'sofort, wenn der Zugang, seine Liegenschaft oder sein Raum entfernt wird',
-      setting: 'nein',
-      proofs: ['B506'],
-    },
-    {
       key: 'access-data',
       data: 'Die Geräte, Passkeys und Push-Geräte einer Person; wo ihr Konto für keinen anderen Betreiber mehr arbeitet, auch Adresse, zweiter Faktor, Passwort und ihre Sitzungen. Der Name bleibt bei dem, was sie unterschrieben hat.',
       when: `${count(facts.removalDays, 'Tag', 'Tage')} nach dem letzten Tag ihres Zugangs`,
@@ -193,6 +179,20 @@ export function deletionRules(facts: DeletionFacts): readonly DeletionRule[] {
       when: 'spätestens einen Tag, nachdem der Link abgelaufen ist; er gilt einen Tag',
       setting: 'nein',
       proofs: ['B485', 'B486'],
+    },
+    {
+      key: 'code-trace',
+      data: 'Wer einen Code eines Zugangs aufgedeckt hat und auf welches Gerät ein Code kam',
+      when: `${years(facts, 'access_reveal')} danach, mit dem Fristenlauf`,
+      setting: 'Jahre unter „Aufbewahrung“',
+      proofs: ['B505'],
+    },
+    {
+      key: 'code',
+      data: 'Der versiegelte Code eines Zugangs',
+      when: 'sofort, wenn der Zugang, seine Liegenschaft oder sein Raum entfernt wird',
+      setting: 'nein',
+      proofs: ['B506'],
     },
   ]
 }
