@@ -9,6 +9,7 @@ import {
   labelBatchMost,
   type LabelFormat,
   labelPrintProblem,
+  type HandedOut,
   type LockingSystem,
   lockingSystemProblem,
   roomTitle,
@@ -70,7 +71,7 @@ import { labelFormats, printLabelWords } from '../labels.js'
  * The locking systems in the office (#655, 4.13 of the concept), as the
  * boards "Schließanlagen je Liegenschaft", "Schließanlage mit ihren
  * Schlüsseln", "Schlüssel anlegen" and "Ein Schlüssel mit seinen Exemplaren"
- * draw them: one system per property, its keys with what each locks, and the
+ * draw them: the systems, each of one property, its keys with what each locks, and the
  * copies of a key with a label each. Read and kept from the Objektleitung on
  * ("Schließanlagen und Schlüssel ansehen" and "pflegen"), in the own areas,
  * with a connection.
@@ -183,7 +184,7 @@ function SystemDialog({
   system,
   onClose,
 }: {
-  readonly system?: LockingSystem
+  readonly system?: HandedOut<LockingSystem>
   readonly onClose: () => void
 }) {
   const client = useSync()

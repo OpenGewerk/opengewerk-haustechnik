@@ -48,6 +48,10 @@ const places: Readonly<Record<string, readonly Why[]>> = {
   'packages/server/src/api/delegations.controller.ts#dutyDelegations': [
     { byHand: 'ein Entwurf einer Pflichtenübertragung, den noch niemand unterschrieben hat' },
   ],
+  // The rooms a key no longer locks (#655): a list, kept in the change log.
+  'packages/server/src/api/keys.controller.ts#keyRooms': [
+    { byHand: 'ein Raum, den ein Schlüssel nicht mehr schließt' },
+  ],
   'packages/server/src/api/roles.controller.ts#tenantRoles': [{ byHand: 'eine eigene Rolle' }],
   'packages/server/src/areas/areas.ts#areas': [{ byHand: 'ein Bereich' }],
   'packages/server/src/areas/areas.ts#memberAllAreas': [{ byHand: 'die Bereiche einer Person' }],
@@ -168,6 +172,8 @@ const inMigrations: Readonly<Record<string, readonly Why[]>> = {
   audit_value_nonces: [{ byHand: 'ein Wert im Änderungsprotokoll, den die Leitung schwärzt' }],
   // 0126: the code of a way in goes the moment the way in is marked (#654).
   secrets: ['code'],
+  // 0128: the rooms of a key are a list and go with their key or room (#655).
+  key_rooms: [{ byHand: 'die Räume eines Schlüssels, mit dem Schlüssel oder dem Raum' }],
 }
 
 /**

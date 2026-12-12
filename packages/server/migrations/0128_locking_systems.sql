@@ -105,7 +105,7 @@ CREATE UNIQUE INDEX "key_copy_labels_code_once" ON "key_copy_labels" USING btree
 CREATE UNIQUE INDEX "key_copy_labels_one_valid_per_copy" ON "key_copy_labels" USING btree ("tenant_id","copy_id") WHERE "key_copy_labels"."blocked_at" is null and "key_copy_labels"."deleted_at" is null;--> statement-breakpoint
 CREATE UNIQUE INDEX "key_rooms_once" ON "key_rooms" USING btree ("tenant_id","key_id","room_id");--> statement-breakpoint
 CREATE INDEX "key_rooms_room_idx" ON "key_rooms" USING btree ("tenant_id","room_id");--> statement-breakpoint
-CREATE UNIQUE INDEX "keys_number_once" ON "keys" USING btree ("tenant_id","locking_system_id",lower(btrim("number"))) WHERE "keys"."deleted_at" is null;--> statement-breakpoint
+CREATE UNIQUE INDEX "keys_number_once" ON "keys" USING btree ("tenant_id","locking_system_id",lower(btrim("number")));--> statement-breakpoint
 CREATE INDEX "locking_systems_property_idx" ON "locking_systems" USING btree ("tenant_id","property_id");--> statement-breakpoint
 CREATE POLICY "tenant_isolation" ON "key_copies" AS PERMISSIVE FOR ALL TO "opengewerk_app" USING ("key_copies"."tenant_id" = nullif(current_setting('app.tenant_id', true), '')::uuid) WITH CHECK ("key_copies"."tenant_id" = nullif(current_setting('app.tenant_id', true), '')::uuid);--> statement-breakpoint
 CREATE POLICY "within_areas" ON "key_copies" AS RESTRICTIVE FOR ALL TO "opengewerk_app" USING ((SELECT session_sees_all_areas()) OR area_id = ANY ((SELECT session_areas())::uuid[])) WITH CHECK ((SELECT session_sees_all_areas()) OR area_id = ANY ((SELECT session_areas())::uuid[]));--> statement-breakpoint
@@ -125,7 +125,7 @@ CREATE POLICY "within_limits" ON "locking_systems" AS RESTRICTIVE FOR ALL TO "op
 
 -- The locking systems of the properties (#655): their keys, the rooms each
 -- locks, their copies and the labels of the copies. Kept in the office; rows
--- are marked, never deleted.
+-- are marked, never deleted, but for the rooms of a key, which are a list.
 ALTER TABLE "locking_systems" FORCE ROW LEVEL SECURITY;--> statement-breakpoint
 ALTER TABLE "keys" FORCE ROW LEVEL SECURITY;--> statement-breakpoint
 ALTER TABLE "key_rooms" FORCE ROW LEVEL SECURITY;--> statement-breakpoint

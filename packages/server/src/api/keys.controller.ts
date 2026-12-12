@@ -17,6 +17,7 @@ import {
 import {
   byNameIn,
   byNumberIn,
+  type HandedOut,
   type Key,
   type KeyCopyEntry,
   keyCopiesProblem,
@@ -63,7 +64,7 @@ import { RequiresPermission } from './authorization.js'
 import { type Asking, refuseOutsideItsArea } from './places.js'
 
 // The locking systems of the properties (#655, section 4.13 of the concept):
-// one per property, its keys with a number and the rooms each locks, and the
+// each of exactly one property, its keys with a number and the rooms each locks, and the
 // copies of a key, each with a number of its own. Read by whoever may read
 // the keys (`key.read`), kept by whoever may keep them (`key.write`, from the
 // Objektleitung on), both in the own areas, which the database decides. Kept
@@ -75,7 +76,8 @@ const missingSystem = 'Diese Schließanlage gibt es nicht oder nicht mehr.'
 const missingKey = 'Diesen Schlüssel gibt es nicht oder nicht mehr.'
 const missingCopy = 'Dieses Exemplar gibt es nicht oder nicht mehr.'
 const missingRoom = 'Einen der Räume gibt es an der Liegenschaft nicht oder nicht mehr.'
-const numberTaken = 'Diese Nummer trägt schon ein Schlüssel der Schließanlage.'
+const numberTaken =
+  'Diese Nummer trägt schon ein Schlüssel der Schließanlage, oder ein entfernter trug sie: sie steht auf den Etiketten seiner Exemplare.'
 const copiesMeanwhile =
   'Währenddessen hat jemand anderes Exemplare angelegt. Bitte noch einmal versuchen.'
 
@@ -140,6 +142,13 @@ function keyFrom(body: unknown) {
       said.roomIds === undefined ? undefined : [...new Set(said.roomIds as readonly string[])],
     copies: said.copies as number | undefined,
   }
+}
+
+/** A row without the moment of its last change, which stays on the server (#157). */
+function handedOut<Row extends { readonly updatedAt: Date }>(row: Row): Omit<Row, 'updatedAt'> {
+  const { updatedAt: _left, ...rest } = row
+
+  return rest
 }
 
 /** Says a problem of the rules as the answer of the route. */
@@ -552,7 +561,10 @@ export class LockingSystemsController {
 
   @Post()
   @RequiresPermission('key.write')
-  create(@CurrentIdentity() identity: Asking, @Body() body: unknown): Promise<LockingSystem> {
+  create(
+    @CurrentIdentity() identity: Asking,
+    @Body() body: unknown,
+  ): Promise<HandedOut<LockingSystem>> {
     const said = systemFrom(body)
 
     if (said.propertyId === undefined) {
@@ -575,7 +587,7 @@ export class LockingSystemsController {
         })
         .returning()
 
-      return created as LockingSystem
+      return handedOut(created as LockingSystem)
     })
   }
 
@@ -586,7 +598,7 @@ export class LockingSystemsController {
       const system = await systemOf(tx, id)
 
       return {
-        system: system as LockingSystem,
+        system: handedOut(system as LockingSystem),
         property: await propertyName(tx, system.propertyId),
         keys: await keysOf(tx, system.id),
       }
@@ -652,7 +664,7 @@ export class LockingSystemsController {
     @CurrentIdentity() identity: Asking,
     @Param('id') id: string,
     @Body() body: unknown,
-  ): Promise<LockingSystem> {
+  ): Promise<HandedOut<LockingSystem>> {
     const said = systemFrom(body)
 
     if (said.propertyId !== undefined) {
@@ -676,7 +688,7 @@ export class LockingSystemsController {
         .where(eq(lockingSystems.id, system.id))
         .returning()
 
-      return updated as LockingSystem
+      return handedOut(updated as LockingSystem)
     })
   }
 
@@ -703,7 +715,7 @@ export class LockingSystemsController {
     @CurrentIdentity() identity: Asking,
     @Param('id') id: string,
     @Body() body: unknown,
-  ): Promise<Key> {
+  ): Promise<HandedOut<Key>> {
     const said = keyFrom(body)
     const values = {
       number: said.number ?? '',
@@ -736,7 +748,7 @@ export class LockingSystemsController {
         await writeRooms(tx, identity, key, key.locksEveryRoom, locked)
         await makeCopies(tx, identity, key, said.copies ?? 1)
 
-        return key
+        return handedOut(key)
       })
     } catch (error) {
       sayTaken(error)
@@ -784,7 +796,7 @@ export class KeysController {
       const labelOf = new Map(labelled.map((row) => [row.copyId, row.id]))
 
       return {
-        key: key as Key,
+        key: handedOut(key as Key),
         system: { id: system.id, name: system.name },
         property: await propertyName(tx, key.propertyId),
         rooms: locks?.rooms ?? [],
@@ -809,7 +821,7 @@ export class KeysController {
     @CurrentIdentity() identity: Asking,
     @Param('id') id: string,
     @Body() body: unknown,
-  ): Promise<Key> {
+  ): Promise<HandedOut<Key>> {
     const said = keyFrom(body)
 
     if (said.copies !== undefined) {
@@ -830,6 +842,21 @@ export class KeysController {
 
         refuseProblem(keyProblem(values))
 
+        // The number names the copies on their labels: a key that has had
+        // copies keeps it, so that "T-03/2" names one piece for good.
+        if (values.number.trim() !== key.number.trim()) {
+          const [had] = await tx
+            .select({ copies: count() })
+            .from(keyCopies)
+            .where(eq(keyCopies.keyId, key.id))
+
+          refuseProblem(
+            (had?.copies ?? 0) > 0
+              ? 'Ein Schlüssel mit Exemplaren behält seine Nummer: sie steht auf ihren Etiketten.'
+              : null,
+          )
+        }
+
         const [updated] = await tx
           .update(keys)
           .set({ number: values.number, name: values.name, locksEveryRoom: values.locksEveryRoom })
@@ -844,7 +871,7 @@ export class KeysController {
           await writeRooms(tx, identity, key, values.locksEveryRoom, locked)
         }
 
-        return updated as Key
+        return handedOut(updated as Key)
       })
     } catch (error) {
       sayTaken(error)

@@ -23550,7 +23550,6 @@
             }
           ],
           "isUnique": true,
-          "where": "\"keys\".\"deleted_at\" is null",
           "concurrently": false,
           "method": "btree",
           "with": {}

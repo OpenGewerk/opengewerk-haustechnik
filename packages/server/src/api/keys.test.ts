@@ -22,7 +22,7 @@ import { ApiModule } from './api.module.js'
 import { as, testIdentities } from './test-identity.js'
 
 /**
- * The locking systems of the properties (#655): one per property in its
+ * The locking systems of the properties (#655): each of one property, in its
  * area, its keys with a number once in the system and the rooms each locks,
  * the copies of a key numbered once, and the labels of the copies. Read from
  * the Objektleitung on and kept there, in the own areas.
@@ -405,13 +405,55 @@ describe('a key (#655)', () => {
     const made = await systemWithKey(area.north)
     const twice = await keyMade(made.system, { number: ' t-03 ', name: 'Noch einer' }).expect(409)
 
-    expect((twice.body as { message: string }).message).toBe(
-      'Diese Nummer trägt schon ein Schlüssel der Schließanlage.',
+    expect((twice.body as { message: string }).message).toContain(
+      'Diese Nummer trägt schon ein Schlüssel der Schließanlage',
     )
 
-    // Removed, its number is free again.
+    // Removed, its number stays taken: it stands on the labels of its copies.
     await http().delete(`/keys/${made.key}`).set(testIdentityHeader, by('u-site')).expect(200)
-    await keyMade(made.system, { number: 'T-03', name: 'Neu' }).expect(201)
+    await keyMade(made.system, { number: 'T-03', name: 'Neu' }).expect(409)
+  })
+
+  it('keeps its number once it has copies', async () => {
+    const made = await systemWithKey(area.north, 1)
+    const refused = await http()
+      .patch(`/keys/${made.key}`)
+      .set(testIdentityHeader, by('u-site'))
+      .send({ number: 'T-04' })
+      .expect(422)
+
+    expect((refused.body as { message: string }).message).toBe(
+      'Ein Schlüssel mit Exemplaren behält seine Nummer: sie steht auf ihren Etiketten.',
+    )
+
+    // Not even in other letters, as it stands on the labels; the same number goes through.
+    await http()
+      .patch(`/keys/${made.key}`)
+      .set(testIdentityHeader, by('u-site'))
+      .send({ number: 't-03' })
+      .expect(422)
+    await http()
+      .patch(`/keys/${made.key}`)
+      .set(testIdentityHeader, by('u-site'))
+      .send({ number: 'T-03', name: 'Technik' })
+      .expect(200)
+  })
+
+  it('keeps its rooms when only its name changes', async () => {
+    const made = await systemWithKey(area.north, 1, area.south)
+
+    await http()
+      .patch(`/keys/${made.key}`)
+      .set(testIdentityHeader, by('u-site'))
+      .send({ roomIds: [made.room, made.farRoom] })
+      .expect(200)
+    await http()
+      .patch(`/keys/${made.key}`)
+      .set(testIdentityHeader, by('u-own'))
+      .send({ name: 'Technik' })
+      .expect(200)
+
+    expect((await keyPage(made.key)).rooms).toHaveLength(2)
   })
 
   it('is refused with a slash in its number or rooms beside every room', async () => {
@@ -519,7 +561,7 @@ describe('a key (#655)', () => {
       'ein Schlüssel mit einem Raum, den er schließt',
     )
 
-    // The room no longer chosen: the marked row holds nothing.
+    // The room no longer chosen: its row is gone and holds nothing.
     await http()
       .patch(`/keys/${made.key}`)
       .set(testIdentityHeader, by('u-site'))

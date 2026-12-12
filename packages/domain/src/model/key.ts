@@ -203,9 +203,15 @@ export interface KeyEntry {
   readonly copies: number
 }
 
+/**
+ * A row as a route hands it out: when it last changed stays on the server
+ * (#157), as for every record.
+ */
+export type HandedOut<Row> = Omit<Row, 'updatedAt'>
+
 /** The page of a locking system: the system, its property and its keys by number. */
 export interface LockingSystemPage {
-  readonly system: LockingSystem
+  readonly system: HandedOut<LockingSystem>
   readonly property: string
   readonly keys: readonly KeyEntry[]
 }
@@ -224,7 +230,7 @@ export interface KeyCopyEntry {
 
 /** The page of a key: the key, its system, the rooms it locks and its copies by number. */
 export interface KeyPage {
-  readonly key: Key
+  readonly key: HandedOut<Key>
   readonly system: { readonly id: LockingSystemId; readonly name: string }
   readonly property: string
   readonly rooms: readonly KeyRoomName[]

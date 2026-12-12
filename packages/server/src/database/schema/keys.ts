@@ -112,9 +112,13 @@ export const keys = pgTable(
       foreignColumns: [lockingSystems.tenantId, lockingSystems.id, lockingSystems.propertyId],
       name: 'keys_at_the_property_of_their_system',
     }).onUpdate('cascade'),
-    uniqueIndex('keys_number_once')
-      .on(table.tenantId, table.lockingSystemId, sql`lower(btrim(${table.number}))`)
-      .where(sql`${table.deletedAt} is null`),
+    // Once in the system for good, a removed key included: the number names
+    // the copies, "T-03/2", on their labels and receipts.
+    uniqueIndex('keys_number_once').on(
+      table.tenantId,
+      table.lockingSystemId,
+      sql`lower(btrim(${table.number}))`,
+    ),
     check(
       'keys_number_shaped',
       sql`char_length(btrim(${table.number})) between 1 and ${sql.raw(String(keyLimits.keyNumber))} and position('/' in ${table.number}) = 0`,
