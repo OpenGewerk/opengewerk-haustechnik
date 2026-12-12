@@ -151,7 +151,7 @@ export const records: RecordWords = {
       'Der Erlaubnisschein wurde nicht angenommen, weil sich der Auftrag inzwischen geändert hat: er ist abgeschlossen, eine andere Firma führt ihn aus, oder jemand anderes führt ihn. Bitte den Auftrag ansehen und den Erlaubnisschein, wenn nötig, neu ausstellen.',
     // That a code was shown on the device (#654).
     place_access_reveals:
-      'Das Aufdecken wurde nicht angenommen, weil dieses Gerät den Code so nicht bekommen hat oder es den Zugang nicht mehr gibt. Bitte im Büro nachfragen, wenn der Code gebraucht wird.',
+      'Das Aufdecken wurde nicht angenommen: Dieses Gerät hat den Code so nicht bekommen, oder die Liegenschaft liegt nicht mehr in einem Bereich dieses Zugangs. Bitte im Büro Bescheid geben, dass der Code gezeigt wurde.',
   },
   // A possible duplicate of an asset taken stock of on site is decided in a
   // card of its own, with what was sent beside the asset (#99).

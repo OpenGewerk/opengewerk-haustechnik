@@ -1236,7 +1236,7 @@ describe('the form of a new property', () => {
     const said = document.getElementById(note.getAttribute('aria-describedby') ?? '')
 
     expect(said?.textContent).toBe(
-      'Keine Codes oder Zugangsdaten: die Notiz liest jeder, der die Liegenschaft sieht.',
+      'Keine Codes oder Zugangsdaten: die Notiz liest jeder, der die Liegenschaft sieht. Ein Code gehört in die Zugänge.',
     )
     expect(note.getAttribute('placeholder')).toBe(
       'Zufahrt, Schlüssel beim Hausmeister, Besonderheiten',

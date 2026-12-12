@@ -1073,10 +1073,10 @@ function PropertyFormScreen({ propertyId }: { readonly propertyId: string | unde
       label: 'Notiz',
       kind: 'textarea',
       placeholder: 'Zufahrt, Schlüssel beim Hausmeister, Besonderheiten',
-      // The sealed place for a code arrives with the accesses (4.13 of the
-      // concept); a note is read on every device that holds the property,
-      // and every change of it stands in the log.
-      hint: 'Keine Codes oder Zugangsdaten: die Notiz liest jeder, der die Liegenschaft sieht.',
+      // The sealed place for a code is the accesses (4.13 of the concept,
+      // #654); a note is read on every device that holds the property, and
+      // every change of it stands in the log.
+      hint: 'Keine Codes oder Zugangsdaten: die Notiz liest jeder, der die Liegenschaft sieht. Ein Code gehört in die Zugänge.',
     },
   ]
 
