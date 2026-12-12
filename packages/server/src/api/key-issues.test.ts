@@ -525,9 +525,14 @@ describe('a copy handed out on a device (#656)', () => {
   })
 
   it('travels with the sync, is written by the person sending, and is frozen there', async () => {
-    const made = await keyIn(area.north)
+    const made = await keyIn(area.north, 3)
     const copy = made.copies[1]?.id ?? ''
-    const sent = (recordId: string, named: object[] = [], signedAt = new Date().toISOString()) =>
+    const sent = (
+      recordId: string,
+      named: object[] = [],
+      signedAt = new Date().toISOString(),
+      copyOf = copy,
+    ) =>
       http()
         .post('/sync')
         .set(testIdentityHeader, onDevice(by('u-site'), 'phone'))
@@ -541,7 +546,7 @@ describe('a copy handed out on a device (#656)', () => {
               kind: 'create',
               baseVersion: null,
               patches: [
-                { field: 'copyId', from: null, to: copy },
+                { field: 'copyId', from: null, to: copyOf },
                 { field: 'recipientKind', from: null, to: 'contractor' },
                 { field: 'contractorId', from: null, to: firm },
                 { field: 'personName', from: null, to: 'Marco Petri' },
@@ -593,6 +598,37 @@ describe('a copy handed out on a device (#656)', () => {
     )
 
     expect(rows[0]).toEqual({ issued_by: 'u-site', frozen: true })
+
+    // A clock a few minutes slow, on a copy made a moment ago: taken, as
+    // the database takes it, not refused with the whole transmission.
+    const slow = newId<'key-issue'>()
+    const fewMinutesAgo = new Date(Date.now() - 5 * 60 * 1000).toISOString()
+    const taken = (await sent(slow, [], fewMinutesAgo, made.copies[0]?.id ?? '').expect(201))
+      .body as { receipts: { outcome: string }[] }
+
+    expect(taken.receipts[0]?.outcome).toBe('applied')
+
+    // A copy named in capitals is the same copy, signed before it was made,
+    // and a person of the operator with a firm beside: conflicts about these,
+    // not refusals of the whole transmission.
+    const shouted = (
+      await sent(
+        newId<'key-issue'>(),
+        [],
+        new Date(Date.now() - 15 * 60 * 1000).toISOString(),
+        (made.copies[2]?.id ?? '').toUpperCase(),
+      ).expect(201)
+    ).body as { receipts: { outcome: string }[] }
+
+    expect(shouted.receipts[0]?.outcome).toBe('conflict')
+
+    const mixed = (
+      await sent(newId<'key-issue'>(), [
+        { field: 'recipientUserId', from: null, to: 'u-tech' },
+      ]).expect(201)
+    ).body as { receipts: { outcome: string }[] }
+
+    expect(mixed.receipts[0]?.outcome).toBe('conflict')
 
     // The same copy once more, from a device that was away: a conflict, not a second.
     const again = (await sent(newId<'key-issue'>()).expect(201)).body as {

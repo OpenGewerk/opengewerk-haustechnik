@@ -229,6 +229,18 @@ export const keyIssued: SyncCheck<Sender> = async ({ tx, operation, values }) =>
   // about this one operation, not a refusal of the whole transmission, which
   // would hold the outbox. Measured as the database measures it, by the
   // moment of this transaction, so that nothing slips through to its check.
+  // A person of the operator names no firm, a firm no account: what the
+  // database refuses for the whole transmission is a conflict here.
+  const staff = values['recipientKind'] === 'staff'
+
+  if ((staff ? values['contractorId'] : values['recipientUserId']) != null) {
+    return {
+      kind: 'conflict',
+      reason: 'record_is_fixed',
+      fields: [staff ? 'contractorId' : 'recipientUserId'],
+    }
+  }
+
   const signed = values['signedAt']
   const signedAt = signed instanceof Date ? signed : new Date(String(signed ?? ''))
 
@@ -242,7 +254,7 @@ export const keyIssued: SyncCheck<Sender> = async ({ tx, operation, values }) =>
     sql`select (${signedAt.toISOString()}::timestamptz > now() + interval '10 minutes'
              or ${signedAt.toISOString()}::timestamptz < greatest(
                   coalesce((select c.created_at from key_copies c
-                             where c.id::text = ${String(values['copyId'] ?? '')}), '-infinity')
+                             where c.id::text = lower(${String(values['copyId'] ?? '')})), '-infinity')
                     - interval '10 minutes',
                   now() - interval '30 days')) as refused`,
   )
