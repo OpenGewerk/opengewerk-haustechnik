@@ -343,16 +343,18 @@ export const subjectAccessParts = {
   // The copies of keys the person got, handed out or took back (#656).
   keys: {
     title: 'Schlüssel',
-    note: 'Welche Exemplare die Person bekam und welche sie ausgab oder zurücknahm, ohne den Linienzug.',
+    note: 'Welche Exemplare die Person bekam, zurückgab oder verlor und welche sie ausgab oder zurücknahm. Der Zeitpunkt ist bei einer Ausgabe der der Unterschrift, bei einer Rückgabe oder einem Verlust der, an dem sie erfasst wurde. Der Schriftzug steht bei dem, was die Person bekam.',
     columns: [
       column('copy', 'Exemplar'),
       place,
       column('what', 'Was'),
-      column('at', 'Erfasst', 'moment'),
+      column('at', 'Zeitpunkt', 'moment'),
       // The day it came back or was lost, as entered, which may lie before it was recorded.
       column('day', 'Tag der Rückgabe oder des Verlusts', 'day'),
       // The reason of a loss the person wrote down themselves.
       column('reason', 'Grund'),
+      // The signature the person gave when they got the copy.
+      column('drawing', 'Schriftzug', 'drawing'),
     ],
     sources: ['key_issues.recipient_user_id', 'key_issues.issued_by', 'key_returns.recorded_by'],
     printed: true,

@@ -3,6 +3,7 @@ import { Test } from '@nestjs/testing'
 import { probeCatalogueBundle } from '@opengewerk/haustechnik-catalogue/testing'
 import {
   catalogueOf,
+  drawingInThePrint,
   type RoleKey,
   shippedRoles,
   type TenantId,
@@ -505,6 +506,43 @@ describe('taking a copy back (#656)', () => {
       ?.rows.find((row) => row['what'] === 'als verloren eingetragen')
 
     expect(lost).toMatchObject({ day: today(), reason: 'In der Turnhalle' })
+  })
+
+  it('stands in the information to whoever got it with their signature and its end, and to whoever handed it out without', async () => {
+    const made = await keyIn(area.north)
+    const copy = made.copies[0]?.id ?? ''
+    const issue = (
+      await issued(made.key, copy, {
+        recipientKind: 'staff',
+        recipientUserId: 'u-tech',
+        contractorId: null,
+        personName: 'Tobias Wendt',
+      }).expect(201)
+    ).body as { id: string }
+
+    await ended(issue.id, { kind: 'returned', endedOn: today(), path: drawing }).expect(201)
+
+    const keysOf = async (userId: string) =>
+      (
+        (
+          await http()
+            .get(`/settings/subject-access/people/${userId}?format=json`)
+            .set(testIdentityHeader, by('u-lead'))
+            .expect(200)
+        ).body as { parts: { key: string; rows: Record<string, unknown>[] }[] }
+      ).parts
+        .find((part) => part.key === 'keys')
+        ?.rows.filter((row) => row['place'] === `Schulzentrum ${made.property.slice(-6)}`) ?? []
+
+    expect(await keysOf('u-tech')).toEqual([
+      // The JSON says where the signature is; the PDF draws it.
+      expect.objectContaining({ what: 'bekommen', drawing: drawingInThePrint, day: null }),
+      expect.objectContaining({ what: 'zurückgegeben', drawing: null, day: today(), reason: null }),
+    ])
+    expect(await keysOf('u-site')).toEqual([
+      expect.objectContaining({ what: 'ausgegeben', drawing: null }),
+      expect.objectContaining({ what: 'zurückgenommen', drawing: null, day: today() }),
+    ])
   })
 
   it('stands in the log of its key with its end, without the drawing or the receipt', async () => {

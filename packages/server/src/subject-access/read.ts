@@ -308,17 +308,27 @@ async function tenantRows(tx: TenantTransaction, userId: string) {
   const keys = await rowsOf(
     tx,
     sql`select i.state->>'copy' as copy, ${propertyOf(sql`i.property_id`)} as place,
-               'bekommen' as what, i.signed_at as at, null::text as day, null::text as reason
+               'bekommen' as what, i.signed_at as at, null::text as day, null::text as reason,
+               i.path as drawing
           from key_issues i where i.recipient_user_id = ${u}
         union all
         select i.state->>'copy' as copy, ${propertyOf(sql`i.property_id`)} as place,
-               'ausgegeben' as what, i.signed_at as at, null::text as day, null::text as reason
+               'ausgegeben' as what, i.signed_at as at, null::text as day, null::text as reason,
+               null::text as drawing
           from key_issues i where i.issued_by = ${u}
         union all
         select i.state->>'copy' as copy, ${propertyOf(sql`r.property_id`)} as place,
                case r.kind when 'lost' then 'als verloren eingetragen' else 'zurückgenommen' end as what,
-               r.created_at as at, r.ended_on::text as day, r.lost_reason as reason
+               r.created_at as at, r.ended_on::text as day, r.lost_reason as reason, null::text as drawing
           from key_returns r join key_issues i on i.id = r.issue_id where r.recorded_by = ${u}
+        union all
+        -- The end of a copy the person had, recorded by somebody else: its day,
+        -- without who recorded it and without their reason.
+        select i.state->>'copy' as copy, ${propertyOf(sql`r.property_id`)} as place,
+               case r.kind when 'lost' then 'verloren' else 'zurückgegeben' end as what,
+               r.created_at as at, r.ended_on::text as day, null::text as reason, null::text as drawing
+          from key_returns r join key_issues i on i.id = r.issue_id
+         where i.recipient_user_id = ${u} and r.recorded_by is distinct from ${u}
          order by at`,
   )
 
