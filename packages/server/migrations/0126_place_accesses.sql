@@ -160,8 +160,8 @@ $$;--> statement-breakpoint
 CREATE TRIGGER "record_place_access_revealer" BEFORE INSERT ON "place_access_reveals"
 	FOR EACH ROW EXECUTE FUNCTION "record_place_access_revealer"();--> statement-breakpoint
 
--- A showing and a delivery stay as they were written. A showing goes a year
--- after it was shown, a delivery a year after it was written (the kind
+-- A showing and a delivery stay as they were written. Each goes a year after
+-- it was written, by the clock of the server (the kind
 -- `access_reveal`, which an operator may lengthen), with the pass of the
 -- deadlines and nothing else. Whoever owns the tables, who removes a tenant,
 -- is not held. What follows the place of its access, its property and its
@@ -174,9 +174,6 @@ DECLARE
 	moving text[] := CASE WHEN tg_table_name = 'place_access_reveals'
 	                      THEN ARRAY['property_id', 'area_id', 'updated_at', 'version', 'updated_by', 'device_id', 'change_sequence']
 	                      ELSE ARRAY['property_id', 'area_id', 'updated_at'] END;
-	-- The moment the year counts from: a showing from when it was shown, a
-	-- delivery from when it was written. Read apart, as each table has only one.
-	since timestamptz;
 BEGIN
 	IF tg_op = 'UPDATE' AND (to_jsonb(new) - moving) = (to_jsonb(old) - moving) THEN
 		RETURN new;
@@ -187,14 +184,8 @@ BEGIN
 			RETURN old;
 		END IF;
 
-		IF tg_table_name = 'place_access_reveals' THEN
-			since := (to_jsonb(old) ->> 'revealed_at')::timestamptz;
-		ELSE
-			since := old.created_at;
-		END IF;
-
 		IF public.session_is_the_deadline_run()
-		   AND public.record_retention_ended('access_reveal', (since AT TIME ZONE 'Europe/Berlin')::date) THEN
+		   AND public.record_retention_ended('access_reveal', (old.created_at AT TIME ZONE 'Europe/Berlin')::date) THEN
 			RETURN old;
 		END IF;
 	END IF;

@@ -33,6 +33,7 @@ function clock(at: Date): string {
 export function SitePlaceAccesses({ propertyId }: { readonly propertyId: string }) {
   const reads = useRight('code.reveal')
   const client = useSync()
+  const rooms = useRecords('rooms')
   const accesses = useRecords('place_accesses').filter(
     (each) => each['propertyId'] === propertyId && each['deletedAt'] === null,
   )
@@ -105,6 +106,10 @@ export function SitePlaceAccesses({ propertyId }: { readonly propertyId: string 
       <ul aria-label={sitePlaceAccessWords.title} className="flex flex-col gap-3.5">
         {accesses.map((access) => {
           const value = maybeText(access, 'value')
+          const room = rooms.find((each) => each.id === access['roomId'])
+          const under = [room ? maybeText(room, 'name') : null, maybeText(access, 'hint')].filter(
+            (part) => part !== null,
+          )
 
           return (
             <li key={String(access.id)} className="flex flex-col gap-2">
@@ -112,8 +117,9 @@ export function SitePlaceAccesses({ propertyId }: { readonly propertyId: string 
                 <KeyRound size={20} aria-hidden className="mt-[3px] shrink-0 text-ink-muted" />
                 <div>
                   <div className="text-[17px] font-semibold">{text(access, 'designation')}</div>
-                  {maybeText(access, 'hint') === null ? null : (
-                    <div className="mt-0.5 text-[15px] text-ink-muted">{text(access, 'hint')}</div>
+                  {/* The room it opens, as the office names it, and its hint. */}
+                  {under.length === 0 ? null : (
+                    <div className="mt-0.5 text-[15px] text-ink-muted">{under.join(', ')}</div>
                   )}
                 </div>
               </div>

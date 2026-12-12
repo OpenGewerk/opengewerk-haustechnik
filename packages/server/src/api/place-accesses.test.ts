@@ -706,7 +706,7 @@ describe('the trace of a code (#654)', () => {
     // One of the two shown more than a year ago, past the lock that keeps it
     // as written.
     await pastTheLocks(
-      `update place_access_reveals set revealed_at = now() - interval '13 months'
+      `update place_access_reveals set created_at = now() - interval '13 months'
         where id = (select id from place_access_reveals where access_id = $1 order by created_at limit 1)`,
       [access.id],
     )
@@ -766,6 +766,35 @@ describe('the trace of a code (#654)', () => {
       [small, area.north],
     )
     expect((await narrowedFor('u-south'))['place_access_reveals']).not.toBe(withNorth)
+  })
+
+  it('writes the delivery again for a device that still holds the code a year later', async () => {
+    const { property } = await propertyIn(area.north)
+    const access = (await added(property, { designation: 'Tresor', value: code }).expect(201))
+      .body as { id: string; valueSetAt: string }
+
+    await workAt(property, 'u-tech')
+    await pulledAccesses('u-tech', 'year-phone')
+    await pastTheLocks(
+      `update place_access_deliveries set created_at = now() - interval '13 months'
+        where access_id = $1 and device_id = 'year-phone'`,
+      [access.id],
+    )
+
+    const before = (await narrowedFor('u-tech', 'year-phone'))['place_accesses']
+
+    await removeAfterRetention(database, small)
+
+    // The narrowing changes, so that the device takes the ways in anew, and
+    // the pull that brings the code writes its delivery again.
+    expect((await narrowedFor('u-tech', 'year-phone'))['place_accesses']).not.toBe(before)
+    await pulledAccesses('u-tech', 'year-phone')
+
+    const taken = await shownOnDevice('u-tech', access.id, access.valueSetAt, 'year-phone').expect(
+      201,
+    )
+
+    expect(taken.body.receipts[0]).toMatchObject({ outcome: 'applied' })
   })
 
   it('takes a showing made on site before the office removed the way in', async () => {

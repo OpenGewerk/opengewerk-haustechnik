@@ -31,8 +31,9 @@ async function touched(tx: TenantTransaction, statement: SQL): Promise<number> {
  * was done, and the person at a meter reading, at a booking in a store and at
  * the material taken for a work order three years after it, an operator's
  * longer years counting. The reading, the booking and the material stay.
- * A showing of a code goes a year after it was shown, and with it which
- * device got which code a year after it got it (#654, decided on 11.12.2026).
+ * A showing of a code goes a year after it reached the server, and which
+ * device got which code a year after it got it (#654, decided on 11.12.2026):
+ * by the clock of the server, not of a device that may be wrong.
  *
  * Runs after the pass of the deadlines, for nobody, in every area and as that
  * pass, which the database asks for (#542). The
@@ -82,7 +83,7 @@ export function removeAfterRetention(database: Database, tenantId: TenantId): Pr
           await tx
             .delete(placeAccessReveals)
             .where(
-              sql`public.record_retention_ended('access_reveal', (${placeAccessReveals.revealedAt} at time zone 'Europe/Berlin')::date)`,
+              sql`public.record_retention_ended('access_reveal', (${placeAccessReveals.createdAt} at time zone 'Europe/Berlin')::date)`,
             )
             .returning({ id: placeAccessReveals.id })
         ).length +
