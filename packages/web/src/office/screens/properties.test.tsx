@@ -1837,6 +1837,44 @@ describe('the ways into a property (#654)', () => {
     expect(within(card()).getAllByRole('button', { name: 'Aufdecken' })).toHaveLength(1)
   })
 
+  it('lets a code on its way go when the code is changed meanwhile', async () => {
+    answers.set(`/properties/${school.id}/accesses`, ways)
+    answerToWrite = () => ({ status: 200, body: {} })
+
+    // The answer to the showing waits until the code is changed; the list
+    // read again afterwards still names the code from before.
+    const asked = globalThis.fetch
+    let answerTheShowing = () => {}
+
+    vi.stubGlobal('fetch', (path: string, init?: RequestInit) =>
+      path.endsWith('/reveal')
+        ? new Promise<Response>((resolve) => {
+            answerTheShowing = () => {
+              resolve(json({ state: 'readable', value: '4712' }, 201))
+            }
+          })
+        : asked(path, init),
+    )
+    await mount(`/liegenschaften/${school.id}`)
+
+    await screen.findByRole('region', { name: 'Zugänge' })
+    fireEvent.click(await within(card()).findByRole('button', { name: 'Aufdecken' }))
+    fireEvent.click(within(card()).getByRole('button', { name: 'Schlüsseltresor Hof' }))
+
+    const changing = await screen.findByRole('dialog', { name: 'Schlüsseltresor Hof bearbeiten' })
+
+    await userEvent.type(within(changing).getByLabelText('Code oder Kombination'), '0000')
+    await userEvent.click(within(changing).getByRole('button', { name: 'Speichern' }))
+    await waitFor(() => {
+      expect(written.some((write) => write.method === 'PATCH')).toBe(true)
+    })
+
+    answerTheShowing()
+    await new Promise((resolve) => setTimeout(resolve, 50))
+
+    expect(within(card()).queryByText('4712')).toBeNull()
+  })
+
   it('offers the Haustechnik to see a code, and to keep none', async () => {
     signedIn('technician')
     answers.set(`/properties/${school.id}/accesses`, ways)

@@ -149,6 +149,9 @@ async function refuseOutsideThePropertyOf(tx: TenantTransaction, propertyId: str
 
   // Held until the change is written, and asked again under the lock: a
   // move of the property to another area waits for it, or it for the move.
+  // The property is locked before the way in, as removing or moving the
+  // property does (it, then its ways in by trigger), so the two never wait
+  // on each other the other way round.
   const [held] = await tx
     .select()
     .from(properties)
@@ -334,13 +337,17 @@ export class PlaceAccessesController {
     const key = access.value === undefined ? null : this.sealing()
 
     return this.database.forTenant(identity, async (tx) => {
+      if (!isUuid(id) || !isUuid(propertyId)) {
+        throw new NotFoundException(missingAccess)
+      }
+
+      await refuseOutsideThePropertyOf(tx, propertyId)
+
       const existing = await openAccess(tx, propertyId, id, 'no key update')
 
       if (!existing) {
         throw new NotFoundException(missingAccess)
       }
-
-      await refuseOutsideThePropertyOf(tx, existing.propertyId)
 
       const problem = accessProblem({
         designation: access.designation ?? existing.designation,
@@ -413,13 +420,17 @@ export class PlaceAccessesController {
     @Param('id') id: string,
   ) {
     return this.database.forTenant(identity, async (tx) => {
+      if (!isUuid(id) || !isUuid(propertyId)) {
+        throw new NotFoundException(missingAccess)
+      }
+
+      await refuseOutsideThePropertyOf(tx, propertyId)
+
       const existing = await openAccess(tx, propertyId, id, 'no key update')
 
       if (!existing) {
         throw new NotFoundException(missingAccess)
       }
-
-      await refuseOutsideThePropertyOf(tx, existing.propertyId)
 
       await tx
         .update(placeAccesses)

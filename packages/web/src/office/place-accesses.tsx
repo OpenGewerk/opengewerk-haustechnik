@@ -113,8 +113,11 @@ export function PlaceAccessesCard({
     readonly at: Date
   } | null>(null)
   const [trouble, setTrouble] = useState<string | null>(null)
-  // The last showing asked for: the answer to one asked before it comes too late.
+  // The last showing asked for, and the way in it is for: the answer to one
+  // asked before it comes too late, and so does one for a way in changed
+  // while it was on its way.
   const asked = useRef(0)
+  const askedFor = useRef<string | null>(null)
 
   // A code stands for a minute, then goes from the screen.
   useEffect(() => {
@@ -140,6 +143,7 @@ export function PlaceAccessesCard({
   async function reveal(access: ListedPlaceAccess) {
     setTrouble(null)
     asked.current += 1
+    askedFor.current = access.id
 
     const asking = asked.current
 
@@ -286,6 +290,11 @@ export function PlaceAccessesCard({
             // A code changed or removed here is not the one shown any more,
             // whether or not the list could be read again.
             setShown((before) => (before?.id === id ? null : before))
+
+            if (askedFor.current === id) {
+              asked.current += 1
+              askedFor.current = null
+            }
           }}
         />
       )}
