@@ -70,6 +70,7 @@ import {
   keyCopies,
   keyCopyLabels,
   labelCodeIndex,
+  lockingSystems,
   labels,
   oneValidLabelIndexes,
   properties,
@@ -1141,6 +1142,11 @@ export class KeyLabelsController extends LabelPrinting {
           .select({ name: properties.name })
           .from(properties)
           .where(eq(properties.id, key.propertyId))
+        // The system as well: a property may have several (#655).
+        const [system] = await tx
+          .select({ name: lockingSystems.name })
+          .from(lockingSystems)
+          .where(eq(lockingSystems.id, key.lockingSystemId))
         const copies = (
           await tx
             .select()
@@ -1209,7 +1215,7 @@ export class KeyLabelsController extends LabelPrinting {
               ({
                 keeper: property?.name ?? '',
                 name: key.name,
-                place: keyCopyName(key.number, copy.number),
+                place: `${keyCopyName(key.number, copy.number)}, ${system?.name ?? ''}`,
                 code: codes.get(copy.id),
               }) as LabelFace,
           ),

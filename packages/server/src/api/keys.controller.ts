@@ -842,17 +842,20 @@ export class KeysController {
 
         refuseProblem(keyProblem(values))
 
-        // The number names the copies on their labels: a key that has had
-        // copies keeps it, so that "T-03/2" names one piece for good.
+        // The number names the copies on their labels: once a label of a
+        // copy is printed, removed copies and blocked labels included, the
+        // key keeps it, so that "T-03/2" names one piece for good. Before,
+        // a mistyped number can still be put right.
         if (values.number.trim() !== key.number.trim()) {
-          const [had] = await tx
-            .select({ copies: count() })
-            .from(keyCopies)
+          const [printed] = await tx
+            .select({ labels: count() })
+            .from(keyCopyLabels)
+            .innerJoin(keyCopies, eq(keyCopies.id, keyCopyLabels.copyId))
             .where(eq(keyCopies.keyId, key.id))
 
           refuseProblem(
-            (had?.copies ?? 0) > 0
-              ? 'Ein Schlüssel mit Exemplaren behält seine Nummer: sie steht auf ihren Etiketten.'
+            (printed?.labels ?? 0) > 0
+              ? 'Die Etiketten dieses Schlüssels sind gedruckt, er behält seine Nummer: sie steht darauf.'
               : null,
           )
         }

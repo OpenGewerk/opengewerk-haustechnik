@@ -414,29 +414,37 @@ describe('a key (#655)', () => {
     await keyMade(made.system, { number: 'T-03', name: 'Neu' }).expect(409)
   })
 
-  it('keeps its number once it has copies', async () => {
+  it('keeps its number once a label of a copy is printed, also when every copy is gone', async () => {
     const made = await systemWithKey(area.north, 1)
-    const refused = await http()
-      .patch(`/keys/${made.key}`)
+    const renumbered = (number: string) =>
+      http().patch(`/keys/${made.key}`).set(testIdentityHeader, by('u-site')).send({ number })
+
+    // A mistyped number is put right before anything is printed.
+    await renumbered('T-04').expect(200)
+    await http()
+      .post(`/keys/${made.key}/labels/print`)
       .set(testIdentityHeader, by('u-site'))
-      .send({ number: 'T-04' })
-      .expect(422)
+      .send({})
+      .expect(200)
+
+    const refused = await renumbered('T-05').expect(422)
 
     expect((refused.body as { message: string }).message).toBe(
-      'Ein Schlüssel mit Exemplaren behält seine Nummer: sie steht auf ihren Etiketten.',
+      'Die Etiketten dieses Schlüssels sind gedruckt, er behält seine Nummer: sie steht darauf.',
     )
+    // Not even in other letters; the same number goes through.
+    await renumbered('t-04').expect(422)
+    await renumbered('T-04').expect(200)
 
-    // Not even in other letters, as it stands on the labels; the same number goes through.
-    await http()
-      .patch(`/keys/${made.key}`)
-      .set(testIdentityHeader, by('u-site'))
-      .send({ number: 't-03' })
-      .expect(422)
-    await http()
-      .patch(`/keys/${made.key}`)
-      .set(testIdentityHeader, by('u-site'))
-      .send({ number: 'T-03', name: 'Technik' })
-      .expect(200)
+    // Every copy removed: the labels were printed all the same.
+    for (const copy of (await keyPage(made.key)).copies) {
+      await http()
+        .delete(`/keys/${made.key}/copies/${copy.id}`)
+        .set(testIdentityHeader, by('u-site'))
+        .expect(200)
+    }
+
+    await renumbered('T-05').expect(422)
   })
 
   it('keeps its rooms when only its name changes', async () => {
@@ -591,7 +599,7 @@ describe('the copies of a key (#655)', () => {
     expect((await keyPage(made.key)).copies.map((copy) => copy.number)).toEqual([1, 2, 4, 5])
   })
 
-  it('are made 1 to 50 at once and 999 at most', async () => {
+  it('are made 1 to 50 at once and 240 at most', async () => {
     const made = await systemWithKey(area.north, 1)
 
     for (const count of [0, 51, 1.5]) {
@@ -607,6 +615,29 @@ describe('the copies of a key (#655)', () => {
     }
 
     await keyMade(made.system, { number: 'V-1', name: 'Viele', copies: 51 }).expect(422)
+
+    // 240 copies a key holds at most, as many as one print of labels takes.
+    const many = (
+      await keyMade(made.system, { number: 'V-2', name: 'Viele', copies: 50 }).expect(201)
+    ).body as { id: string }
+
+    for (let made = 50; made < 200; made += 50) {
+      await http()
+        .post(`/keys/${many.id}/copies`)
+        .set(testIdentityHeader, by('u-site'))
+        .send({ count: 50 })
+        .expect(201)
+    }
+
+    const full = await http()
+      .post(`/keys/${many.id}/copies`)
+      .set(testIdentityHeader, by('u-site'))
+      .send({ count: 41 })
+      .expect(422)
+
+    expect((full.body as { message: string }).message).toBe(
+      'Ein Schlüssel hat höchstens 240 Exemplare.',
+    )
   })
 
   it('are kept only by whoever keeps the keys', async () => {
