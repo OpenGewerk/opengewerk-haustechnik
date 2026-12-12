@@ -318,6 +318,7 @@ const situation: BuildingSituation = {
   missingReadings: 1,
   openFaults: 3,
   withoutResponsible: 0,
+  overdueKeys: null,
   outliers: [],
   keyDate: '2026-10-01' as BuildingSituation['keyDate'],
   lastActivities: [
@@ -449,6 +450,25 @@ describe('the Lagebild of a building (#121)', () => {
     expect(link.getAttribute('href')).toBe('/zaehler/as-wz01')
     expect(link.parentElement?.textContent).toBe(
       'Ausreißer an WZ-01 Hauptwasserzähler Schulhaus: bis zum 01.10.2026 4,43 m³ je Tag, das 2,8-Fache des Üblichen.',
+    )
+  })
+
+  it('names an overdue copy of a key of its property, leading to its key (#657)', async () => {
+    signedInOffice('site_management', [nord, sued], {
+      [`/overview/buildings/${house.id}`]: {
+        ...situation,
+        overdueKeys: [
+          { keyId: 'k-1', copy: 'T-03/2', recipient: 'Tobias Wendt', dueOn: '2026-12-05' },
+        ],
+      },
+    })
+    await mount(`/gebaeude/${house.id}`)
+
+    const link = await screen.findByRole('link', { name: 'T-03/2' })
+
+    expect(link.getAttribute('href')).toBe('/schluessel/k-1')
+    expect(link.parentElement?.textContent).toBe(
+      'Schlüssel T-03/2 ist überfällig: bei Tobias Wendt, zurück bis 05.12.2026.',
     )
   })
 

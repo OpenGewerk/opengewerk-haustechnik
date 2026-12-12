@@ -644,6 +644,14 @@ describe('the settings of a kind', () => {
         responsible: 'lead',
         leadDays: 14,
       }),
+      // The day an issued copy is due back, to whoever handed it out (#657).
+      expect.objectContaining({
+        key: 'key_issue.due',
+        source: 'key_issue',
+        actions: ['reminder'],
+        responsible: 'source',
+        leadDays: 1,
+      }),
     ])
 
     await http()

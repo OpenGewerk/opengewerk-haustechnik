@@ -277,6 +277,10 @@ const LockingSystemScreen = lazyRouteComponent(
   'LockingSystemScreen',
 )
 const KeyScreen = lazyRouteComponent(() => import('./screens/keys.js'), 'KeyScreen')
+const KeyOverviewScreen = lazyRouteComponent(
+  () => import('./screens/key-overview.js'),
+  'KeyOverviewScreen',
+)
 const StaffScreen = lazyRouteComponent(() => import('./screens/staff.js'), 'StaffScreen')
 const RolesScreen = lazyRouteComponent(() => import('./screens/roles.js'), 'RolesScreen')
 const RoleScreen = lazyRouteComponent(() => import('./screens/roles.js'), 'RoleScreen')
@@ -825,6 +829,12 @@ export function officeRoutes() {
       getParentRoute: () => office,
       path: '/schluessel',
       component: LockingSystemListScreen,
+    }),
+    // Every copy handed out, for whoever holds the overview (#657).
+    createRoute({
+      getParentRoute: () => office,
+      path: '/schluessel/ausgegeben',
+      component: KeyOverviewScreen,
     }),
     createRoute({
       getParentRoute: () => office,

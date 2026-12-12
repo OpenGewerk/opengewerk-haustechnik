@@ -141,6 +141,7 @@ describe('the foundation in this database', () => {
           'deadlines.activity_id',
           // The access whose end or removal a deadline follows (#356).
           'deadlines.member_user_id',
+          'deadlines.key_issue_id',
           ...structure.flatMap((table) =>
             ['asset_id', 'property_id', 'area_id'].map((column) => `${table}.${column}`),
           ),
@@ -234,6 +235,7 @@ describe('the foundation in this database', () => {
           'deadlines.deadlines_evidence_idx',
           'deadlines.deadlines_activity_idx',
           'deadlines.deadlines_member_idx',
+          'deadlines.deadlines_key_issue_idx',
           'contacts.contacts_property_idx',
           'contacts.contacts_contractor_idx',
           'attachments.attachments_property_idx',

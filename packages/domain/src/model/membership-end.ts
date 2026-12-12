@@ -67,6 +67,8 @@ export interface AssignedToPerson {
   readonly delegations: number
   /** The vehicles given to the person (#653). */
   readonly vehicles: number
+  /** The copies of keys the person still has (#657), by their names. */
+  readonly keys: readonly string[]
 }
 
 /** The words of the end of an access. */
@@ -81,7 +83,7 @@ export const membershipEndWords = {
   saved: 'Gespeichert.',
   hangingOf: (name: string) => `Was noch an ${name} hängt`,
   nothingHanging:
-    'Nichts: keine offenen Vorgänge, Pläne, Aufgaben, Pflichten, Übertragungen oder Fahrzeuge.',
+    'Nichts: keine offenen Vorgänge, Pläne, Aufgaben, Pflichten, Übertragungen, Fahrzeuge oder Schlüssel.',
   activities: (count: number, started: number) =>
     `${String(count)} ${count === 1 ? 'Vorgang' : 'Vorgänge'}, zugeteilt oder verantwortet${started > 0 ? `, ${String(started)} davon begonnen` : ''}`,
   activitiesThen: (count: number) =>
@@ -104,6 +106,10 @@ export const membershipEndWords = {
     `${String(count)} ${count === 1 ? 'Fahrzeug, das' : 'Fahrzeuge, die'} ihr oder ihm gegeben ${count === 1 ? 'ist' : 'sind'}`,
   vehiclesThen: (count: number) =>
     `${count === 1 ? 'steht' : 'stehen'} am Tag nach dem letzten Tag ohne Person`,
+  keys: (names: readonly string[]) =>
+    `${names.length === 1 ? 'Ein Schlüssel, den' : `${String(names.length)} Schlüssel, die`} sie oder er noch hat: ${names.join(', ')}`,
+  keysThen: (count: number) =>
+    `${count === 1 ? 'bleibt' : 'bleiben'} ausgegeben, bis ${count === 1 ? 'er' : 'sie'} zurückgenommen oder als verloren eingetragen ${count === 1 ? 'ist' : 'sind'}`,
   after:
     'Unterschriebenes bleibt, wie es ist. Nach der Frist unter „Nach dem Ende eines Zugangs“ gehen Geräte, Passkeys und E-Mail; der Name bleibt in den Nachweisen.',
 } as const

@@ -246,6 +246,13 @@ export const rights = [
    */
   'key.issue',
   /**
+   * The overview of every copy handed out in the own areas, who has it, since
+   * when and until when, also as a table (#657, decided on 11.12.2026: from
+   * the Technische Leitung). The Objektleitung sees at the system and the copy
+   * whether it is out and to whom, not the overview of all.
+   */
+  'key.overview',
+  /**
    * The contractors of the tenant (#328, section 4.11 of the concept): their
    * address, contacts and services, their people to talk to and their papers
    * with their files. Not their name: that stands at every duty, activity and
@@ -391,6 +398,7 @@ export const rightLabel: Readonly<Record<Right, string>> = {
   'key.read': 'Schließanlagen und Schlüssel ansehen',
   'key.write': 'Schließanlagen und Schlüssel pflegen',
   'key.issue': 'Schlüssel ausgeben und zurücknehmen',
+  'key.overview': 'Alle ausgegebenen Schlüssel sehen',
   'contractor.read': 'Fremdfirmen ansehen',
   'contractor.write': 'Fremdfirmen pflegen',
   'contract.read': 'Verträge ansehen',
@@ -560,6 +568,8 @@ const technicalManagement: readonly Right[] = [
   'qualification.write',
   // The asset kinds and fields of the operator's own (#62).
   'kind.write',
+  // Every copy of a key handed out in the own areas (#657).
+  'key.overview',
 ]
 
 /** In the order of the catalogue, which is the order a screen lists them in. */

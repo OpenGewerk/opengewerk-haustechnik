@@ -1130,6 +1130,8 @@ export const auditVocabulary: AuditVocabulary = {
       activity_id: 'Vorgang',
       // The access whose end or whose removal a deadline follows (#356).
       member_user_id: 'Zugang',
+      // The issued copy whose return a deadline follows (#657).
+      key_issue_id: 'Ausgabe eines Schlüssels',
       task_id: 'Aufgabe',
       property_id: 'Liegenschaft',
       area_id: 'Bereich',

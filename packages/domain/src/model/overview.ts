@@ -168,6 +168,19 @@ export interface BuildingSituation extends PlaceToDo {
    * seen (#651). Null for whoever may not read the assets.
    */
   readonly outliers: readonly BuildingOutlier[] | null
+  /**
+   * The copies of the keys of its property that are overdue (#657), with
+   * who has them as the receipt says. Null for whoever may not read the keys.
+   */
+  readonly overdueKeys: readonly BuildingOverdueKey[] | null
+}
+
+/** A copy of a key overdue, as the Lagebild names it under what is to do (#657). */
+export interface BuildingOverdueKey {
+  readonly keyId: string
+  readonly copy: string
+  readonly recipient: string
+  readonly dueOn: string
 }
 
 /** A measuring point with an outlier, as the Lagebild names it under what is to do. */

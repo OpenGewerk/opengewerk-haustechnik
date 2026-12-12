@@ -4,9 +4,11 @@ import {
   ConflictException,
   Controller,
   Get,
+  Header,
   NotFoundException,
   Param,
   Post,
+  Query,
   Res,
   StreamableFile,
   UnprocessableEntityException,
@@ -14,9 +16,14 @@ import {
 import {
   byNameIn,
   type KeyCopyId,
+  keyCopyName,
   type KeyIssue,
   type KeyIssueId,
+  keyIssueOverdue,
+  type KeyOverviewEntry,
+  keyOverviewLabels,
   keyReturnProblems,
+  type OwnKeyEntry,
 } from '@opengewerk/haustechnik-domain'
 import {
   accountsOf,
@@ -25,10 +32,21 @@ import {
   isUniqueViolation,
   isUuid,
   pick,
+  RequiresMembership,
+  tableAnswer,
+  tableFormatOf,
+  type TenantTransaction,
 } from '@opengewerk/platform-server'
-import { and, eq, isNull } from 'drizzle-orm'
+import { and, desc, eq, isNull, sql } from 'drizzle-orm'
 
-import { keyCopies, keyIssues, keyReturns } from '../database/schema/index.js'
+import {
+  keyCopies,
+  keyIssues,
+  keyReturns,
+  keys,
+  lockingSystems,
+  properties,
+} from '../database/schema/index.js'
 import { stateFingerprint } from '../evidence/fingerprint.js'
 import {
   freezeKeyIssue,
@@ -200,12 +218,150 @@ export class KeyCopyIssuesController {
  * lost, the receipt as a PDF, and the people of the operator to hand a copy
  * to.
  */
+/**
+ * Every copy handed out and not back, and every copy lost, as the overview
+ * lists them (#657), in the areas of the transaction; the newest first.
+ */
+async function overviewOf(tx: TenantTransaction, today: string): Promise<KeyOverviewEntry[]> {
+  const rows = await tx
+    .select({
+      issue: keyIssues,
+      ended: keyReturns.kind,
+      copyLostAt: keyCopies.lostAt,
+      copyDeletedAt: keyCopies.deletedAt,
+      key: { id: keys.id, number: keys.number, name: keys.name },
+      system: { id: lockingSystems.id, name: lockingSystems.name },
+      property: { id: properties.id, name: properties.name },
+    })
+    .from(keyIssues)
+    .innerJoin(keyCopies, eq(keyCopies.id, keyIssues.copyId))
+    .innerJoin(keys, eq(keys.id, keyIssues.keyId))
+    .innerJoin(lockingSystems, eq(lockingSystems.id, keys.lockingSystemId))
+    .innerJoin(properties, eq(properties.id, keyIssues.propertyId))
+    .leftJoin(keyReturns, eq(keyReturns.issueId, keyIssues.id))
+    .where(and(isNull(keyIssues.deletedAt), isNull(keyCopies.deletedAt)))
+    .orderBy(desc(keyIssues.createdAt), desc(keyIssues.id))
+
+  return rows.flatMap((row): KeyOverviewEntry[] => {
+    const lost = row.ended === 'lost' && row.copyLostAt !== null
+
+    if (row.ended !== null && !lost) {
+      return []
+    }
+
+    return [
+      {
+        issueId: row.issue.id,
+        copyId: row.issue.copyId,
+        copy: row.issue.state?.copy ?? keyCopyName(row.key.number, 0),
+        key: row.key,
+        system: row.system,
+        property: row.property,
+        recipient: row.issue.state?.recipient ?? row.issue.personName,
+        since: row.issue.signedAt.toISOString(),
+        dueOn: row.issue.dueOn,
+        state: lost ? 'lost' : keyIssueOverdue(row.issue, false, today) ? 'overdue' : 'out',
+      },
+    ]
+  })
+}
+
 @Controller('key-issues')
 export class KeyIssuesController {
   constructor(
     private readonly database: Database,
     private readonly printer: Printer,
   ) {}
+
+  /**
+   * The overview of the keys (#657): every copy handed out and not back, and
+   * every copy lost, in the areas of whoever asks, with who has it or had it
+   * as the receipt says, since when and until when. From the Technische
+   * Leitung on; no count per person and no ranking, only the copies.
+   */
+  @Get()
+  @RequiresPermission('key.overview')
+  overview(@CurrentIdentity() identity: Asking): Promise<KeyOverviewEntry[]> {
+    return this.database.readingTenant(identity, (tx) => overviewOf(tx, dayInGermany()))
+  }
+
+  /** The same as a table, `?format=xlsx` or `csv`. */
+  @Get('table')
+  @RequiresPermission('key.overview')
+  @Header('Cache-Control', 'no-store')
+  table(
+    @CurrentIdentity() identity: Asking,
+    @Query() query: Record<string, unknown>,
+  ): Promise<StreamableFile> {
+    const format = tableFormatOf(query)
+    const today = dayInGermany()
+
+    return this.database.readingTenant(identity, async (tx) =>
+      tableAnswer(
+        {
+          name: 'Ausgegebene Schlüssel',
+          columns: [
+            'Exemplar',
+            'Schlüssel',
+            'Schließanlage',
+            'Liegenschaft',
+            'Bei',
+            'Seit',
+            'Zurück bis',
+            'Zustand',
+          ],
+          rows: (await overviewOf(tx, today)).map((entry) => [
+            entry.copy,
+            entry.key.name,
+            entry.system.name,
+            entry.property.name,
+            entry.recipient,
+            entry.since.slice(0, 10),
+            entry.dueOn ?? '',
+            keyOverviewLabels[entry.state],
+          ]),
+        },
+        format,
+        today,
+      ),
+    )
+  }
+
+  /**
+   * The copies the person asking has (#657), under "Konto": their own data,
+   * which no right opens or closes, also in an area they do not see. The
+   * database reads only the rows that name the person of the request.
+   */
+  @Get('mine')
+  @RequiresMembership()
+  mine(@CurrentIdentity() identity: Asking): Promise<OwnKeyEntry[]> {
+    const today = dayInGermany()
+
+    return this.database.readingTenant(identity, async (tx) => {
+      const { rows } = await tx.execute<{
+        issue_id: string
+        copy: string | null
+        key_name: string | null
+        property: string | null
+        signed_at: Date | string
+        due_on: string | null
+      }>(sql`select * from own_key_issues()`)
+
+      return rows.map((row) => {
+        const dueOn = row.due_on === null ? null : String(row.due_on).slice(0, 10)
+
+        return {
+          issueId: row.issue_id,
+          copy: row.copy ?? '',
+          keyName: row.key_name ?? '',
+          property: row.property ?? '',
+          since: new Date(row.signed_at).toISOString(),
+          dueOn,
+          overdue: keyIssueOverdue({ dueOn }, false, today),
+        }
+      })
+    })
+  }
 
   /** The people of the operator a copy can go to, by name. */
   @Get('people')

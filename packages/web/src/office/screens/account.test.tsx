@@ -7,6 +7,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import {
   mountOffice,
   type NamedArea,
+  rowsOf,
   signedInOffice,
   untilTheRightsAreKnown,
 } from '../test-office.js'
@@ -86,5 +87,47 @@ describe('push under "Konto"', () => {
     ).toBeDefined()
     expect(within(card).queryByRole('button', { name: 'Auf diesem Gerät einschalten' })).toBeNull()
     expect(within(card).queryByRole('checkbox')).toBeNull()
+  })
+})
+
+describe('the own keys under "Konto" (#657)', () => {
+  const keysTable = 'Ihre Schlüssel mit seit wann und zurück bis'
+
+  it('lists the copies the person holds, an overdue one marked', async () => {
+    fakePushBrowser({ subscribed: false })
+    signedInOffice('technician', [nord], {
+      '/push': { available: false, publicKey: null, occasions, devices: [] },
+      '/key-issues/mine': [
+        {
+          issueId: 'i-1',
+          copy: 'T-03/1',
+          keyName: 'Technikräume',
+          property: 'Schulzentrum Am Lindenhain',
+          since: '2026-12-01T08:00:00.000Z',
+          dueOn: '2026-12-05',
+          overdue: true,
+        },
+      ],
+    })
+    await mountOffice('/konto', new TestServer(), [])
+
+    await screen.findByRole('table', { name: keysTable })
+
+    expect(rowsOf(keysTable)).toEqual([
+      [
+        'T-03/1',
+        'TechnikräumeSchulzentrum Am Lindenhain',
+        '01.12.2026',
+        'Überfällig seit 05.12.2026',
+      ],
+    ])
+  })
+
+  it('shows no card to a person who holds none', async () => {
+    await mounted({ available: true, publicKey: 'BAAB', occasions, devices: [] })
+    await untilTheRightsAreKnown()
+    await theCard()
+
+    expect(screen.queryByRole('table', { name: keysTable })).toBeNull()
   })
 })

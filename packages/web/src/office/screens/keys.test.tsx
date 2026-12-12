@@ -730,3 +730,69 @@ describe('handing a copy out and taking it back (#656)', () => {
     })
   })
 })
+
+describe('the copies handed out (#657)', () => {
+  const entry = (issueId: string, state: 'out' | 'overdue' | 'lost', recipient: string) => ({
+    issueId,
+    copyId: `c-${issueId}`,
+    copy: `T-03/${issueId.slice(-1)}`,
+    key: { id: 'k-1', number: 'T-03', name: 'Technikräume' },
+    system: { id: 's-1', name: 'Schließanlage Schulzentrum' },
+    property: { id: school.id, name: school.name },
+    recipient,
+    since: '2026-12-01T08:00:00.000Z',
+    dueOn: state === 'overdue' ? '2026-12-05' : null,
+    state,
+  })
+  const overview = [
+    entry('i-1', 'out', 'Tobias Wendt'),
+    entry('i-2', 'overdue', 'Elektro Beispiel GmbH, Marco Petri'),
+    entry('i-3', 'lost', 'Dennis Roth'),
+  ]
+  const overviewTable = 'Ausgegebene und verlorene Exemplare mit Liegenschaft und Schließanlage'
+
+  it('lists every copy out with its state, and narrows to the overdue ones', async () => {
+    const user = userEvent.setup()
+    const { done } = mounted('management', '/schluessel/ausgegeben', {
+      ...answers,
+      '/key-issues': overview,
+    })
+
+    await done
+    await screen.findByRole('table', { name: overviewTable })
+
+    expect(rowsOf(overviewTable).map((row) => [row[1], row[4]])).toEqual([
+      ['Tobias Wendt', 'Ausgegeben'],
+      ['Elektro Beispiel GmbH, Marco Petri', 'Überfällig'],
+      ['Dennis Roth', 'Verloren'],
+    ])
+
+    await user.click(screen.getByRole('button', { name: 'Überfällig 1' }))
+
+    expect(rowsOf(overviewTable).map((row) => row[1])).toEqual([
+      'Elektro Beispiel GmbH, Marco Petri',
+    ])
+  })
+
+  it('offers the copies handed out only to who may see them all', async () => {
+    const { done } = mounted('management')
+
+    await done
+    await untilTheRightsAreKnown()
+    await screen.findByRole('table', { name: listTable })
+
+    const tabs = screen.getByRole('navigation', { name: 'Schlüssel' })
+
+    expect(within(tabs).getByRole('link', { name: 'Ausgegeben' })).toBeTruthy()
+  })
+
+  it('shows the Objektleitung the systems without the tabs', async () => {
+    const { done } = mounted('site_management')
+
+    await done
+    await untilTheRightsAreKnown()
+    await screen.findByRole('table', { name: listTable })
+
+    expect(screen.queryByRole('navigation', { name: 'Schlüssel' })).toBeNull()
+  })
+})

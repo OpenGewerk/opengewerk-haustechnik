@@ -69,6 +69,7 @@ import {
   lockingSystemQuery,
 } from '../key-addresses.js'
 import { labelFormats, printLabelWords } from '../labels.js'
+import { KeyTabs } from '../key-tabs.js'
 
 /**
  * The locking systems in the office (#655, 4.13 of the concept), as the
@@ -738,6 +739,7 @@ export function LockingSystemListScreen() {
           ) : null
         }
       />
+      <KeyTabs current="systems" />
       {systems.data === undefined ? (
         <Loading failed={systems.isError} paused={systems.fetchStatus === 'paused'} />
       ) : all.length === 0 ? (

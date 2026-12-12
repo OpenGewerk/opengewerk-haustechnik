@@ -21,9 +21,10 @@ import {
   holidayClosures,
   holidaysBetween,
   type IsoDate,
+  type KeyIssueId,
   lastDayOf,
-  membershipRemovalDays,
   lifecycleStateOn,
+  membershipRemovalDays,
   meterRestsOn,
   nextAppointment,
   noticeBy,
@@ -67,6 +68,8 @@ import {
   dutyDelegations,
   dutyDelegationSignatures,
   evidence,
+  keyIssues,
+  keyReturns,
   membershipRemovals,
   membershipSettings,
   properties,
@@ -102,6 +105,8 @@ export interface DeadlineValues {
   readonly activityId: ActivityId | null
   /** The person whose access ends or whose data goes after it (#356), which lies in no area either. */
   readonly memberUserId: string | null
+  /** The handing out of a copy of a key whose return it follows (#657). */
+  readonly keyIssueId: KeyIssueId | null
   /** None for the document of a contractor (#328) and for a contract (#329), which lie in no area. */
   readonly propertyId: PropertyId | null
   readonly areaId: AreaId | null
@@ -298,6 +303,7 @@ export function dutySource(options: {
           evidenceId: null,
           activityId: null,
           memberUserId: null,
+          keyIssueId: null,
           propertyId: duty.propertyId,
           areaId: duty.areaId,
         },
@@ -374,6 +380,7 @@ export function defectSource(): SourceQuery<DeadlineValues> {
                 evidenceId: null,
                 activityId: null,
                 memberUserId: null,
+                keyIssueId: null,
                 propertyId: defect.propertyId,
                 areaId: defect.areaId,
               },
@@ -518,6 +525,7 @@ export function roundPlanSource(options: {
                   evidenceId: null,
                   activityId: null,
                   memberUserId: null,
+                  keyIssueId: null,
                   propertyId: plan.propertyId,
                   areaId: plan.areaId,
                 },
@@ -614,6 +622,7 @@ export function meterSource(options: {
                 evidenceId: null,
                 activityId: null,
                 memberUserId: null,
+                keyIssueId: null,
                 propertyId: property.id,
                 areaId: property.areaId,
               },
@@ -711,6 +720,7 @@ export function documentSource(reviews: boolean): SourceQuery<DeadlineValues> {
                 evidenceId: null,
                 activityId: null,
                 memberUserId: null,
+                keyIssueId: null,
                 propertyId: document.propertyId,
                 areaId: document.areaId,
               },
@@ -771,6 +781,7 @@ export function contractSource(
                 evidenceId: null,
                 activityId: null,
                 memberUserId: null,
+                keyIssueId: null,
                 propertyId: null,
                 areaId: null,
               },
@@ -847,6 +858,7 @@ export function warrantySource(): SourceQuery<DeadlineValues> {
           evidenceId: null,
           activityId: null,
           memberUserId: null,
+          keyIssueId: null,
           propertyId: asset.propertyId,
           areaId: asset.areaId,
         },
@@ -866,6 +878,7 @@ export function warrantySource(): SourceQuery<DeadlineValues> {
           evidenceId: null,
           activityId: null,
           memberUserId: null,
+          keyIssueId: null,
           propertyId: order.propertyId,
           areaId: order.areaId,
         },
@@ -927,6 +940,7 @@ export function delegationSource(options: {
                 evidenceId: null,
                 activityId: null,
                 memberUserId: null,
+                keyIssueId: null,
                 propertyId: null,
                 areaId: null,
               },
@@ -990,8 +1004,58 @@ export function qualificationSource(options: {
         evidenceId: null,
         activityId: null,
         memberUserId: null,
+        keyIssueId: null,
         propertyId: null,
         areaId: null,
+      },
+    }))
+  }
+}
+
+/**
+ * The return of a copy of a key (#657): "Zurück bis" of every handing out
+ * that names one and has not ended, back or lost. Whoever handed it out
+ * answers for it and is reminded; with the return or the loss it is no longer
+ * listed, and the engine drops its deadline. In the place of the copy.
+ */
+export function keyIssueSource(): SourceQuery<DeadlineValues> {
+  return async (tx) => {
+    const rows = await tx
+      .select({
+        id: keyIssues.id,
+        dueOn: keyIssues.dueOn,
+        issuedBy: keyIssues.issuedBy,
+        state: keyIssues.state,
+        propertyId: keyIssues.propertyId,
+        areaId: keyIssues.areaId,
+      })
+      .from(keyIssues)
+      .leftJoin(keyReturns, eq(keyReturns.issueId, keyIssues.id))
+      .where(and(isNull(keyIssues.deletedAt), isNotNull(keyIssues.dueOn), isNull(keyReturns.id)))
+
+    return rows.map((row): ExpectedDeadline<DeadlineValues> => ({
+      sourceId: row.id,
+      sourceLabel: `Schlüssel ${row.state?.copy ?? ''}`.trim(),
+      anchorOn: row.dueOn as IsoDate,
+      namedDueOn: row.dueOn as IsoDate,
+      naturalUserId: row.issuedBy,
+      values: {
+        dutyId: null,
+        defectId: null,
+        roundPlanId: null,
+        meterPropertyId: null,
+        attachmentId: null,
+        contractId: null,
+        warrantyAssetId: null,
+        warrantyOrderId: null,
+        delegationId: null,
+        qualificationId: null,
+        evidenceId: null,
+        activityId: null,
+        memberUserId: null,
+        keyIssueId: row.id,
+        propertyId: row.propertyId,
+        areaId: row.areaId,
       },
     }))
   }
@@ -1041,6 +1105,7 @@ export function evidenceSource(options: {
         evidenceId: row.id,
         activityId: null,
         memberUserId: null,
+        keyIssueId: null,
         propertyId: row.propertyId,
         areaId: row.areaId,
       },
@@ -1096,6 +1161,7 @@ export function activityRetentionSource(options: {
         evidenceId: null,
         activityId: row.id,
         memberUserId: null,
+        keyIssueId: null,
         propertyId: row.propertyId,
         areaId: row.areaId,
       },
@@ -1146,6 +1212,7 @@ export function defectRetentionSource(options: {
         evidenceId: null,
         activityId: null,
         memberUserId: null,
+        keyIssueId: null,
         propertyId: row.propertyId,
         areaId: row.areaId,
       },
@@ -1183,6 +1250,7 @@ function accessDeadline(
       evidenceId: null,
       activityId: null,
       memberUserId: userId,
+      keyIssueId: null,
       propertyId: null,
       areaId: null,
     },

@@ -228,6 +228,15 @@ export function HangingOnThePerson({
                 },
               ]
             : []),
+          // The copies of keys the person still has, by name (#657).
+          ...(counted.keys.length > 0
+            ? [
+                {
+                  what: membershipEndWords.keys(counted.keys),
+                  then: membershipEndWords.keysThen(counted.keys.length),
+                },
+              ]
+            : []),
         ]
 
   return (

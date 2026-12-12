@@ -3,18 +3,20 @@ import {
   type ActivityKind,
   type ActivityOutcome,
   type ActivityStatus,
+  type BuildingOverdueKey,
   type BuildingSituation,
   type Catalogue,
   type EvidenceResult,
   isAllowed,
   type IsoDate,
-  type LastActivity,
   lastActivitiesShown,
+  type LastActivity,
   type PlacesToDo,
   type PlaceToDo,
+  type PropertyId,
 } from '@opengewerk/haustechnik-domain'
 import type { TenantTransaction } from '@opengewerk/platform-server'
-import { and, asc, count, desc, eq, inArray, isNull, or, sql } from 'drizzle-orm'
+import { and, asc, count, desc, eq, inArray, isNotNull, isNull, lt, or, sql } from 'drizzle-orm'
 
 import {
   activities,
@@ -22,6 +24,8 @@ import {
   assets,
   buildings,
   defects,
+  keyIssues,
+  keyReturns,
   properties,
   rooms,
   workOrders,
@@ -216,7 +220,7 @@ export async function buildingSituation(
   buildingId: string,
 ): Promise<BuildingSituation> {
   const [building] = await tx
-    .select({ id: buildings.id })
+    .select({ id: buildings.id, propertyId: buildings.propertyId })
     .from(buildings)
     .where(and(eq(buildings.id, buildingId as never), isNull(buildings.deletedAt)))
 
@@ -262,6 +266,10 @@ export async function buildingSituation(
       : null,
     // The duties nobody answers for (#336).
     withoutResponsible: page.withoutResponsible ?? 0,
+    // The copies of the keys of its property that are overdue (#657).
+    overdueKeys: isAllowed(identity, 'key.read')
+      ? await overdueKeysAt(tx, building.propertyId, today)
+      : null,
     // The hints of outliers not yet seen at its meters (#651).
     outliers:
       meters === null
@@ -280,6 +288,44 @@ export async function buildingSituation(
                 ],
           ),
   }
+}
+
+/**
+ * The copies of the keys of a property that are overdue (#657): handed out,
+ * not back, past "Zurück bis", in the areas of the transaction. A key belongs
+ * to the property, so every building of it names them.
+ */
+async function overdueKeysAt(
+  tx: TenantTransaction,
+  propertyId: string,
+  today: string,
+): Promise<BuildingOverdueKey[]> {
+  const rows = await tx
+    .select({
+      keyId: keyIssues.keyId,
+      state: keyIssues.state,
+      personName: keyIssues.personName,
+      dueOn: keyIssues.dueOn,
+    })
+    .from(keyIssues)
+    .leftJoin(keyReturns, eq(keyReturns.issueId, keyIssues.id))
+    .where(
+      and(
+        eq(keyIssues.propertyId, propertyId as PropertyId),
+        isNull(keyIssues.deletedAt),
+        isNull(keyReturns.id),
+        isNotNull(keyIssues.dueOn),
+        lt(keyIssues.dueOn, today),
+      ),
+    )
+    .orderBy(asc(keyIssues.dueOn))
+
+  return rows.map((row) => ({
+    keyId: row.keyId,
+    copy: row.state?.copy ?? '',
+    recipient: row.state?.recipient ?? row.personName,
+    dueOn: row.dueOn ?? '',
+  }))
 }
 
 /** The states of an activity in which something happened that the Lagebild names. */

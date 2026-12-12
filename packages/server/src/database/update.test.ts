@@ -151,6 +151,7 @@ describe('an installation that began on the first migration', () => {
     // the notes on a work order on its activity (#118).
     // The hints of the meters hang on the limits of an auditor (#651).
     // The locking systems hang on the places and the limits (#655).
+    await revertMigration(admin, '0131_key_overview')
     await revertMigration(admin, '0130_property_rooms_counted')
     await revertMigration(admin, '0129_key_issues')
     await revertMigration(admin, '0128_locking_systems')
@@ -380,6 +381,7 @@ describe('an installation from before the areas', () => {
     // The plans of the rounds hang on the places and the templates (#113).
     // The hints of the meters hang on the limits of an auditor (#651).
     // The locking systems hang on the places and the limits (#655).
+    await revertMigration(admin, '0131_key_overview')
     await revertMigration(admin, '0130_property_rooms_counted')
     await revertMigration(admin, '0129_key_issues')
     await revertMigration(admin, '0128_locking_systems')
@@ -519,6 +521,7 @@ describe('an installation with places', () => {
     // The plans of the rounds hang on the places and the templates (#113).
     // The hints of the meters hang on the limits of an auditor (#651).
     // The locking systems hang on the places and the limits (#655).
+    await revertMigration(admin, '0131_key_overview')
     await revertMigration(admin, '0130_property_rooms_counted')
     await revertMigration(admin, '0129_key_issues')
     await revertMigration(admin, '0128_locking_systems')
@@ -683,6 +686,7 @@ describe('an installation with assets', () => {
 
     // The hints of the meters hang on the limits of an auditor (#651).
     // The locking systems hang on the places and the limits (#655).
+    await revertMigration(admin, '0131_key_overview')
     await revertMigration(admin, '0130_property_rooms_counted')
     await revertMigration(admin, '0129_key_issues')
     await revertMigration(admin, '0128_locking_systems')
@@ -862,6 +866,7 @@ describe('an installation with assets', () => {
 
     // The hints of the meters hang on the limits of an auditor (#651).
     // The locking systems hang on the places and the limits (#655).
+    await revertMigration(admin, '0131_key_overview')
     await revertMigration(admin, '0130_property_rooms_counted')
     await revertMigration(admin, '0129_key_issues')
     await revertMigration(admin, '0128_locking_systems')
@@ -1042,6 +1047,7 @@ describe('an installation with assets', () => {
 
     // The hints of the meters hang on the limits of an auditor (#651).
     // The locking systems hang on the places and the limits (#655).
+    await revertMigration(admin, '0131_key_overview')
     await revertMigration(admin, '0130_property_rooms_counted')
     await revertMigration(admin, '0129_key_issues')
     await revertMigration(admin, '0128_locking_systems')
@@ -1225,6 +1231,7 @@ describe('an installation with assets', () => {
 
     // The hints of the meters hang on the limits of an auditor (#651).
     // The locking systems hang on the places and the limits (#655).
+    await revertMigration(admin, '0131_key_overview')
     await revertMigration(admin, '0130_property_rooms_counted')
     await revertMigration(admin, '0129_key_issues')
     await revertMigration(admin, '0128_locking_systems')
@@ -1401,6 +1408,7 @@ describe('an installation with assets', () => {
 
     // The hints of the meters hang on the limits of an auditor (#651).
     // The locking systems hang on the places and the limits (#655).
+    await revertMigration(admin, '0131_key_overview')
     await revertMigration(admin, '0130_property_rooms_counted')
     await revertMigration(admin, '0129_key_issues')
     await revertMigration(admin, '0128_locking_systems')
@@ -1577,6 +1585,7 @@ describe('an installation with assets', () => {
 
     // The hints of the meters hang on the limits of an auditor (#651).
     // The locking systems hang on the places and the limits (#655).
+    await revertMigration(admin, '0131_key_overview')
     await revertMigration(admin, '0130_property_rooms_counted')
     await revertMigration(admin, '0129_key_issues')
     await revertMigration(admin, '0128_locking_systems')
@@ -1760,6 +1769,7 @@ describe('an installation with assets', () => {
 
     // The hints of the meters hang on the limits of an auditor (#651).
     // The locking systems hang on the places and the limits (#655).
+    await revertMigration(admin, '0131_key_overview')
     await revertMigration(admin, '0130_property_rooms_counted')
     await revertMigration(admin, '0129_key_issues')
     await revertMigration(admin, '0128_locking_systems')
@@ -1890,6 +1900,7 @@ describe('an installation with assets', () => {
 
     // The hints of the meters hang on the limits of an auditor (#651).
     // The locking systems hang on the places and the limits (#655).
+    await revertMigration(admin, '0131_key_overview')
     await revertMigration(admin, '0130_property_rooms_counted')
     await revertMigration(admin, '0129_key_issues')
     await revertMigration(admin, '0128_locking_systems')
@@ -2012,6 +2023,7 @@ describe('an installation whose invitations name areas', () => {
 
     // The hints of the meters hang on the limits of an auditor (#651).
     // The locking systems hang on the places and the limits (#655).
+    await revertMigration(admin, '0131_key_overview')
     await revertMigration(admin, '0130_property_rooms_counted')
     await revertMigration(admin, '0129_key_issues')
     await revertMigration(admin, '0128_locking_systems')
@@ -2148,6 +2160,7 @@ describe('an installation whose properties carry notes', () => {
 
     // The hints of the meters hang on the limits of an auditor (#651).
     // The locking systems hang on the places and the limits (#655).
+    await revertMigration(admin, '0131_key_overview')
     await revertMigration(admin, '0130_property_rooms_counted')
     await revertMigration(admin, '0129_key_issues')
     await revertMigration(admin, '0128_locking_systems')
@@ -2297,6 +2310,7 @@ describe('an installation whose properties have people to talk to', () => {
 
     // The hints of the meters hang on the limits of an auditor (#651).
     // The locking systems hang on the places and the limits (#655).
+    await revertMigration(admin, '0131_key_overview')
     await revertMigration(admin, '0130_property_rooms_counted')
     await revertMigration(admin, '0129_key_issues')
     await revertMigration(admin, '0128_locking_systems')
@@ -2449,6 +2463,7 @@ describe('an installation whose buildings have times they are closed', () => {
 
     // The hints of the meters hang on the limits of an auditor (#651).
     // The locking systems hang on the places and the limits (#655).
+    await revertMigration(admin, '0131_key_overview')
     await revertMigration(admin, '0130_property_rooms_counted')
     await revertMigration(admin, '0129_key_issues')
     await revertMigration(admin, '0128_locking_systems')
@@ -2663,6 +2678,7 @@ describe('an installation that imported from tables', () => {
 
     // The hints of the meters hang on the limits of an auditor (#651).
     // The locking systems hang on the places and the limits (#655).
+    await revertMigration(admin, '0131_key_overview')
     await revertMigration(admin, '0130_property_rooms_counted')
     await revertMigration(admin, '0129_key_issues')
     await revertMigration(admin, '0128_locking_systems')
@@ -2868,6 +2884,7 @@ describe('an installation that took stock on site', () => {
 
     // The hints of the meters hang on the limits of an auditor (#651).
     // The locking systems hang on the places and the limits (#655).
+    await revertMigration(admin, '0131_key_overview')
     await revertMigration(admin, '0130_property_rooms_counted')
     await revertMigration(admin, '0129_key_issues')
     await revertMigration(admin, '0128_locking_systems')
@@ -3006,6 +3023,7 @@ describe('an installation that took stock on site', () => {
 
     // The hints of the meters hang on the limits of an auditor (#651).
     // The locking systems hang on the places and the limits (#655).
+    await revertMigration(admin, '0131_key_overview')
     await revertMigration(admin, '0130_property_rooms_counted')
     await revertMigration(admin, '0129_key_issues')
     await revertMigration(admin, '0128_locking_systems')
@@ -3116,6 +3134,7 @@ describe('an installation with labels', () => {
 
     // The hints of the meters hang on the limits of an auditor (#651).
     // The locking systems hang on the places and the limits (#655).
+    await revertMigration(admin, '0131_key_overview')
     await revertMigration(admin, '0130_property_rooms_counted')
     await revertMigration(admin, '0129_key_issues')
     await revertMigration(admin, '0128_locking_systems')
@@ -3289,6 +3308,7 @@ describe('an installation whose activities have answers', () => {
 
     // The hints of the meters hang on the limits of an auditor (#651).
     // The locking systems hang on the places and the limits (#655).
+    await revertMigration(admin, '0131_key_overview')
     await revertMigration(admin, '0130_property_rooms_counted')
     await revertMigration(admin, '0129_key_issues')
     await revertMigration(admin, '0128_locking_systems')
@@ -3462,6 +3482,7 @@ describe('an installation that keeps its defects', () => {
 
     // The hints of the meters hang on the limits of an auditor (#651).
     // The locking systems hang on the places and the limits (#655).
+    await revertMigration(admin, '0131_key_overview')
     await revertMigration(admin, '0130_property_rooms_counted')
     await revertMigration(admin, '0129_key_issues')
     await revertMigration(admin, '0128_locking_systems')
@@ -3603,6 +3624,7 @@ describe('an installation with documents', () => {
 
     // The hints of the meters hang on the limits of an auditor (#651).
     // The locking systems hang on the places and the limits (#655).
+    await revertMigration(admin, '0131_key_overview')
     await revertMigration(admin, '0130_property_rooms_counted')
     await revertMigration(admin, '0129_key_issues')
     await revertMigration(admin, '0128_locking_systems')
@@ -3795,6 +3817,7 @@ describe('an installation that exchanged an asset', () => {
 
     // The hints of the meters hang on the limits of an auditor (#651).
     // The locking systems hang on the places and the limits (#655).
+    await revertMigration(admin, '0131_key_overview')
     await revertMigration(admin, '0130_property_rooms_counted')
     await revertMigration(admin, '0129_key_issues')
     await revertMigration(admin, '0128_locking_systems')
@@ -3914,6 +3937,7 @@ describe('an installation that exchanged an asset', () => {
 
     // The hints of the meters hang on the limits of an auditor (#651).
     // The locking systems hang on the places and the limits (#655).
+    await revertMigration(admin, '0131_key_overview')
     await revertMigration(admin, '0130_property_rooms_counted')
     await revertMigration(admin, '0129_key_issues')
     await revertMigration(admin, '0128_locking_systems')
@@ -4042,6 +4066,7 @@ describe('an installation that exchanged an asset', () => {
 
     // The hints of the meters hang on the limits of an auditor (#651).
     // The locking systems hang on the places and the limits (#655).
+    await revertMigration(admin, '0131_key_overview')
     await revertMigration(admin, '0130_property_rooms_counted')
     await revertMigration(admin, '0129_key_issues')
     await revertMigration(admin, '0128_locking_systems')
@@ -4223,6 +4248,7 @@ describe('an installation from before buildings had areas of their own', () => {
 
     // The hints of the meters hang on the limits of an auditor (#651).
     // The locking systems hang on the places and the limits (#655).
+    await revertMigration(admin, '0131_key_overview')
     await revertMigration(admin, '0130_property_rooms_counted')
     await revertMigration(admin, '0129_key_issues')
     await revertMigration(admin, '0128_locking_systems')
@@ -4413,6 +4439,7 @@ describe('an installation from before buildings moved', () => {
 
     // The hints of the meters hang on the limits of an auditor (#651).
     // The locking systems hang on the places and the limits (#655).
+    await revertMigration(admin, '0131_key_overview')
     await revertMigration(admin, '0130_property_rooms_counted')
     await revertMigration(admin, '0129_key_issues')
     await revertMigration(admin, '0128_locking_systems')
