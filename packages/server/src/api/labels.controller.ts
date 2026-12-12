@@ -1135,7 +1135,9 @@ export class KeyLabelsController extends LabelPrinting {
 
     this.origin()
 
-    const { title, faces } = await this.makingOnCopies((draw) =>
+    // Rendered within the transaction: a print that fails leaves no label
+    // behind, so a number nothing was printed with can still be put right.
+    return this.makingOnCopies((draw) =>
       this.database.forTenant(identity, async (tx) => {
         const key = await heldKey(tx, keyId)
         const [property] = await tx
@@ -1208,9 +1210,9 @@ export class KeyLabelsController extends LabelPrinting {
           }
         }
 
-        return {
-          title: `Etiketten ${key.number} ${key.name}`,
-          faces: copies.map(
+        return this.pdf(
+          response,
+          copies.map(
             (copy) =>
               ({
                 keeper: property?.name ?? '',
@@ -1219,11 +1221,12 @@ export class KeyLabelsController extends LabelPrinting {
                 code: codes.get(copy.id),
               }) as LabelFace,
           ),
-        }
+          format,
+          start,
+          `Etiketten ${key.number} ${key.name}`,
+        )
       }),
     )
-
-    return this.pdf(response, faces, format, start, title)
   }
 
   /**

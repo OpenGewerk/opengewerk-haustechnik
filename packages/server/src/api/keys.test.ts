@@ -7,7 +7,12 @@ import {
   shippedRoles,
   type TenantId,
 } from '@opengewerk/haustechnik-domain'
-import { Database, newId, type PrintJob } from '@opengewerk/platform-server'
+import {
+  Database,
+  newId,
+  type PrintJob,
+  RendererUnavailableError,
+} from '@opengewerk/platform-server'
 import type { Pool } from 'pg'
 import request from 'supertest'
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
@@ -47,6 +52,8 @@ let database: Database
 let app: INestApplication
 let area: { north: string; south: string }
 let printed: PrintJob[] = []
+/** Whether the renderer fails, as one that is down. */
+let renderingFails = false
 
 function http() {
   return request(app.getHttpServer())
@@ -225,6 +232,10 @@ beforeAll(async () => {
         catalogue: catalogueOf(probeCatalogueBundle),
         trustedOrigins: [address],
         renderer: (job) => {
+          if (renderingFails) {
+            return Promise.reject(new RendererUnavailableError('Kein Renderer eingerichtet.'))
+          }
+
           printed.push(job)
 
           return Promise.resolve(bytes)
@@ -239,6 +250,7 @@ beforeAll(async () => {
 
 beforeEach(() => {
   printed = []
+  renderingFails = false
 })
 
 afterAll(async () => {
@@ -706,6 +718,24 @@ describe('the labels of the copies (#655)', () => {
       true,
       false,
     ])
+  })
+
+  it('leave nothing behind when the print fails, so the number can still be put right', async () => {
+    const made = await systemWithKey(area.north, 1)
+
+    renderingFails = true
+    await http()
+      .post(`/keys/${made.key}/labels/print`)
+      .set(testIdentityHeader, by('u-site'))
+      .send({})
+      .expect(503)
+
+    expect(await labelsOf(made.key)).toEqual([])
+    await http()
+      .patch(`/keys/${made.key}`)
+      .set(testIdentityHeader, by('u-site'))
+      .send({ number: 'T-09' })
+      .expect(200)
   })
 
   it('make a new label after one is blocked, and a block of the old one leaves the new one', async () => {

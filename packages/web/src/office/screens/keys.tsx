@@ -321,22 +321,38 @@ function KeyDialog({
   const { working, trouble, ask } = useAsking(onClose)
   // The rooms of the property on the device, and those the key locks as
   // the server read them, which the device may not hold (yet).
+  const buildings = useRecords('buildings')
   const offered = useMemo(() => {
-    const byId = new Map<string, string>(page?.rooms.map((room) => [room.id, room.name]) ?? [])
+    const byId = new Map<string, { name: string; building: string | null }>(
+      page?.rooms.map((room) => [room.id, { name: room.name, building: null }]) ?? [],
+    )
+    const buildingName = new Map(buildings.map((each) => [String(each['id']), text(each, 'name')]))
 
     for (const room of rooms) {
       if (text(room, 'propertyId') === propertyId) {
-        byId.set(
-          String(room['id']),
-          roomTitle({ number: maybeText(room, 'number'), name: maybeText(room, 'name') }),
-        )
+        byId.set(String(room['id']), {
+          name: roomTitle({ number: maybeText(room, 'number'), name: maybeText(room, 'name') }),
+          building: buildingName.get(text(room, 'buildingId')) ?? null,
+        })
       }
     }
 
-    return [...byId.entries()]
-      .map(([id, name]) => ({ id, name }))
+    const listed = [...byId.entries()].map(([id, room]) => ({ id, ...room }))
+    const twice = new Set(
+      listed.map((room) => room.name).filter((name, index, names) => names.indexOf(name) !== index),
+    )
+
+    // Two rooms of one name in two buildings say which building they are in.
+    return listed
+      .map((room) => ({
+        id: room.id,
+        name:
+          twice.has(room.name) && room.building !== null
+            ? `${room.name} (${room.building})`
+            : room.name,
+      }))
       .sort((left, right) => byNameIn(left.name, right.name))
-  }, [rooms, propertyId, page])
+  }, [rooms, buildings, propertyId, page])
 
   function send() {
     const wanted = Number(copies.trim())
@@ -367,8 +383,12 @@ function KeyDialog({
             copies: wanted,
           })
         : askAt(client, 'PATCH', `/keys/${encodeURIComponent(page.key.id)}`, page.key.id, {
-            ...rest,
-            ...(touched || everyRoom ? { roomIds } : {}),
+            // Only what this dialog changed: a number put right, a name, and
+            // the rooms where they were touched, so that what somebody else
+            // changed meanwhile stays as it is.
+            ...(rest.number === page.key.number ? {} : { number: rest.number }),
+            ...(rest.name === page.key.name ? {} : { name: rest.name }),
+            ...(touched ? { locksEveryRoom: rest.locksEveryRoom, roomIds } : {}),
           }),
     )
   }
@@ -583,8 +603,9 @@ function KeyLabelsDialog({
     setWorking(true)
     setTrouble(null)
 
+    const mine = round.current
+
     try {
-      const mine = round.current
       const made = URL.createObjectURL(await printKeyLabels(page.key.id, format, begin))
 
       if (mine === round.current) {
@@ -595,7 +616,10 @@ function KeyLabelsDialog({
 
       await queries.invalidateQueries({ queryKey: lockingSystemKey })
     } catch (error) {
-      setTrouble(fileTrouble(error, 'Der Druck ist nicht gelungen.'))
+      // A print asked for before the options changed says nothing about these.
+      if (mine === round.current) {
+        setTrouble(fileTrouble(error, 'Der Druck ist nicht gelungen.'))
+      }
     } finally {
       setWorking(false)
     }

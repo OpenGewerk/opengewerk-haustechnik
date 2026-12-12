@@ -313,8 +313,6 @@ describe('a key with its copies (#655)', () => {
           method: 'PATCH',
           path: '/keys/k-t03',
           body: {
-            number: 'T-03',
-            name: 'Technikräume',
             locksEveryRoom: false,
             roomIds: [caretaker.id, boilerRoom.id],
           },
@@ -341,7 +339,7 @@ describe('a key with its copies (#655)', () => {
         {
           method: 'PATCH',
           path: '/keys/k-t03',
-          body: { number: 'T-03', name: 'Technik', locksEveryRoom: false },
+          body: { name: 'Technik' },
         },
       ])
     })

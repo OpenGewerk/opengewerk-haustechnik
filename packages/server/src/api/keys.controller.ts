@@ -369,18 +369,11 @@ async function copiesOfKeys(
 }
 
 /** The keys of a locking system as its page lists them, by number. */
-async function keysOf(
-  tx: TenantTransaction,
-  systemId: LockingSystemId,
-  held = false,
-): Promise<KeyEntry[]> {
-  const asked = tx
+async function keysOf(tx: TenantTransaction, systemId: LockingSystemId): Promise<KeyEntry[]> {
+  const found = await tx
     .select()
     .from(keys)
     .where(and(eq(keys.lockingSystemId, systemId), isNull(keys.deletedAt)))
-  // Held, a change of a key and its rooms is either wholly before the read
-  // or wholly after it: the change holds the key until it is written.
-  const found = held ? await asked.for('share') : await asked
   const locks = await roomsOfKeys(
     tx,
     found.map((key) => key.id),
@@ -594,7 +587,7 @@ export class LockingSystemsController {
   @Get(':id')
   @RequiresPermission('key.read')
   page(@CurrentIdentity() identity: Asking, @Param('id') id: string): Promise<LockingSystemPage> {
-    return this.database.forTenant(identity, async (tx) => {
+    return this.database.readingTenant(identity, async (tx) => {
       const system = await systemOf(tx, id)
 
       return {
@@ -617,9 +610,9 @@ export class LockingSystemsController {
     const format = tableFormatOf(query)
     const today = dayInGermany()
 
-    return this.database.forTenant(identity, async (tx) => {
+    return this.database.readingTenant(identity, async (tx) => {
       const system = await systemOf(tx, id)
-      const listed = await keysOf(tx, system.id, true)
+      const listed = await keysOf(tx, system.id)
       // Every room of the property the person sees, as a column: a master
       // key marks each of them, a room no key names stands empty.
       const seen = await tx
@@ -769,7 +762,7 @@ export class KeysController {
   @Get(':id')
   @RequiresPermission('key.read')
   page(@CurrentIdentity() identity: Asking, @Param('id') id: string): Promise<KeyPage> {
-    return this.database.forTenant(identity, async (tx) => {
+    return this.database.readingTenant(identity, async (tx) => {
       const key = await keyOf(tx, id)
       const system = await systemOf(tx, key.lockingSystemId)
       const locks = (await roomsOfKeys(tx, [key.id])).get(key.id)
