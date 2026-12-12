@@ -118,6 +118,7 @@ export const auditScreenWords: AuditScreenWords = {
     // A locking system with its keys, a key with its rooms and copies (#655).
     locking_systems: 'mit ihren Schlüsseln',
     keys: 'mit den Räumen, die er schließt, seinen Exemplaren und wer sie wann hatte',
+    key_copies: 'mit seinen Etiketten',
     key_issues: 'mit der Rückgabe oder dem Verlust',
   },
   // Over the log of a record an import made, the import (#174): no change says so.

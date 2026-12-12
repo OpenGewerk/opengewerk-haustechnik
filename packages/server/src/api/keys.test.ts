@@ -2,6 +2,7 @@ import type { INestApplication } from '@nestjs/common'
 import { Test } from '@nestjs/testing'
 import { probeCatalogueBundle } from '@opengewerk/haustechnik-catalogue/testing'
 import {
+  type AuditPage,
   catalogueOf,
   type RoleKey,
   shippedRoles,
@@ -759,6 +760,9 @@ describe('the labels of the copies (#655)', () => {
     expect(once).toHaveLength(2)
     expect(printed.at(-1)?.html).toContain('T-03/2')
     expect(printed.at(-1)?.html).not.toContain('T-03/3')
+    // The copy in the line that may take two, the system on its own (#705).
+    expect(printed.at(-1)?.html).toContain('class="name">T-03/1 Technikräume<')
+    expect(printed.at(-1)?.html).toContain('class="place">Schließanlage Schulzentrum<')
 
     await http()
       .post(`/keys/${made.key}/labels/print`)
@@ -856,7 +860,13 @@ describe('the labels of the copies (#655)', () => {
       open()
     }
 
-    expect((await printing).status).toBe(409)
+    const refused = await printing
+
+    expect(refused.status).toBe(409)
+    // It says what happened: the key changed, nobody made a label (#705).
+    expect((refused.body as { message: string }).message).toContain(
+      'Der Schlüssel hat sich während des Drucks geändert',
+    )
     expect(await labelsOf(made.key)).toEqual([])
     // The queue of the renderer is told the tenant (#704).
     expect(renderedFor).toEqual([expect.objectContaining({ tenantId: small })])
@@ -890,6 +900,17 @@ describe('the labels of the copies (#655)', () => {
     expect(labels).toHaveLength(2)
     expect(labels[0]?.blocked_at).not.toBeNull()
     expect(labels[1]?.blocked_at).toBeNull()
+
+    // The block stands in the log of the key, through its copy (#705).
+    const log = await http()
+      .get(`/audit/changes?table=keys&record=${made.key}`)
+      .set(testIdentityHeader, by('u-lead'))
+      .expect(200)
+    const blocks = (log.body as AuditPage).changes.filter(
+      (change) => change.table === 'key_copy_labels',
+    )
+
+    expect(blocks.length).toBeGreaterThanOrEqual(3)
 
     // A label of another key is not reached from this one.
     const other = await systemWithKey(area.north, 1)

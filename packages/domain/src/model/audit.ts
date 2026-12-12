@@ -1236,6 +1236,9 @@ export const auditVocabulary: AuditVocabulary = {
       // Who had a copy of it, and when it came back (#656).
       { table: 'key_issues', column: 'key_id' },
     ],
+    // And through a copy its labels, so that a label blocked on the page of
+    // the key stands in the log of the key (#705).
+    key_copies: [{ table: 'key_copy_labels', column: 'copy_id' }],
     // And the end of each handing out, back or lost (#656).
     key_issues: [{ table: 'key_returns', column: 'issue_id' }],
   },
