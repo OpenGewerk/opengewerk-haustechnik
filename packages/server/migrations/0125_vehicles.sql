@@ -10,6 +10,6 @@ ALTER TABLE "stores" ADD COLUMN "plate" text;--> statement-breakpoint
 ALTER TABLE "stores" ADD COLUMN "user_id" text;--> statement-breakpoint
 ALTER TABLE "stores" ADD CONSTRAINT "stores_user_works_here" FOREIGN KEY ("tenant_id","user_id") REFERENCES "public"."memberships"("tenant_id","user_id") ON DELETE no action ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "stores" ADD CONSTRAINT "stores_vehicle_has_a_plate" CHECK ("stores"."vehicle" = ("stores"."plate" is not null) and ("stores"."user_id" is null or "stores"."vehicle"));--> statement-breakpoint
-ALTER TABLE "stores" ADD CONSTRAINT "stores_plate_fits" CHECK ("stores"."plate" is null or char_length("stores"."plate") between 1 and 12);;--> statement-breakpoint
+ALTER TABLE "stores" ADD CONSTRAINT "stores_plate_fits" CHECK ("stores"."plate" is null or char_length("stores"."plate") between 1 and 12);--> statement-breakpoint
 ALTER TABLE "memberships" FORCE ROW LEVEL SECURITY;--> statement-breakpoint
 ALTER TABLE "stores" FORCE ROW LEVEL SECURITY;

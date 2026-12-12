@@ -914,6 +914,62 @@ describe('a vehicle (#653)', () => {
     ).toEqual([{ plate: 'HD-HT 302', user_id: 'u-tech' }])
   })
 
+  it('is given to nobody who only reports faults or examines from outside, nor offered to choose', async () => {
+    for (const [userId, role] of [
+      ['u-melder', 'reporter'],
+      ['u-auditor', 'auditor'],
+      ['u-mixed', 'site_management'],
+    ] as const) {
+      await admin.query(
+        'insert into auth_users (id, name, email) values ($1, $1, $2) on conflict do nothing',
+        [userId, `${userId}@beispiel.example`],
+      )
+      await admin.query(
+        'insert into memberships (tenant_id, user_id, roles) values ($1, $2, $3) on conflict do nothing',
+        [small, userId, [role]],
+      )
+    }
+
+    // An access with limits, as one from before limits were for an examiner alone could be.
+    await admin.query(
+      `insert into member_limit_asset_kinds (tenant_id, user_id, asset_kind)
+       values ($1, 'u-mixed', 'allgemein.kg_460') on conflict do nothing`,
+      [small],
+    )
+
+    const vehicle = await made('/stores', {
+      name: `Transporter ${newId<'store'>().slice(-6)}`,
+      vehicle: true,
+      plate: 'HD-HT 303',
+    })
+    const people = (
+      (await http().get('/stores/people').set(testIdentityHeader, by('u-site')).expect(200))
+        .body as { userId: string }[]
+    ).map((person) => person.userId)
+
+    for (const userId of ['u-melder', 'u-auditor', 'u-mixed']) {
+      expect(people).not.toContain(userId)
+      await changed(vehicle.id, { userId }).expect(400)
+    }
+
+    expect(people).toContain('u-tech')
+  })
+
+  it('is given to nobody once removed, and still named in the information about the person', async () => {
+    const vehicle = await made('/stores', {
+      name: `Transporter ${newId<'store'>().slice(-6)}`,
+      vehicle: true,
+      plate: 'HD-HT 304',
+      userId: 'u-tech',
+    })
+
+    await http().delete(`/stores/${vehicle.id}`).set(testIdentityHeader, by('u-site')).expect(200)
+    expect(
+      (await admin.query('select user_id from stores where id = $1', [vehicle.id])).rows,
+    ).toEqual([{ user_id: null }])
+    await changed(vehicle.id, { userId: 'u-tech' }).expect(404)
+  })
+
   it('gives a vehicle to nobody whose access has ended', async () => {
     const vehicle = await made('/stores', {
       name: `Transporter ${newId<'store'>().slice(-6)}`,

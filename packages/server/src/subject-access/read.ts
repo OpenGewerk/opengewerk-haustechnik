@@ -288,7 +288,7 @@ async function tenantRows(tx: TenantTransaction, userId: string) {
   const vehicles = await rowsOf(
     tx,
     sql`select s.name as vehicle, s.plate as plate
-          from stores s where s.user_id = ${u} and s.deleted_at is null`,
+          from stores s where s.user_id = ${u}`,
   )
 
   const faults = await rowsOf(

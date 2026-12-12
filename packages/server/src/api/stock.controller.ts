@@ -49,13 +49,15 @@ import {
   tableFormatOf,
   type TenantTransaction,
 } from '@opengewerk/platform-server'
-import { memberships } from '@opengewerk/platform-server/schema'
+import { memberships, tenantRoles } from '@opengewerk/platform-server/schema'
 import { and, asc, eq, inArray, isNotNull, isNull, sql } from 'drizzle-orm'
 import { alias } from 'drizzle-orm/pg-core'
 
 import {
   activities,
   articles,
+  memberLimitAssetKinds,
+  memberLimitProperties,
   stockMovements,
   storeArticles,
   stores,
@@ -115,10 +117,43 @@ async function storesOf(
   }))
 }
 
+/**
+ * Who a vehicle may be given to (#653): the people who work for the operator
+ * and use the stores, an access that still works, whose roles read the stores
+ * and that has no limits. Not whoever only reports faults, not an examiner
+ * from outside; the same for the list to choose from and for the change.
+ */
+async function vehiclePeople(tx: TenantTransaction, only?: string): Promise<string[]> {
+  const rows = await tx
+    .select({
+      userId: memberships.userId,
+      blockedAt: memberships.blockedAt,
+      lastDay: memberships.lastDay,
+    })
+    .from(memberships)
+    .where(
+      and(
+        only === undefined ? undefined : eq(memberships.userId, only),
+        sql`exists (
+          select 1 from ${tenantRoles}
+           where ${tenantRoles.tenantId} = ${memberships.tenantId}
+             and ${tenantRoles.key} = any(${memberships.roles})
+             and 'store.read' = any(${tenantRoles.rights}))`,
+        sql`not exists (select 1 from ${memberLimitProperties}
+                         where ${memberLimitProperties.tenantId} = ${memberships.tenantId}
+                           and ${memberLimitProperties.userId} = ${memberships.userId})`,
+        sql`not exists (select 1 from ${memberLimitAssetKinds}
+                         where ${memberLimitAssetKinds.tenantId} = ${memberships.tenantId}
+                           and ${memberLimitAssetKinds.userId} = ${memberships.userId})`,
+      ),
+    )
+
+  return rows.filter((member) => stillWorks(member)).map((member) => member.userId)
+}
+
 /** What a store is to be, a vehicle or not (#653), held against the domain and against who still works here. */
 async function vehicleOf(
   tx: TenantTransaction,
-  tenantId: string,
   wanted: Readonly<Record<string, unknown>>,
 ): Promise<{ vehicle: boolean; plate: string | null; userId: string | null }> {
   const vehicle = wanted['vehicle'] === true
@@ -136,15 +171,10 @@ async function vehicleOf(
 
   const userId = shaped.userId as string | null
 
-  if (userId !== null) {
-    const [member] = await tx
-      .select({ blockedAt: memberships.blockedAt, lastDay: memberships.lastDay })
-      .from(memberships)
-      .where(and(eq(memberships.tenantId, tenantId as never), eq(memberships.userId, userId)))
-
-    if (member === undefined || !stillWorks(member)) {
-      throw new BadRequestException('Diese Person arbeitet nicht für den Betreiber.')
-    }
+  if (userId !== null && (await vehiclePeople(tx, userId)).length === 0) {
+    throw new BadRequestException(
+      'Ein Fahrzeug bekommt nur eine Person, die für den Betreiber arbeitet und das Lager nutzt.',
+    )
   }
 
   return { vehicle, plate: shaped.plate as string | null, userId }
@@ -637,19 +667,7 @@ export class StoresController {
   async people(
     @CurrentIdentity() identity: Asking,
   ): Promise<{ readonly userId: string; readonly name: string }[]> {
-    const working = await this.database.forTenant(identity, async (tx) =>
-      (
-        await tx
-          .select({
-            userId: memberships.userId,
-            blockedAt: memberships.blockedAt,
-            lastDay: memberships.lastDay,
-          })
-          .from(memberships)
-      )
-        .filter((member) => stillWorks(member))
-        .map((member) => member.userId),
-    )
+    const working = await this.database.forTenant(identity, (tx) => vehiclePeople(tx))
     const accounts =
       working.length === 0
         ? new Map<string, { name: string }>()
@@ -677,7 +695,7 @@ export class StoresController {
         .insert(stores)
         .values({
           ...(store as typeof stores.$inferInsert),
-          ...(await vehicleOf(tx, identity.tenantId, values)),
+          ...(await vehicleOf(tx, values)),
           tenantId: identity.tenantId,
         })
         .returning()
@@ -717,17 +735,22 @@ export class StoresController {
       // Held until the change is written, so that a change asked at the same
       // time reads this one and does not write back what it read before.
       const found = await heldStore(tx, id)
-      const [held = found] = await tx
+      const [held] = await tx
         .select()
         .from(stores)
-        .where(eq(stores.id, found.id))
+        .where(and(eq(stores.id, found.id), isNull(stores.deletedAt)))
         .for('update')
+
+      if (held === undefined) {
+        throw new NotFoundException(missingStore)
+      }
+
       // What the store is afterwards, as a whole: a vehicle keeps its plate
       // and person where the change does not name them.
       const kind =
         vehicle === undefined && plate === undefined && userId === undefined
           ? {}
-          : await vehicleOf(tx, identity.tenantId, {
+          : await vehicleOf(tx, {
               vehicle: vehicle ?? held.vehicle,
               plate: plate === undefined ? held.plate : plate,
               userId: userId === undefined ? held.userId : userId,
@@ -767,7 +790,11 @@ export class StoresController {
         )
       }
 
-      await tx.update(stores).set({ deletedAt: new Date() }).where(eq(stores.id, held.id))
+      // A vehicle removed is given to nobody any more (#653).
+      await tx
+        .update(stores)
+        .set({ deletedAt: new Date(), userId: null })
+        .where(eq(stores.id, held.id))
     })
   }
 
