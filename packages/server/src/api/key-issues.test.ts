@@ -923,8 +923,14 @@ describe('the copies out, overdue and lost (#657)', () => {
 
     const listed = (
       await http().get('/key-issues').set(testIdentityHeader, by('u-lead')).expect(200)
-    ).body as { issueId: string; state: string }[]
+    ).body as { issueId: string; state: string; person: string; detail: string | null }[]
     const stateOf = new Map(listed.map((entry) => [entry.issueId, entry.state]))
+
+    // Under the person of the operator, their role, as the board draws it.
+    expect(listed.find((entry) => entry.issueId === onTimeIssue)).toMatchObject({
+      person: 'Tobias Wendt',
+      detail: 'Haustechnik',
+    })
 
     expect(stateOf.get(onTimeIssue)).toBe('out')
     expect(stateOf.get(lateIssue)).toBe('overdue')

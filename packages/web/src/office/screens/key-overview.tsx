@@ -9,6 +9,7 @@ import { KeyRound } from 'lucide-react'
 import { useMemo, useState } from 'react'
 
 import { keyOverviewQuery, keyPlaces } from '../key-addresses.js'
+import { factLink } from '../links.js'
 import { KeyTabs } from '../key-tabs.js'
 import { RegisterFilter } from '../register-filter.js'
 
@@ -20,7 +21,7 @@ import { RegisterFilter } from '../register-filter.js'
  * the Technische Leitung on; only the copies, no count per person.
  */
 export const keyOverviewWords = {
-  sub: 'Wer welches Exemplar hat, seit wann und bis wann.',
+  sub: 'Schließanlagen je Liegenschaft, Schlüssel mit ihren Exemplaren, und wer welches hat.',
   caption: 'Ausgegebene und verlorene Exemplare mit Liegenschaft und Schließanlage',
   note: 'Ein überfälliges Exemplar steht auch im Lagebild und als Frist; erinnert wird, wer es ausgegeben hat. Ein verlorenes bleibt mit seinem Zustand stehen und lässt sich nicht mehr ausgeben.',
   none: 'Gerade ist kein Exemplar ausgegeben und keines verloren.',
@@ -31,6 +32,15 @@ export const keyOverviewWords = {
 } as const
 
 type Narrowed = 'all' | 'overdue' | 'lost'
+
+/** "Schulzentrum Am Lindenhain, Schließanlage Schulzentrum." when every copy shown is of one system. */
+function placeOf(entries: readonly KeyOverviewEntry[]): string {
+  const [first] = entries
+
+  return first !== undefined && entries.every((entry) => entry.system.id === first.system.id)
+    ? `${first.property.name}, ${first.system.name}.`
+    : ''
+}
 
 const refusedOnce = (count: number, error: Error) => !(error instanceof RequestRefused) && count < 2
 
@@ -84,6 +94,8 @@ export function KeyOverviewScreen() {
       (systemId === '' || entry.system.id === systemId),
   )
   const shown = placed.filter((entry) => narrowed === 'all' || entry.state === narrowed)
+  // All of one system: it stands once, under the table, and each copy names its key only.
+  const onePlace = placeOf(shown) !== ''
   const countOf = (state: Narrowed) =>
     state === 'all' ? placed.length : placed.filter((entry) => entry.state === state).length
 
@@ -160,11 +172,11 @@ export function KeyOverviewScreen() {
           ) : (
             <TablePanel
               caption={keyOverviewWords.caption}
-              note={keyOverviewWords.note}
+              note={[placeOf(shown), keyOverviewWords.note].filter(Boolean).join(' ')}
               cards={shown.map((entry) => ({
                 key: entry.issueId,
                 title: <Link to={keyPlaces.key(entry.key.id)}>{entry.copy}</Link>,
-                sub: [entry.recipient, `seit ${date(entry.since)}`].join(' · '),
+                sub: [entry.person, `seit ${date(entry.since)}`].join(' · '),
                 right: keyOverviewLabels[entry.state],
               }))}
             >
@@ -182,17 +194,31 @@ export function KeyOverviewScreen() {
                   <tr key={entry.issueId}>
                     <Cell>
                       <div className="leading-[1.32]">
-                        <Link to={keyPlaces.key(entry.key.id)} className="font-medium">
+                        <Link
+                          to={keyPlaces.key(entry.key.id)}
+                          className={`${factLink} font-semibold`}
+                        >
                           {entry.copy}
                         </Link>
                         <div className="text-[12px] text-ink-faint">
-                          {[entry.key.name, entry.system.name, entry.property.name].join(', ')}
+                          {onePlace
+                            ? entry.key.name
+                            : [entry.key.name, entry.system.name, entry.property.name].join(', ')}
                         </div>
                       </div>
                     </Cell>
-                    <Cell>{entry.recipient}</Cell>
+                    <Cell>
+                      <div className="leading-[1.32]">
+                        <div className="font-medium">{entry.person}</div>
+                        {entry.detail === null || entry.detail === '' ? null : (
+                          <div className="text-[12px] text-ink-faint">{entry.detail}</div>
+                        )}
+                      </div>
+                    </Cell>
                     <Cell>{date(entry.since)}</Cell>
-                    <Cell>{entry.dueOn === null ? '' : date(entry.dueOn)}</Cell>
+                    <Cell className={entry.state === 'overdue' ? 'text-conflict' : undefined}>
+                      {entry.dueOn === null ? '' : date(entry.dueOn)}
+                    </Cell>
                     <Cell>
                       <StateOf entry={entry} />
                     </Cell>

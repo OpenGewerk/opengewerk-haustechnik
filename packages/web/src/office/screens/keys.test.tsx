@@ -732,22 +732,29 @@ describe('handing a copy out and taking it back (#656)', () => {
 })
 
 describe('the copies handed out (#657)', () => {
-  const entry = (issueId: string, state: 'out' | 'overdue' | 'lost', recipient: string) => ({
+  const entry = (
+    issueId: string,
+    state: 'out' | 'overdue' | 'lost',
+    person: string,
+    detail: string | null,
+  ) => ({
     issueId,
     copyId: `c-${issueId}`,
     copy: `T-03/${issueId.slice(-1)}`,
     key: { id: 'k-1', number: 'T-03', name: 'Technikräume' },
     system: { id: 's-1', name: 'Schließanlage Schulzentrum' },
     property: { id: school.id, name: school.name },
-    recipient,
+    recipient: detail === null ? person : `${person}, ${detail}`,
+    person,
+    detail,
     since: '2026-12-01T08:00:00.000Z',
     dueOn: state === 'overdue' ? '2026-12-05' : null,
     state,
   })
   const overview = [
-    entry('i-1', 'out', 'Tobias Wendt'),
-    entry('i-2', 'overdue', 'Elektro Beispiel GmbH, Marco Petri'),
-    entry('i-3', 'lost', 'Dennis Roth'),
+    entry('i-1', 'out', 'Tobias Wendt', 'Haustechnik'),
+    entry('i-2', 'overdue', 'Marco Petri', 'Elektro Beispiel GmbH'),
+    entry('i-3', 'lost', 'Dennis Roth', null),
   ]
   const overviewTable = 'Ausgegebene und verlorene Exemplare mit Liegenschaft und Schließanlage'
 
@@ -762,16 +769,14 @@ describe('the copies handed out (#657)', () => {
     await screen.findByRole('table', { name: overviewTable })
 
     expect(rowsOf(overviewTable).map((row) => [row[1], row[4]])).toEqual([
-      ['Tobias Wendt', 'Ausgegeben'],
-      ['Elektro Beispiel GmbH, Marco Petri', 'Überfällig'],
+      ['Tobias WendtHaustechnik', 'Ausgegeben'],
+      ['Marco PetriElektro Beispiel GmbH', 'Überfällig'],
       ['Dennis Roth', 'Verloren'],
     ])
 
     await user.click(screen.getByRole('button', { name: 'Überfällig 1' }))
 
-    expect(rowsOf(overviewTable).map((row) => row[1])).toEqual([
-      'Elektro Beispiel GmbH, Marco Petri',
-    ])
+    expect(rowsOf(overviewTable).map((row) => row[1])).toEqual(['Marco PetriElektro Beispiel GmbH'])
   })
 
   it('offers the copies handed out only to who may see them all', async () => {

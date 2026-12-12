@@ -37,9 +37,11 @@ import {
   tableFormatOf,
   type TenantTransaction,
 } from '@opengewerk/platform-server'
-import { and, desc, eq, isNull, sql } from 'drizzle-orm'
+import { memberships, tenantRoles } from '@opengewerk/platform-server/schema'
+import { and, desc, eq, inArray, isNull, sql } from 'drizzle-orm'
 
 import {
+  contractors,
   keyCopies,
   keyIssues,
   keyReturns,
@@ -232,6 +234,7 @@ async function overviewOf(tx: TenantTransaction, today: string): Promise<KeyOver
       key: { id: keys.id, number: keys.number, name: keys.name },
       system: { id: lockingSystems.id, name: lockingSystems.name },
       property: { id: properties.id, name: properties.name },
+      firm: contractors.name,
     })
     .from(keyIssues)
     .innerJoin(keyCopies, eq(keyCopies.id, keyIssues.copyId))
@@ -239,8 +242,13 @@ async function overviewOf(tx: TenantTransaction, today: string): Promise<KeyOver
     .innerJoin(lockingSystems, eq(lockingSystems.id, keys.lockingSystemId))
     .innerJoin(properties, eq(properties.id, keyIssues.propertyId))
     .leftJoin(keyReturns, eq(keyReturns.issueId, keyIssues.id))
+    .leftJoin(contractors, eq(contractors.id, keyIssues.contractorId))
     .where(and(isNull(keyIssues.deletedAt), isNull(keyCopies.deletedAt)))
     .orderBy(desc(keyIssues.createdAt), desc(keyIssues.id))
+  const rolesOf = await staffRoles(
+    tx,
+    rows.flatMap((row) => (row.issue.recipientUserId === null ? [] : [row.issue.recipientUserId])),
+  )
 
   return rows.flatMap((row): KeyOverviewEntry[] => {
     const lost = row.ended === 'lost' && row.copyLostAt !== null
@@ -258,12 +266,48 @@ async function overviewOf(tx: TenantTransaction, today: string): Promise<KeyOver
         system: row.system,
         property: row.property,
         recipient: row.issue.state?.recipient ?? row.issue.personName,
+        // A person of the operator by the name of the account, as the receipt has it.
+        person:
+          row.issue.recipientUserId === null
+            ? row.issue.personName
+            : (row.issue.state?.recipient ?? row.issue.personName),
+        detail:
+          row.issue.recipientUserId === null
+            ? row.firm
+            : (rolesOf.get(row.issue.recipientUserId) ?? null),
         since: row.issue.signedAt.toISOString(),
         dueOn: row.issue.dueOn,
         state: lost ? 'lost' : keyIssueOverdue(row.issue, false, today) ? 'overdue' : 'out',
       },
     ]
   })
+}
+
+/** The roles of the people of the operator by their names, "Haustechnik", for the overview. */
+async function staffRoles(
+  tx: TenantTransaction,
+  userIds: readonly string[],
+): Promise<Map<string, string>> {
+  if (userIds.length === 0) {
+    return new Map()
+  }
+
+  const members = await tx
+    .select({ userId: memberships.userId, roles: memberships.roles })
+    .from(memberships)
+    .where(inArray(memberships.userId, [...new Set(userIds)]))
+  const labels = new Map(
+    (await tx.select({ key: tenantRoles.key, label: tenantRoles.label }).from(tenantRoles)).map(
+      (role) => [role.key, role.label],
+    ),
+  )
+
+  return new Map(
+    members.map((member) => [
+      member.userId,
+      member.roles.map((role) => labels.get(role) ?? role).join(', '),
+    ]),
+  )
 }
 
 @Controller('key-issues')

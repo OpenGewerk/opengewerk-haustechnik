@@ -284,6 +284,10 @@ export interface KeyOverviewEntry {
   readonly system: { readonly id: string; readonly name: string }
   readonly property: { readonly id: string; readonly name: string }
   readonly recipient: string
+  /** The person who took it, as the receipt names them. */
+  readonly person: string
+  /** Under the person: the firm, or the roles of a person of the operator. */
+  readonly detail: string | null
   readonly since: string
   readonly dueOn: string | null
   readonly state: KeyOverviewState
