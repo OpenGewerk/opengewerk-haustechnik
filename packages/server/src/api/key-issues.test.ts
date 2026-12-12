@@ -494,6 +494,28 @@ describe('taking a copy back (#656)', () => {
     await issued(made.key, copy).expect(409)
   })
 
+  it('stands in the log of its key with its end, without the drawing or the receipt', async () => {
+    const made = await keyIn(area.north)
+    const issue = (await issued(made.key, made.copies[0]?.id ?? '').expect(201)).body as {
+      id: string
+    }
+
+    await ended(issue.id, { kind: 'returned', endedOn: today(), path: drawing }).expect(201)
+
+    const log = await http()
+      .get(`/audit/changes?table=keys&record=${made.key}`)
+      .set(testIdentityHeader, by('u-lead'))
+      .expect(200)
+    const tables = (log.body as { changes: { table: string }[] }).changes.map(
+      (change) => change.table,
+    )
+
+    expect(tables).toContain('key_issues')
+    expect(tables).toContain('key_returns')
+    expect(JSON.stringify(log.body)).not.toContain(drawing)
+    expect(JSON.stringify(log.body)).not.toContain('alle Räume der Liegenschaft')
+  })
+
   it('ends once, not before it went out, with a signature or a reason', async () => {
     const made = await keyIn(area.north)
     const issue = (await issued(made.key, made.copies[0]?.id ?? '').expect(201)).body as {

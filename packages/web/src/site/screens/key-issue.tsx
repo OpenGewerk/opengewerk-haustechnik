@@ -225,16 +225,17 @@ export function SiteKeyIssueScreen() {
               value={dueOn}
               onChange={(event) => {
                 setDueOn(event.target.value)
+                setPath(null)
               }}
             />
             <div className="flex flex-col gap-2">
               <SiteLabel>
                 {name.trim() === '' ? 'Unterschrift' : `Unterschrift von ${name.trim()}`}
               </SiteLabel>
-              {/* A signature belongs to whom it names: another person, another
-                  firm or another name, and the pad is empty again. */}
+              {/* A signature belongs to what it signs: another person, firm,
+                  name or day to bring it back, and the pad is empty again. */}
               <SignaturePad
-                key={[kind, userId, contractorId, personName].join('|')}
+                key={[kind, userId, contractorId, personName, dueOn].join('|')}
                 label={siteKeyWords.pad}
                 onChange={setPath}
               />

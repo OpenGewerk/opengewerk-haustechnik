@@ -398,7 +398,8 @@ describe('a key with its copies (#655)', () => {
         'T-03/3',
         'Überfällig',
         'Marco Petri, Elektro Beispiel GmbH, seit 07.10.2026, zurück bis 10.10.2026',
-        'QuittungZurücknehmen',
+        // A label lost while the copy is out is blocked all the same.
+        'QuittungEtikett sperrenZurücknehmen',
       ],
     ])
   })
@@ -520,15 +521,22 @@ describe('a key with its copies (#655)', () => {
     })
   })
 
-  it('blocks the label the page shows, by its own id', async () => {
+  it('blocks the label the page shows, by its own id, also of a copy that is out', async () => {
     const { written, done } = mounted('site_management', '/schluessel/k-t03')
 
     await done
     await untilTheRightsAreKnown()
-    await userEvent.click(await screen.findByRole('button', { name: 'Etikett sperren' }))
+
+    const [first, out] = await screen.findAllByRole('button', { name: 'Etikett sperren' })
+
+    await userEvent.click(first as HTMLElement)
+    await userEvent.click(out as HTMLElement)
 
     await waitFor(() => {
-      expect(written).toEqual([{ method: 'POST', path: '/keys/k-t03/labels/l-1/block' }])
+      expect(written).toEqual([
+        { method: 'POST', path: '/keys/k-t03/labels/l-1/block' },
+        { method: 'POST', path: '/keys/k-t03/labels/l-3/block' },
+      ])
     })
   })
 
@@ -577,6 +585,13 @@ describe('handing a copy out and taking it back (#656)', () => {
     expect(written).toEqual([])
 
     draw('Hier unterschreiben')
+    // Signed, then another day to bring it back: the signature was for the first.
+    await userEvent.type(dialog.getByLabelText(/^Zurück bis/), '2099-12-31')
+    await userEvent.click(dialog.getByRole('button', { name: 'Ausgeben' }))
+    expect(await dialog.findByText(/Unterschrift der Person/)).toBeTruthy()
+    expect(written).toEqual([])
+
+    draw('Hier unterschreiben')
     // Signed, then another name: the signature was for the first one.
     await userEvent.type(dialog.getByLabelText(/^Name der Person/), 'ng')
     await userEvent.click(dialog.getByRole('button', { name: 'Ausgeben' }))
@@ -596,7 +611,7 @@ describe('handing a copy out and taking it back (#656)', () => {
             recipientUserId: null,
             contractorId: firm.id,
             personName: 'Marco Petring',
-            dueOn: null,
+            dueOn: '2099-12-31',
             path: expect.stringMatching(/^M/),
           }),
         },

@@ -100,6 +100,13 @@ describe('a copy of a key handed out on site (#656)', () => {
     await waitFor(() => {
       expect(confirm.disabled).toBe(false)
     })
+    // Another day to bring it back after the signature: it was for the first.
+    fireEvent.change(screen.getByLabelText(/^Zurück bis/), { target: { value: '2099-12-31' } })
+    expect(confirm.disabled).toBe(true)
+    draw('Hier unterschreiben')
+    await waitFor(() => {
+      expect(confirm.disabled).toBe(false)
+    })
     // Another name after the signature: it was for the first one.
     fireEvent.change(screen.getByLabelText('Name der Person'), {
       target: { value: 'Marco Petring' },

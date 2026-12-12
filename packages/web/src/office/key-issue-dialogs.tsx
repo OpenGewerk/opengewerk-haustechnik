@@ -281,6 +281,7 @@ export function IssueDialog({
             value={dueOn}
             onChange={(event) => {
               setDueOn(event.target.value)
+              setPath(null)
             }}
           />
         </div>
@@ -288,10 +289,10 @@ export function IssueDialog({
           <span className="text-[13px] font-medium">
             {name.trim() === '' ? 'Unterschrift' : `Unterschrift von ${name.trim()}`}
           </span>
-          {/* A signature belongs to whom it names: another person, another
-              firm or another name, and the pad is empty again. */}
+          {/* A signature belongs to what it signs: another person, firm,
+              name or day to bring it back, and the pad is empty again. */}
           <SignaturePad
-            key={[kind, userId, contractorId, personName].join('|')}
+            key={[kind, userId, contractorId, personName, dueOn].join('|')}
             label={keyIssueWords.pad}
             onChange={setPath}
           />
@@ -381,7 +382,7 @@ export function ReturnDialog({
           facts={[
             {
               label: 'Ausgegeben',
-              value: `am ${date(issue.since.slice(0, 10))} an ${issue.recipient}`,
+              value: `am ${date(issue.since)} an ${issue.recipient}`,
             },
             {
               label: 'Zurück bis',

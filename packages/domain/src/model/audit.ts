@@ -1236,6 +1236,8 @@ export const auditVocabulary: AuditVocabulary = {
       // Who had a copy of it, and when it came back (#656).
       { table: 'key_issues', column: 'key_id' },
     ],
+    // And the end of each handing out, back or lost (#656).
+    key_issues: [{ table: 'key_returns', column: 'issue_id' }],
   },
   // The records the log is opened from, each from the screen that shows it.
   records: [
@@ -1538,6 +1540,9 @@ export const auditVocabulary: AuditVocabulary = {
     round_template_versions: ['definition'],
     activity_signatures: ['path'],
     briefings: ['path'],
+    // The drawing under a receipt of a key and the receipt itself (#656).
+    key_issues: ['path', 'state'],
+    key_returns: ['path'],
     duty_delegation_signatures: ['path'],
     service_reports: ['path'],
   },

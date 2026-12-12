@@ -840,7 +840,9 @@ export class KeysController {
                 ),
               )
       const labelOf = new Map(labelled.map((row) => [row.copyId, row.id]))
-      // The handings out of the copies (#656), the newest first.
+      // The handings out of the copies (#656), the newest first by when the
+      // server wrote them, not by the clock of a device; an open one goes
+      // first all the same.
       const issued =
         copies.length === 0
           ? []
@@ -862,7 +864,7 @@ export class KeysController {
                   isNull(keyIssues.deletedAt),
                 ),
               )
-              .orderBy(desc(keyIssues.signedAt))
+              .orderBy(desc(keyIssues.createdAt), desc(keyIssues.id))
       const today = dayInGermany()
       const openOf = new Map<string, KeyCopyEntry['issue']>()
       const receiptOf = new Map<string, string>()

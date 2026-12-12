@@ -71,7 +71,7 @@ export const recordRetentionWords = {
   receipt: 'Quittung',
   returnedOn: 'Zurück oder verloren',
   receiptShell:
-    'Ausgabe und Rückgabe gehen ganz, mit Unterschrift und Quittung. Wer das Exemplar hatte, steht danach nirgends mehr.',
+    'Ausgabe und Rückgabe gehen ganz, mit Unterschrift und Quittung. Im Änderungsprotokoll bleiben sie, bis es geschwärzt wird.',
   retentionEnded: (day: string) => `Aufbewahrung endete am ${date(day)}`,
   choice: 'Auswahl',
   choose: (what: string) => `${what} auswählen`,

@@ -1002,7 +1002,7 @@ function copyWords(copy: KeyCopyEntry): string {
   if (copy.lostAt === null && out !== null) {
     return [
       out.recipient,
-      `seit ${date(out.since.slice(0, 10))}`,
+      `seit ${date(out.since)}`,
       out.dueOn === null ? null : `zurück bis ${date(out.dueOn)}`,
     ]
       .filter(Boolean)
@@ -1013,7 +1013,7 @@ function copyWords(copy: KeyCopyEntry): string {
     ? copy.labelId !== null
       ? keyWords.labelled
       : keyWords.unlabelled
-    : `verloren gemeldet am ${date(copy.lostAt.slice(0, 10))}: ${copy.lostReason ?? ''}`
+    : `verloren gemeldet am ${date(copy.lostAt)}: ${copy.lostReason ?? ''}`
 }
 
 /**
@@ -1079,10 +1079,29 @@ export function KeyScreen() {
       return receipt === null ? null : <div className="flex justify-end gap-1.5">{receipt}</div>
     }
 
+    const labelId = copy.labelId
+    // A label lost while its copy is out is blocked all the same.
+    const blockLabel =
+      !keeps || labelId === null ? null : (
+        <Button
+          size="small"
+          onClick={() => {
+            void asked(
+              'POST',
+              `/keys/${encodeURIComponent(key.id)}/labels/${encodeURIComponent(labelId)}/block`,
+              labelId,
+            )
+          }}
+        >
+          Etikett sperren
+        </Button>
+      )
+
     if (copy.issue !== null) {
       return (
         <div className="flex justify-end gap-1.5">
           {receipt}
+          {blockLabel}
           {issues ? (
             <Button
               size="small"
@@ -1096,8 +1115,6 @@ export function KeyScreen() {
         </div>
       )
     }
-
-    const labelId = copy.labelId
 
     if (!keeps && !issues) {
       return receipt === null ? null : <div className="flex justify-end gap-1.5">{receipt}</div>
@@ -1118,20 +1135,7 @@ export function KeyScreen() {
         {receipt}
         {!keeps ? null : (
           <>
-            {labelId === null ? null : (
-              <Button
-                size="small"
-                onClick={() => {
-                  void asked(
-                    'POST',
-                    `/keys/${encodeURIComponent(key.id)}/labels/${encodeURIComponent(labelId)}/block`,
-                    labelId,
-                  )
-                }}
-              >
-                Etikett sperren
-              </Button>
-            )}
+            {blockLabel}
             <Button
               size="small"
               tone="danger"
