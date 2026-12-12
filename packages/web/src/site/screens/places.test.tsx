@@ -465,3 +465,64 @@ describe('an asset a defect puts out of service, on site (#345)', () => {
     })
   })
 })
+
+describe('the ways into a property on site (#654)', () => {
+  const safe = {
+    id: 'a-safe',
+    propertyId: 'p-school',
+    areaId: 'area-sued',
+    roomId: null,
+    designation: 'Schlüsseltresor Hof',
+    hint: 'Links neben dem Hoftor',
+    valueSetAt: '2026-12-01T08:00:00.000Z',
+    valueState: 'readable',
+    value: '4712',
+  }
+  const alarm = {
+    ...safe,
+    id: 'a-alarm',
+    designation: 'Alarmanlage Schulhaus',
+    hint: 'Bedienteil im Windfang',
+    value: undefined,
+  }
+
+  function withWays() {
+    const server = schoolServer()
+
+    server.put('place_accesses', safe)
+    server.put('place_accesses', alarm)
+
+    return server
+  }
+
+  it('shows a code the device holds on request, and says where it holds none', async () => {
+    const server = withWays()
+
+    await mountSite('/liegenschaften/p-school', { server })
+
+    const card = await screen.findByRole('region', { name: 'Zugänge' })
+
+    expect(within(card).queryByText('4712')).toBeNull()
+    expect(
+      within(card).getByText(
+        'Der Code steht auf diesem Gerät nur, solange Sie hier einen offenen Rundgang, Auftrag oder Vorgang haben.',
+      ),
+    ).toBeTruthy()
+
+    fireEvent.click(within(card).getByRole('button', { name: 'Code zeigen' }))
+
+    expect(await within(card).findByText('4712')).toBeTruthy()
+    await waitFor(() => {
+      expect(queued(server).find((each) => each.entity === 'place_access_reveals')?.values).toEqual(
+        expect.objectContaining({ accessId: 'a-safe', valueSetAt: '2026-12-01T08:00:00.000Z' }),
+      )
+    })
+  })
+
+  it('stands for nobody who may not see the codes', async () => {
+    await mountSite('/liegenschaften/p-school', { server: withWays(), rights: ['location.read'] })
+
+    await screen.findByRole('heading', { level: 1, name: 'Schulzentrum Am Lindenhain' })
+    expect(screen.queryByRole('region', { name: 'Zugänge' })).toBeNull()
+  })
+})

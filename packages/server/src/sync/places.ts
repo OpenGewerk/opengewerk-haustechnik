@@ -1,5 +1,6 @@
 import {
   type Activity,
+  type PlaceAccessId,
   type Asset,
   boardAssetKind,
   type Building,
@@ -36,6 +37,7 @@ import {
   distributionBoards,
   floors,
   inverters,
+  placeAccesses,
   properties,
   pvStrings,
   rooms,
@@ -593,6 +595,35 @@ async function versionPlace(
   return document ? null : missing('attachmentId')
 }
 
+/**
+ * A showing of a code (#654): property and area come from its access, which
+ * has to be there for the person asking, removed or not. A code shown on a
+ * device without a network before the office removed the access was shown
+ * all the same, and its trace belongs in the log. Whether the device held
+ * that value is the next question (`revealedOnSite`).
+ */
+async function revealPlace(
+  tx: TenantTransaction,
+  values: Record<string, unknown>,
+): Promise<SyncRefusal | null> {
+  const id = values['accessId']
+  const [access] = isUuid(id)
+    ? await tx
+        .select({ propertyId: placeAccesses.propertyId, areaId: placeAccesses.areaId })
+        .from(placeAccesses)
+        .where(eq(placeAccesses.id, id as PlaceAccessId))
+    : []
+
+  if (!access) {
+    return missing('accessId')
+  }
+
+  values['propertyId'] = access.propertyId
+  values['areaId'] = access.areaId
+
+  return null
+}
+
 const placeOf: Readonly<
   Record<
     string,
@@ -630,6 +661,7 @@ const placeOf: Readonly<
   // A task hangs where a document may, a defect aside, which `offlineEdits`
   // does not let a task name (#124).
   tasks: documentPlace,
+  place_access_reveals: revealPlace,
 }
 
 /**

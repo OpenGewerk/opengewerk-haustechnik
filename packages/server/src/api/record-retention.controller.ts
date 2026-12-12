@@ -51,6 +51,7 @@ export async function recordRetentionOf(tx: TenantTransaction): Promise<RecordRe
     task: row?.taskYears ?? null,
     reading_person: row?.readingPersonYears ?? null,
     booking_person: row?.bookingPersonYears ?? null,
+    access_reveal: row?.accessRevealYears ?? null,
   }
 }
 
@@ -121,6 +122,7 @@ export class RecordRetentionController {
       taskYears: years('task'),
       readingPersonYears: years('reading_person'),
       bookingPersonYears: years('booking_person'),
+      accessRevealYears: years('access_reveal'),
     }
 
     return this.database.forTenant(identity, async (tx) => {

@@ -3,11 +3,19 @@ import type { Database, TenantTransaction } from '@opengewerk/platform-server'
 import { type SQL, and, eq, sql } from 'drizzle-orm'
 
 import { asTheDeadlineRun } from '../database/every-area.js'
-import { retentionRemovals, tasks } from '../database/schema/index.js'
+import {
+  placeAccessDeliveries,
+  placeAccessReveals,
+  retentionRemovals,
+  tasks,
+} from '../database/schema/index.js'
 
 /** The kinds that go without a confirmation, and how many of each went. */
 export type Removed = Readonly<
-  Record<Extract<RecordRetentionKind, 'task' | 'reading_person' | 'booking_person'>, number>
+  Record<
+    Extract<RecordRetentionKind, 'task' | 'reading_person' | 'booking_person' | 'access_reveal'>,
+    number
+  >
 >
 
 /** How many rows a statement that returns its rows touched. */
@@ -23,6 +31,11 @@ async function touched(tx: TenantTransaction, statement: SQL): Promise<number> {
  * was done, and the person at a meter reading, at a booking in a store and at
  * the material taken for a work order three years after it, an operator's
  * longer years counting. The reading, the booking and the material stay.
+ * A showing of a code goes a year after it reached the server, by its clock
+ * and not by that of a device that may be wrong (#654, decided on
+ * 11.12.2026). Which device got which code goes a year after it got it, but
+ * not while the code still holds: a device may hold it that long, and a
+ * showing it makes without a network is taken only against that delivery.
  *
  * Runs after the pass of the deadlines, for nobody, in every area and as that
  * pass, which the database asks for (#542). The
@@ -67,6 +80,27 @@ export function removeAfterRetention(database: Database, tenantId: TenantId): Pr
                  and public.record_retention_ended('booking_person', (taken_at at time zone 'Europe/Berlin')::date)
               returning id`,
         )),
+      access_reveal:
+        (
+          await tx
+            .delete(placeAccessReveals)
+            .where(
+              sql`public.record_retention_ended('access_reveal', (${placeAccessReveals.createdAt} at time zone 'Europe/Berlin')::date)`,
+            )
+            .returning({ id: placeAccessReveals.id })
+        ).length +
+        (
+          await tx
+            .delete(placeAccessDeliveries)
+            .where(
+              sql`public.record_retention_ended('access_reveal', (${placeAccessDeliveries.createdAt} at time zone 'Europe/Berlin')::date)
+                  and not exists (select 1 from place_accesses a
+                                   where a.id = ${placeAccessDeliveries.accessId}
+                                     and a.deleted_at is null
+                                     and a.value_set_at = ${placeAccessDeliveries.valueSetAt})`,
+            )
+            .returning({ id: placeAccessDeliveries.id })
+        ).length,
     }
     const counted = Object.entries(removed).filter(([, count]) => count > 0)
 

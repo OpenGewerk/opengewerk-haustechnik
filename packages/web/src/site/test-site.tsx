@@ -343,6 +343,9 @@ export async function mountSite(
       'pv_strings',
       'pv_modules',
       'contacts',
+      // The ways in and the own showings of their codes (#654).
+      'place_accesses',
+      'place_access_reveals',
       'duties',
       'activities',
       'activity_duties',

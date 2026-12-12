@@ -210,6 +210,15 @@ beforeAll(async () => {
   // report names the people who did the work (#324).
   await http().put('/settings/meters').send({ keyDay: 15 }).expect(200)
   await http().put('/settings/work-orders').send({ namesAndTimes: false }).expect(200)
+  // A showing of a code by the person asking, whose own a device holds (#654).
+  const { rows: ways } = await admin.query<{ id: string; property_id: string }>(
+    'select id, property_id from place_accesses where value_set_at is not null limit 1',
+  )
+
+  await http()
+    .post(`/properties/${ways[0]?.property_id ?? ''}/accesses/${ways[0]?.id ?? ''}/reveal`)
+    .send({})
+    .expect(201)
 }, 120_000)
 
 afterAll(async () => {

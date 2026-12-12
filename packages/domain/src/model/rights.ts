@@ -214,6 +214,19 @@ export const rights = [
    */
   'store.write',
   /**
+   * The ways into a property or a room (#654, section 4.13 of the concept):
+   * what each opens and a hint, and on request its sealed value, which shows
+   * only when asked for and leaves a trace with person and time. In the own
+   * areas. A device holds a value only while its person has an open round,
+   * work order or activity at the property (decided on 11.12.2026).
+   */
+  'code.reveal',
+  /**
+   * Keeping the ways in: adding one, changing what it opens, its hint and
+   * its value, and removing one (decided on 11.12.2026: from the Objektleitung).
+   */
+  'code.write',
+  /**
    * The contractors of the tenant (#328, section 4.11 of the concept): their
    * address, contacts and services, their people to talk to and their papers
    * with their files. Not their name: that stands at every duty, activity and
@@ -354,6 +367,8 @@ export const rightLabel: Readonly<Record<Right, string>> = {
   'task.assign': 'Aufgaben anderen zuteilen',
   'store.read': 'Lager ansehen',
   'store.write': 'Lager führen',
+  'code.reveal': 'Codes ansehen und aufdecken',
+  'code.write': 'Codes pflegen',
   'contractor.read': 'Fremdfirmen ansehen',
   'contractor.write': 'Fremdfirmen pflegen',
   'contract.read': 'Verträge ansehen',
@@ -434,6 +449,8 @@ const technician: readonly Right[] = [
   'task.record',
   // What lies in the stores, to take from them at a work order (#325, #326).
   'store.read',
+  // The ways into the places of the own areas, and a code on request (#654).
+  'code.reveal',
   // Who carries out a duty when it is not the own people (#328).
   'contractor.read',
   // Every device takes and sends; what it may touch the rights above decide.
@@ -486,6 +503,8 @@ const siteManagement: readonly Right[] = [
   'task.assign',
   // Articles, suppliers, stores, receipts and counts (#325).
   'store.write',
+  // The ways into the places of the own areas and their codes (#654).
+  'code.write',
   // The contracts with the firms, read in the own areas (#329).
   'contract.read',
   // Who may carry out what, to assign an activity with the note (#337).

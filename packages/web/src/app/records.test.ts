@@ -93,6 +93,7 @@ describe('a conflict about a record nobody changes', () => {
       'attachment_versions',
       'briefings',
       'meter_readings',
+      'place_access_reveals',
       'service_reports',
       'work_order_materials',
       'work_order_notes',

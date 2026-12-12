@@ -340,6 +340,8 @@ describe('the tables', () => {
       'activity_signatures',
       'attachment_versions',
       'briefings',
+      // A showing of a code a year after it (#654), which its lock alone lets through.
+      'place_access_reveals',
       'service_reports',
       'tasks',
       'work_order_decisions',

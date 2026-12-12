@@ -1639,6 +1639,31 @@ export async function plantSampleData(
       await send(address, '/contacts', { ...contact, propertyId: created.id })
     }
 
+    // The ways into the school, as the board "Liegenschaft" draws them (#654):
+    // a key safe and an alarm with their codes, and a key that is only a hint.
+    if (fields.name === 'Schulzentrum Am Lindenhain') {
+      for (const way of [
+        {
+          designation: 'Schlüsseltresor Hof',
+          hint: 'Tresor links neben dem Hoftor',
+          value: '4712',
+        },
+        {
+          designation: 'Alarmanlage Schulhaus',
+          hint: 'Bedienteil im Windfang, 30 Sekunden',
+          value: '190873',
+        },
+        { designation: 'Schlüssel Technikräume', hint: 'Liegt im Sekretariat, Frau Yilmaz' },
+      ]) {
+        const made = await send(address, `/properties/${created.id}/accesses`, way)
+
+        // The key safe shown once from the office, which leaves its trace.
+        if (way.designation === 'Schlüsseltresor Hof') {
+          await send(address, `/properties/${created.id}/accesses/${made.id}/reveal`, {})
+        }
+      }
+    }
+
     for (const document of documents) {
       await plantDocument(address, { propertyId: created.id }, document)
     }

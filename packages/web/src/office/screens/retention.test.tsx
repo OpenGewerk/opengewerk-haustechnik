@@ -93,6 +93,7 @@ function mounted(role: RoleKey, mayConfirm: boolean) {
         task: null,
         reading_person: null,
         booking_person: null,
+        access_reveal: null,
       },
       '/settings/record-retention/proposals': recordProposals(mayConfirm),
     },
@@ -211,6 +212,7 @@ describe('the retention of the evidence', () => {
             task: null,
             reading_person: null,
             booking_person: null,
+            access_reveal: null,
           },
         },
       ])

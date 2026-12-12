@@ -278,7 +278,7 @@ describe('the description of the processing an operator makes (#357)', () => {
       'Eine erledigte Aufgabe löscht der Fristenlauf zwei Jahre nach ihrer Erledigung ganz. Am Zählerstand, an der Buchung im Lager und an der Entnahme am Auftrag entfernt er vier Jahre nach der Ablesung, drei Jahre nach Buchung oder Entnahme, wer abgelesen',
     )
     expect(text).toContain(
-      '| Aufbewahrung ohne Nachweis | Vorgang ohne Nachweis 8 Jahre, Mangel nach Beseitigung 5 Jahre, Erledigte Aufgabe 2 Jahre, Person am Zählerstand 4 Jahre, Person an der Buchung im Lager 3 Jahre; verlängert, wo es mehr sind als das Gesetz |',
+      '| Aufbewahrung ohne Nachweis | Vorgang ohne Nachweis 8 Jahre, Mangel nach Beseitigung 5 Jahre, Erledigte Aufgabe 2 Jahre, Person am Zählerstand 4 Jahre, Person an der Buchung im Lager 3 Jahre, Aufgedeckter Code 1 Jahr; verlängert, wo es mehr sind als das Gesetz |',
     )
   })
 

@@ -70,6 +70,7 @@ export const impliedRights: Readonly<Partial<Record<Right, readonly Right[]>>> =
   'task.record': ['task.read'],
   'task.assign': ['task.read'],
   'store.write': ['store.read'],
+  'code.write': ['code.reveal'],
   'contractor.write': ['contractor.read'],
   'contract.write': ['contract.read'],
   'settings.write': ['settings.read'],
@@ -235,6 +236,8 @@ export const rightGroups: readonly { readonly title: string; readonly rights: re
         'kind.write',
       ],
     },
+    // The ways into the places and their codes (#654).
+    { title: 'Zugänge und Codes', rights: ['code.reveal', 'code.write'] },
     {
       title: 'Pflichten und Fristen',
       rights: [

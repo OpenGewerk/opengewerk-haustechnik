@@ -45,6 +45,7 @@ export const recordRetentionWords = {
     task: 'Geht ganz, mit dem Fristenlauf',
     reading_person: 'Der Stand bleibt, mit dem Fristenlauf',
     booking_person: 'Die Buchung bleibt, mit dem Fristenlauf',
+    access_reveal: 'Geht ganz, mit dem Fristenlauf',
   } satisfies Readonly<Record<RecordRetentionKind, string>>,
   empty: 'Leer heißt: die gesetzliche Zahl. Länger geht, kürzer nicht.',
   kindsNote:

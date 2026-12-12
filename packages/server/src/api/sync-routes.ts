@@ -28,7 +28,9 @@ import {
   pullScope,
 } from '../sync/device-scope.js'
 import type { Sender } from '../sync/signatures.js'
+import { placeAccessDelivery } from '../sync/place-accesses.js'
 import { syncFor } from '../sync/sync.js'
+import type { Sealing } from '../secrets/sealing.js'
 import { answerFor as answerForTheDatabase } from './database-errors.js'
 
 // The routes a device syncs through are the foundation's (ADR 0010 in the
@@ -80,6 +82,10 @@ export const operationRights: Readonly<Record<string, OperationRights>> = {
   // The people to talk to at a property are kept by whoever keeps the
   // properties, with a connection.
   contacts: { otherwise: 'location.write' },
+  // The ways in are kept in the office (#654); a showing of a code is written
+  // on the device by whoever may see the codes.
+  place_accesses: { otherwise: 'code.write' },
+  place_access_reveals: { create: 'code.reveal', otherwise: 'code.write' },
   // The times a building is closed belong to the planning of the rounds.
   building_closures: { otherwise: 'activity.write' },
   // The templates of the rounds and their versions are kept in the office.
@@ -347,6 +353,7 @@ async function senderOf(
 export function syncRoutesFor(
   catalogue: Catalogue,
   database: Database,
+  sealing: Sealing = null,
 ): SyncRoutes<Identity, Right, Sender> {
   // The classes of defects that make an asset unsafe, which put it out of service (#345, #520).
   const unsafeClasses = catalogue.packages.flatMap((pack) =>
@@ -369,7 +376,8 @@ export function syncRoutesFor(
       const stateOnly =
         isAllowed(identity, 'asset.read') && !isAllowed(identity, 'defect.read') && !limited
 
-      return pullScope(await deviceScope(tx, identity.userId), {
+      const scope = await deviceScope(tx, identity.userId)
+      const pulled = pullScope(scope, {
         holds: (right) => isAllowed(identity, right),
         onlyWhatDutiesHangOn: limited,
         // The firms of an auditor are those its duties name (#474).
@@ -377,6 +385,32 @@ export function syncRoutesFor(
         // Out of service without the defects, for whoever sees the assets alone (#520).
         ...(stateOnly ? { shutDownDefects: await defectsShuttingDown(tx, unsafeClasses) } : {}),
       })
+      // The ways in say whether they have a code, and a device holds the code
+      // of those at a property where its person has open work (#654, decided
+      // on 11.12.2026), recorded the first time it reaches that device.
+      const valued =
+        isAllowed(identity, 'code.reveal') && identity.deviceId !== undefined
+          ? new Set(scope.openWork ?? [])
+          : null
+      const recipient =
+        identity.deviceId === undefined
+          ? null
+          : { userId: identity.userId, deviceId: identity.deviceId }
+
+      return sealing === null
+        ? pulled
+        : {
+            ...pulled,
+            answer: async (changes) =>
+              placeAccessDelivery.answer(
+                tx,
+                sealing,
+                identity.tenantId,
+                (await pulled.answer?.(changes)) ?? changes,
+                valued,
+                recipient,
+              ),
+          }
     },
     senderOf: (identity, operations) => senderOf(database, identity, operations),
   }

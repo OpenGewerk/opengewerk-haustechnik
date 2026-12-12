@@ -313,6 +313,22 @@ async function placeIn(where: 'north' | 'south'): Promise<void> {
      values ($1, $2, $3, 'Becker', 'Hausmeister')`,
     [tenant, at.property, areaId],
   )
+  // A way into the property, shown once on a device that got its code (#654).
+  const { rows: ways } = await admin.query<{ id: string }>(
+    `insert into place_accesses (tenant_id, property_id, area_id, designation, value_set_at)
+     values ($1, $2, $3, 'Schlüsseltresor Hof', now()) returning id`,
+    [tenant, at.property, areaId],
+  )
+  await admin.query(
+    `insert into place_access_deliveries (tenant_id, access_id, property_id, area_id, user_id, device_id, value_set_at)
+     values ($1, $2, $3, $4, $5, 'phone', now())`,
+    [tenant, ways[0]?.id, at.property, areaId, person.lead],
+  )
+  await admin.query(
+    `insert into place_access_reveals (tenant_id, access_id, property_id, area_id, user_id, revealed_at, value_set_at)
+     values ($1, $2, $3, $4, $5, now(), now())`,
+    [tenant, ways[0]?.id, at.property, areaId, person.lead],
+  )
   await admin.query(
     `insert into building_closures (tenant_id, building_id, property_id, area_id, starts_on, ends_on, reason)
      values ($1, $2, $3, $4, '2026-12-24', '2027-01-06', 'Weihnachtsferien')`,
@@ -846,6 +862,9 @@ describe('a person with the north', () => {
       'meter_pauses',
       'meter_points',
       'meter_readings',
+      'place_access_deliveries',
+      'place_access_reveals',
+      'place_accesses',
       'prints',
       'properties',
       'pv_modules',
@@ -1104,6 +1123,9 @@ describe('a property moved to another area', () => {
         'meter_pauses',
         'meter_points',
         'meter_readings',
+        'place_access_deliveries',
+        'place_access_reveals',
+        'place_accesses',
         'prints',
         'pv_modules',
         'pv_strings',
@@ -1191,6 +1213,10 @@ describe('a building with an area of its own', () => {
       'evidence_emptyings',
       'evidence_signed_prints',
       'evidence_voidings',
+      // The ways into the property itself, with their showings and deliveries (#654).
+      'place_access_deliveries',
+      'place_access_reveals',
+      'place_accesses',
       'prints',
     ]
 

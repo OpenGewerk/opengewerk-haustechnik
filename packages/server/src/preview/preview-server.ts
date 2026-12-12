@@ -131,6 +131,8 @@ export async function openPreview(
         },
       },
       push: previewPush(port),
+      // The codes of the ways in, sealed with the key of this start (#654).
+      sealing: previewKey,
       // The page of the legal texts shows, signed in or not (#129), and the
       // preview has its sample texts.
       legalTexts: true,

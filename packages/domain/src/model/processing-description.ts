@@ -98,6 +98,7 @@ export const processingPlaces = [
   'defect-years',
   'task-years',
   'people-years',
+  'reveal-years',
 ] as const
 
 /** What an operator starts with: the shipped roles, nothing switched on, the leads of the kinds. */
@@ -282,6 +283,7 @@ function recordYearsIn(facts: ProcessingFacts) {
     'activity-years': yearsInWords(years('activity')),
     'defect-years': yearsInWords(years('defect')),
     'task-years': yearsInWords(years('task')),
+    'reveal-years': yearsInWords(years('access_reveal')),
     'people-years':
       reading === booking
         ? `${yearsInWords(reading)} danach`

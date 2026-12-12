@@ -180,6 +180,20 @@ export function deletionRules(facts: DeletionFacts): readonly DeletionRule[] {
       setting: 'nein',
       proofs: ['B485', 'B486'],
     },
+    {
+      key: 'code-trace',
+      data: 'Wer einen Code eines Zugangs aufgedeckt hat und auf welches Gerät ein Code kam',
+      when: `${years(facts, 'access_reveal')} danach, mit dem Fristenlauf; auf welches Gerät ein Code kam, erst wenn er ersetzt oder der Zugang entfernt ist`,
+      setting: 'Jahre unter „Aufbewahrung“',
+      proofs: ['B505'],
+    },
+    {
+      key: 'code',
+      data: 'Der versiegelte Code eines Zugangs',
+      when: 'sofort, wenn der Zugang, seine Liegenschaft oder sein Raum entfernt wird',
+      setting: 'nein',
+      proofs: ['B506'],
+    },
   ]
 }
 
