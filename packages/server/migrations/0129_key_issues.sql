@@ -76,6 +76,19 @@ ALTER TABLE "keys" ADD COLUMN "version" integer DEFAULT 1 NOT NULL;--> statement
 ALTER TABLE "keys" ADD COLUMN "updated_by" text;--> statement-breakpoint
 ALTER TABLE "keys" ADD COLUMN "device_id" text;--> statement-breakpoint
 ALTER TABLE "keys" ADD COLUMN "change_sequence" bigint DEFAULT 0 NOT NULL;--> statement-breakpoint
+-- Keys, copies and labels made before they travel get their place in the
+-- stream of their operator, or a device would never read them: it asks for
+-- what came after a number, and 0 comes after none. As owner under FORCE the
+-- update would meet no row, so the tables open for it and close again.
+ALTER TABLE "keys" NO FORCE ROW LEVEL SECURITY;--> statement-breakpoint
+ALTER TABLE "key_copies" NO FORCE ROW LEVEL SECURITY;--> statement-breakpoint
+ALTER TABLE "key_copy_labels" NO FORCE ROW LEVEL SECURITY;--> statement-breakpoint
+UPDATE "keys" SET "change_sequence" = public.next_sync_sequence("tenant_id");--> statement-breakpoint
+UPDATE "key_copies" SET "change_sequence" = public.next_sync_sequence("tenant_id");--> statement-breakpoint
+UPDATE "key_copy_labels" SET "change_sequence" = public.next_sync_sequence("tenant_id");--> statement-breakpoint
+ALTER TABLE "keys" FORCE ROW LEVEL SECURITY;--> statement-breakpoint
+ALTER TABLE "key_copies" FORCE ROW LEVEL SECURITY;--> statement-breakpoint
+ALTER TABLE "key_copy_labels" FORCE ROW LEVEL SECURITY;--> statement-breakpoint
 ALTER TABLE "key_issues" ADD CONSTRAINT "key_issues_tenant_id_tenants_id_fk" FOREIGN KEY ("tenant_id") REFERENCES "public"."tenants"("id") ON DELETE restrict ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "key_issues" ADD CONSTRAINT "key_issues_follow_their_copy" FOREIGN KEY ("tenant_id","copy_id","area_id") REFERENCES "public"."key_copies"("tenant_id","id","area_id") ON DELETE no action ON UPDATE cascade;--> statement-breakpoint
 ALTER TABLE "key_issues" ADD CONSTRAINT "key_issues_at_the_property_of_their_copy" FOREIGN KEY ("tenant_id","copy_id","property_id") REFERENCES "public"."key_copies"("tenant_id","id","property_id") ON DELETE no action ON UPDATE cascade;--> statement-breakpoint
