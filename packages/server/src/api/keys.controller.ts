@@ -77,7 +77,7 @@ const missingKey = 'Diesen Schlüssel gibt es nicht oder nicht mehr.'
 const missingCopy = 'Dieses Exemplar gibt es nicht oder nicht mehr.'
 const missingRoom = 'Einen der Räume gibt es an der Liegenschaft nicht oder nicht mehr.'
 const numberTaken =
-  'Diese Nummer trägt schon ein Schlüssel der Schließanlage, oder ein entfernter trug sie: sie steht auf den Etiketten seiner Exemplare.'
+  'Diese Nummer trägt schon ein Schlüssel der Schließanlage, oder ein entfernter trug sie; sie bleibt vergeben.'
 const copiesMeanwhile =
   'Währenddessen hat jemand anderes Exemplare angelegt. Bitte noch einmal versuchen.'
 

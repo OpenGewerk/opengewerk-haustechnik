@@ -436,6 +436,15 @@ describe('a key (#655)', () => {
     await renumbered('t-04').expect(422)
     await renumbered('T-04').expect(200)
 
+    // Its label blocked, the number stays all the same: it was printed.
+    const [blocked] = (await keyPage(made.key)).copies
+
+    await http()
+      .post(`/keys/${made.key}/labels/${blocked?.labelId ?? ''}/block`)
+      .set(testIdentityHeader, by('u-site'))
+      .expect(200)
+    await renumbered('T-05').expect(422)
+
     // Every copy removed: the labels were printed all the same.
     for (const copy of (await keyPage(made.key)).copies) {
       await http()
@@ -638,6 +647,18 @@ describe('the copies of a key (#655)', () => {
     expect((full.body as { message: string }).message).toBe(
       'Ein Schlüssel hat höchstens 240 Exemplare.',
     )
+
+    // Exactly 240 go, one more does not.
+    await http()
+      .post(`/keys/${many.id}/copies`)
+      .set(testIdentityHeader, by('u-site'))
+      .send({ count: 40 })
+      .expect(201)
+    await http()
+      .post(`/keys/${many.id}/copies`)
+      .set(testIdentityHeader, by('u-site'))
+      .send({ count: 1 })
+      .expect(422)
   })
 
   it('are kept only by whoever keeps the keys', async () => {
