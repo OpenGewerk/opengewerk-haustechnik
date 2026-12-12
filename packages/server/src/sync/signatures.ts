@@ -8,7 +8,6 @@ import type {
   SignatureRole,
   WorkOrderMaterialId,
 } from '@opengewerk/haustechnik-domain'
-import { keyIssueLimits, keyIssueSignedProblem } from '@opengewerk/haustechnik-domain'
 import type {
   FoundIdentity,
   SyncCheck,
@@ -230,23 +229,25 @@ export const keyIssued: SyncCheck<Sender> = async ({ tx, operation, values }) =>
   // about this one operation, not a refusal of the whole transmission, which
   // would hold the outbox. Measured as the database measures it, by the
   // moment of this transaction, so that nothing slips through to its check.
-  const copyId = String(values['copyId'] ?? '')
-  const { rows } = await tx.execute<{ now: Date; made: Date | null }>(
-    sql`select now() as now,
-               (select c.created_at from key_copies c
-                 where c.id::text = ${copyId}) as made`,
-  )
-  const moment = rows[0]
   const signed = values['signedAt']
   const signedAt = signed instanceof Date ? signed : new Date(String(signed ?? ''))
 
-  if (
-    moment === undefined ||
-    keyIssueSignedProblem(signed, new Date(moment.now)) !== null ||
-    (moment.made !== null &&
-      signedAt.getTime() <
-        new Date(moment.made).getTime() - keyIssueLimits.signedAheadMinutes * 60 * 1000)
-  ) {
+  if (Number.isNaN(signedAt.getTime())) {
+    return { kind: 'conflict', reason: 'record_is_fixed', fields: ['signedAt'] }
+  }
+
+  // The very expression of `key_issue_placed`, in the database and to the
+  // microsecond, so that what the trigger refuses is refused here first.
+  const { rows } = await tx.execute<{ refused: boolean }>(
+    sql`select (${signedAt.toISOString()}::timestamptz > now() + interval '10 minutes'
+             or ${signedAt.toISOString()}::timestamptz < greatest(
+                  coalesce((select c.created_at from key_copies c
+                             where c.id::text = ${String(values['copyId'] ?? '')}), '-infinity')
+                    - interval '10 minutes',
+                  now() - interval '30 days')) as refused`,
+  )
+
+  if (rows[0]?.refused !== false) {
     return { kind: 'conflict', reason: 'record_is_fixed', fields: ['signedAt'] }
   }
 

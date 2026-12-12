@@ -59,38 +59,7 @@ export const keyIssueLimits = {
   lostReason: 500,
   /** A receipt stays this many years from the end of the year it ended. */
   receiptYears: 3,
-  /** How far a signature may lie ahead of the server, for a clock a little fast. */
-  signedAheadMinutes: 10,
-  /** How long a handing out may wait on a device without a network. */
-  signedBackDays: 30,
 } as const
-
-/**
- * What is wrong with the moment a copy was signed for on a device, or null
- * (#656): a moment ahead of the server would hold the copy out until then, as
- * its return is not before it; one long past would bring the receipt early to
- * its three years. The database holds the same and that it is not before the
- * copy was made.
- */
-export function keyIssueSignedProblem(signedAt: unknown, now: Date): string | null {
-  // Sent as text, read by the server as a moment.
-  const moment =
-    signedAt instanceof Date ? signedAt : typeof signedAt === 'string' ? new Date(signedAt) : null
-
-  if (moment === null || Number.isNaN(moment.getTime())) {
-    return 'Der Zeitpunkt der Unterschrift fehlt.'
-  }
-
-  if (moment.getTime() > now.getTime() + keyIssueLimits.signedAheadMinutes * 60 * 1000) {
-    return 'Die Unterschrift liegt in der Zukunft. Bitte die Uhr des Geräts prüfen.'
-  }
-
-  if (moment.getTime() < now.getTime() - keyIssueLimits.signedBackDays * 24 * 60 * 60 * 1000) {
-    return 'Die Unterschrift ist älter als dreißig Tage. Bitte das Exemplar neu ausgeben.'
-  }
-
-  return null
-}
 
 /**
  * What a receipt says, frozen the moment the handing out is written, so that
