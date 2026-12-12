@@ -248,6 +248,14 @@ export const keyIssued: SyncCheck<Sender> = async ({ tx, operation, values }) =>
     return { kind: 'conflict', reason: 'record_is_fixed', fields: ['signedAt'] }
   }
 
+  // The copy held first, as the database holds it when it writes: a second
+  // device that sends the same copy waits here and then meets the first as a
+  // conflict, not as a refusal of its whole transmission.
+  await tx.execute(
+    sql`select c.id from key_copies c
+         where c.id::text = lower(${String(values['copyId'] ?? '')}) for update`,
+  )
+
   // The very expression of `key_issue_placed`, in the database and to the
   // microsecond, so that what the trigger refuses is refused here first.
   const { rows } = await tx.execute<{ refused: boolean }>(

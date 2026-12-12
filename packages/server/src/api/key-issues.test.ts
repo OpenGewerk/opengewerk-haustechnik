@@ -525,7 +525,7 @@ describe('a copy handed out on a device (#656)', () => {
   })
 
   it('travels with the sync, is written by the person sending, and is frozen there', async () => {
-    const made = await keyIn(area.north, 3)
+    const made = await keyIn(area.north, 5)
     const copy = made.copies[1]?.id ?? ''
     const sent = (
       recordId: string,
@@ -545,13 +545,19 @@ describe('a copy handed out on a device (#656)', () => {
               recordId,
               kind: 'create',
               baseVersion: null,
+              // A field named again is sent as named.
               patches: [
-                { field: 'copyId', from: null, to: copyOf },
-                { field: 'recipientKind', from: null, to: 'contractor' },
-                { field: 'contractorId', from: null, to: firm },
-                { field: 'personName', from: null, to: 'Marco Petri' },
-                { field: 'path', from: null, to: drawing },
-                { field: 'signedAt', from: null, to: signedAt },
+                ...[
+                  { field: 'copyId', from: null, to: copyOf },
+                  { field: 'recipientKind', from: null, to: 'contractor' },
+                  { field: 'contractorId', from: null, to: firm },
+                  { field: 'personName', from: null, to: 'Marco Petri' },
+                  { field: 'path', from: null, to: drawing },
+                  { field: 'signedAt', from: null, to: signedAt },
+                ].filter(
+                  (patch) =>
+                    !named.some((other) => (other as { field: string }).field === patch.field),
+                ),
                 ...named,
               ],
               recordedAt: new Date().toISOString(),
@@ -622,13 +628,45 @@ describe('a copy handed out on a device (#656)', () => {
 
     expect(shouted.receipts[0]?.outcome).toBe('conflict')
 
+    // On free copies, so that nothing but the recipient is wrong.
     const mixed = (
-      await sent(newId<'key-issue'>(), [
-        { field: 'recipientUserId', from: null, to: 'u-tech' },
-      ]).expect(201)
-    ).body as { receipts: { outcome: string }[] }
+      await sent(
+        newId<'key-issue'>(),
+        [{ field: 'recipientUserId', from: null, to: 'u-tech' }],
+        undefined,
+        made.copies[3]?.id ?? '',
+      ).expect(201)
+    ).body as { receipts: { outcome: string; fields?: string[] }[] }
 
-    expect(mixed.receipts[0]?.outcome).toBe('conflict')
+    expect(mixed.receipts[0]).toMatchObject({ outcome: 'conflict', fields: ['recipientUserId'] })
+
+    const staffWithFirm = (
+      await sent(
+        newId<'key-issue'>(),
+        [
+          { field: 'recipientKind', from: null, to: 'staff' },
+          { field: 'recipientUserId', from: null, to: 'u-tech' },
+        ],
+        undefined,
+        made.copies[4]?.id ?? '',
+      ).expect(201)
+    ).body as { receipts: { outcome: string; fields?: string[] }[] }
+
+    // A firm named by something that is no identifier: a conflict as well.
+    const noFirm = (
+      await sent(
+        newId<'key-issue'>(),
+        [{ field: 'contractorId', from: null, to: 'not-a-uuid' }],
+        undefined,
+        made.copies[2]?.id ?? '',
+      ).expect(201)
+    ).body as { receipts: { outcome: string; fields?: string[] }[] }
+
+    expect(noFirm.receipts[0]).toMatchObject({ outcome: 'conflict', fields: ['contractorId'] })
+    expect(staffWithFirm.receipts[0]).toMatchObject({
+      outcome: 'conflict',
+      fields: ['contractorId'],
+    })
 
     // The same copy once more, from a device that was away: a conflict, not a second.
     const again = (await sent(newId<'key-issue'>()).expect(201)).body as {

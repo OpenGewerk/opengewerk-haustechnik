@@ -51,6 +51,8 @@ describe('a copy handed out', () => {
       dueOn: 'Der Tag der Rückgabe liegt nicht vor heute.',
     })
     expect(keyIssueProblems({ ...firm, dueOn: '12.12.2026' }, '2026-12-12')).toHaveProperty('dueOn')
+    // The shape of a day is not yet a day.
+    expect(keyIssueProblems({ ...firm, dueOn: '2027-02-30' }, '2026-12-12')).toHaveProperty('dueOn')
   })
 
   it('is overdue once its day has passed and it is not back', () => {

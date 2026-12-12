@@ -8,7 +8,7 @@ import {
 
 import type { AreaId } from './area.js'
 import type { ContractorId } from './contractor.js'
-import type { Problems } from './fields.js'
+import { calendarDay, type Problems } from './fields.js'
 import type { KeyCopyId, KeyId } from './key.js'
 import type { PropertyId } from './location.js'
 import { signatureLimits } from './signature.js'
@@ -134,8 +134,6 @@ export interface KeyReturn extends Synced {
   readonly recordedBy: string
 }
 
-const isoDay = /^\d{4}-\d{2}-\d{2}$/
-
 /**
  * What is wrong with a handing out as it arrives, one sentence per field: to
  * whom, the name in block letters, the day to bring it back, which is not
@@ -169,7 +167,8 @@ export function keyIssueProblems(
   const due = issue['dueOn']
 
   if (due !== undefined && due !== null && due !== '') {
-    if (typeof due !== 'string' || !isoDay.test(due)) {
+    // A day of the calendar, not only its shape: 2027-02-30 is none.
+    if (!calendarDay(due)) {
       problems['dueOn'] = 'Der Tag der Rückgabe ist ein Datum.'
     } else if (due < today) {
       problems['dueOn'] = 'Der Tag der Rückgabe liegt nicht vor heute.'
@@ -216,7 +215,7 @@ export function keyReturnProblems(
     problems['kind'] = 'Zurückgegeben oder verloren?'
   }
 
-  if (typeof day !== 'string' || !isoDay.test(day)) {
+  if (!calendarDay(day)) {
     problems['endedOn'] = 'An welchem Tag?'
   } else if (day > today) {
     problems['endedOn'] = 'Der Tag liegt nicht in der Zukunft.'

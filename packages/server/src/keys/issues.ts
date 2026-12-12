@@ -10,7 +10,7 @@ import {
   type KeyRoomName,
   roomTitle,
 } from '@opengewerk/haustechnik-domain'
-import { stillWorks, type TenantTransaction } from '@opengewerk/platform-server'
+import { isUuid, stillWorks, type TenantTransaction } from '@opengewerk/platform-server'
 import { memberships } from '@opengewerk/platform-server/schema'
 import { and, eq, isNull, sql } from 'drizzle-orm'
 
@@ -86,6 +86,11 @@ export async function refuseKeyIssue(tx: TenantTransaction, asked: KeyIssueAsked
   }
 
   if (asked.recipientKind === 'contractor') {
+    // A firm named by no identifier at all is none, before it is asked for.
+    if (!isUuid(asked.contractorId)) {
+      throw new KeyIssueRefusal('Diese Fremdfirma gibt es nicht oder nicht mehr.', 'recipient')
+    }
+
     const [firm] = await tx
       .select({ id: contractors.id })
       .from(contractors)
