@@ -970,6 +970,38 @@ describe('a vehicle (#653)', () => {
     await changed(vehicle.id, { userId: 'u-tech' }).expect(404)
   })
 
+  it('books nothing into a store that is removed while the transfer waits for it', async () => {
+    const { store, article } = await storeWithArticle()
+    const empty = await made('/stores', { name: `Werkstatt ${newId<'store'>().slice(-6)}` })
+
+    await book(store, { articleId: article, kind: 'receipt', quantityMilli: 3000 }).expect(201)
+
+    const client = await admin.connect()
+
+    try {
+      // The removal of the empty store holds it, as the route does.
+      await client.query('begin')
+      await client.query('select id from stores where id = $1 for update', [empty.id])
+
+      const waiting = transferred(store, {
+        articleId: article,
+        toStoreId: empty.id,
+        quantityMilli: 1000,
+      }).then((answer) => answer)
+
+      await new Promise((resolve) => setTimeout(resolve, 300))
+      await client.query('update stores set deleted_at = now() where id = $1', [empty.id])
+      await client.query('commit')
+      expect((await waiting).status).toBe(404)
+    } finally {
+      client.release()
+    }
+
+    expect((await stockOf(store)).lines).toEqual([
+      expect.objectContaining({ articleId: article, levelMilli: 3000 }),
+    ])
+  })
+
   it('keeps its person through a change of the plate, though she uses the stores no more (#653)', async () => {
     const vehicle = await made('/stores', {
       name: `Transporter ${newId<'store'>().slice(-6)}`,

@@ -214,13 +214,22 @@ async function heldSupplier(tx: TenantTransaction, id: string): Promise<Supplier
   return row
 }
 
-async function heldStore(tx: TenantTransaction, id: string): Promise<StoreRow> {
-  const [row] = isUuid(id)
-    ? await tx
-        .select()
-        .from(stores)
-        .where(and(eq(stores.id, id as StoreId), isNull(stores.deletedAt)))
-    : []
+/**
+ * A live store of the tenant, or the refusal. A booking holds it shared and
+ * its removal holds it alone (#653), so that nothing is booked into a store
+ * while it is removed, and a store is not removed while something is booked.
+ */
+async function heldStore(
+  tx: TenantTransaction,
+  id: string,
+  hold?: 'share' | 'update',
+): Promise<StoreRow> {
+  const query = () =>
+    tx
+      .select()
+      .from(stores)
+      .where(and(eq(stores.id, id as StoreId), isNull(stores.deletedAt)))
+  const [row] = !isUuid(id) ? [] : hold === undefined ? await query() : await query().for(hold)
 
   if (row === undefined) {
     throw new NotFoundException(missingStore)
@@ -788,7 +797,7 @@ export class StoresController {
   @RequiresPermission('store.write')
   remove(@CurrentIdentity() identity: Asking, @Param('id') id: string): Promise<void> {
     return this.database.forTenant(identity, async (tx) => {
-      const held = await heldStore(tx, id)
+      const held = await heldStore(tx, id, 'update')
       const carried = (await stockOf(tx, held)).lines.length
 
       if (carried > 0) {
@@ -825,14 +834,14 @@ export class StoresController {
     refuse(stockMovementProblems({ reason: values.reason ?? null }))
 
     return this.database.forTenant(identity, async (tx) => {
-      const store = await heldStore(tx, id)
+      const store = await heldStore(tx, id, 'share')
       const article = await heldArticle(tx, articleId)
 
       if (values.toStoreId === store.id) {
         throw new BadRequestException('Umgezogen wird in ein anderes Lager.')
       }
 
-      const target = await heldStore(tx, String(values.toStoreId ?? ''))
+      const target = await heldStore(tx, String(values.toStoreId ?? ''), 'share')
       // The lines of both stores held in the order of their stores, as a
       // transfer holds them (#653), so that the two wait for each other.
       const lines = await tx
@@ -930,9 +939,9 @@ export class StoresController {
     )
 
     return this.database.forTenant(identity, async (tx) => {
-      const from = await heldStore(tx, id)
+      const from = await heldStore(tx, id, 'share')
       const article = await heldArticle(tx, String(values.articleId ?? ''))
-      const to = await heldStore(tx, String(values.toStoreId ?? ''))
+      const to = await heldStore(tx, String(values.toStoreId ?? ''), 'share')
 
       if (to.id === from.id) {
         throw new BadRequestException('Umgebucht wird in ein anderes Lager.')
@@ -1240,7 +1249,7 @@ export class StoresController {
     refuse(stockMovementProblems({ quantityMilli: undefined, ...values }))
 
     return this.database.forTenant(identity, async (tx) => {
-      const store = await heldStore(tx, id)
+      const store = await heldStore(tx, id, 'share')
       const article = await heldArticle(tx, String(values.articleId ?? ''))
       const supplier =
         values.supplierId === null || values.supplierId === undefined
