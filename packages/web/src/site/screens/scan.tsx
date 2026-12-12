@@ -7,8 +7,8 @@ import {
   useCodeReading,
   type WayBack,
 } from '@opengewerk/platform-web/site'
-import { maybeText, useRecord } from '@opengewerk/platform-web/sync'
-import { Link } from '@tanstack/react-router'
+import { maybeText, useRecord, useRecords, useSync } from '@opengewerk/platform-web/sync'
+import { Link, Navigate } from '@tanstack/react-router'
 import {
   Ban,
   Info,
@@ -27,6 +27,7 @@ import {
   labelMessages,
   useLabelLookup,
 } from '../../app/labels.js'
+import { keyCopyOfCode } from '../../app/key-issues.js'
 import { titleOfRoom } from '../../app/place-records.js'
 import { assetTitle, CameraFrame, CameraPicture } from '../kit.js'
 import { sitePlaces } from '../places.js'
@@ -119,8 +120,25 @@ export function ScanCamera({
   )
 }
 
-/** A code of a label: what it opens, or why it opens nothing. */
+/**
+ * A code of a label: a copy of a key this device holds, which goes to its
+ * handing out (#656), or else what it opens on a place, or why nothing.
+ */
 function Scanned({ code, onAgain }: { readonly code: string; readonly onAgain: () => void }) {
+  const client = useSync()
+  // Read again whenever the labels of the keys on the device change.
+  useRecords('key_copy_labels')
+  const copy = keyCopyOfCode(client, code)
+
+  if (copy !== null) {
+    return <Navigate to={`/schluessel/${String(copy['id'])}/ausgeben`} replace />
+  }
+
+  return <ScannedPlace code={code} onAgain={onAgain} />
+}
+
+/** A code of a label on an asset or a room: what it opens, or why it opens nothing. */
+function ScannedPlace({ code, onAgain }: { readonly code: string; readonly onAgain: () => void }) {
   const lookup = useLabelLookup(code)
 
   if (lookup.state === 'asset' || lookup.state === 'room') {

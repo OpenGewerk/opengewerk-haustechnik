@@ -88,6 +88,8 @@ export const serverPaths: readonly string[] = [
   // The locking systems of the properties, their keys and copies (#655).
   'locking-systems',
   'keys',
+  // Handing the copies out and taking them back, and the receipts (#656).
+  'key-issues',
   // The contracts with them (#329).
   'contracts',
   // The fault reports: reporting one with its photo, the own reports, the

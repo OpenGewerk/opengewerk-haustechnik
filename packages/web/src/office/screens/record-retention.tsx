@@ -65,22 +65,37 @@ export const recordRetentionWords = {
   remedied: 'Behoben',
   defectShell:
     'Vom Mangel bleibt seine Zeile im Anlagenbuch mit Ort, Tagen, Klasse und Stand. Beschreibung, Bemerkung und Fotos gehen.',
+  // The receipts of keys three years after the end of the year they ended (#656).
+  receipts: 'Schlüsselquittungen, zum Löschen vorgeschlagen',
+  receiptsCaption: 'Quittungen von Schlüsseln, deren Aufbewahrung abgelaufen ist',
+  receipt: 'Quittung',
+  returnedOn: 'Zurück oder verloren',
+  receiptShell:
+    'Ausgabe und Rückgabe gehen ganz, mit Unterschrift und Quittung. Wer das Exemplar hatte, steht danach nirgends mehr.',
   retentionEnded: (day: string) => `Aufbewahrung endete am ${date(day)}`,
   choice: 'Auswahl',
   choose: (what: string) => `${what} auswählen`,
-  chooseAll: (what: 'activity' | 'defect') =>
-    what === 'activity' ? 'Alle Vorgänge auswählen' : 'Alle Mängel auswählen',
+  chooseAll: (what: Proposing) =>
+    what === 'activity'
+      ? 'Alle Vorgänge auswählen'
+      : what === 'defect'
+        ? 'Alle Mängel auswählen'
+        : 'Alle Quittungen auswählen',
   chosen: (count: number, of: number) => `${String(count)} von ${String(of)} ausgewählt`,
   remove: 'Ausgewählte löschen',
   more: 'Weitere folgen, sobald diese gelöscht sind.',
-  confirmTitle: (what: 'activity' | 'defect', count: number) =>
+  confirmTitle: (what: Proposing, count: number) =>
     what === 'activity'
       ? count === 1
         ? '1 Vorgang löschen?'
         : `${String(count)} Vorgänge löschen?`
-      : count === 1
-        ? 'Inhalt von 1 Mangel löschen?'
-        : `Inhalt von ${String(count)} Mängeln löschen?`,
+      : what === 'receipt'
+        ? count === 1
+          ? '1 Schlüsselquittung löschen?'
+          : `${String(count)} Schlüsselquittungen löschen?`
+        : count === 1
+          ? 'Inhalt von 1 Mangel löschen?'
+          : `Inhalt von ${String(count)} Mängeln löschen?`,
   confirmWhich: (names: readonly string[]) =>
     `${listed(names)}. Ihre Aufbewahrung ist abgelaufen. Das lässt sich nicht rückgängig machen.`,
   confirm: 'Endgültig löschen',
@@ -89,6 +104,9 @@ export const recordRetentionWords = {
   loading: 'Wird geladen.',
   failed: 'Die Aufbewahrung ließ sich nicht laden. Sie kommt vom Server, mit Verbindung.',
 } as const
+
+/** What the run proposes to delete: an activity, a defect or the receipt of a key (#656). */
+type Proposing = 'activity' | 'defect' | 'receipt'
 
 const settingsQuery = {
   queryKey: ['settings', 'record-retention'],
@@ -287,7 +305,7 @@ function RecordProposals() {
     )
   }
 
-  const { activities, defects, mayConfirm, more } = proposals.data
+  const { activities, defects, keyReceipts, mayConfirm, more } = proposals.data
 
   return (
     <>
@@ -323,6 +341,22 @@ function RecordProposals() {
           }))}
         />
       )}
+      {keyReceipts.length === 0 ? null : (
+        <ProposedTable
+          what="receipt"
+          mayConfirm={mayConfirm}
+          more={more}
+          entries={keyReceipts.map((entry) => ({
+            id: entry.issueId,
+            name: entry.copy,
+            main: entry.copy,
+            sub: entry.place,
+            middle: null,
+            day: entry.endedOn,
+            ended: entry.keptUntil,
+          }))}
+        />
+      )}
     </>
   )
 }
@@ -345,7 +379,7 @@ function ProposedTable({
   mayConfirm,
   more,
 }: {
-  readonly what: 'activity' | 'defect'
+  readonly what: Proposing
   readonly entries: readonly Proposed[]
   readonly mayConfirm: boolean
   readonly more: boolean
@@ -378,8 +412,14 @@ function ProposedTable({
   return (
     <>
       <TablePanel
-        title={activity ? words.activities : words.defects}
-        caption={activity ? words.activitiesCaption : words.defectsCaption}
+        title={activity ? words.activities : what === 'receipt' ? words.receipts : words.defects}
+        caption={
+          activity
+            ? words.activitiesCaption
+            : what === 'receipt'
+              ? words.receiptsCaption
+              : words.defectsCaption
+        }
         cards={entries.map((entry) => ({
           key: entry.id,
           title: entry.main,
@@ -388,7 +428,7 @@ function ProposedTable({
             .join(' · '),
           ...(mayConfirm ? { right: tick(entry) } : {}),
         }))}
-        note={`${activity ? words.activityShell : words.defectShell}${more ? ` ${words.more}` : ''}`}
+        note={`${shellOf(what)}${more ? ` ${words.more}` : ''}`}
         {...(mayConfirm
           ? {
               footer: (
@@ -427,9 +467,13 @@ function ProposedTable({
                 <span className="sr-only">{words.choice}</span>
               </Column>
             ) : null}
-            <Column>{activity ? words.activity : words.defect}</Column>
+            <Column>
+              {activity ? words.activity : what === 'receipt' ? words.receipt : words.defect}
+            </Column>
             {activity ? <Column className="w-[260px]">{words.property}</Column> : null}
-            <Column className="w-[250px]">{activity ? words.ended : words.remedied}</Column>
+            <Column className="w-[250px]">
+              {activity ? words.ended : what === 'receipt' ? words.returnedOn : words.remedied}
+            </Column>
           </tr>
         </thead>
         <tbody>
@@ -469,6 +513,15 @@ function ProposedTable({
   )
 }
 
+/** What stays of a record once it goes, or that nothing does. */
+function shellOf(what: Proposing): string {
+  return what === 'activity'
+    ? recordRetentionWords.activityShell
+    : what === 'receipt'
+      ? recordRetentionWords.receiptShell
+      : recordRetentionWords.defectShell
+}
+
 /** The question before the deletion: how many, which, and that it cannot be undone. */
 function ConfirmEmptying({
   what,
@@ -477,7 +530,7 @@ function ConfirmEmptying({
   onClose,
   onDone,
 }: {
-  readonly what: 'activity' | 'defect'
+  readonly what: Proposing
   readonly names: readonly string[]
   readonly ids: readonly string[]
   readonly onClose: () => void
@@ -499,9 +552,15 @@ function ConfirmEmptying({
         'POST',
         what === 'activity'
           ? '/settings/record-retention/activity-emptyings'
-          : '/settings/record-retention/defect-emptyings',
+          : what === 'receipt'
+            ? '/settings/record-retention/key-receipts'
+            : '/settings/record-retention/defect-emptyings',
         'record-retention',
-        what === 'activity' ? { activityIds: [...ids] } : { defectIds: [...ids] },
+        what === 'activity'
+          ? { activityIds: [...ids] }
+          : what === 'receipt'
+            ? { issueIds: [...ids] }
+            : { defectIds: [...ids] },
       )
 
       if (result.outcome === 'refused') {
@@ -521,9 +580,7 @@ function ConfirmEmptying({
     <Dialog title={words.confirmTitle(what, ids.length)} width={520} onClose={onClose}>
       <div className="flex flex-col gap-2.5">
         <p className="text-[14px] leading-[1.5]">{words.confirmWhich(names)}</p>
-        <p className="text-[13px] leading-[1.5] text-ink-muted">
-          {what === 'activity' ? words.activityShell : words.defectShell}
-        </p>
+        <p className="text-[13px] leading-[1.5] text-ink-muted">{shellOf(what)}</p>
         {trouble === null ? null : (
           <p role="alert" className="text-[13px] font-semibold text-conflict">
             {trouble}

@@ -1,7 +1,7 @@
 import type { RoleKey } from '@opengewerk/haustechnik-domain'
 import { TestServer } from '@opengewerk/platform-web/testing'
 import { onlineManager, QueryClient } from '@tanstack/react-query'
-import { screen, waitFor, within } from '@testing-library/react'
+import { fireEvent, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
@@ -29,6 +29,42 @@ const kept = {
   createdAt: '2026-12-01T08:00:00.000Z',
   updatedAt: '2026-12-01T08:00:00.000Z',
   deletedAt: null,
+}
+
+const firm = {
+  id: 'f-1',
+  name: 'Elektro Beispiel GmbH',
+  street: null,
+  postalCode: null,
+  city: null,
+  phone: null,
+  email: null,
+  services: [],
+  note: null,
+}
+
+/** Signs in a pad with a finger, three points of one stroke. */
+function draw(name: string) {
+  const field = screen.getByRole('img', { name })
+
+  Object.assign(field, {
+    getBoundingClientRect: () => ({
+      left: 0,
+      top: 0,
+      width: 500,
+      height: 200,
+      right: 500,
+      bottom: 200,
+      x: 0,
+      y: 0,
+      toJSON: () => ({}),
+    }),
+    setPointerCapture: () => undefined,
+  })
+  fireEvent.pointerDown(field, { pointerId: 1, clientX: 50, clientY: 150 })
+  fireEvent.pointerMove(field, { pointerId: 1, clientX: 120, clientY: 60 })
+  fireEvent.pointerMove(field, { pointerId: 1, clientX: 200, clientY: 140 })
+  fireEvent.pointerUp(field, { pointerId: 1, clientX: 200, clientY: 140 })
 }
 
 const school = {
@@ -67,6 +103,7 @@ const technical = {
 }
 
 const answers = {
+  '/key-issues/people': [{ userId: 'u-tobias', name: 'Tobias Wendt' }],
   '/locking-systems': [
     {
       id: system.id,
@@ -109,7 +146,16 @@ const answers = {
     rooms: [{ id: boilerRoom.id, name: 'E.14 Heizraum' }],
     hiddenRooms: 1,
     copies: [
-      { id: 'c-1', number: 1, name: 'T-03/1', lostAt: null, lostReason: null, labelId: 'l-1' },
+      {
+        id: 'c-1',
+        number: 1,
+        name: 'T-03/1',
+        lostAt: null,
+        lostReason: null,
+        labelId: 'l-1',
+        issue: null,
+        receiptId: null,
+      },
       {
         id: 'c-2',
         number: 2,
@@ -117,6 +163,24 @@ const answers = {
         lostAt: '2026-05-12T08:00:00.000Z',
         lostReason: 'In der Turnhalle verloren',
         labelId: null,
+        issue: null,
+        receiptId: 'i-2',
+      },
+      {
+        id: 'c-3',
+        number: 3,
+        name: 'T-03/3',
+        lostAt: null,
+        lostReason: null,
+        labelId: 'l-3',
+        issue: {
+          id: 'i-3',
+          recipient: 'Marco Petri, Elektro Beispiel GmbH',
+          since: '2026-10-07T08:00:00.000Z',
+          dueOn: '2026-10-10',
+          overdue: true,
+        },
+        receiptId: 'i-3',
       },
     ],
   },
@@ -155,6 +219,8 @@ function mounted(
     server.put('rooms', room)
   }
 
+  server.put('contractors', firm)
+
   const written = signedInOffice(role, [nord], read, (write: Written) => ({
     status: write.method === 'POST' ? 201 : 200,
     body: { id: 'made' },
@@ -162,7 +228,12 @@ function mounted(
 
   return {
     written,
-    done: mountOffice(at, server, ['properties', 'buildings', 'floors', 'rooms'], queries),
+    done: mountOffice(
+      at,
+      server,
+      ['properties', 'buildings', 'floors', 'rooms', 'contractors'],
+      queries,
+    ),
   }
 }
 
@@ -316,8 +387,19 @@ describe('a key with its copies (#655)', () => {
     await screen.findByRole('table', { name: copiesTable })
 
     expect(rowsOf(copiesTable)).toEqual([
-      ['T-03/1', 'Im Schrank', 'Etikett', 'Etikett sperrenEntfernen'],
-      ['T-03/2', 'Verloren', 'verloren gemeldet am 12.05.2026: In der Turnhalle verloren', ''],
+      ['T-03/1', 'Im Schrank', 'Etikett', 'AusgebenEtikett sperrenEntfernen'],
+      [
+        'T-03/2',
+        'Verloren',
+        'verloren gemeldet am 12.05.2026: In der Turnhalle verloren',
+        'Quittung',
+      ],
+      [
+        'T-03/3',
+        'Überfällig',
+        'Marco Petri, Elektro Beispiel GmbH, seit 07.10.2026, zurück bis 10.10.2026',
+        'QuittungZurücknehmen',
+      ],
     ])
   })
 
@@ -472,6 +554,106 @@ describe('a key with its copies (#655)', () => {
 
     await waitFor(() => {
       expect(written).toEqual([{ method: 'POST', path: '/keys/k-t03/copies', body: { count: 2 } }])
+    })
+  })
+})
+
+describe('handing a copy out and taking it back (#656)', () => {
+  it('hands a copy out to a firm with the name of who takes it and the signature', async () => {
+    const { written, done } = mounted('site_management', '/schluessel/k-t03')
+
+    await done
+    await untilTheRightsAreKnown()
+    await userEvent.click(await screen.findByRole('button', { name: 'Ausgeben' }))
+
+    const dialog = within(await screen.findByRole('dialog', { name: 'T-03/1 ausgeben' }))
+
+    await userEvent.click(dialog.getByRole('radio', { name: /^Fremdfirma/ }))
+    await userEvent.selectOptions(dialog.getByRole('combobox', { name: /Fremdfirma/ }), firm.id)
+    await userEvent.type(dialog.getByLabelText(/^Name der Person/), 'Marco Petri')
+    // Without the signature nothing goes out.
+    await userEvent.click(dialog.getByRole('button', { name: 'Ausgeben' }))
+    expect(await dialog.findByText(/Unterschrift der Person/)).toBeTruthy()
+    expect(written).toEqual([])
+
+    draw('Hier unterschreiben')
+    await userEvent.click(dialog.getByRole('button', { name: 'Ausgeben' }))
+
+    await waitFor(() => {
+      expect(written).toEqual([
+        {
+          method: 'POST',
+          path: '/keys/k-t03/copies/c-1/issues',
+          body: expect.objectContaining({
+            recipientKind: 'contractor',
+            recipientUserId: null,
+            contractorId: firm.id,
+            personName: 'Marco Petri',
+            dueOn: null,
+            path: expect.stringMatching(/^M/),
+          }),
+        },
+      ])
+    })
+  })
+
+  it('hands a copy out to a person of the operator by the name of the account', async () => {
+    const { written, done } = mounted('site_management', '/schluessel/k-t03')
+
+    await done
+    await untilTheRightsAreKnown()
+    await userEvent.click(await screen.findByRole('button', { name: 'Ausgeben' }))
+
+    const dialog = within(await screen.findByRole('dialog', { name: 'T-03/1 ausgeben' }))
+
+    await userEvent.selectOptions(
+      await dialog.findByRole('combobox', { name: /Person/ }),
+      'u-tobias',
+    )
+    draw('Hier unterschreiben')
+    await userEvent.click(dialog.getByRole('button', { name: 'Ausgeben' }))
+
+    await waitFor(() => {
+      expect(written).toEqual([
+        {
+          method: 'POST',
+          path: '/keys/k-t03/copies/c-1/issues',
+          body: expect.objectContaining({
+            recipientKind: 'staff',
+            recipientUserId: 'u-tobias',
+            contractorId: null,
+            personName: 'Tobias Wendt',
+          }),
+        },
+      ])
+    })
+  })
+
+  it('records a loss with its reason, and a return only with a signature', async () => {
+    const { written, done } = mounted('site_management', '/schluessel/k-t03')
+
+    await done
+    await untilTheRightsAreKnown()
+    await userEvent.click(await screen.findByRole('button', { name: 'Zurücknehmen' }))
+
+    const dialog = within(await screen.findByRole('dialog', { name: 'T-03/3 zurücknehmen' }))
+
+    await userEvent.click(dialog.getByRole('button', { name: 'Eintragen' }))
+    expect(await dialog.findByRole('alert')).toBeTruthy()
+    expect(written).toEqual([])
+
+    await userEvent.click(dialog.getByRole('radio', { name: /^Verloren/ }))
+    await userEvent.type(dialog.getByLabelText(/^Grund/), 'In der Turnhalle verloren')
+    await userEvent.click(dialog.getByRole('button', { name: 'Eintragen' }))
+
+    await waitFor(() => {
+      expect(written).toEqual([
+        {
+          method: 'POST',
+          path: '/key-issues/i-3/return',
+          body: expect.objectContaining({ kind: 'lost', lostReason: 'In der Turnhalle verloren' }),
+        },
+      ])
     })
   })
 })

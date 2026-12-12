@@ -11,6 +11,7 @@ import {
   type ActivityId,
   activityKindLabel,
   type DefectId,
+  type KeyIssueId,
   type IsoDate,
   recordRetentionKinds,
   recordRetentionProblems,
@@ -34,6 +35,8 @@ import {
   assets,
   defectEmptyings,
   defects,
+  keyIssues,
+  keyReturns,
   properties,
   recordRetentionSettings,
 } from '../database/schema/index.js'
@@ -196,6 +199,23 @@ export class RecordRetentionController {
         )
         .orderBy(asc(defectEnds), asc(defects.id))
         .limit(retentionProposalPage + 1)
+      // The receipts of keys three years after the end of the year they
+      // ended (#656); an open one is never proposed.
+      const receiptEnds = sql<string>`make_date(extract(year from ${keyReturns.endedOn})::int + 3, 12, 31)`
+      const receiptRows = await tx
+        .select({
+          id: keyIssues.id,
+          state: keyIssues.state,
+          endedOn: keyReturns.endedOn,
+          propertyName: properties.name,
+          endsOn: receiptEnds,
+        })
+        .from(keyIssues)
+        .innerJoin(keyReturns, eq(keyReturns.issueId, keyIssues.id))
+        .innerJoin(properties, eq(properties.id, keyIssues.propertyId))
+        .where(and(isNull(keyIssues.deletedAt), sql`${receiptEnds} < ${today}::date`))
+        .orderBy(asc(receiptEnds), asc(keyIssues.id))
+        .limit(retentionProposalPage + 1)
 
       return {
         activities: activityRows.slice(0, retentionProposalPage).map((row) => ({
@@ -215,9 +235,18 @@ export class RecordRetentionController {
             row.assetName === null ? row.propertyName : `${row.propertyName}, ${row.assetName}`,
           retentionEndedOn: row.endsOn as IsoDate,
         })),
+        keyReceipts: receiptRows.slice(0, retentionProposalPage).map((row) => ({
+          issueId: row.id,
+          copy: row.state === null ? 'Schlüssel' : `${row.state.copy} ${row.state.key.name}`,
+          place: row.propertyName,
+          endedOn: row.endedOn as IsoDate,
+          keptUntil: row.endsOn as IsoDate,
+        })),
         mayConfirm: await leads(tx),
         more:
-          activityRows.length > retentionProposalPage || defectRows.length > retentionProposalPage,
+          activityRows.length > retentionProposalPage ||
+          defectRows.length > retentionProposalPage ||
+          receiptRows.length > retentionProposalPage,
       }
     })
   }
@@ -264,6 +293,47 @@ export class RecordRetentionController {
       )
 
       return { emptied: found.length }
+    })
+  }
+
+  /**
+   * The confirmation of whoever leads the operator for receipts of keys
+   * (#656), up to a page at once, all or none: each handing out goes with its
+   * return, which the database lets through only past the three years.
+   */
+  @Post('key-receipts')
+  @RequiresPermission('settings.read')
+  confirmKeyReceipts(
+    @CurrentIdentity() identity: Asking,
+    @Body() body: unknown,
+  ): Promise<{ readonly removed: number }> {
+    const { issueIds } = fieldsOf(body, ['issueIds'], [])
+    const ids = chosen(issueIds, recordRetentionSentences.keyReceiptNotEnded) as KeyIssueId[]
+
+    return this.database.forTenant({ ...identity, reason: 'key_receipt.removal' }, async (tx) => {
+      if (!(await leads(tx))) {
+        throw new ForbiddenException(retentionSentences.notLeading)
+      }
+
+      const found = await tx
+        .select({ id: keyIssues.id })
+        .from(keyIssues)
+        .innerJoin(keyReturns, eq(keyReturns.issueId, keyIssues.id))
+        .where(
+          and(
+            inArray(keyIssues.id, ids),
+            sql`make_date(extract(year from ${keyReturns.endedOn})::int + 3, 12, 31) < ${dayInGermany()}::date`,
+          ),
+        )
+
+      if (found.length !== ids.length) {
+        throw new BadRequestException(recordRetentionSentences.keyReceiptNotEnded)
+      }
+
+      // The return goes with its handing out, by its key.
+      await tx.delete(keyIssues).where(inArray(keyIssues.id, ids))
+
+      return { removed: found.length }
     })
   }
 

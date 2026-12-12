@@ -24,7 +24,7 @@ import { placed } from './places.js'
 import { revealedOnSite } from './place-accesses.js'
 import { readOnSite } from './readings.js'
 import { ownKindRules, recordRules } from './record-rules.js'
-import { followed, reported, type Sender, signed, visited } from './signatures.js'
+import { followed, keyIssued, reported, type Sender, signed, visited } from './signatures.js'
 import {
   boardInABuildingOfItsInstallation,
   installationKept,
@@ -164,6 +164,11 @@ async function completed({
     return { ...values, writtenBy: sender.userId }
   }
 
+  // Who handed a copy out (#656), which the database writes as well.
+  if (operation.entity === 'key_issues') {
+    return { ...values, issuedBy: sender.userId }
+  }
+
   if (operation.entity === 'work_order_materials') {
     return { ...values, takenBy: sender.userId }
   }
@@ -234,6 +239,8 @@ export function syncFor(catalogue: Catalogue): ServerSync<Sender> {
       signed(catalogue),
       reported,
       visited(catalogue),
+      // A copy handed out on site goes out only when it can, to whom it can (#656).
+      keyIssued,
     ],
     complete: completed,
     afterWrite: followed(catalogue),

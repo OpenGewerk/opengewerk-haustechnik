@@ -21,6 +21,7 @@ import {
   taskTitleProblem,
   serviceReportProblems,
   briefingProblems,
+  keyIssueProblems,
   workPermitProblems,
   workOrderMaterialProblems,
   workOrderNoteProblems,
@@ -47,6 +48,9 @@ import { dayInGermany } from '../today.js'
 // transmission with a sentence nobody on site could act on.
 
 type ProblemsOf = (record: Readonly<Record<string, unknown>>) => Readonly<Record<string, string>>
+
+/** The rules of a copy handed out (#656) that hang on no day; the day to bring it back has its own. */
+const keyIssueRules: ProblemsOf = (record) => keyIssueProblems(record, '0000-01-01')
 
 /**
  * A rule over some fields of a record, as `problems` says it: the first
@@ -234,6 +238,25 @@ export function recordRules(catalogue: Catalogue): RecordRules {
       ['personName', 'subject', 'path'],
     ),
     work_permits: each(workPermitProblems, ['deviceInfo']),
+    // A copy handed out names to whom, the person in block letters and the
+    // drawing (#656); its day to bring it back is not before the day signed.
+    key_issues: [
+      rule(keyIssueRules, ['recipientKind', 'recipientUserId', 'contractorId'], ['recipientKind']),
+      ...each(keyIssueRules, ['personName', 'path', 'deviceInfo'], ['personName', 'path']),
+      {
+        fields: ['dueOn', 'signedAt'],
+        problem: (at) => {
+          const signed = at('signedAt')
+          const moment = typeof signed === 'string' ? new Date(signed) : null
+          const day =
+            moment === null || Number.isNaN(moment.getTime())
+              ? dayInGermany()
+              : dayInGermany(moment)
+
+          return keyIssueProblems({ dueOn: at('dueOn') }, day)['dueOn'] ?? null
+        },
+      },
+    ],
     defects: [
       ...each(
         defectProblems,

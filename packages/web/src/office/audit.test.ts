@@ -263,7 +263,7 @@ describe('the words of the change log in the office', () => {
       defects: 'mit seinen Fotos',
       round_templates: 'mit ihren Fassungen',
       locking_systems: 'mit ihren Schlüsseln',
-      keys: 'mit den Räumen, die er schließt, und seinen Exemplaren',
+      keys: 'mit den Räumen, die er schließt, seinen Exemplaren und wer sie wann hatte',
     })
     expect(Object.keys(auditScreenWords.partsWords ?? {})).toEqual(
       Object.keys(auditVocabulary.parts),
@@ -321,6 +321,7 @@ describe('the words of the change log in the office', () => {
       keys: [
         { table: 'key_rooms', column: 'key_id' },
         { table: 'key_copies', column: 'key_id' },
+        { table: 'key_issues', column: 'key_id' },
       ],
     })
   })

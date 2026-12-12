@@ -74,6 +74,12 @@ export const applicationConflicts: Readonly<Record<string, string>> = {
     'Wer einen Code gesehen hat und welches Gerät einen bekam, bleibt, wie es geschrieben wurde. Nach einem Jahr löscht es der Fristenlauf.',
   // A way in deleted rather than marked (#654).
   HT022: 'Ein Zugang wird als entfernt markiert und nicht gelöscht.',
+  // A copy handed out that is gone, lost or out already (#656).
+  HT023:
+    'Dieses Exemplar lässt sich nicht ausgeben: es ist verloren, entfernt oder schon ausgegeben.',
+  // A handing out or its end changed or removed before its time (#656).
+  HT024:
+    'Eine Ausgabe und ihre Rückgabe bleiben, wie sie geschrieben wurden. Drei Jahre nach dem Ende des Jahres der Rückgabe schlägt die Anwendung vor, sie zu löschen.',
 }
 
 export const { answerFor, DatabaseExceptionFilter } = databaseErrors(applicationConflicts)

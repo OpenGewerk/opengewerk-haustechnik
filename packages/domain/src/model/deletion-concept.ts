@@ -194,6 +194,13 @@ export function deletionRules(facts: DeletionFacts): readonly DeletionRule[] {
       setting: 'nein',
       proofs: ['B506'],
     },
+    {
+      key: 'key-receipt',
+      data: 'Die Ausgabe eines Schlüssels mit Unterschrift und Quittung, und ihre Rückgabe oder der Verlust',
+      when: '3 Jahre nach dem Ende des Jahres der Rückgabe oder des Verlusts, wenn die Leitung den Vorschlag bestätigt; eine offene Ausgabe bleibt',
+      setting: 'nein',
+      proofs: ['B508', 'B509'],
+    },
   ]
 }
 

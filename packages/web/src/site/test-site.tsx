@@ -383,6 +383,12 @@ export async function mountSite(
       'work_order_materials',
       // The firm of an order (#330).
       'contractors',
+      // The keys, their copies and labels, and who has one (#656).
+      'keys',
+      'key_copies',
+      'key_copy_labels',
+      'key_issues',
+      'key_returns',
     ],
     onSignedOut: () => {},
   })

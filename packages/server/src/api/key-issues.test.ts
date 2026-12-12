@@ -1,0 +1,522 @@
+import type { INestApplication } from '@nestjs/common'
+import { Test } from '@nestjs/testing'
+import { probeCatalogueBundle } from '@opengewerk/haustechnik-catalogue/testing'
+import {
+  catalogueOf,
+  type RoleKey,
+  shippedRoles,
+  type TenantId,
+} from '@opengewerk/haustechnik-domain'
+import { Database, newId, type PrintJob } from '@opengewerk/platform-server'
+import { sql } from 'drizzle-orm'
+import type { Pool } from 'pg'
+import request from 'supertest'
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
+
+import {
+  applicationDatabaseUrl,
+  connect,
+  resetToMigrated,
+  testIdentityHeader,
+} from '../database/test-database.js'
+import { ApiModule } from './api.module.js'
+import { as, onDevice, testIdentities } from './test-identity.js'
+
+/**
+ * Handing out a copy of a key and taking it back (#656): in the office and on
+ * the device with the signature of whoever takes it, one handing out open at
+ * a time, never changed, the receipt frozen when it is written and printed
+ * from that, a loss that marks the copy and blocks its label, and the
+ * receipts that go three years after they ended, when the Leitung confirms.
+ */
+
+const small = newId<'tenant'>() as TenantId
+const address = 'https://haustechnik.example'
+const bytes = Buffer.from('%PDF-1.7\n% Quittung\n%%EOF\n', 'utf8')
+const drawing = 'M10,10L200,120L380,40'
+
+const people: Readonly<Record<string, RoleKey>> = {
+  'u-lead': 'management',
+  'u-site': 'site_management',
+  'u-tech': 'technician',
+  'u-house': 'site_management',
+}
+
+let admin: Pool
+let database: Database
+let app: INestApplication
+let area: { north: string; south: string }
+let firm: string
+let printed: PrintJob[] = []
+
+function http() {
+  return request(app.getHttpServer())
+}
+
+function by(userId: keyof typeof people & string): string {
+  return as(small, userId, people[userId] as RoleKey)
+}
+
+/** A property in an area with a locking system, a key T-03 and `copies` copies, past the application. */
+async function keyIn(areaId: string, copies = 2) {
+  const property = newId<'property'>()
+
+  await admin.query(
+    `insert into properties (id, tenant_id, area_id, name, street, postal_code, city, federal_state)
+     values ($1, $2, $3, $4, 'Hauptstraße 1', '68535', 'Edingen-Neckarhausen', 'DE-BW')`,
+    [property, small, areaId, `Schulzentrum ${property.slice(-6)}`],
+  )
+
+  const system = (
+    await http()
+      .post('/locking-systems')
+      .set(testIdentityHeader, by('u-lead'))
+      .send({ propertyId: property, name: 'Schließanlage Schulzentrum' })
+      .expect(201)
+  ).body as { id: string }
+  const key = (
+    await http()
+      .post(`/locking-systems/${system.id}/keys`)
+      .set(testIdentityHeader, by('u-lead'))
+      .send({ number: 'T-03', name: 'Technikräume', locksEveryRoom: true, copies })
+      .expect(201)
+  ).body as { id: string }
+  const page = (await http().get(`/keys/${key.id}`).set(testIdentityHeader, by('u-lead'))).body as {
+    copies: { id: string; name: string }[]
+  }
+
+  return { property, key: key.id, copies: page.copies }
+}
+
+function issued(key: string, copy: string, body: object = {}, header = by('u-site')) {
+  return http()
+    .post(`/keys/${key}/copies/${copy}/issues`)
+    .set(testIdentityHeader, header)
+    .send({
+      recipientKind: 'contractor',
+      contractorId: firm,
+      personName: 'Marco Petri',
+      dueOn: null,
+      path: drawing,
+      signedAt: new Date().toISOString(),
+      ...body,
+    })
+}
+
+function ended(issue: string, body: object, header = by('u-site')) {
+  return http().post(`/key-issues/${issue}/return`).set(testIdentityHeader, header).send(body)
+}
+
+/** Writes past the locks that keep a handing out as written, as a restore would hold it. */
+async function pastTheLocks(statement: string, values: unknown[]): Promise<void> {
+  const client = await admin.connect()
+
+  try {
+    await client.query('begin')
+    await client.query('set local session_replication_role = replica')
+    await client.query(statement, values)
+    await client.query('commit')
+  } catch (error) {
+    await client.query('rollback').catch(() => undefined)
+    throw error
+  } finally {
+    client.release()
+  }
+}
+
+/** The rows of a kind a device of the person gets, from the start. */
+async function pulled(userId: keyof typeof people & string, entity: string) {
+  const rows: Record<string, unknown>[] = []
+  let since = 0
+
+  for (;;) {
+    const body = (
+      await http()
+        .get(`/sync?since=${String(since)}`)
+        .set(testIdentityHeader, onDevice(by(userId), 'phone'))
+        .expect(200)
+    ).body as {
+      changes: { entity: string; rows: Record<string, unknown>[] }[]
+      cursor: number
+      hasMore: boolean
+    }
+
+    for (const change of body.changes) {
+      if (change.entity === entity) {
+        rows.push(...change.rows)
+      }
+    }
+
+    if (!body.hasMore) {
+      return rows
+    }
+
+    since = body.cursor
+  }
+}
+
+beforeAll(async () => {
+  admin = await connect()
+  await resetToMigrated()
+  await admin.query('insert into tenants (id, name) values ($1, $2)', [small, 'Wohnbau Nord eG'])
+
+  for (const role of shippedRoles) {
+    await admin.query(
+      `insert into tenant_roles (tenant_id, key, label, rights, leads, second_factor)
+       values ($1, $2, $3, $4, $5, $6)`,
+      [small, role.key, role.label, [...role.rights], role.leads, role.secondFactor],
+    )
+  }
+
+  const { rows: areas } = await admin.query<{ id: string; name: string }>(
+    `insert into areas (tenant_id, name) values ($1, 'Nord'), ($1, 'Süd') returning id, name`,
+    [small],
+  )
+
+  area = {
+    north: areas.find((row) => row.name === 'Nord')?.id ?? '',
+    south: areas.find((row) => row.name === 'Süd')?.id ?? '',
+  }
+
+  for (const [userId, role] of Object.entries(people)) {
+    await admin.query('insert into auth_users (id, name, email) values ($1, $2, $3)', [
+      userId,
+      userId === 'u-site' ? 'Dennis Roth' : userId,
+      `${userId}@beispiel.example`,
+    ])
+    await admin.query('insert into memberships (tenant_id, user_id, roles) values ($1, $2, $3)', [
+      small,
+      userId,
+      [role],
+    ])
+  }
+
+  await admin.query(
+    `insert into member_all_areas (tenant_id, user_id)
+     values ($1, 'u-lead'), ($1, 'u-site'), ($1, 'u-tech') on conflict do nothing`,
+    [small],
+  )
+  await admin.query(
+    `insert into member_areas (tenant_id, user_id, area_id) values ($1, 'u-house', $2)`,
+    [small, area.south],
+  )
+
+  const { rows: firms } = await admin.query<{ id: string }>(
+    `insert into contractors (tenant_id, name) values ($1, 'Elektro Beispiel GmbH') returning id`,
+    [small],
+  )
+
+  firm = firms[0]?.id ?? ''
+  database = Database.connect(applicationDatabaseUrl())
+
+  const module = await Test.createTestingModule({
+    imports: [
+      ApiModule.create(database, testIdentities, {
+        catalogue: catalogueOf(probeCatalogueBundle),
+        trustedOrigins: [address],
+        renderer: (job) => {
+          printed.push(job)
+
+          return Promise.resolve(bytes)
+        },
+      }),
+    ],
+  }).compile()
+
+  app = module.createNestApplication()
+  await app.init()
+})
+
+beforeEach(() => {
+  printed = []
+})
+
+afterAll(async () => {
+  await app.close()
+  await database.close()
+  await admin.end()
+})
+
+describe('handing out a copy (#656)', () => {
+  it('writes who handed it out and freezes the receipt, which the PDF prints', async () => {
+    const made = await keyIn(area.north)
+    const copy = made.copies[0]?.id ?? ''
+    const issue = (await issued(made.key, copy, { dueOn: '2099-12-19' }).expect(201)).body as {
+      id: string
+    }
+    const { rows } = await admin.query<{ issued_by: string; state: Record<string, unknown> }>(
+      'select issued_by, state from key_issues where id = $1',
+      [issue.id],
+    )
+
+    expect(rows[0]?.issued_by).toBe('u-site')
+    expect(rows[0]?.state).toMatchObject({
+      copy: 'T-03/1',
+      key: { number: 'T-03', name: 'Technikräume' },
+      locks: 'alle Räume der Liegenschaft',
+      recipient: 'Marco Petri, Elektro Beispiel GmbH',
+      dueOn: '2099-12-19',
+      issuedBy: 'Dennis Roth',
+    })
+
+    // Renamed afterwards, the receipt says what was handed out.
+    await http()
+      .patch(`/keys/${made.key}`)
+      .set(testIdentityHeader, by('u-lead'))
+      .send({ name: 'Umbenannt' })
+      .expect(200)
+    await http()
+      .get(`/key-issues/${issue.id}/pdf`)
+      .set(testIdentityHeader, by('u-site'))
+      .expect(200)
+
+    expect(printed.at(-1)?.html).toContain('Technikräume')
+    expect(printed.at(-1)?.html).not.toContain('Umbenannt')
+    expect(printed.at(-1)?.html).toContain('Marco Petri, Elektro Beispiel GmbH')
+  })
+
+  it('goes out once at a time, and again once it is back', async () => {
+    const made = await keyIn(area.north)
+    const copy = made.copies[0]?.id ?? ''
+    const issue = (await issued(made.key, copy).expect(201)).body as { id: string }
+    const twice = await issued(made.key, copy).expect(409)
+
+    expect((twice.body as { message: string }).message).toContain('schon ausgegeben')
+
+    await ended(issue.id, { kind: 'returned', endedOn: today(), path: drawing }).expect(201)
+    await issued(made.key, copy).expect(201)
+  })
+
+  it('is handed out from the Objektleitung on and in the own areas', async () => {
+    const made = await keyIn(area.north)
+    const copy = made.copies[0]?.id ?? ''
+
+    await issued(made.key, copy, {}, by('u-tech')).expect(403)
+    await issued(made.key, copy, {}, by('u-house')).expect(404)
+    await issued(made.key, copy, {}, by('u-lead')).expect(201)
+  })
+
+  it('goes to a person of the operator with an access, or a firm of the list', async () => {
+    const made = await keyIn(area.north)
+    const copy = made.copies[0]?.id ?? ''
+    const stranger = await issued(made.key, copy, {
+      recipientKind: 'staff',
+      recipientUserId: 'u-nobody',
+      contractorId: undefined,
+    }).expect(422)
+
+    expect((stranger.body as { message: string }).message).toBe(
+      'Diese Person hat keinen Zugang bei diesem Betreiber.',
+    )
+
+    const unsigned = await issued(made.key, copy, { path: null }).expect(422)
+
+    expect((unsigned.body as { message: string }).message).toContain('Unterschrift')
+
+    await issued(made.key, copy, {
+      recipientKind: 'staff',
+      recipientUserId: 'u-tech',
+      contractorId: undefined,
+      personName: 'Tobias Wendt',
+    }).expect(201)
+  })
+
+  it('stays as it was written, for every role and the owner of the tables alike', async () => {
+    const made = await keyIn(area.north)
+    const issue = (await issued(made.key, made.copies[0]?.id ?? '').expect(201)).body as {
+      id: string
+    }
+
+    await expect(
+      admin.query("update key_issues set person_name = 'Jemand anderes' where id = $1", [issue.id]),
+    ).rejects.toMatchObject({ code: 'HT024' })
+    await expect(
+      database.forTenant({ tenantId: small, userId: 'u-lead' }, (tx) =>
+        tx.execute(sql`delete from key_issues where id = ${issue.id}`),
+      ),
+    ).rejects.toMatchObject({ cause: { code: 'HT024' } })
+  })
+
+  it('keeps a copy that was handed out, and the key and system with one out', async () => {
+    const made = await keyIn(area.north)
+    const copy = made.copies[0]?.id ?? ''
+
+    await issued(made.key, copy).expect(201)
+    await http()
+      .delete(`/keys/${made.key}/copies/${copy}`)
+      .set(testIdentityHeader, by('u-lead'))
+      .expect(409)
+    await http().delete(`/keys/${made.key}`).set(testIdentityHeader, by('u-lead')).expect(409)
+  })
+})
+
+describe('taking a copy back (#656)', () => {
+  it('records a loss, which marks the copy lost and blocks its label', async () => {
+    const made = await keyIn(area.north)
+    const copy = made.copies[0]?.id ?? ''
+
+    await http()
+      .post(`/keys/${made.key}/labels/print`)
+      .set(testIdentityHeader, by('u-lead'))
+      .send({})
+      .expect(200)
+
+    const issue = (await issued(made.key, copy).expect(201)).body as { id: string }
+
+    await ended(issue.id, {
+      kind: 'lost',
+      endedOn: today(),
+      lostReason: 'In der Turnhalle',
+    }).expect(201)
+
+    const { rows } = await admin.query<{ lost_reason: string; blocked: boolean }>(
+      `select c.lost_reason, l.blocked_at is not null as blocked
+         from key_copies c join key_copy_labels l on l.copy_id = c.id where c.id = $1`,
+      [copy],
+    )
+
+    expect(rows[0]).toEqual({ lost_reason: 'In der Turnhalle', blocked: true })
+    await issued(made.key, copy).expect(409)
+  })
+
+  it('ends once, not before it went out, with a signature or a reason', async () => {
+    const made = await keyIn(area.north)
+    const issue = (await issued(made.key, made.copies[0]?.id ?? '').expect(201)).body as {
+      id: string
+    }
+
+    await ended(issue.id, { kind: 'returned', endedOn: today() }).expect(422)
+    await ended(issue.id, { kind: 'lost', endedOn: today() }).expect(422)
+    await ended(issue.id, { kind: 'returned', endedOn: '2000-01-01', path: drawing }).expect(422)
+    await ended(issue.id, { kind: 'returned', endedOn: today(), path: drawing }).expect(201)
+    await ended(issue.id, { kind: 'returned', endedOn: today(), path: drawing }).expect(409)
+    await ended(
+      issue.id,
+      { kind: 'returned', endedOn: today(), path: drawing },
+      by('u-tech'),
+    ).expect(403)
+  })
+})
+
+describe('a copy handed out on a device (#656)', () => {
+  it('reaches the devices of whoever hands out, with the copies and their labels', async () => {
+    const made = await keyIn(area.north)
+
+    expect((await pulled('u-site', 'key_copies')).map((row) => row['id'])).toEqual(
+      expect.arrayContaining(made.copies.map((copy) => copy.id)),
+    )
+    expect(await pulled('u-tech', 'key_copies')).toEqual([])
+    expect(await pulled('u-house', 'key_copies')).toEqual([])
+  })
+
+  it('travels with the sync, is written by the person sending, and is frozen there', async () => {
+    const made = await keyIn(area.north)
+    const copy = made.copies[1]?.id ?? ''
+    const sent = (recordId: string, named: object[] = []) =>
+      http()
+        .post('/sync')
+        .set(testIdentityHeader, onDevice(by('u-site'), 'phone'))
+        .send({
+          deviceId: 'phone',
+          operations: [
+            {
+              id: newId<'operation'>(),
+              entity: 'key_issues',
+              recordId,
+              kind: 'create',
+              baseVersion: null,
+              patches: [
+                { field: 'copyId', from: null, to: copy },
+                { field: 'recipientKind', from: null, to: 'contractor' },
+                { field: 'contractorId', from: null, to: firm },
+                { field: 'personName', from: null, to: 'Marco Petri' },
+                { field: 'path', from: null, to: drawing },
+                { field: 'signedAt', from: null, to: new Date().toISOString() },
+                ...named,
+              ],
+              recordedAt: new Date().toISOString(),
+            },
+          ],
+        })
+    const first = newId<'key-issue'>()
+
+    // A device that names who handed it out is not believed: the server writes that.
+    const named = (
+      await sent(newId<'key-issue'>(), [{ field: 'issuedBy', from: null, to: 'u-lead' }]).expect(
+        201,
+      )
+    ).body as { receipts: { outcome: string; reason?: string }[] }
+
+    expect(named.receipts[0]).toMatchObject({ outcome: 'conflict', reason: 'set_by_server' })
+
+    await sent(first).expect(201)
+
+    const { rows } = await admin.query<{ issued_by: string; frozen: boolean }>(
+      'select issued_by, state is not null as frozen from key_issues where id = $1',
+      [first],
+    )
+
+    expect(rows[0]).toEqual({ issued_by: 'u-site', frozen: true })
+
+    // The same copy once more, from a device that was away: a conflict, not a second.
+    const again = (await sent(newId<'key-issue'>()).expect(201)).body as {
+      receipts: { outcome: string }[]
+    }
+
+    expect(again.receipts[0]?.outcome).toBe('conflict')
+  })
+})
+
+describe('the receipts past their time (#656)', () => {
+  it('go when the Leitung confirms, three years after the end of the year they ended', async () => {
+    const made = await keyIn(area.north)
+    const issue = (await issued(made.key, made.copies[0]?.id ?? '').expect(201)).body as {
+      id: string
+    }
+
+    await ended(issue.id, { kind: 'returned', endedOn: today(), path: drawing }).expect(201)
+    await http()
+      .post('/settings/record-retention/key-receipts')
+      .set(testIdentityHeader, by('u-lead'))
+      .send({ issueIds: [issue.id] })
+      .expect(400)
+
+    await pastTheLocks("update key_returns set ended_on = '2020-06-01' where issue_id = $1", [
+      issue.id,
+    ])
+
+    const proposals = (
+      await http()
+        .get('/settings/record-retention/proposals')
+        .set(testIdentityHeader, by('u-lead'))
+        .expect(200)
+    ).body as { keyReceipts: { issueId: string; keptUntil: string }[] }
+
+    expect(proposals.keyReceipts).toContainEqual(
+      expect.objectContaining({ issueId: issue.id, keptUntil: '2023-12-31' }),
+    )
+
+    await http()
+      .post('/settings/record-retention/key-receipts')
+      .set(testIdentityHeader, by('u-site'))
+      .send({ issueIds: [issue.id] })
+      .expect(403)
+    await http()
+      .post('/settings/record-retention/key-receipts')
+      .set(testIdentityHeader, by('u-lead'))
+      .send({ issueIds: [issue.id] })
+      .expect(201)
+
+    const { rows } = await admin.query<{ left: number }>(
+      `select (select count(*) from key_issues where id = $1)::int
+            + (select count(*) from key_returns where issue_id = $1)::int as left`,
+      [issue.id],
+    )
+
+    expect(rows[0]?.left).toBe(0)
+  })
+})
+
+function today(): string {
+  return new Intl.DateTimeFormat('sv-SE', { timeZone: 'Europe/Berlin' }).format(new Date())
+}

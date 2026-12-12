@@ -297,6 +297,23 @@ export const syncPolicies: Readonly<Record<string, SyncPolicy>> = {
   // connection; a device holds what each opens and its hint, and the sealed
   // value only while its person has open work at the property.
   place_accesses: { ...officeOnly, reserved: [areaFromProperty] },
+  // The keys and their copies with their labels (#655): kept in the office,
+  // held by the devices of whoever hands out copies, who find a copy by the
+  // scan of its label (#656).
+  keys: officeOnly,
+  key_copies: officeOnly,
+  key_copy_labels: officeOnly,
+  // A copy handed out (#656): on the device also without a network, with the
+  // signature of whoever takes it, and never changed. Who handed it out the
+  // server writes, and the frozen receipt as well.
+  key_issues: {
+    create: true,
+    change: 'never',
+    reserved: ['keyId', 'propertyId', 'areaId', 'issuedBy', 'state'],
+  },
+  // The end of a handing out (#656): taken back or lost, in the office, held
+  // by the devices so that a copy taken back can go out again.
+  key_returns: officeOnly,
   // That a value was shown on a device (#654), written there also without a
   // network and never changed. Which access and which value, by when it was
   // set; its place follows the access, and who it was the server writes.
@@ -646,6 +663,21 @@ export const offlineEdits: Readonly<Record<string, OfflineEdits>> = {
   meter_readings: {
     create: { assetId: true, readOn: true, valueMilli: true, jumpConfirmed: true },
   },
+  // A copy handed out (#656): which copy, to whom, by when, the drawing, when
+  // and on which device.
+  key_issues: {
+    create: {
+      copyId: true,
+      recipientKind: true,
+      recipientUserId: true,
+      contractorId: true,
+      personName: true,
+      dueOn: true,
+      path: true,
+      signedAt: true,
+      deviceInfo: true,
+    },
+  },
   // That a code was shown (#654): which access, when, and which value.
   place_access_reveals: {
     create: { accessId: true, revealedAt: true, valueSetAt: true },
@@ -819,6 +851,11 @@ export const syncEntityNames: Readonly<Record<string, string>> = {
   contacts: 'Ansprechpartner',
   place_accesses: 'Zugang',
   place_access_reveals: 'Aufgedeckter Code',
+  keys: 'Schlüssel',
+  key_copies: 'Exemplar eines Schlüssels',
+  key_copy_labels: 'Etikett eines Exemplars',
+  key_issues: 'Ausgabe eines Schlüssels',
+  key_returns: 'Rückgabe eines Schlüssels',
   building_closures: 'Schließzeit',
   round_templates: 'Vorlage eines Rundgangs',
   round_template_versions: 'Fassung einer Vorlage',
@@ -882,6 +919,18 @@ export const syncFieldNames: Readonly<Record<string, string>> = {
   // The place, and what a row hangs on. A property names its area, which
   // the office chooses; every other row takes it from its property.
   areaId: 'Bereich',
+  // A copy handed out (#656): which copy, and to whom.
+  copyId: 'Exemplar',
+  // The keys and their copies (#655) and the end of a handing out (#656).
+  lockingSystemId: 'Schließanlage',
+  locksEveryRoom: 'Schließt alle Räume',
+  keyId: 'Schlüssel',
+  lostAt: 'Verloren am',
+  lostReason: 'Grund des Verlusts',
+  issueId: 'Ausgabe',
+  endedOn: 'Am',
+  recipientKind: 'An',
+  recipientUserId: 'Person',
   // The area given to a building itself (#306), which the office sets.
   ownAreaId: 'Eigener Bereich',
   propertyId: 'Liegenschaft',

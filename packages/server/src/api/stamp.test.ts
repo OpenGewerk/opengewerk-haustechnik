@@ -212,6 +212,12 @@ beforeAll(async () => {
   // report names the people who did the work (#324).
   await http().put('/settings/meters').send({ keyDay: 15 }).expect(200)
   await http().put('/settings/work-orders').send({ namesAndTimes: false }).expect(200)
+  // A label of a copy of a key, which the preview cannot print without its
+  // renderer (#655, #656).
+  await admin.query(
+    `insert into key_copy_labels (tenant_id, copy_id, property_id, area_id, code)
+     select tenant_id, id, property_id, area_id, 'STAMPKEY00000001' from key_copies limit 1`,
+  )
   // A showing of a code by the person asking, whose own a device holds (#654).
   const { rows: ways } = await admin.query<{ id: string; property_id: string }>(
     'select id, property_id from place_accesses where value_set_at is not null limit 1',

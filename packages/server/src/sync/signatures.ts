@@ -3,6 +3,7 @@ import type {
   Catalogue,
   ContractorId,
   Identity,
+  KeyIssueId,
   ServiceReportId,
   SignatureRole,
   WorkOrderMaterialId,
@@ -23,6 +24,7 @@ import {
 import { bookWithdrawal } from '../activities/materials.js'
 import { checkServiceReport, freezeServiceReport } from '../activities/service-reports.js'
 import { checkBriefing, checkWorkPermit } from '../activities/visits.js'
+import { freezeKeyIssue, KeyIssueRefusal, refuseKeyIssue } from '../keys/issues.js'
 
 // A signature given on a device, also without a connection (ADR 0004, points
 // 10 and 11). It travels as a record of its own, and the server checks it
@@ -211,6 +213,41 @@ export function visited(catalogue: Catalogue): SyncCheck<Sender> {
 }
 
 /**
+ * A copy handed out on site (#656), checked against the copy as the server
+ * holds it: one lost, removed or out already meanwhile is what changed while
+ * the device was away, a conflict about this one operation; a person without
+ * an access or a firm no longer there as well, about whom it named.
+ */
+export const keyIssued: SyncCheck<Sender> = async ({ tx, operation, values }) => {
+  if (operation.entity !== 'key_issues' || operation.kind !== 'create') {
+    return null
+  }
+
+  try {
+    await refuseKeyIssue(tx, {
+      copyId: String(values['copyId'] ?? ''),
+      recipientKind: values['recipientKind'],
+      recipientUserId: values['recipientUserId'],
+      contractorId: values['contractorId'],
+    })
+
+    return null
+  } catch (error) {
+    if (error instanceof KeyIssueRefusal) {
+      return error.about === 'copy'
+        ? { kind: 'conflict', reason: 'record_is_fixed', fields: ['copyId'] }
+        : {
+            kind: 'conflict',
+            reason: 'record_missing',
+            fields: [values['recipientKind'] === 'staff' ? 'recipientUserId' : 'contractorId'],
+          }
+    }
+
+    throw error
+  }
+}
+
+/**
  * What follows a signature from a device once it is written, with the
  * catalogue the kinds of duty come from: the activity written down when every
  * signature it calls for is there, and its state, in the name of whoever sent
@@ -221,6 +258,13 @@ export function followed(
 ): (context: SyncCheckContext<Sender>) => Promise<void> {
   return async ({ tx, tenantId, operation, values, sender }) => {
     if (operation.kind !== 'create') {
+      return
+    }
+
+    // A copy handed out has its receipt frozen the moment it is written (#656).
+    if (operation.entity === 'key_issues') {
+      await freezeKeyIssue(tx, operation.recordId as KeyIssueId, sender.nameOf)
+
       return
     }
 

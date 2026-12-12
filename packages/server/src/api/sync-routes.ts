@@ -119,6 +119,13 @@ export const operationRights: Readonly<Record<string, OperationRights>> = {
   store_articles: { otherwise: 'store.write' },
   stock_movements: { otherwise: 'store.write' },
   store_labels: { otherwise: 'store.write' },
+  // The keys, their copies and labels are kept in the office (#655); a copy
+  // is handed out on site by whoever may (#656), and taken back in the office.
+  keys: { otherwise: 'key.write' },
+  key_copies: { otherwise: 'key.write' },
+  key_copy_labels: { otherwise: 'key.write' },
+  key_issues: { create: 'key.issue', otherwise: 'key.issue' },
+  key_returns: { otherwise: 'key.issue' },
   // The contractors are kept in the office, with a connection (#328).
   contractors: { otherwise: 'contractor.write' },
   // The qualifications and the kinds of the operator are kept in the office, with a connection (#337).
@@ -317,7 +324,10 @@ async function senderOf(
   if (
     !operations.some(
       (operation) =>
-        operation.entity === 'activity_signatures' || operation.entity === 'service_reports',
+        operation.entity === 'activity_signatures' ||
+        operation.entity === 'service_reports' ||
+        // A receipt freezes who handed the copy out (#656).
+        operation.entity === 'key_issues',
     )
   ) {
     return { ...identity, nameOf: () => unknownAccount }

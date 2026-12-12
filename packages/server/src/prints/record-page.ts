@@ -11,6 +11,7 @@ import {
   workOrderKindLabel,
   type EvidenceState,
   type IsoDate,
+  type KeyIssueState,
   type RoundRecordState,
   type ServiceReportState,
   signatureRoleLabel,
@@ -642,6 +643,55 @@ export function delegationPrintJob(print: DelegationPrint, fingerprint: string):
   <h2>Befugnisse</h2><p>${text(print.powers)}</p>
   <h2>Grundlage</h2><p>Übertragung von Pflichten des Arbeitgebers nach § 13 Abs. 2 ArbSchG und § 13 DGUV Vorschrift 1.</p>
   ${signed}`
+
+  return { html: page(body), footerHtml: footer(fingerprint), margin }
+}
+
+/** What the receipt of a copy handed out says (#656): the frozen state, the drawing and the end. */
+export interface KeyReceiptPrint {
+  readonly state: KeyIssueState
+  readonly path: string
+  readonly ended: { readonly kind: 'returned' | 'lost'; readonly on: IsoDate } | null
+}
+
+/**
+ * The receipt of a copy of a key handed out (#656, section 4.13), the board
+ * "Schlüsselquittung als PDF": what was handed out, to whom and by when, from
+ * the state frozen when it was signed, the drawing of whoever took it, and,
+ * once it ended, that the copy came back or was lost. Made on every request
+ * from the frozen state and signed by the instance; the records of today do
+ * not reach it.
+ */
+export function keyReceiptPrintJob(print: KeyReceiptPrint, fingerprint: string): PrintJob {
+  const { state } = print
+  const signer = {
+    role: 'signer' as const,
+    name: state.recipient,
+    signedAt: state.signedAt,
+    receivedAt: null,
+    path: print.path,
+    way: 'drawing' as const,
+  }
+  const ending =
+    print.ended === null
+      ? ''
+      : `<p class="mark neutral">${text(
+          print.ended.kind === 'returned'
+            ? `Zurückgegeben am ${day(print.ended.on)}.`
+            : `Verloren gemeldet am ${day(print.ended.on)}.`,
+        )}</p>`
+  const body = `
+  <header><h1>Schlüsselquittung ${text(state.copy)}</h1><div class="over">${text(state.key.name)}<br>ausgegeben am ${text(moment(state.signedAt))}</div></header>
+  ${ending}
+  ${factsOf([
+    ['Schließanlage', `${state.system}, ${state.property}`],
+    ['Schlüssel', `${state.key.number} ${state.key.name}, Exemplar ${state.copy}`],
+    ['Schließt', state.locks],
+    ['Empfänger', state.recipient],
+    ['Zurück bis', state.dueOn === null ? 'ohne Tag' : day(state.dueOn)],
+    ['Ausgegeben', `von ${state.issuedBy}`],
+  ])}
+  <div class="signatures"><div class="signature"><p class="label">Empfänger</p>${drawingOf(signer)}<p class="name">${text(state.recipient)}</p><p class="muted">${text(moment(state.signedAt))}</p></div></div>`
 
   return { html: page(body), footerHtml: footer(fingerprint), margin }
 }

@@ -239,6 +239,13 @@ export const rights = [
    */
   'key.write',
   /**
+   * Handing out a copy of a key and taking it back or recording it as lost
+   * (#656, decided on 11.12.2026: from the Objektleitung), at the copy and on
+   * site with the signature of whoever takes it. Shows at a copy whether it
+   * is handed out and to whom.
+   */
+  'key.issue',
+  /**
    * The contractors of the tenant (#328, section 4.11 of the concept): their
    * address, contacts and services, their people to talk to and their papers
    * with their files. Not their name: that stands at every duty, activity and
@@ -383,6 +390,7 @@ export const rightLabel: Readonly<Record<Right, string>> = {
   'code.write': 'Codes pflegen',
   'key.read': 'Schließanlagen und Schlüssel ansehen',
   'key.write': 'Schließanlagen und Schlüssel pflegen',
+  'key.issue': 'Schlüssel ausgeben und zurücknehmen',
   'contractor.read': 'Fremdfirmen ansehen',
   'contractor.write': 'Fremdfirmen pflegen',
   'contract.read': 'Verträge ansehen',
@@ -522,6 +530,8 @@ const siteManagement: readonly Right[] = [
   // The locking systems of the own areas, their keys and copies (#655).
   'key.read',
   'key.write',
+  // Handing the copies out and taking them back (#656).
+  'key.issue',
   // The contracts with the firms, read in the own areas (#329).
   'contract.read',
   // Who may carry out what, to assign an activity with the note (#337).

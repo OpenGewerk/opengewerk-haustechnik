@@ -92,6 +92,7 @@ describe('a conflict about a record nobody changes', () => {
       'activity_signatures',
       'attachment_versions',
       'briefings',
+      'key_issues',
       'meter_readings',
       'place_access_reveals',
       'service_reports',

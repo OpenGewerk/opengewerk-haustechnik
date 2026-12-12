@@ -119,9 +119,25 @@ export interface DefectRetentionProposal {
 }
 
 /** What the run proposes beside the evidence, and whether the person who asks may confirm it. */
+/**
+ * The receipt of a copy of a key whose three years have run (#656): what it
+ * was, where, and since when it ended. The person who had the copy is not
+ * named; that is what goes.
+ */
+export interface KeyReceiptProposal {
+  readonly issueId: string
+  /** "T-03/5 Technikräume". */
+  readonly copy: string
+  readonly place: string
+  readonly endedOn: IsoDate
+  readonly keptUntil: IsoDate
+}
+
 export interface RecordRetentionProposals {
   readonly activities: readonly ActivityRetentionProposal[]
   readonly defects: readonly DefectRetentionProposal[]
+  /** The receipts of keys past their three years (#656). */
+  readonly keyReceipts: readonly KeyReceiptProposal[]
   /** Whether the person who asks leads the operator, and so may confirm. */
   readonly mayConfirm: boolean
   /** Whether more are proposed than the page shows; they follow once these are gone. */
@@ -131,6 +147,7 @@ export interface RecordRetentionProposals {
 export const recordRetentionSentences = {
   activityNotEnded: 'Die Aufbewahrung dieses Vorgangs ist nicht abgelaufen.',
   defectNotEnded: 'Die Aufbewahrung dieses Mangels ist nicht abgelaufen.',
+  keyReceiptNotEnded: 'Die Aufbewahrung dieser Schlüsselquittung ist nicht abgelaufen.',
   nothingChosen: 'Nichts ausgewählt.',
   /** What a defect says after its content went. */
   emptiedDefect: 'Gelöscht nach Ablauf der Aufbewahrung.',

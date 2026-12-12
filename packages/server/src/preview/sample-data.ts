@@ -1776,12 +1776,50 @@ export async function plantSampleData(
         locksEveryRoom: true,
         copies: 2,
       })
-      await send(address, `/locking-systems/${system.id}/keys`, {
+      const technical = await send(address, `/locking-systems/${system.id}/keys`, {
         number: 'T-03',
         name: 'Technikräume',
         roomIds: ['E.10', 'E.14'].flatMap((number) => propertyRooms.get(number) ?? []),
         copies: 6,
       })
+      // The second copy handed out to the firm of the heating, with its
+      // signature, as the board "Ein Schlüssel mit seinen Exemplaren" shows (#656).
+      const page = (await (await fetch(`${address}/keys/${technical.id}`)).json()) as {
+        copies: { id: string }[]
+      }
+      const [second] = page.copies.slice(1)
+      const firm = sampleFirms.get('Heizungsbau Beispiel GmbH')
+
+      // The third came back, signed by whoever took it back (#656).
+      const [, , third] = page.copies
+
+      if (third !== undefined && firm !== undefined) {
+        const back = await send(address, `/keys/${technical.id}/copies/${third.id}/issues`, {
+          recipientKind: 'contractor',
+          contractorId: firm,
+          personName: 'Marco Petri',
+          dueOn: null,
+          path: 'M20,90L60,40L100,80L140,30L180,70L220,50',
+          signedAt: new Date().toISOString(),
+        })
+
+        await send(address, `/key-issues/${back.id}/return`, {
+          kind: 'returned',
+          endedOn: new Date().toISOString().slice(0, 10),
+          path: 'M30,80L80,30L130,90L180,40',
+        })
+      }
+
+      if (second !== undefined && firm !== undefined) {
+        await send(address, `/keys/${technical.id}/copies/${second.id}/issues`, {
+          recipientKind: 'contractor',
+          contractorId: firm,
+          personName: 'Marco Petri',
+          dueOn: null,
+          path: 'M20,90L60,40L100,80L140,30L180,70L220,50',
+          signedAt: new Date().toISOString(),
+        })
+      }
     }
   }
 

@@ -52,6 +52,8 @@ const places: Readonly<Record<string, readonly Why[]>> = {
   'packages/server/src/api/keys.controller.ts#keyRooms': [
     { byHand: 'ein Raum, den ein Schlüssel nicht mehr schließt' },
   ],
+  // The receipts of keys past their three years, when the Leitung confirms (#656).
+  'packages/server/src/api/record-retention.controller.ts#keyIssues': ['key-receipt'],
   'packages/server/src/api/roles.controller.ts#tenantRoles': [{ byHand: 'eine eigene Rolle' }],
   'packages/server/src/areas/areas.ts#areas': [{ byHand: 'ein Bereich' }],
   'packages/server/src/areas/areas.ts#memberAllAreas': [{ byHand: 'die Bereiche einer Person' }],

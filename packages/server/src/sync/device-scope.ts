@@ -262,6 +262,13 @@ const placeEntities = [
   'contacts',
   // The ways into the places (#654), with the code where there is open work.
   'place_accesses',
+  // The keys of the locking systems of the places, their copies with their
+  // labels, and who has one (#656): by the places, in the areas of the person.
+  'keys',
+  'key_copies',
+  'key_copy_labels',
+  'key_issues',
+  'key_returns',
   'building_closures',
   // The plans of the rounds there: a device reads the lead of a round.
   'round_plans',
@@ -357,6 +364,8 @@ const assetsRead: Reading = { rights: ['asset.read'] }
 const workRead: Reading = { rights: ['activity.read'] }
 const storesRead: Reading = { rights: ['store.read'] }
 const codesRead: Reading = { rights: ['code.reveal'] }
+// The keys, their copies, labels and handings out, for whoever hands copies out (#656).
+const keysIssued: Reading = { rights: ['key.issue'] }
 
 /**
  * What each kind of record asks of whoever holds it on a device (#360): the
@@ -387,6 +396,11 @@ const readings: Readonly<Record<string, Reading>> = {
   // The ways in and the own showings of their codes (#654).
   place_accesses: codesRead,
   place_access_reveals: codesRead,
+  keys: keysIssued,
+  key_copies: keysIssued,
+  key_copy_labels: keysIssued,
+  key_issues: keysIssued,
+  key_returns: keysIssued,
   building_closures: placesRead,
   rooms: placesRead,
   round_templates: workRead,

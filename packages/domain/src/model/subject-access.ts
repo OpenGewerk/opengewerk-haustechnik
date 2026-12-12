@@ -340,6 +340,19 @@ export const subjectAccessParts = {
     sources: ['place_access_reveals.user_id', 'place_access_deliveries.user_id'],
     printed: true,
   },
+  // The copies of keys the person got, handed out or took back (#656).
+  keys: {
+    title: 'Schlüssel',
+    note: 'Welche Exemplare die Person bekam und welche sie ausgab oder zurücknahm, ohne den Linienzug.',
+    columns: [
+      column('copy', 'Exemplar'),
+      place,
+      column('what', 'Was'),
+      column('at', 'Am', 'moment'),
+    ],
+    sources: ['key_issues.recipient_user_id', 'key_issues.issued_by', 'key_returns.recorded_by'],
+    printed: true,
+  },
   faults: {
     title: 'Störmeldungen',
     note: null,

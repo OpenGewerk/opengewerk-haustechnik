@@ -2,6 +2,9 @@ import type {
   Activity,
   Key,
   KeyCopy,
+  KeyCopyLabel,
+  KeyIssue,
+  KeyReturn,
   KeyRoom,
   LockingSystem,
   Article,
@@ -115,6 +118,9 @@ import type {
   storeLabels,
   storeArticles,
   keyCopies,
+  keyCopyLabels,
+  keyIssues,
+  keyReturns,
   keyRooms,
   keys,
   lockingSystems,
@@ -265,6 +271,10 @@ export type LockingSystemMatches = Assert<Exact<typeof lockingSystems.$inferSele
 export type KeyMatches = Assert<Exact<typeof keys.$inferSelect, Key>>
 export type KeyRoomMatches = Assert<Exact<typeof keyRooms.$inferSelect, KeyRoom>>
 export type KeyCopyMatches = Assert<Exact<typeof keyCopies.$inferSelect, KeyCopy>>
+export type KeyCopyLabelMatches = Assert<Exact<typeof keyCopyLabels.$inferSelect, KeyCopyLabel>>
+// A copy handed out and its end (#656).
+export type KeyIssueMatches = Assert<Exact<typeof keyIssues.$inferSelect, KeyIssue>>
+export type KeyReturnMatches = Assert<Exact<typeof keyReturns.$inferSelect, KeyReturn>>
 export type WorkOrderSettingMatches = Assert<
   Exact<typeof workOrderSettings.$inferSelect, WorkOrderSetting>
 >
