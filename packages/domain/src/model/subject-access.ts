@@ -319,6 +319,14 @@ export const subjectAccessParts = {
     sources: ['stock_movements.booked_by'],
     printed: true,
   },
+  // A vehicle given to the person (#653): its stock shows what they use.
+  vehicles: {
+    title: 'Fahrzeuge',
+    note: 'Ein Fahrzeug, das der Person gegeben ist; sein Bestand zeigt, was sie verbraucht.',
+    columns: [column('vehicle', 'Fahrzeug'), column('plate', 'Kennzeichen')],
+    sources: ['stores.user_id'],
+    printed: true,
+  },
   faults: {
     title: 'Störmeldungen',
     note: null,

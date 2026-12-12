@@ -391,6 +391,15 @@ const readings: Readonly<Record<string, Reading>> = {
 }
 
 /**
+ * Whether a conflict shows what it keeps: nothing about a store, which no
+ * device writes, since what it found on the server would name the person of a
+ * vehicle (#653). For every scope, also one that holds nothing of the places.
+ */
+function storeConflictShown(entity: string): boolean {
+  return entity !== 'stores'
+}
+
+/**
  * The pull of a scope: what keeps the rows of an entity to what the device
  * holds, and what the answer names for each entity, so that a device that
  * finds another value drops what it holds of that entity and asks from the
@@ -435,6 +444,7 @@ export function pullScope(scope: DeviceScope, reads: PullRights): PullScope {
   // Its screens ask the server for what they show.
   if (!reads.holds('location.read') && !reads.onlyWhatDutiesHangOn) {
     return {
+      conflictShown: storeConflictShown,
       narrow: () => sql`false`,
       narrowed: Object.fromEntries(syncEntities.map((entity) => [entity, 'nothing'])),
     }
@@ -474,6 +484,7 @@ export function pullScope(scope: DeviceScope, reads: PullRights): PullScope {
     ].join(':')
 
     return {
+      conflictShown: storeConflictShown,
       narrow: (entity) =>
         entity === 'contractors'
           ? firmsHeld
@@ -591,19 +602,23 @@ export function pullScope(scope: DeviceScope, reads: PullRights): PullScope {
   }
   const named = (entity: string, value: string) =>
     [value, ...(withheld.get(entity)?.words ?? [])].join(':')
-  const answering: Pick<PullScope, 'answer'> =
-    contractors && !shutDownOnly
-      ? {}
-      : {
-          answer: (changes) =>
-            changes.map((change) =>
-              !contractors && change.entity === 'contractors'
-                ? { ...change, rows: change.rows.map(namedFirm) }
-                : shutDownOnly && change.entity === 'defects'
-                  ? { ...change, rows: change.rows.map(shutDownDefect) }
-                  : change,
-            ),
-        }
+  // A store without the person a vehicle is given to (#653), for every
+  // device: whom it goes to is the business of the office.
+  const answering: Pick<PullScope, 'answer' | 'conflictShown'> = {
+    // Nor in a conflict about a store, which no device writes (#653): what it
+    // found on the server would name the person.
+    conflictShown: storeConflictShown,
+    answer: (changes) =>
+      changes.map((change) =>
+        change.entity === 'stores'
+          ? { ...change, rows: change.rows.map(storeWithoutPerson) }
+          : !contractors && change.entity === 'contractors'
+            ? { ...change, rows: change.rows.map(namedFirm) }
+            : shutDownOnly && change.entity === 'defects'
+              ? { ...change, rows: change.rows.map(shutDownDefect) }
+              : change,
+      ),
+  }
 
   // The qualifications of the person of the device and nobody else's, also
   // for whoever sees every area (#337): what another holds is no business of
@@ -813,6 +828,10 @@ const shutDownBy: readonly string[] = [
 
 function shutDownDefect(row: Readonly<Record<string, unknown>>): Record<string, unknown> {
   return Object.fromEntries(Object.entries(row).filter(([field]) => shutDownBy.includes(field)))
+}
+
+function storeWithoutPerson(row: Readonly<Record<string, unknown>>): Record<string, unknown> {
+  return Object.fromEntries(Object.entries(row).filter(([field]) => field !== 'userId'))
 }
 
 function namedFirm(row: Readonly<Record<string, unknown>>): Record<string, unknown> {

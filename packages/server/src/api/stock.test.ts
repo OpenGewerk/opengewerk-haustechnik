@@ -585,6 +585,47 @@ describe('a store and an article that go (#391)', () => {
     ])
   })
 
+  it('moves the stock a count confirmed meanwhile set, and books the move after it (#653)', async () => {
+    const { store, article } = await storeWithArticle()
+    const target = await made('/stores', { name: `Werkstatt ${newId<'store'>().slice(-6)}` })
+
+    await book(store, { articleId: article, kind: 'receipt', quantityMilli: 3000 }).expect(201)
+
+    const client = await admin.connect()
+
+    try {
+      await client.query('begin')
+      // The routes of the stores take the tenant first, as this one does.
+      await client.query(
+        "select set_config('app.tenant_id', $1, true), public.file_naming_lock($1::uuid)",
+        [small],
+      )
+      await client.query(
+        'select id from store_articles where store_id = $1 and article_id = $2 for update',
+        [store, article],
+      )
+
+      const waiting = moved(store, article, { toStoreId: target.id }).then((answer) => answer)
+
+      await new Promise((resolve) => setTimeout(resolve, 300))
+      await client.query(
+        `insert into stock_movements (tenant_id, store_id, article_id, kind, quantity_milli, reason,
+                                      booked_by, created_at)
+         values ($1, $2, $3, 'count', 10000, 'Inventur', 'u-site', clock_timestamp())`,
+        [small, store, article],
+      )
+      await client.query('commit')
+      expect((await waiting).status).toBe(201)
+    } finally {
+      client.release()
+    }
+
+    expect((await pageOf(store, article)).levelMilli).toBe(0)
+    expect((await stockOf(target.id)).lines).toEqual([
+      expect.objectContaining({ articleId: article, levelMilli: 10_000 }),
+    ])
+  })
+
   it('moves an article without bookings with its minimum and books nothing', async () => {
     const { store, article } = await storeWithArticle()
     const target = await made('/stores', { name: `Werkstatt ${newId<'store'>().slice(-6)}` })
@@ -780,5 +821,460 @@ describe('a write-off (#430)', () => {
         [small, store, article],
       ),
     ).rejects.toThrow(/stock_movements_write_off_with_a_reason/)
+  })
+})
+
+describe('a vehicle (#653)', () => {
+  function stores(header = by('u-tech')) {
+    return http().get('/stores').set(testIdentityHeader, header).expect(200)
+  }
+
+  function changed(store: string, body: object, header = by('u-site')) {
+    return http().patch(`/stores/${store}`).set(testIdentityHeader, header).send(body)
+  }
+
+  function transferred(store: string, body: object, header = by('u-site')) {
+    return http().post(`/stores/${store}/transfers`).set(testIdentityHeader, header).send(body)
+  }
+
+  it('is a store with its plate, given to a person who works here or to nobody, by whoever keeps the stores', async () => {
+    const name = `Transporter ${newId<'store'>().slice(-6)}`
+
+    await http()
+      .post('/stores')
+      .set(testIdentityHeader, by('u-site'))
+      .send({ name, vehicle: true })
+      .expect(400)
+    await http()
+      .post('/stores')
+      .set(testIdentityHeader, by('u-tech'))
+      .send({ name, vehicle: true, plate: 'HD-HT 214' })
+      .expect(403)
+    await http()
+      .post('/stores')
+      .set(testIdentityHeader, by('u-site'))
+      .send({ name: `Werkstatt ${name}`, plate: 'HD-HT 214' })
+      .expect(400)
+
+    const vehicle = await made('/stores', { name, vehicle: true, plate: ' HD-HT 214 ' })
+
+    expect(vehicle).toMatchObject({ vehicle: true, plate: 'HD-HT 214', userId: null, person: null })
+
+    // Given to a person who works here, and to nobody who does not.
+    await changed(vehicle.id, { userId: 'u-nobody' }).expect(400)
+    await changed(vehicle.id, { userId: 'u-tech' }, by('u-tech')).expect(403)
+    expect((await changed(vehicle.id, { userId: 'u-tech' }).expect(200)).body).toMatchObject({
+      vehicle: true,
+      plate: 'HD-HT 214',
+      userId: 'u-tech',
+      person: 'Tobias Wendt',
+    })
+    expect(
+      ((await stores()).body as { id: string; person: string | null }[]).find(
+        (each) => each.id === vehicle.id,
+      ),
+    ).toMatchObject({ plate: 'HD-HT 214', person: 'Tobias Wendt' })
+
+    // A store in a room carries neither plate nor person, also in the database.
+    await changed(vehicle.id, { vehicle: false }).expect(400)
+    expect(
+      (await changed(vehicle.id, { vehicle: false, plate: null, userId: null }).expect(200)).body,
+    ).toMatchObject({ vehicle: false, plate: null, userId: null, person: null })
+    await expect(
+      admin.query('update stores set plate = $2 where id = $1', [vehicle.id, 'HD-HT 214']),
+    ).rejects.toThrow(/stores_vehicle_has_a_plate/)
+    await expect(
+      admin.query('update stores set vehicle = true, plate = $2, user_id = $3 where id = $1', [
+        vehicle.id,
+        'HD-HT 214',
+        'u-nobody',
+      ]),
+    ).rejects.toThrow(/stores_user_works_here/)
+  })
+
+  it('keeps a plate changed meanwhile when somebody else gives the vehicle to a person', async () => {
+    const vehicle = await made('/stores', {
+      name: `Transporter ${newId<'store'>().slice(-6)}`,
+      vehicle: true,
+      plate: 'HD-HT 301',
+    })
+    const client = await admin.connect()
+
+    try {
+      await client.query('begin')
+      // The routes of the stores take the tenant first, as this one does.
+      await client.query(
+        "select set_config('app.tenant_id', $1, true), public.file_naming_lock($1::uuid)",
+        [small],
+      )
+      await client.query('select id from stores where id = $1 for update', [vehicle.id])
+
+      const waiting = changed(vehicle.id, { userId: 'u-tech' }).then((answer) => answer)
+
+      await new Promise((resolve) => setTimeout(resolve, 300))
+      await client.query('update stores set plate = $2 where id = $1', [vehicle.id, 'HD-HT 302'])
+      await client.query('commit')
+      expect((await waiting).status).toBe(200)
+    } finally {
+      client.release()
+    }
+
+    expect(
+      (await admin.query('select plate, user_id from stores where id = $1', [vehicle.id])).rows,
+    ).toEqual([{ plate: 'HD-HT 302', user_id: 'u-tech' }])
+  })
+
+  it('is given to nobody who only reports faults or examines from outside, nor offered to choose', async () => {
+    for (const [userId, role] of [
+      ['u-melder', 'reporter'],
+      ['u-auditor', 'auditor'],
+      ['u-mixed', 'site_management'],
+    ] as const) {
+      await admin.query(
+        'insert into auth_users (id, name, email) values ($1, $1, $2) on conflict do nothing',
+        [userId, `${userId}@beispiel.example`],
+      )
+      await admin.query(
+        'insert into memberships (tenant_id, user_id, roles) values ($1, $2, $3) on conflict do nothing',
+        [small, userId, [role]],
+      )
+    }
+
+    // An access with limits, as one from before limits were for an examiner alone could be.
+    await admin.query(
+      `insert into member_limit_asset_kinds (tenant_id, user_id, asset_kind)
+       values ($1, 'u-mixed', 'allgemein.kg_460') on conflict do nothing`,
+      [small],
+    )
+    // And one limited to a property, the other kind of limit.
+    await admin.query(
+      'insert into auth_users (id, name, email) values ($1, $1, $2) on conflict do nothing',
+      ['u-placed', 'u-placed@beispiel.example'],
+    )
+    await admin.query(
+      'insert into memberships (tenant_id, user_id, roles) values ($1, $2, $3) on conflict do nothing',
+      [small, 'u-placed', ['site_management']],
+    )
+
+    const area = (
+      await admin.query<{ id: string }>(
+        "insert into areas (tenant_id, name) values ($1, 'Bereich Lager') returning id",
+        [small],
+      )
+    ).rows[0]?.id
+    const property = (
+      await admin.query<{ id: string }>(
+        `insert into properties (tenant_id, area_id, name, street, postal_code, city, federal_state)
+         values ($1, $2, 'Wohnanlage Lager', 'Nordstraße 12', '68535', 'Edingen-Neckarhausen', 'DE-BW')
+         returning id`,
+        [small, area],
+      )
+    ).rows[0]?.id
+
+    await admin.query(
+      'insert into member_limit_properties (tenant_id, user_id, property_id) values ($1, $2, $3)',
+      [small, 'u-placed', property],
+    )
+
+    const vehicle = await made('/stores', {
+      name: `Transporter ${newId<'store'>().slice(-6)}`,
+      vehicle: true,
+      plate: 'HD-HT 303',
+    })
+    const people = (
+      (await http().get('/stores/people').set(testIdentityHeader, by('u-site')).expect(200))
+        .body as { userId: string }[]
+    ).map((person) => person.userId)
+
+    for (const userId of ['u-melder', 'u-auditor', 'u-mixed', 'u-placed']) {
+      expect(people).not.toContain(userId)
+      await changed(vehicle.id, { userId }).expect(400)
+    }
+
+    expect(people).toContain('u-tech')
+  })
+
+  it('is given to nobody once removed, and changed no more', async () => {
+    const vehicle = await made('/stores', {
+      name: `Transporter ${newId<'store'>().slice(-6)}`,
+      vehicle: true,
+      plate: 'HD-HT 304',
+      userId: 'u-tech',
+    })
+
+    await http().delete(`/stores/${vehicle.id}`).set(testIdentityHeader, by('u-site')).expect(200)
+    expect(
+      (await admin.query('select user_id from stores where id = $1', [vehicle.id])).rows,
+    ).toEqual([{ user_id: null }])
+    await changed(vehicle.id, { userId: 'u-tech' }).expect(404)
+  })
+
+  it('books nothing into a store that is removed while the transfer waits for it', async () => {
+    const { store, article } = await storeWithArticle()
+    const empty = await made('/stores', { name: `Werkstatt ${newId<'store'>().slice(-6)}` })
+
+    await book(store, { articleId: article, kind: 'receipt', quantityMilli: 3000 }).expect(201)
+
+    const client = await admin.connect()
+
+    try {
+      // The removal of the empty store holds it, as the route does.
+      await client.query('begin')
+      // The routes of the stores take the tenant first, as this one does.
+      await client.query(
+        "select set_config('app.tenant_id', $1, true), public.file_naming_lock($1::uuid)",
+        [small],
+      )
+      await client.query('select id from stores where id = $1 for update', [empty.id])
+
+      const waiting = transferred(store, {
+        articleId: article,
+        toStoreId: empty.id,
+        quantityMilli: 1000,
+      }).then((answer) => answer)
+
+      await new Promise((resolve) => setTimeout(resolve, 300))
+      await client.query('update stores set deleted_at = now() where id = $1', [empty.id])
+      await client.query('commit')
+      expect((await waiting).status).toBe(404)
+    } finally {
+      client.release()
+    }
+
+    expect((await stockOf(store)).lines).toEqual([
+      expect.objectContaining({ articleId: article, levelMilli: 3000 }),
+    ])
+  })
+
+  it('takes the counter of the tenant before a line, so that a device booking meanwhile waits for nothing', async () => {
+    const { store, article } = await storeWithArticle()
+    const empty = await made('/stores', { name: `Werkstatt ${newId<'store'>().slice(-6)}` })
+
+    await book(store, { articleId: article, kind: 'receipt', quantityMilli: 3000 }).expect(201)
+
+    const client = await admin.connect()
+
+    try {
+      // A write from a device holds the counter of the tenant, as its
+      // trigger takes it, and then the line it books on.
+      await client.query('begin')
+      await client.query("set local lock_timeout = '3s'")
+      await client.query(
+        'select tenant_id from sync_sequences where tenant_id = $1 for no key update',
+        [small],
+      )
+
+      const waiting = transferred(store, {
+        articleId: article,
+        toStoreId: empty.id,
+        quantityMilli: 1000,
+      }).then((answer) => answer)
+
+      await new Promise((resolve) => setTimeout(resolve, 300))
+      await client.query(
+        'select id from store_articles where store_id = $1 and article_id = $2 for update',
+        [store, article],
+      )
+      await client.query('commit')
+      expect((await waiting).status).toBe(201)
+    } finally {
+      await client.query('rollback').catch(() => undefined)
+      client.release()
+    }
+
+    expect((await stockOf(store)).lines).toEqual([
+      expect.objectContaining({ articleId: article, levelMilli: 2000 }),
+    ])
+  })
+
+  it('keeps its person through a change of the plate, though she uses the stores no more (#653)', async () => {
+    const vehicle = await made('/stores', {
+      name: `Transporter ${newId<'store'>().slice(-6)}`,
+      vehicle: true,
+      plate: 'HD-HT 501',
+      userId: 'u-tech',
+    })
+
+    await admin.query(
+      'update memberships set blocked_at = now() where tenant_id = $1 and user_id = $2',
+      [small, 'u-tech'],
+    )
+
+    try {
+      expect(
+        (
+          await changed(vehicle.id, {
+            name: 'Transporter Süd',
+            vehicle: true,
+            plate: 'HD-HT 502',
+            userId: 'u-tech',
+          }).expect(200)
+        ).body,
+      ).toMatchObject({ plate: 'HD-HT 502', userId: 'u-tech' })
+      await changed(vehicle.id, { plate: 'HD-HT 503' }).expect(200)
+
+      // Given anew, she is refused, as anybody who does not use the stores.
+      await changed(vehicle.id, { userId: null }).expect(200)
+      await changed(vehicle.id, { userId: 'u-tech' }).expect(400)
+    } finally {
+      await admin.query(
+        'update memberships set blocked_at = null where tenant_id = $1 and user_id = $2',
+        [small, 'u-tech'],
+      )
+    }
+  })
+
+  it('gives a vehicle to nobody whose access has ended', async () => {
+    const vehicle = await made('/stores', {
+      name: `Transporter ${newId<'store'>().slice(-6)}`,
+      vehicle: true,
+      plate: 'HD-HT 215',
+    })
+
+    await admin.query(
+      "update memberships set last_day = current_date - 1 where tenant_id = $1 and user_id = 'u-duties'",
+      [small],
+    )
+
+    try {
+      await changed(vehicle.id, { userId: 'u-duties' }).expect(400)
+
+      const people = (
+        await http().get('/stores/people').set(testIdentityHeader, by('u-site')).expect(200)
+      ).body as { userId: string; name: string }[]
+
+      expect(people.map((person) => person.userId)).not.toContain('u-duties')
+      expect(people).toContainEqual({ userId: 'u-tech', name: 'Tobias Wendt' })
+      await http().get('/stores/people').set(testIdentityHeader, by('u-tech')).expect(403)
+    } finally {
+      await admin.query(
+        "update memberships set last_day = null where tenant_id = $1 and user_id = 'u-duties'",
+        [small],
+      )
+    }
+  })
+
+  it('takes stock from a store in one go, at most what lies there, for whoever keeps the stores', async () => {
+    const { store, article } = await storeWithArticle()
+    const vehicle = await made('/stores', {
+      name: `Transporter ${newId<'store'>().slice(-6)}`,
+      vehicle: true,
+      plate: 'HD-HT 216',
+    })
+
+    await book(store, { articleId: article, kind: 'receipt', quantityMilli: 3000 }).expect(201)
+
+    await transferred(
+      store,
+      { articleId: article, toStoreId: vehicle.id, quantityMilli: 2000 },
+      by('u-tech'),
+    ).expect(403)
+    await transferred(store, {
+      articleId: article,
+      toStoreId: vehicle.id,
+      quantityMilli: 4000,
+    }).expect(409)
+    await transferred(store, { articleId: article, toStoreId: store, quantityMilli: 1000 }).expect(
+      400,
+    )
+    await transferred(vehicle.id, {
+      articleId: article,
+      toStoreId: store,
+      quantityMilli: 1000,
+    }).expect(404)
+    await transferred(store, {
+      articleId: article,
+      toStoreId: vehicle.id,
+      quantityMilli: 0,
+    }).expect(400)
+
+    expect(
+      (
+        await transferred(store, {
+          articleId: article,
+          toStoreId: vehicle.id,
+          quantityMilli: 2000,
+        }).expect(201)
+      ).body,
+    ).toEqual({ fromLevelMilli: 1000, toLevelMilli: 2000 })
+    expect((await stockOf(store)).lines).toEqual([
+      expect.objectContaining({ articleId: article, levelMilli: 1000 }),
+    ])
+    expect((await stockOf(vehicle.id)).lines).toEqual([
+      expect.objectContaining({ articleId: article, levelMilli: 2000 }),
+    ])
+
+    const page = (
+      await http()
+        .get(`/stores/${vehicle.id}/articles/${article}`)
+        .set(testIdentityHeader, by('u-tech'))
+        .expect(200)
+    ).body as StoreArticlePage
+
+    expect(page.movements[0]).toMatchObject({
+      kind: 'transfer_in',
+      quantityMilli: 2000,
+      counterpartStore: { id: store },
+    })
+
+    // A count booked while the transfer waited for the line stands before it:
+    // the transfer takes from what was counted, not from what lay there before.
+    const client = await admin.connect()
+
+    try {
+      await client.query('begin')
+      // The routes of the stores take the tenant first, as this one does.
+      await client.query(
+        "select set_config('app.tenant_id', $1, true), public.file_naming_lock($1::uuid)",
+        [small],
+      )
+      await client.query(
+        'select id from store_articles where store_id = $1 and article_id = $2 for update',
+        [store, article],
+      )
+
+      const waiting = transferred(store, {
+        articleId: article,
+        toStoreId: vehicle.id,
+        quantityMilli: 500,
+      }).then((answer) => answer)
+
+      await new Promise((resolve) => setTimeout(resolve, 300))
+      await client.query(
+        `insert into stock_movements (tenant_id, store_id, article_id, kind, quantity_milli, reason,
+                                      booked_by, created_at)
+         values ($1, $2, $3, 'count', 10000, 'Inventur', 'u-site', clock_timestamp())`,
+        [small, store, article],
+      )
+      await client.query('commit')
+      expect((await waiting).status).toBe(201)
+    } finally {
+      client.release()
+    }
+
+    expect((await stockOf(store)).lines).toEqual([
+      expect.objectContaining({ articleId: article, levelMilli: 9500 }),
+    ])
+    await book(store, {
+      articleId: article,
+      kind: 'count',
+      quantityMilli: 1000,
+      reason: 'Inventur',
+    }).expect(201)
+    await transferred(vehicle.id, {
+      articleId: article,
+      toStoreId: store,
+      quantityMilli: 500,
+    }).expect(201)
+
+    // Back again, all of it: the vehicle keeps its line at nothing.
+    await transferred(vehicle.id, {
+      articleId: article,
+      toStoreId: store,
+      quantityMilli: 2000,
+    }).expect(201)
+    expect((await stockOf(store)).lines).toEqual([
+      expect.objectContaining({ articleId: article, levelMilli: 3500 }),
+    ])
   })
 })

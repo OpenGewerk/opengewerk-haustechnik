@@ -1143,4 +1143,7 @@ export const syncFieldNames: Readonly<Record<string, string>> = {
   showsFromMonth: 'Sichtbar ab, Monat',
   resting: 'Ruht',
   skipHolidays: 'Gesetzliche Feiertage auslassen',
+  // A store that is a vehicle, and its number plate (#653).
+  vehicle: 'Fahrzeug',
+  plate: 'Kennzeichen',
 }

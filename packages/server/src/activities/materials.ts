@@ -7,7 +7,7 @@ import type {
   WorkOrderMaterialLine,
 } from '@opengewerk/haustechnik-domain'
 import type { TenantTransaction } from '@opengewerk/platform-server'
-import { and, asc, eq, isNull } from 'drizzle-orm'
+import { and, asc, eq, isNull, sql } from 'drizzle-orm'
 
 import {
   articles,
@@ -16,6 +16,7 @@ import {
   stores,
   workOrderMaterials,
 } from '../database/schema/index.js'
+import { holdTheTenant } from '../database/hold-the-tenant.js'
 import { dayInGermany } from '../today.js'
 
 // Material taken for a work order (#326, sections 4.8 and 4.12 of the
@@ -42,6 +43,8 @@ export async function bookWithdrawal(
     throw new Error('The withdrawal to book is not there')
   }
 
+  // The locks of the tenant before the line, in the order of the office (#653).
+  await holdTheTenant(tx, tenantId)
   // The store shows the article from now on, as after a receipt.
   await tx
     .insert(storeArticles)
@@ -51,12 +54,26 @@ export async function bookWithdrawal(
       articleId: material.articleId,
     })
     .onConflictDoNothing()
+  // Held, and booked at the time of the clock after that, as every booking of
+  // the office (#653): a count confirmed meanwhile stands in its order.
+  await tx
+    .select({ id: storeArticles.id })
+    .from(storeArticles)
+    .where(
+      and(
+        eq(storeArticles.tenantId, material.tenantId),
+        eq(storeArticles.storeId, material.storeId),
+        eq(storeArticles.articleId, material.articleId),
+      ),
+    )
+    .for('update')
   await tx
     .insert(stockMovements)
     .values({
       tenantId: material.tenantId,
       storeId: material.storeId,
       articleId: material.articleId,
+      createdAt: sql`clock_timestamp()` as unknown as Date,
       kind: 'withdrawal',
       quantityMilli: material.quantityMilli,
       supplierId: null,

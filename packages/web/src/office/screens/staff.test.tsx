@@ -874,6 +874,7 @@ describe('the end of an access (#356)', () => {
         tasks: 3,
         duties: 5,
         delegations: 0,
+        vehicles: 1,
       },
     })
     await mount()
@@ -898,5 +899,8 @@ describe('the end of an access (#356)', () => {
     expect(within(hanging).queryByText(membershipEndWords.delegations(0))).toBeNull()
     expect(within(hanging).getByText(membershipEndWords.dutiesThen(5))).toBeTruthy()
     expect(within(hanging).getByText(membershipEndWords.roundPlansThen(1))).toBeTruthy()
+    // A vehicle given to the person stands without one afterwards (#653).
+    expect(within(hanging).getByText(membershipEndWords.vehicles(1))).toBeTruthy()
+    expect(within(hanging).getByText(membershipEndWords.vehiclesThen(1))).toBeTruthy()
   })
 })

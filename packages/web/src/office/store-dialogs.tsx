@@ -14,7 +14,10 @@ import {
   type StockUnit,
   stockUnitLabel,
   stockUnits,
+  storeLine,
   storeProblems,
+  vehicleLimits,
+  vehicleProblems,
 } from '@opengewerk/haustechnik-domain'
 import {
   Button,
@@ -29,7 +32,7 @@ import { amount, centsAsInput, parseEuros, parseQuantity } from '@opengewerk/pla
 import { NoteBox } from '@opengewerk/platform-web/office'
 import { type EditResult, refusalFor, useSync } from '@opengewerk/platform-web/sync'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { ArrowRight, Check, Download, Printer, Trash2 } from 'lucide-react'
+import { ArrowLeftRight, ArrowRight, Check, Download, Printer, Trash2 } from 'lucide-react'
 import { type ReactNode, useEffect, useMemo, useState } from 'react'
 
 import { printShelfLabels } from '../app/labels.js'
@@ -38,9 +41,11 @@ import { askAt, makeAt } from '../sync/made-at.js'
 import { labelFormats, printLabelWords } from './labels.js'
 import {
   articleListQuery,
+  type ListedStore,
   stockQuery,
   storeKey,
   storeListQuery,
+  storePeopleQuery,
   supplierListQuery,
 } from './store-addresses.js'
 import { changedFields } from '../app/changed-fields.js'
@@ -79,8 +84,28 @@ export const storeDialogWords = {
   eanHint: 'Ohne EAN bekommt das Lagerfach ein eigenes Etikett.',
   customerNumberHint: 'Ihre Nummer beim Lieferanten.',
   whereHint: 'Freier Text: wo das Lager steht.',
-  storeHasNoArea:
-    'Ein Lager gehört dem Betreiber, ohne Bereich. Fahrzeuge als Lager kommen mit Phase 3.',
+  storeHasNoArea: 'Ein Lager und ein Fahrzeug gehören dem Betreiber, ohne Bereich.',
+  fixedStore: {
+    label: 'Ortsfestes Lager',
+    about: 'Ein Lager in einem Gebäude, etwa auf dem Betriebshof.',
+  },
+  vehicleStore: {
+    label: 'Fahrzeug',
+    about: 'Ein Fahrzeug mit Kennzeichen, das Material mitführt.',
+  },
+  noPerson: 'Keine Person',
+  noPeople: 'Die Personen ließen sich nicht laden. Gespeichert wird das Fahrzeug auch ohne Person.',
+  noStock: 'Der Bestand ließ sich nicht laden.',
+  stockLoading: 'Der Bestand wird geladen …',
+  again: 'Noch einmal laden',
+  personHint:
+    'Nur, wenn das Fahrzeug einer Person gehört. Dann zeigt sein Bestand, was diese Person verbraucht; die Verfahrensbeschreibung nennt das.',
+  transferSub: 'Von einem Lager in ein anderes, etwa in ein Fahrzeug',
+  transferHere: (store: string, quantity: string) => `In ${store}: ${quantity}.`,
+  transferAtMost: (quantity: string) => `Umgebucht wird höchstens, was dort liegt: ${quantity}.`,
+  transferNothing: (store: string) => `In ${store} liegt nichts, das sich umbuchen ließe.`,
+  transferNote: (from: string, to: string) =>
+    `Zwei Buchungen in einem Zug: ein Abgang in ${from} und ein Zugang in ${to}. Umgebucht wird höchstens, was in ${from} liegt; geändert oder gelöscht wird keine der beiden Buchungen.`,
   shelfLabels:
     'Je Artikel ein Etikett für sein Fach in diesem Lager. Wo es noch keines gibt, wird eines angelegt; ein gültiges wird noch einmal gedruckt.',
   withoutEan: (count: number) => `Die ${String(count)} Artikel dieses Lagers ohne EAN`,
@@ -313,7 +338,7 @@ export function MoveDialog({
               required
               starred
               value={target?.id ?? ''}
-              options={others.map((store) => ({ value: store.id, label: store.name }))}
+              options={others.map((store) => ({ value: store.id, label: storeLine(store) }))}
               onChange={setChosen}
             />
             {target === undefined ? null : (
@@ -685,21 +710,49 @@ const bookingAction = {
 } as const
 
 /** A new store, `lager_neu()` of the boards: its name and, in words, where it is. */
+/**
+ * A store made or changed, `lager_neu()` and `fahrzeug_neu()` of the boards:
+ * a store in a building with where it stands, or a vehicle with its plate
+ * and, where one is chosen, the person it is given to (#653).
+ */
 export function StoreDialog({
+  store: listed,
   onClose,
   onMade,
 }: {
+  readonly store?: ListedStore
   readonly onClose: () => void
   readonly onMade: (id: string) => void
 }) {
+  // The store as the dialog opened, which a fresh list read meanwhile does not
+  // replace: what changed is told against what was shown here (#671).
+  const [store] = useState(listed)
   const client = useSync()
   const { working, trouble, ask } = useAsking(onClose)
-  const [name, setName] = useState('')
-  const [location, setLocation] = useState('')
+  const [vehicle, setVehicle] = useState(store?.vehicle ?? false)
+  const [name, setName] = useState(store?.name ?? '')
+  const [location, setLocation] = useState(store?.location ?? '')
+  const [plate, setPlate] = useState(store?.plate ?? '')
+  const [userId, setUserId] = useState(store?.userId ?? '')
+  const people = useQuery({ ...storePeopleQuery, enabled: vehicle })
   const [problems, setProblems] = useState<Readonly<Record<string, string>>>({})
+  const choices = [
+    { value: '', label: storeDialogWords.noPerson },
+    ...(people.data ?? []).map((person) => ({ value: person.userId, label: person.name })),
+    // A person who no longer works here stays shown until somebody else is chosen.
+    ...(store?.userId !== null &&
+    store?.userId !== undefined &&
+    !(people.data ?? []).some((person) => person.userId === store.userId)
+      ? [{ value: store.userId, label: store.person ?? store.userId }]
+      : []),
+  ]
 
   return (
-    <Dialog title="Lager anlegen" width={520} onClose={onClose}>
+    <Dialog
+      title={store === undefined ? 'Lager anlegen' : `${store.name} bearbeiten`}
+      width={520}
+      onClose={onClose}
+    >
       <form
         noValidate
         className="flex flex-col gap-3"
@@ -708,49 +761,367 @@ export function StoreDialog({
 
           const values = {
             name: name.trim(),
-            location: location.trim() === '' ? null : location.trim(),
+            location: vehicle || location.trim() === '' ? null : location.trim(),
+            vehicle,
+            plate: vehicle ? plate.trim() : null,
+            userId: vehicle && userId !== '' ? userId : null,
           }
-          const found = storeProblems(values)
+          const found = { ...storeProblems(values), ...vehicleProblems(values) }
 
           setProblems(found)
 
-          if (Object.keys(found).length === 0) {
-            void ask(async () => {
-              const result = await makeAt(client, '/stores', values)
+          if (Object.keys(found).length > 0) {
+            return
+          }
 
-              if (result.outcome !== 'refused') {
-                // The stock of the new store is what the screen shows next.
-                onMade(result.id)
-              }
+          // Only what changed here goes out (#671): a person or a plate
+          // somebody else gave the vehicle meanwhile stays as it is.
+          // A store that turns into another kind sends its plate and its
+          // person with it, so that no person given meanwhile stays at a
+          // store that is no vehicle.
+          const changes =
+            store === undefined
+              ? values
+              : store.vehicle !== vehicle
+                ? {
+                    ...changedFields(values, {
+                      name: store.name,
+                      location: store.location,
+                      vehicle: store.vehicle,
+                      plate: store.plate,
+                      userId: store.userId,
+                    }),
+                    vehicle: values.vehicle,
+                    plate: values.plate,
+                    userId: values.userId,
+                  }
+                : changedFields(values, {
+                    name: store.name,
+                    location: store.location,
+                    vehicle: store.vehicle,
+                    plate: store.plate,
+                    userId: store.userId,
+                  })
 
-              return result
-            })
+          if (store !== undefined && Object.keys(changes).length === 0) {
+            onClose()
+
+            return
+          }
+
+          void ask(async () => {
+            if (store !== undefined) {
+              return askAt(
+                client,
+                'PATCH',
+                `/stores/${encodeURIComponent(store.id)}`,
+                store.id,
+                changes,
+              )
+            }
+
+            const result = await makeAt(client, '/stores', values)
+
+            if (result.outcome !== 'refused') {
+              // The stock of the new store is what the screen shows next.
+              onMade(result.id)
+            }
+
+            return result
+          })
+        }}
+      >
+        <fieldset className="flex flex-col gap-1.5">
+          <legend className="sr-only">Art des Lagers</legend>
+          {[
+            { value: false, ...storeDialogWords.fixedStore },
+            { value: true, ...storeDialogWords.vehicleStore },
+          ].map((kind) => (
+            <label
+              key={kind.label}
+              className={`flex cursor-pointer items-start gap-2.5 rounded-[4px] border bg-surface px-3 py-2.5 ${
+                vehicle === kind.value ? 'border-ink' : 'border-control'
+              }`}
+            >
+              <input
+                type="radio"
+                name="store-kind"
+                checked={vehicle === kind.value}
+                onChange={() => {
+                  setVehicle(kind.value)
+                }}
+                className="mt-0.5"
+              />
+              <span className="text-[14px] font-medium">
+                {kind.label}
+                <span className="block text-[13px] font-normal text-ink-muted">{kind.about}</span>
+              </span>
+            </label>
+          ))}
+        </fieldset>
+        {vehicle ? (
+          <>
+            <div className="grid gap-3 sm:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
+              <Field
+                label="Name"
+                required
+                starred
+                value={name}
+                maxLength={stockLimits.storeName}
+                {...(problems['name'] === undefined ? {} : { problem: problems['name'] })}
+                onChange={(event) => {
+                  setName(event.target.value)
+                }}
+              />
+              <Field
+                label="Kennzeichen"
+                required
+                starred
+                value={plate}
+                maxLength={vehicleLimits.plate}
+                {...(problems['plate'] === undefined ? {} : { problem: problems['plate'] })}
+                onChange={(event) => {
+                  setPlate(event.target.value)
+                }}
+              />
+            </div>
+            <SelectField
+              label="Person"
+              value={userId}
+              options={choices}
+              hint={people.isError ? storeDialogWords.noPeople : storeDialogWords.personHint}
+              onChange={setUserId}
+            />
+            {people.isError ? (
+              <div>
+                <Button
+                  type="button"
+                  onClick={() => {
+                    void people.refetch()
+                  }}
+                >
+                  {storeDialogWords.again}
+                </Button>
+              </div>
+            ) : null}
+          </>
+        ) : (
+          <>
+            <Field
+              label="Name"
+              required
+              starred
+              value={name}
+              maxLength={stockLimits.storeName}
+              {...(problems['name'] === undefined ? {} : { problem: problems['name'] })}
+              onChange={(event) => {
+                setName(event.target.value)
+              }}
+            />
+            <Field
+              label="Wo"
+              value={location}
+              maxLength={stockLimits.location}
+              hint={storeDialogWords.whereHint}
+              onChange={(event) => {
+                setLocation(event.target.value)
+              }}
+            />
+          </>
+        )}
+        <p className="text-[12px] text-ink-muted">{storeDialogWords.storeHasNoArea}</p>
+        <Trouble>{trouble}</Trouble>
+        <Actions
+          working={working}
+          onClose={onClose}
+          label={store === undefined ? 'Anlegen' : 'Speichern'}
+        />
+      </form>
+    </Dialog>
+  )
+}
+
+/**
+ * Stock moved from one store into another (#653), `umbuchen()` of the
+ * boards: from a store into a vehicle and back, a booking out here and one
+ * in there in one go, at most what lies here.
+ */
+export function TransferDialog({
+  store,
+  onClose,
+}: {
+  readonly store: ListedStore
+  readonly onClose: () => void
+}) {
+  const client = useSync()
+  const stores = useQuery(storeListQuery)
+  const [fromId, setFromId] = useState<string>(store.id)
+  const from = (stores.data ?? []).find((each) => each.id === fromId) ?? store
+  const stock = useQuery(stockQuery(from.id, false))
+  // What lies here of an article still kept; one that is no longer kept is booked nowhere.
+  const lines = (stock.data?.lines ?? []).filter((line) => line.levelMilli > 0 && !line.removed)
+  const [articleId, setArticleId] = useState('')
+  // The first article only while none was chosen: one that went meanwhile is
+  // not replaced by another, the quantity typed for it would book that one.
+  const line = articleId === '' ? lines[0] : lines.find((each) => each.articleId === articleId)
+  const others = (stores.data ?? []).filter((each) => each.id !== from.id)
+  const [toId, setToId] = useState('')
+  const to = others.find((each) => each.id === toId) ?? others[0]
+  // The quantity stands for the article it was typed for: one that takes its
+  // place in the list, a store chosen anew or an article gone meanwhile, starts
+  // with none, so that no quantity typed for another is booked on it.
+  const [typed, setTyped] = useState({ articleId: '', quantity: '' })
+  const quantity = line !== undefined && typed.articleId === line.articleId ? typed.quantity : ''
+  const [problem, setProblem] = useState<string | null>(null)
+  const { working, trouble, ask } = useAsking(onClose)
+  const unit = line === undefined ? null : stockUnitLabel[line.unit]
+
+  return (
+    <Dialog title="Umbuchen" sub={storeDialogWords.transferSub} width={600} onClose={onClose}>
+      <form
+        noValidate
+        className="flex flex-col gap-3"
+        onSubmit={(event) => {
+          event.preventDefault()
+
+          if (line === undefined || to === undefined) {
+            return
+          }
+
+          const quantityMilli = parseQuantity(quantity)
+          const found =
+            quantityMilli === null
+              ? storeDialogWords.quantityProblem
+              : (Object.values(
+                  stockMovementProblems({
+                    kind: 'transfer_out',
+                    quantityMilli,
+                    storeId: from.id,
+                    counterpartStoreId: to.id,
+                  }),
+                )[0] ??
+                (quantityMilli > line.levelMilli
+                  ? storeDialogWords.transferAtMost(quantityOf(line.levelMilli, line.unit))
+                  : null))
+
+          setProblem(found)
+
+          if (found === null && quantityMilli !== null) {
+            void ask(() =>
+              askAt(client, 'POST', `/stores/${encodeURIComponent(from.id)}/transfers`, from.id, {
+                articleId: line.articleId,
+                toStoreId: to.id,
+                quantityMilli,
+              }),
+            )
           }
         }}
       >
-        <Field
-          label="Name"
-          required
-          starred
-          value={name}
-          maxLength={stockLimits.storeName}
-          {...(problems['name'] === undefined ? {} : { problem: problems['name'] })}
-          onChange={(event) => {
-            setName(event.target.value)
-          }}
-        />
-        <Field
-          label="Wo"
-          value={location}
-          maxLength={stockLimits.location}
-          hint={storeDialogWords.whereHint}
-          onChange={(event) => {
-            setLocation(event.target.value)
-          }}
-        />
-        <p className="text-[12px] text-ink-muted">{storeDialogWords.storeHasNoArea}</p>
+        {stores.data !== undefined && to === undefined ? (
+          <p className="text-[14px]">{storeDialogWords.noOtherStore}</p>
+        ) : (
+          <>
+            {stock.data === undefined ? (
+              stock.isError ? (
+                <div className="flex flex-wrap items-center gap-3">
+                  <p className="text-[14px]">{storeDialogWords.noStock}</p>
+                  <Button
+                    type="button"
+                    onClick={() => {
+                      void stock.refetch()
+                    }}
+                  >
+                    {storeDialogWords.again}
+                  </Button>
+                </div>
+              ) : (
+                <p className="text-[14px] text-ink-muted">{storeDialogWords.stockLoading}</p>
+              )
+            ) : lines.length === 0 ? (
+              <p className="text-[14px]">{storeDialogWords.transferNothing(storeLine(from))}</p>
+            ) : (
+              <SelectField
+                label="Artikel"
+                required
+                starred
+                value={line?.articleId ?? ''}
+                options={[
+                  ...(line === undefined
+                    ? [{ value: '', label: storeDialogWords.chooseArticle }]
+                    : []),
+                  ...lines.map((each) => ({
+                    value: each.articleId,
+                    label: `${each.number} ${each.designation}`,
+                  })),
+                ]}
+                onChange={setArticleId}
+              />
+            )}
+            <div className="grid gap-3 sm:grid-cols-2">
+              <SelectField
+                label="Von"
+                required
+                starred
+                value={from.id}
+                options={(stores.data ?? [store]).map((each) => ({
+                  value: each.id,
+                  label: storeLine(each),
+                }))}
+                onChange={(value) => {
+                  setFromId(value)
+                  setArticleId('')
+                  setTyped({ articleId: '', quantity: '' })
+                }}
+              />
+              <SelectField
+                label="Nach"
+                required
+                starred
+                value={to?.id ?? ''}
+                options={others.map((each) => ({ value: each.id, label: storeLine(each) }))}
+                onChange={setToId}
+              />
+            </div>
+            <Field
+              label="Menge"
+              required
+              starred
+              numeric
+              inputMode="decimal"
+              {...(unit === null ? {} : { unit })}
+              value={quantity}
+              {...(problem === null ? {} : { problem })}
+              {...(line === undefined
+                ? {}
+                : {
+                    hint: storeDialogWords.transferHere(
+                      from.name,
+                      quantityOf(line.levelMilli, line.unit),
+                    ),
+                  })}
+              onChange={(event) => {
+                setTyped({ articleId: line?.articleId ?? '', quantity: event.target.value })
+              }}
+            />
+            <NoteBox tone="neutral">
+              {storeDialogWords.transferNote(from.name, to?.name ?? '')}
+            </NoteBox>
+          </>
+        )}
         <Trouble>{trouble}</Trouble>
-        <Actions working={working} onClose={onClose} label="Anlegen" />
+        <DialogActions>
+          <Button type="button" disabled={working} onClick={onClose}>
+            Abbrechen
+          </Button>
+          <Button
+            type="submit"
+            tone="primary"
+            icon={ArrowLeftRight}
+            disabled={working || line === undefined || to === undefined}
+          >
+            {working ? 'Einen Moment' : 'Umbuchen'}
+          </Button>
+        </DialogActions>
       </form>
     </Dialog>
   )

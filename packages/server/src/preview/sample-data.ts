@@ -1107,6 +1107,14 @@ async function plantSampleStores(address: string): Promise<void> {
     location: 'Schulhaus, Raum U.03',
   })
 
+  // A vehicle as a store (#653), without a person as shipped, as the board
+  // "Lager, Fahrzeug" draws it.
+  const van = await send(address, '/stores', {
+    name: 'Transporter Haustechnik',
+    vehicle: true,
+    plate: 'HD-HT 214',
+  })
+
   const wholesaler = await send(address, '/suppliers', {
     name: 'Elektro-Großhandel Beispiel GmbH',
     customerNumber: '10458',
@@ -1148,7 +1156,8 @@ async function plantSampleStores(address: string): Promise<void> {
         ? {
             articleId: article.id,
             kind: 'receipt',
-            quantityMilli: Math.round(level * 1000),
+            // What goes on into the vehicle came in with the same delivery (#653).
+            quantityMilli: Math.round((level + (vanStock[number]?.level ?? 0)) * 1000),
             supplierId: wholesaler.id,
             reason: 'Lieferschein 4690-11',
           }
@@ -1175,7 +1184,39 @@ async function plantSampleStores(address: string): Promise<void> {
     if (bin !== undefined) {
       await send(address, `/stores/${main.id}/articles/${article.id}/bin`, { bin }, 'PUT')
     }
+
+    // What the vehicle carries for the day, moved there from the main store (#653).
+    const carried = vanStock[number]
+
+    if (carried !== undefined) {
+      await send(address, `/stores/${main.id}/transfers`, {
+        articleId: article.id,
+        toStoreId: van.id,
+        quantityMilli: carried.level * 1000,
+      })
+      await send(
+        address,
+        `/stores/${van.id}/articles/${article.id}/minimum`,
+        { minimumMilli: carried.minimum * 1000 },
+        'PUT',
+      )
+      await send(
+        address,
+        `/stores/${van.id}/articles/${article.id}/bin`,
+        { bin: carried.bin },
+        'PUT',
+      )
+    }
   }
+}
+
+/** What the vehicle of the preview carries, with its minimum and where it lies (#653). */
+const vanStock: Readonly<
+  Record<string, { readonly level: number; readonly minimum: number; readonly bin: string }>
+> = {
+  'A-1001': { level: 6, minimum: 4, bin: 'Kiste links' },
+  'A-1002': { level: 2, minimum: 2, bin: 'Kiste links' },
+  'A-1010': { level: 4, minimum: 2, bin: 'Sortimentskasten' },
 }
 
 /** Where the articles lie in the main store of the preview (#385). */

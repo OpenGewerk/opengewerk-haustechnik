@@ -21,6 +21,7 @@ import {
   membershipRemovals,
   membershipSettings,
   roundPlans,
+  stores,
   tasks,
 } from '../database/schema/index.js'
 import { heldDelegations, standingOf } from '../delegations/reading.js'
@@ -98,8 +99,8 @@ async function mayTakeIn(
  * planning, as do the plans of rounds they perform; their open tasks go to
  * whoever made them where that person still works here, else to the first
  * who leads the operator, each only to somebody who may take it in its area
- * (#473); and the duties they answer for themselves stand
- * without a person. A duty they answer for by a delegation follows the
+ * (#473); the duties they answer for themselves stand
+ * without a person, and so does a vehicle given to them (#653). A duty they answer for by a delegation follows the
  * delegation, which no longer counts for them (`applyDelegations`). What they
  * signed and what is done stays as it is. Every day once more, and the second
  * time there is nothing left.
@@ -141,6 +142,11 @@ export async function handBackEndedAccesses(tx: TenantTransaction, today: IsoDat
         isNull(duties.deletedAt),
       ),
     )
+
+  await tx
+    .update(stores)
+    .set({ userId: null, updatedAt: new Date() })
+    .where(inArray(stores.userId, ended))
 
   const openTasks = await tx
     .select({ id: tasks.id, createdBy: tasks.createdBy, areaId: tasks.areaId })
@@ -220,6 +226,11 @@ export async function assignedTo(
       held.delegation.delegateUserId === userId && delegationInForce(standingOf(held), today),
   ).length
 
+  const [vehicles] = await tx
+    .select({ all: count() })
+    .from(stores)
+    .where(and(eq(stores.userId, userId), isNull(stores.deletedAt)))
+
   return {
     activities: open?.all ?? 0,
     startedActivities: open?.started ?? 0,
@@ -227,6 +238,7 @@ export async function assignedTo(
     tasks: openTasks?.all ?? 0,
     duties: answered?.all ?? 0,
     delegations,
+    vehicles: vehicles?.all ?? 0,
   }
 }
 

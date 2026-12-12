@@ -49,7 +49,7 @@ import type {
   StoreLabel,
   StoreMovement,
   StockSupplier,
-  Store,
+  OperatorStore,
   StoreArticle,
   Task,
   WorkOrder,
@@ -243,7 +243,7 @@ export type ArticleMatches = Assert<
   Exact<Omit<typeof articles.$inferSelect, 'unit'>, Omit<Article, 'unit'>>
 >
 export type SupplierMatches = Assert<Exact<typeof suppliers.$inferSelect, StockSupplier>>
-export type StoreMatches = Assert<Exact<typeof stores.$inferSelect, Store>>
+export type StoreMatches = Assert<Exact<typeof stores.$inferSelect, OperatorStore>>
 export type StoreArticleMatches = Assert<Exact<typeof storeArticles.$inferSelect, StoreArticle>>
 export type StockMovementMatches = Assert<
   Exact<Omit<typeof stockMovements.$inferSelect, 'kind'>, Omit<StoreMovement, 'kind'>>

@@ -31,27 +31,33 @@ import {
   stockSupplierProblems,
   type StockUnit,
   stockUnitLabel,
-  type Store,
+  type StoreEntry,
   type StoreArticlePage,
   storeArticleProblems,
   type StoreId,
   storeProblems,
   type StoreStock,
+  vehicleProblems,
 } from '@opengewerk/haustechnik-domain'
 import {
+  accountsOf,
   CurrentIdentity,
   Database,
   isUuid,
+  stillWorks,
   tableAnswer,
   tableFormatOf,
   type TenantTransaction,
 } from '@opengewerk/platform-server'
-import { and, asc, eq, isNotNull, isNull, sql } from 'drizzle-orm'
+import { memberships, tenantRoles } from '@opengewerk/platform-server/schema'
+import { and, asc, eq, inArray, isNotNull, isNull, sql } from 'drizzle-orm'
 import { alias } from 'drizzle-orm/pg-core'
 
 import {
   activities,
   articles,
+  memberLimitAssetKinds,
+  memberLimitProperties,
   stockMovements,
   storeArticles,
   stores,
@@ -59,6 +65,7 @@ import {
   workOrderMaterials,
   workOrders,
 } from '../database/schema/index.js'
+import { holdTheTenant } from '../database/hold-the-tenant.js'
 import { dayInGermany } from '../today.js'
 import { RequiresPermission } from './authorization.js'
 import { type Asking, fieldsOf, refuse } from './places.js'
@@ -96,8 +103,85 @@ function supplierOf(row: SupplierRow): StockSupplier {
   return row
 }
 
-function storeOf(row: StoreRow): Store {
-  return row
+/** Stores with the names of their people, which only the office reads (#653). */
+async function storesOf(
+  database: Database,
+  rows: readonly StoreRow[],
+  asking: string,
+): Promise<StoreEntry[]> {
+  const people = rows.flatMap((row) => (row.userId === null ? [] : [row.userId]))
+  const accounts = people.length === 0 ? new Map() : await accountsOf(database, people, asking)
+
+  return rows.map((row) => ({
+    ...row,
+    person: row.userId === null ? null : (accounts.get(row.userId)?.name ?? 'Unbekanntes Konto'),
+  }))
+}
+
+/**
+ * Who a vehicle may be given to (#653): the people who work for the operator
+ * and use the stores, an access that still works, whose roles read the stores
+ * and that has no limits. Not whoever only reports faults, not an examiner
+ * from outside; the same for the list to choose from and for the change.
+ */
+async function vehiclePeople(tx: TenantTransaction, only?: string): Promise<string[]> {
+  const rows = await tx
+    .select({
+      userId: memberships.userId,
+      blockedAt: memberships.blockedAt,
+      lastDay: memberships.lastDay,
+    })
+    .from(memberships)
+    .where(
+      and(
+        only === undefined ? undefined : eq(memberships.userId, only),
+        sql`exists (
+          select 1 from ${tenantRoles}
+           where ${tenantRoles.tenantId} = ${memberships.tenantId}
+             and ${tenantRoles.key} = any(${memberships.roles})
+             and 'store.read' = any(${tenantRoles.rights}))`,
+        sql`not exists (select 1 from ${memberLimitProperties}
+                         where ${memberLimitProperties.tenantId} = ${memberships.tenantId}
+                           and ${memberLimitProperties.userId} = ${memberships.userId})`,
+        sql`not exists (select 1 from ${memberLimitAssetKinds}
+                         where ${memberLimitAssetKinds.tenantId} = ${memberships.tenantId}
+                           and ${memberLimitAssetKinds.userId} = ${memberships.userId})`,
+      ),
+    )
+
+  return rows.filter((member) => stillWorks(member)).map((member) => member.userId)
+}
+
+/** What a store is to be, a vehicle or not (#653), held against the domain and against who still works here. */
+async function vehicleOf(
+  tx: TenantTransaction,
+  wanted: Readonly<Record<string, unknown>>,
+  // The person the vehicle is given to already: keeping it gives nothing new,
+  // and holds up no change of the plate or the name.
+  kept: string | null = null,
+): Promise<{ vehicle: boolean; plate: string | null; userId: string | null }> {
+  const vehicle = wanted['vehicle'] === true
+  const shaped = {
+    vehicle,
+    plate: wanted['plate'] ?? null,
+    userId: wanted['userId'] ?? null,
+  }
+
+  if (wanted['vehicle'] !== undefined && typeof wanted['vehicle'] !== 'boolean') {
+    throw new BadRequestException('Ein Lager ist ein Fahrzeug oder nicht.')
+  }
+
+  refuse(vehicleProblems(shaped))
+
+  const userId = shaped.userId as string | null
+
+  if (userId !== null && userId !== kept && (await vehiclePeople(tx, userId)).length === 0) {
+    throw new BadRequestException(
+      'Ein Fahrzeug bekommt nur eine Person, die für den Betreiber arbeitet und das Lager nutzt.',
+    )
+  }
+
+  return { vehicle, plate: shaped.plate as string | null, userId }
 }
 
 /** A live article of the tenant, or the refusal. */
@@ -131,13 +215,22 @@ async function heldSupplier(tx: TenantTransaction, id: string): Promise<Supplier
   return row
 }
 
-async function heldStore(tx: TenantTransaction, id: string): Promise<StoreRow> {
-  const [row] = isUuid(id)
-    ? await tx
-        .select()
-        .from(stores)
-        .where(and(eq(stores.id, id as StoreId), isNull(stores.deletedAt)))
-    : []
+/**
+ * A live store of the tenant, or the refusal. A booking holds it shared and
+ * its removal holds it alone (#653), so that nothing is booked into a store
+ * while it is removed, and a store is not removed while something is booked.
+ */
+async function heldStore(
+  tx: TenantTransaction,
+  id: string,
+  hold?: 'share' | 'update',
+): Promise<StoreRow> {
+  const query = () =>
+    tx
+      .select()
+      .from(stores)
+      .where(and(eq(stores.id, id as StoreId), isNull(stores.deletedAt)))
+  const [row] = !isUuid(id) ? [] : hold === undefined ? await query() : await query().for(hold)
 
   if (row === undefined) {
     throw new NotFoundException(missingStore)
@@ -537,6 +630,19 @@ async function keepLine(
     })
 }
 
+/** Holds the line of an article in a store until the transaction ends, so that its bookings follow one another. */
+async function holdLine(
+  tx: TenantTransaction,
+  storeId: StoreId,
+  articleId: StockArticleId,
+): Promise<void> {
+  await tx
+    .select({ id: storeArticles.id })
+    .from(storeArticles)
+    .where(and(eq(storeArticles.storeId, storeId), eq(storeArticles.articleId, articleId)))
+    .for('update')
+}
+
 /** The stores of the operator, their stock, and the bookings of the office. */
 @Controller('stores')
 export class StoresController {
@@ -545,62 +651,143 @@ export class StoresController {
   /** Every live store by its name, with how many of its articles are below their minimum. */
   @Get()
   @RequiresPermission('store.read')
-  list(@CurrentIdentity() identity: Asking): Promise<(Store & { readonly belowCount: number })[]> {
-    return this.database.forTenant(identity, async (tx) => {
-      const rows = await tx.select().from(stores).where(isNull(stores.deletedAt))
-      const listed = []
+  async list(
+    @CurrentIdentity() identity: Asking,
+  ): Promise<(StoreEntry & { readonly belowCount: number })[]> {
+    const { rows, below } = await this.database.forTenant(identity, async (tx) => {
+      const held = await tx.select().from(stores).where(isNull(stores.deletedAt))
+      const counts = new Map<string, number>()
 
-      for (const row of rows.sort((left, right) => byNameIn(left.name, right.name))) {
-        listed.push({ ...storeOf(row), belowCount: (await stockOf(tx, row)).belowCount })
+      for (const row of held) {
+        counts.set(row.id, (await stockOf(tx, row)).belowCount)
       }
 
-      return listed
+      return { rows: held.sort((left, right) => byNameIn(left.name, right.name)), below: counts }
     })
+
+    return (await storesOf(this.database, rows, identity.userId)).map((entry) => ({
+      ...entry,
+      belowCount: below.get(entry.id) ?? 0,
+    }))
+  }
+
+  /**
+   * Who a vehicle may be given to (#653): the people who still work here, by
+   * their names and nothing else. For whoever keeps the stores.
+   */
+  @Get('people')
+  @RequiresPermission('store.write')
+  async people(
+    @CurrentIdentity() identity: Asking,
+  ): Promise<{ readonly userId: string; readonly name: string }[]> {
+    const working = await this.database.forTenant(identity, (tx) => vehiclePeople(tx))
+    const accounts =
+      working.length === 0
+        ? new Map<string, { name: string }>()
+        : await accountsOf(this.database, working, identity.userId)
+
+    return working
+      .map((userId) => ({ userId, name: accounts.get(userId)?.name ?? 'Unbekanntes Konto' }))
+      .sort((left, right) => byNameIn(left.name, right.name))
   }
 
   @Post()
   @RequiresPermission('store.write')
-  create(@CurrentIdentity() identity: Asking, @Body() body: unknown): Promise<Store> {
-    const values = fieldsOf(body, ['name', 'location'], ['location'])
+  async create(@CurrentIdentity() identity: Asking, @Body() body: unknown): Promise<StoreEntry> {
+    const values = fieldsOf(
+      body,
+      ['name', 'location', 'vehicle', 'plate', 'userId'],
+      ['location', 'plate', 'userId'],
+    )
+    const store = { name: values.name ?? '', location: values.location }
 
-    values.name ??= ''
-    refuse(storeProblems(values))
+    refuse(storeProblems(store))
 
-    return this.database.forTenant(identity, async (tx) => {
-      const [row] = await tx
+    const row = await this.database.forTenant(identity, async (tx) => {
+      const [written] = await tx
         .insert(stores)
-        .values({ ...(values as typeof stores.$inferInsert), tenantId: identity.tenantId })
+        .values({
+          ...(store as typeof stores.$inferInsert),
+          ...(await vehicleOf(tx, values)),
+          tenantId: identity.tenantId,
+        })
         .returning()
 
-      if (row === undefined) {
+      if (written === undefined) {
         throw new Error('The store was not written')
       }
 
-      return storeOf(row)
+      return written
     })
+
+    return (await storesOf(this.database, [row], identity.userId))[0]!
   }
 
   @Patch(':id')
   @RequiresPermission('store.write')
-  change(
+  async change(
     @CurrentIdentity() identity: Asking,
     @Param('id') id: string,
     @Body() body: unknown,
-  ): Promise<Store> {
-    const values = fieldsOf(body, ['name', 'location'], ['location'])
+  ): Promise<StoreEntry> {
+    const values = fieldsOf(
+      body,
+      ['name', 'location', 'vehicle', 'plate', 'userId'],
+      ['location', 'plate', 'userId'],
+    )
+    const { vehicle, plate, userId } = values
+    const store = Object.fromEntries(
+      Object.entries({ name: values.name, location: values.location }).filter(
+        ([, value]) => value !== undefined,
+      ),
+    )
 
-    refuse(storeProblems(values))
+    refuse(storeProblems(store))
 
-    return this.database.forTenant(identity, async (tx) => {
-      const held = await heldStore(tx, id)
-      const [row] = await tx
+    const row = await this.database.forTenant(identity, async (tx) => {
+      await holdTheTenant(tx, identity.tenantId)
+
+      // Held until the change is written, so that a change asked at the same
+      // time reads this one and does not write back what it read before.
+      const found = await heldStore(tx, id)
+      const [held] = await tx
+        .select()
+        .from(stores)
+        .where(and(eq(stores.id, found.id), isNull(stores.deletedAt)))
+        .for('update')
+
+      if (held === undefined) {
+        throw new NotFoundException(missingStore)
+      }
+
+      // What the store is afterwards, as a whole: a vehicle keeps its plate
+      // and person where the change does not name them.
+      const kind =
+        vehicle === undefined && plate === undefined && userId === undefined
+          ? {}
+          : await vehicleOf(
+              tx,
+              {
+                vehicle: vehicle ?? held.vehicle,
+                plate: plate === undefined ? held.plate : plate,
+                userId: userId === undefined ? held.userId : userId,
+              },
+              held.userId,
+            )
+      const [written] = await tx
         .update(stores)
-        .set({ ...(values as Partial<typeof stores.$inferInsert>), updatedAt: new Date() })
+        .set({
+          ...(store as Partial<typeof stores.$inferInsert>),
+          ...kind,
+          updatedAt: new Date(),
+        })
         .where(eq(stores.id, held.id))
         .returning()
 
-      return storeOf(row ?? held)
+      return written ?? held
     })
+
+    return (await storesOf(this.database, [row], identity.userId))[0]!
   }
 
   /**
@@ -613,7 +800,9 @@ export class StoresController {
   @RequiresPermission('store.write')
   remove(@CurrentIdentity() identity: Asking, @Param('id') id: string): Promise<void> {
     return this.database.forTenant(identity, async (tx) => {
-      const held = await heldStore(tx, id)
+      await holdTheTenant(tx, identity.tenantId)
+
+      const held = await heldStore(tx, id, 'update')
       const carried = (await stockOf(tx, held)).lines.length
 
       if (carried > 0) {
@@ -622,7 +811,11 @@ export class StoresController {
         )
       }
 
-      await tx.update(stores).set({ deletedAt: new Date() }).where(eq(stores.id, held.id))
+      // A vehicle removed is given to nobody any more (#653).
+      await tx
+        .update(stores)
+        .set({ deletedAt: new Date(), userId: null })
+        .where(eq(stores.id, held.id))
     })
   }
 
@@ -646,25 +839,31 @@ export class StoresController {
     refuse(stockMovementProblems({ reason: values.reason ?? null }))
 
     return this.database.forTenant(identity, async (tx) => {
-      const store = await heldStore(tx, id)
+      await holdTheTenant(tx, identity.tenantId)
+
+      const store = await heldStore(tx, id, 'share')
       const article = await heldArticle(tx, articleId)
 
       if (values.toStoreId === store.id) {
         throw new BadRequestException('Umgezogen wird in ein anderes Lager.')
       }
 
-      const target = await heldStore(tx, String(values.toStoreId ?? ''))
-      const [line] = await tx
+      const target = await heldStore(tx, String(values.toStoreId ?? ''), 'share')
+      // The lines of both stores held in the order of their stores, as a
+      // transfer holds them (#653), so that the two wait for each other.
+      const lines = await tx
         .select()
         .from(storeArticles)
         .where(
           and(
-            eq(storeArticles.storeId, store.id),
+            inArray(storeArticles.storeId, [store.id, target.id]),
             eq(storeArticles.articleId, article.id),
             isNull(storeArticles.deletedAt),
           ),
         )
+        .orderBy(asc(storeArticles.storeId))
         .for('update')
+      const line = lines.find((each) => each.storeId === store.id)
 
       if (line === undefined) {
         throw new NotFoundException(notCarried)
@@ -681,12 +880,14 @@ export class StoresController {
       const reason = (values.reason ?? null) as string | null
 
       if (level > 0) {
+        // At the time of the clock after the line was held, as every booking of the office.
         const transfer = {
           tenantId: identity.tenantId,
           articleId: article.id,
           quantityMilli: level,
           reason,
           bookedBy: identity.userId,
+          createdAt: sql`clock_timestamp()` as unknown as Date,
         }
 
         await tx.insert(stockMovements).values([
@@ -716,6 +917,96 @@ export class StoresController {
         })
 
       return { storeId: target.id, articleId: article.id }
+    })
+  }
+
+  /**
+   * Stock moved from this store into another (#653), from a store into a
+   * vehicle or back: a booking out here and one in there, each naming the
+   * other store, in one go. At most what lies here, which the line of the
+   * article holds still while it is read; the other store carries the
+   * article from then on. Neither booking is changed or removed afterwards.
+   */
+  @Post(':id/transfers')
+  @RequiresPermission('store.write')
+  transfer(
+    @CurrentIdentity() identity: Asking,
+    @Param('id') id: string,
+    @Body() body: unknown,
+  ): Promise<{ readonly fromLevelMilli: number; readonly toLevelMilli: number }> {
+    const values = fieldsOf(body, ['articleId', 'toStoreId', 'quantityMilli'])
+
+    refuse(
+      stockMovementProblems({
+        kind: 'transfer_out',
+        quantityMilli: values.quantityMilli,
+        storeId: id,
+        counterpartStoreId: values.toStoreId ?? '',
+      }),
+    )
+
+    return this.database.forTenant(identity, async (tx) => {
+      await holdTheTenant(tx, identity.tenantId)
+
+      const from = await heldStore(tx, id, 'share')
+      const article = await heldArticle(tx, String(values.articleId ?? ''))
+      const to = await heldStore(tx, String(values.toStoreId ?? ''), 'share')
+
+      if (to.id === from.id) {
+        throw new BadRequestException('Umgebucht wird in ein anderes Lager.')
+      }
+
+      // The lines of both stores are held, in the order of their stores, so
+      // that two transfers the other way round wait for each other instead
+      // of locking each other; the other store carries the article afterwards.
+      const held = await tx
+        .select({ id: storeArticles.id, storeId: storeArticles.storeId })
+        .from(storeArticles)
+        .where(
+          and(
+            inArray(storeArticles.storeId, [from.id, to.id]),
+            eq(storeArticles.articleId, article.id),
+            isNull(storeArticles.deletedAt),
+          ),
+        )
+        .orderBy(asc(storeArticles.storeId))
+        .for('update')
+
+      if (!held.some((each) => each.storeId === from.id)) {
+        throw new NotFoundException(notCarried)
+      }
+
+      await keepLine(tx, identity.tenantId, to.id, article.id)
+
+      const quantity = values.quantityMilli as number
+      const level = await levelOf(tx, from.id, article.id)
+
+      if (quantity > level) {
+        throw new ConflictException(
+          `Hier liegen ${quantityWords(Math.max(level, 0))} ${stockUnitLabel[article.unit as StockUnit]}. Umgebucht wird höchstens, was hier liegt.`,
+        )
+      }
+
+      // At the time of the clock, after the line was held: a count booked
+      // meanwhile, which waited for the line, stands before it, and one that
+      // comes after stands after it, not at the start of this transaction.
+      const transfer = {
+        tenantId: identity.tenantId,
+        articleId: article.id,
+        quantityMilli: quantity,
+        bookedBy: identity.userId,
+        createdAt: sql`clock_timestamp()`,
+      }
+
+      await tx.insert(stockMovements).values([
+        { ...transfer, storeId: from.id, kind: 'transfer_out', counterpartStoreId: to.id },
+        { ...transfer, storeId: to.id, kind: 'transfer_in', counterpartStoreId: from.id },
+      ])
+
+      return {
+        fromLevelMilli: await levelOf(tx, from.id, article.id),
+        toLevelMilli: await levelOf(tx, to.id, article.id),
+      }
     })
   }
 
@@ -885,7 +1176,9 @@ export class StoresController {
     refuse(storeArticleProblems({ minimumMilli }))
 
     return this.database.forTenant(identity, async (tx) => {
-      const store = await heldStore(tx, id)
+      await holdTheTenant(tx, identity.tenantId)
+
+      const store = await heldStore(tx, id, 'share')
       const article = await heldArticle(tx, articleId)
 
       await tx
@@ -924,7 +1217,9 @@ export class StoresController {
     refuse(storeArticleProblems({ bin }))
 
     return this.database.forTenant(identity, async (tx) => {
-      const store = await heldStore(tx, id)
+      await holdTheTenant(tx, identity.tenantId)
+
+      const store = await heldStore(tx, id, 'share')
       const article = await heldArticle(tx, articleId)
 
       await tx
@@ -967,7 +1262,9 @@ export class StoresController {
     refuse(stockMovementProblems({ quantityMilli: undefined, ...values }))
 
     return this.database.forTenant(identity, async (tx) => {
-      const store = await heldStore(tx, id)
+      await holdTheTenant(tx, identity.tenantId)
+
+      const store = await heldStore(tx, id, 'share')
       const article = await heldArticle(tx, String(values.articleId ?? ''))
       const supplier =
         values.supplierId === null || values.supplierId === undefined
@@ -975,10 +1272,14 @@ export class StoresController {
           : await heldSupplier(tx, String(values.supplierId))
 
       await keepLine(tx, identity.tenantId, store.id, article.id)
+      // The line held, as a transfer holds it (#653), and the booking at the
+      // time of the clock: the order of the bookings is the order they were made in.
+      await holdLine(tx, store.id, article.id)
       await tx.insert(stockMovements).values({
         tenantId: identity.tenantId,
         storeId: store.id,
         articleId: article.id,
+        createdAt: sql`clock_timestamp()` as unknown as Date,
         kind: values.kind as NewStockMovement['kind'],
         quantityMilli: values.quantityMilli as number,
         supplierId: supplier?.id ?? null,

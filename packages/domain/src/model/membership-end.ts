@@ -65,6 +65,8 @@ export interface AssignedToPerson {
   readonly tasks: number
   readonly duties: number
   readonly delegations: number
+  /** The vehicles given to the person (#653). */
+  readonly vehicles: number
 }
 
 /** The words of the end of an access. */
@@ -78,7 +80,8 @@ export const membershipEndWords = {
     'Gezählt ab dem Tag nach dem letzten Tag. Beides steht unter „Fristen“ und läuft von selbst.',
   saved: 'Gespeichert.',
   hangingOf: (name: string) => `Was noch an ${name} hängt`,
-  nothingHanging: 'Nichts: keine offenen Vorgänge, Pläne, Aufgaben, Pflichten oder Übertragungen.',
+  nothingHanging:
+    'Nichts: keine offenen Vorgänge, Pläne, Aufgaben, Pflichten, Übertragungen oder Fahrzeuge.',
   activities: (count: number, started: number) =>
     `${String(count)} ${count === 1 ? 'Vorgang' : 'Vorgänge'}, zugeteilt oder verantwortet${started > 0 ? `, ${String(started)} davon begonnen` : ''}`,
   activitiesThen: (count: number) =>
@@ -97,6 +100,10 @@ export const membershipEndWords = {
     `${String(count)} ${count === 1 ? 'Pflichtenübertragung' : 'Pflichtenübertragungen'} an sie oder ihn`,
   delegationsThen: (count: number) =>
     `${count === 1 ? 'zählt' : 'zählen'} danach nicht mehr; ihre Pflichten stehen ohne Verantwortlichen`,
+  vehicles: (count: number) =>
+    `${String(count)} ${count === 1 ? 'Fahrzeug, das' : 'Fahrzeuge, die'} ihr oder ihm gegeben ${count === 1 ? 'ist' : 'sind'}`,
+  vehiclesThen: (count: number) =>
+    `${count === 1 ? 'steht' : 'stehen'} am Tag nach dem letzten Tag ohne Person`,
   after:
     'Unterschriebenes bleibt, wie es ist. Nach der Frist unter „Nach dem Ende eines Zugangs“ gehen Geräte, Passkeys und E-Mail; der Name bleibt in den Nachweisen.',
 } as const

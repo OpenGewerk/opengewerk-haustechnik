@@ -3,6 +3,7 @@ import {
   type StockUnit,
   stockUnitLabel,
   workOrderMaterialProblems,
+  storeLine,
 } from '@opengewerk/haustechnik-domain'
 import { Button, Field, Panel, SelectField } from '@opengewerk/platform-web'
 import { amount, parseQuantity } from '@opengewerk/platform-web/format'
@@ -380,7 +381,12 @@ export function SiteMaterialScreen() {
           {...(bin === null ? {} : { hint: materialWords.bin(bin) })}
           options={stores.map((store) => ({
             value: String(store['id']),
-            label: text(store, 'name'),
+            // A vehicle with its plate (#653), as the office names it.
+            label: storeLine({
+              name: text(store, 'name'),
+              vehicle: store['vehicle'] === true,
+              plate: typeof store['plate'] === 'string' ? store['plate'] : null,
+            }),
           }))}
           onChange={setStoreId}
         />
