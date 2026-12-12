@@ -115,6 +115,9 @@ export const auditScreenWords: AuditScreenWords = {
       'mit den Pflichten, die er erfüllen soll, den Antworten auf sein Formular und bei einem Auftrag dessen Angaben und Beteiligten',
     defects: 'mit seinen Fotos',
     round_templates: 'mit ihren Fassungen',
+    // A locking system with its keys, a key with its rooms and copies (#655).
+    locking_systems: 'mit ihren Schlüsseln',
+    keys: 'mit den Räumen, die er schließt, und seinen Exemplaren',
   },
   // Over the log of a record an import made, the import (#174): no change says so.
   lead: ImportOriginLead,

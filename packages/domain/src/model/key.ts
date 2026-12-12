@@ -1,5 +1,7 @@
 import type { Id, TenantOwned } from '@opengewerk/platform-domain'
 
+import { labelBatchMost } from './label.js'
+
 /**
  * A row kept in the office and with a connection only, marked when removed
  * (decided for #655: on a device with #656).
@@ -49,8 +51,8 @@ export interface Key extends KeptInTheOffice {
   readonly locksEveryRoom: boolean
 }
 
-/** A room a key locks, one row each. */
-export interface KeyRoom extends KeptInTheOffice {
+/** A room a key locks, one row each; deleted when it no longer does. */
+export interface KeyRoom extends TenantOwned {
   readonly id: Id<'key-room'>
   readonly keyId: KeyId
   readonly roomId: Id<'room'>
@@ -83,9 +85,14 @@ export const keyLimits = {
   lockingSystemDescription: 200,
   keyNumber: 20,
   keyName: 120,
-  /** Copies made at once, and copies a key holds at most. */
+  /**
+   * Copies made at once, and copies a key holds at most: as many as one print
+   * of labels takes, so that every copy gets its label in one go.
+   */
   copiesAtOnce: 50,
-  copies: 999,
+  copies: labelBatchMost,
+  /** The highest number of a copy; numbers are not taken again. */
+  copyNumber: 999,
   lostReason: 500,
 } as const
 
@@ -211,8 +218,8 @@ export interface KeyCopyEntry {
   readonly name: string
   readonly lostAt: string | null
   readonly lostReason: string | null
-  /** Whether it has a valid label. */
-  readonly labelled: boolean
+  /** Its valid label, or null for a copy without one. */
+  readonly labelId: string | null
 }
 
 /** The page of a key: the key, its system, the rooms it locks and its copies by number. */

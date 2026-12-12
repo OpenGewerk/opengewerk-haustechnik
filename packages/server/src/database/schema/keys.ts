@@ -129,8 +129,9 @@ export const keys = pgTable(
 /**
  * A room a key locks. The room is one of the property of the key; it may
  * stand in another area, in a building with an area of its own, and the row
- * stands in the area of its key. Changing what a key locks marks the rows of
- * the rooms it no longer locks and adds the new ones.
+ * stands in the area of its key. A list and not a record: changing what a
+ * key locks deletes the rows of the rooms it no longer locks and adds the new
+ * ones, and a removed key or room takes its rows along; the log keeps them.
  */
 export const keyRooms = pgTable(
   'key_rooms',
@@ -142,7 +143,6 @@ export const keyRooms = pgTable(
     propertyId: reference<'property'>('property_id').notNull(),
     areaId: reference<'area'>('area_id').notNull(),
     ...timestamps,
-    deletedAt: deletedAt(),
   },
   (table) => [
     tenantIsolation(table.tenantId),
@@ -159,16 +159,15 @@ export const keyRooms = pgTable(
       foreignColumns: [keys.tenantId, keys.id, keys.propertyId],
       name: 'key_rooms_at_the_property_of_their_key',
     }).onUpdate('cascade'),
+    // Not along with a building that moves to another property: the key
+    // stays with its locking system, so the move is held up while the key
+    // locks the room (#655). A row goes when the room is no longer chosen.
     foreignKey({
       columns: [table.tenantId, table.roomId, table.propertyId],
       foreignColumns: [rooms.tenantId, rooms.id, rooms.propertyId],
-      // Not along with a building that moves to another property: the key
-      // stays with its locking system, so the move is held up (#655).
       name: 'key_rooms_at_a_room_of_their_property',
     }),
-    uniqueIndex('key_rooms_once')
-      .on(table.tenantId, table.keyId, table.roomId)
-      .where(sql`${table.deletedAt} is null`),
+    uniqueIndex('key_rooms_once').on(table.tenantId, table.keyId, table.roomId),
     index('key_rooms_room_idx').on(table.tenantId, table.roomId),
   ],
 )
@@ -213,7 +212,7 @@ export const keyCopies = pgTable(
     }).onUpdate('cascade'),
     check(
       'key_copies_number_shaped',
-      sql`${table.number} between 1 and ${sql.raw(String(keyLimits.copies))}`,
+      sql`${table.number} between 1 and ${sql.raw(String(keyLimits.copyNumber))}`,
     ),
     // Lost with a reason, or not lost at all.
     check(

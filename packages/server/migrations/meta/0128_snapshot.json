@@ -23287,12 +23287,6 @@
           "primaryKey": false,
           "notNull": true,
           "default": "now()"
-        },
-        "deleted_at": {
-          "name": "deleted_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
         }
       },
       "indexes": {
@@ -23319,7 +23313,6 @@
             }
           ],
           "isUnique": true,
-          "where": "\"key_rooms\".\"deleted_at\" is null",
           "concurrently": false,
           "method": "btree",
           "with": {}
@@ -23347,35 +23340,22 @@
         }
       },
       "foreignKeys": {
-        "key_rooms_tenant_id_tenants_id_fk": {
-          "name": "key_rooms_tenant_id_tenants_id_fk",
+        "key_rooms_at_a_room_of_their_property": {
+          "name": "key_rooms_at_a_room_of_their_property",
           "tableFrom": "key_rooms",
-          "tableTo": "tenants",
-          "columnsFrom": [
-            "tenant_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "restrict",
-          "onUpdate": "no action"
-        },
-        "key_rooms_follow_their_key": {
-          "name": "key_rooms_follow_their_key",
-          "tableFrom": "key_rooms",
-          "tableTo": "keys",
+          "tableTo": "rooms",
           "columnsFrom": [
             "tenant_id",
-            "key_id",
-            "area_id"
+            "room_id",
+            "property_id"
           ],
           "columnsTo": [
             "tenant_id",
             "id",
-            "area_id"
+            "property_id"
           ],
           "onDelete": "no action",
-          "onUpdate": "cascade"
+          "onUpdate": "no action"
         },
         "key_rooms_at_the_property_of_their_key": {
           "name": "key_rooms_at_the_property_of_their_key",
@@ -23394,21 +23374,34 @@
           "onDelete": "no action",
           "onUpdate": "cascade"
         },
-        "key_rooms_at_a_room_of_their_property": {
-          "name": "key_rooms_at_a_room_of_their_property",
+        "key_rooms_follow_their_key": {
+          "name": "key_rooms_follow_their_key",
           "tableFrom": "key_rooms",
-          "tableTo": "rooms",
+          "tableTo": "keys",
           "columnsFrom": [
             "tenant_id",
-            "room_id",
-            "property_id"
+            "key_id",
+            "area_id"
           ],
           "columnsTo": [
             "tenant_id",
             "id",
-            "property_id"
+            "area_id"
           ],
           "onDelete": "no action",
+          "onUpdate": "cascade"
+        },
+        "key_rooms_tenant_id_tenants_id_fk": {
+          "name": "key_rooms_tenant_id_tenants_id_fk",
+          "tableFrom": "key_rooms",
+          "tableTo": "tenants",
+          "columnsFrom": [
+            "tenant_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "restrict",
           "onUpdate": "no action"
         }
       },

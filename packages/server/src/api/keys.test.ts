@@ -118,7 +118,7 @@ interface KeyPageAnswer {
     readonly id: string
     readonly number: number
     readonly name: string
-    readonly labelled: boolean
+    readonly labelId: string | null
   }[]
 }
 
@@ -342,7 +342,10 @@ describe('a locking system (#655)', () => {
     for (const { property } of [one, two]) {
       for (const table of ['locking_systems', 'keys', 'key_rooms', 'key_copies']) {
         const { rows } = await admin.query<{ open: number }>(
-          `select count(*)::int as open from ${table} where property_id = $1 and deleted_at is null`,
+          // The rooms of a key are a list: they go, the others are marked.
+          table === 'key_rooms'
+            ? 'select count(*)::int as open from key_rooms where property_id = $1'
+            : `select count(*)::int as open from ${table} where property_id = $1 and deleted_at is null`,
           [property],
         )
 
@@ -391,7 +394,9 @@ describe('a locking system (#655)', () => {
     const text = answer.text
 
     expect(text).toContain('U.03 Elektroraum')
-    expect(text).toMatch(/T-03;Technikräume;3;;x/)
+    // Every room of the property is a column, also one no key names.
+    expect(text).toContain('E.14 Heizraum')
+    expect(text).toMatch(/T-03;Technikräume;3;;;x/)
   })
 })
 
@@ -484,7 +489,7 @@ describe('a key (#655)', () => {
       .expect(200)
 
     const { rows } = await admin.query<{ open: number }>(
-      'select count(*)::int as open from key_rooms where key_id = $1 and deleted_at is null',
+      'select count(*)::int as open from key_rooms where key_id = $1',
       [made.key],
     )
 
@@ -500,13 +505,27 @@ describe('a key (#655)', () => {
     expect((await keyPage(made.key)).rooms).toEqual([])
   })
 
-  it('holds a building with a room it locks at its property', async () => {
+  it('holds a building with a room it locks at its property, and no longer once it does not', async () => {
     const made = await systemWithKey(area.north)
     const { property } = await propertyIn(area.north)
+    const moved = () =>
+      http()
+        .put(`/buildings/${made.building}/property`)
+        .set(testIdentityHeader, by('u-lead'))
+        .send({ propertyId: property })
+    const refused = await moved().expect(400)
 
-    await expect(
-      admin.query('update buildings set property_id = $2 where id = $1', [made.building, property]),
-    ).rejects.toMatchObject({ constraint: 'key_rooms_at_a_room_of_their_property' })
+    expect((refused.body as { message: string }).message).toContain(
+      'ein Schlüssel mit einem Raum, den er schließt',
+    )
+
+    // The room no longer chosen: the marked row holds nothing.
+    await http()
+      .patch(`/keys/${made.key}`)
+      .set(testIdentityHeader, by('u-site'))
+      .send({ roomIds: [] })
+      .expect(200)
+    await moved().expect(200)
   })
 })
 
@@ -588,37 +607,63 @@ describe('the labels of the copies (#655)', () => {
       .expect(200)
 
     expect(await labelsOf(made.key)).toEqual(once)
-    expect((await keyPage(made.key)).copies.map((copy) => copy.labelled)).toEqual([
+    expect((await keyPage(made.key)).copies.map((copy) => copy.labelId !== null)).toEqual([
       true,
       true,
       false,
     ])
   })
 
-  it('make a new label after one is blocked', async () => {
+  it('make a new label after one is blocked, and a block of the old one leaves the new one', async () => {
     const made = await systemWithKey(area.north, 1)
-    const { copies } = await keyPage(made.key)
+    const printed = () =>
+      http()
+        .post(`/keys/${made.key}/labels/print`)
+        .set(testIdentityHeader, by('u-site'))
+        .send({})
+        .expect(200)
+    const blocked = (labelId: string) =>
+      http()
+        .post(`/keys/${made.key}/labels/${labelId}/block`)
+        .set(testIdentityHeader, by('u-site'))
+        .expect(200)
 
-    await http()
-      .post(`/keys/${made.key}/labels/print`)
-      .set(testIdentityHeader, by('u-site'))
-      .send({})
-      .expect(200)
-    await http()
-      .post(`/keys/${made.key}/labels/${copies[0]?.id ?? ''}/block`)
-      .set(testIdentityHeader, by('u-site'))
-      .expect(200)
-    await http()
-      .post(`/keys/${made.key}/labels/print`)
-      .set(testIdentityHeader, by('u-site'))
-      .send({})
-      .expect(200)
+    await printed()
+
+    const first = (await keyPage(made.key)).copies[0]?.labelId ?? ''
+
+    await blocked(first)
+    await printed()
+    // Asked again for the label seen before: the new one stays valid.
+    await blocked(first)
 
     const labels = await labelsOf(made.key)
 
     expect(labels).toHaveLength(2)
     expect(labels[0]?.blocked_at).not.toBeNull()
     expect(labels[1]?.blocked_at).toBeNull()
+
+    // A label of another key is not reached from this one.
+    const other = await systemWithKey(area.north, 1)
+
+    await http()
+      .post(`/keys/${other.key}/labels/${(await keyPage(made.key)).copies[0]?.labelId ?? ''}/block`)
+      .set(testIdentityHeader, by('u-site'))
+      .expect(404)
+  })
+
+  it('keeps a lost copy, which cannot be removed', async () => {
+    const made = await systemWithKey(area.north, 1)
+    const copy = (await keyPage(made.key)).copies[0]?.id ?? ''
+
+    await admin.query(
+      "update key_copies set lost_at = now(), lost_reason = 'Verloren' where id = $1",
+      [copy],
+    )
+    await http()
+      .delete(`/keys/${made.key}/copies/${copy}`)
+      .set(testIdentityHeader, by('u-site'))
+      .expect(404)
   })
 
   it('print only the copies of the key that are named, and nothing for whoever does not keep the keys', async () => {

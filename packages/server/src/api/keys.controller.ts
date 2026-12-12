@@ -21,6 +21,7 @@ import {
   type KeyCopyEntry,
   keyCopiesProblem,
   keyCopyName,
+  keyLimits,
   type KeyEntry,
   type KeyId,
   type KeyPage,
@@ -319,7 +320,7 @@ async function roomsOfKeys(
     })
     .from(keyRooms)
     .leftJoin(rooms, and(eq(rooms.id, keyRooms.roomId), isNull(rooms.deletedAt)))
-    .where(and(inArray(keyRooms.keyId, [...keyIds]), isNull(keyRooms.deletedAt)))
+    .where(inArray(keyRooms.keyId, [...keyIds]))
 
   for (const row of rows) {
     const entry = held.get(row.keyId) ?? { rooms: [], hidden: 0 }
@@ -359,11 +360,18 @@ async function copiesOfKeys(
 }
 
 /** The keys of a locking system as its page lists them, by number. */
-async function keysOf(tx: TenantTransaction, systemId: LockingSystemId): Promise<KeyEntry[]> {
-  const found = await tx
+async function keysOf(
+  tx: TenantTransaction,
+  systemId: LockingSystemId,
+  held = false,
+): Promise<KeyEntry[]> {
+  const asked = tx
     .select()
     .from(keys)
     .where(and(eq(keys.lockingSystemId, systemId), isNull(keys.deletedAt)))
+  // Held, a change of a key and its rooms is either wholly before the read
+  // or wholly after it: the change holds the key until it is written.
+  const found = held ? await asked.for('share') : await asked
   const locks = await roomsOfKeys(
     tx,
     found.map((key) => key.id),
@@ -397,7 +405,7 @@ async function propertyName(tx: TenantTransaction, propertyId: PropertyId): Prom
 }
 
 /**
- * Writes the rooms a key locks: marks the rows of the rooms it no longer
+ * Writes the rooms a key locks: deletes the rows of the rooms it no longer
  * locks among those the person asking sees, adds the new ones, and leaves the
  * rows of rooms in an area they do not hold as they are. A key that locks
  * every room has no rows at all, the hidden ones included.
@@ -413,21 +421,18 @@ async function writeRooms(
     .select({ id: keyRooms.id, roomId: keyRooms.roomId, seen: rooms.id })
     .from(keyRooms)
     .leftJoin(rooms, and(eq(rooms.id, keyRooms.roomId), isNull(rooms.deletedAt)))
-    .where(and(eq(keyRooms.keyId, key.id), isNull(keyRooms.deletedAt)))
+    .where(eq(keyRooms.keyId, key.id))
   const gone = held.filter(
     (row) => locksEveryRoom || (row.seen !== null && !wanted.includes(row.roomId)),
   )
 
   if (gone.length > 0) {
-    await tx
-      .update(keyRooms)
-      .set({ deletedAt: new Date() })
-      .where(
-        inArray(
-          keyRooms.id,
-          gone.map((row) => row.id),
-        ),
-      )
+    await tx.delete(keyRooms).where(
+      inArray(
+        keyRooms.id,
+        gone.map((row) => row.id),
+      ),
+    )
   }
 
   const there = new Set(held.map((row) => row.roomId))
@@ -466,7 +471,9 @@ async function makeCopies(
 
   refuseProblem(keyCopiesProblem(wanted, live?.held ?? 0))
   refuseProblem(
-    after + wanted > 999 ? 'Die Nummern der Exemplare dieses Schlüssels sind aufgebraucht.' : null,
+    after + wanted > keyLimits.copyNumber
+      ? 'Die Nummern der Exemplare dieses Schlüssels sind aufgebraucht.'
+      : null,
   )
 
   await tx.insert(keyCopies).values(
@@ -600,16 +607,16 @@ export class LockingSystemsController {
 
     return this.database.forTenant(identity, async (tx) => {
       const system = await systemOf(tx, id)
-      const listed = await keysOf(tx, system.id)
-      const seen = new Map<string, string>()
-
-      for (const key of listed) {
-        for (const room of key.rooms) {
-          seen.set(room.id, room.name)
-        }
-      }
-
-      const columns = [...seen.entries()].sort((left, right) => byNameIn(left[1], right[1]))
+      const listed = await keysOf(tx, system.id, true)
+      // Every room of the property the person sees, as a column: a master
+      // key marks each of them, a room no key names stands empty.
+      const seen = await tx
+        .select({ id: rooms.id, number: rooms.number, name: rooms.name })
+        .from(rooms)
+        .where(and(eq(rooms.propertyId, system.propertyId), isNull(rooms.deletedAt)))
+      const columns = seen
+        .map((room) => [room.id, roomTitle(room)] as const)
+        .sort((left, right) => byNameIn(left[1], right[1]))
 
       return tableAnswer(
         {
@@ -762,7 +769,7 @@ export class KeysController {
         copies.length === 0
           ? []
           : await tx
-              .select({ copyId: keyCopyLabels.copyId })
+              .select({ copyId: keyCopyLabels.copyId, id: keyCopyLabels.id })
               .from(keyCopyLabels)
               .where(
                 and(
@@ -774,7 +781,7 @@ export class KeysController {
                   isNull(keyCopyLabels.deletedAt),
                 ),
               )
-      const withLabel = new Set(labelled.map((row) => row.copyId))
+      const labelOf = new Map(labelled.map((row) => [row.copyId, row.id]))
 
       return {
         key: key as Key,
@@ -790,7 +797,7 @@ export class KeysController {
             name: keyCopyName(key.number, copy.number),
             lostAt: copy.lostAt === null ? null : copy.lostAt.toISOString(),
             lostReason: copy.lostReason,
-            labelled: withLabel.has(copy.id),
+            labelId: labelOf.get(copy.id) ?? null,
           })),
       }
     })
@@ -909,12 +916,16 @@ export class KeysController {
             eq(keyCopies.id, copyId as KeyCopyEntry['id']),
             eq(keyCopies.keyId, key.id),
             isNull(keyCopies.deletedAt),
+            // A lost copy stays with its state (#656).
+            isNull(keyCopies.lostAt),
           ),
         )
         .returning({ id: keyCopies.id })
 
       if (removed.length === 0) {
-        throw new NotFoundException(missingCopy)
+        throw new NotFoundException(
+          'Dieses Exemplar gibt es nicht mehr, oder es ist verloren gemeldet und bleibt stehen.',
+        )
       }
 
       return { removed: copyId }

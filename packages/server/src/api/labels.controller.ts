@@ -1221,58 +1221,55 @@ export class KeyLabelsController extends LabelPrinting {
   }
 
   /**
-   * The valid label of a copy, blocked for good: it opens nothing any more and
-   * is not printed again; the next print makes a new one. A copy without a
-   * valid label answers that it has none.
+   * A label of a copy of the key, blocked for good: it opens nothing any more
+   * and is not printed again; the next print makes a new one. Named by the
+   * label, so that a request that saw an older one does not block the one
+   * printed since. One that is blocked already answers with nothing to do.
    */
-  @Post(':copyId/block')
+  @Post(':labelId/block')
   @HttpCode(200)
   @RequiresPermission('key.write')
   blockLabel(
     @CurrentIdentity() identity: Asking,
     @Param('keyId') keyId: string,
-    @Param('copyId') copyId: string,
+    @Param('labelId') labelId: string,
   ): Promise<{ readonly blocked: number }> {
     return this.database.forTenant(identity, async (tx) => {
       const key = await heldKey(tx, keyId)
 
-      if (!isUuid(copyId)) {
+      if (!isUuid(labelId)) {
         throw new NotFoundException(missingLabel)
       }
 
-      const [copy] = await tx
-        .select({ id: keyCopies.id })
-        .from(keyCopies)
+      // The label of a copy of this key, held with its copy.
+      const [label] = await tx
+        .select({ id: keyCopyLabels.id, blockedAt: keyCopyLabels.blockedAt })
+        .from(keyCopyLabels)
+        .innerJoin(keyCopies, eq(keyCopies.id, keyCopyLabels.copyId))
         .where(
           and(
-            eq(keyCopies.id, copyId as KeyCopyId),
+            eq(keyCopyLabels.id, labelId as typeof keyCopyLabels.$inferSelect.id),
             eq(keyCopies.keyId, key.id),
             isNull(keyCopies.deletedAt),
-          ),
-        )
-        .for('share')
-
-      if (copy === undefined) {
-        throw new NotFoundException('Dieses Exemplar gibt es nicht oder nicht mehr.')
-      }
-
-      const blocked = await tx
-        .update(keyCopyLabels)
-        .set({ blockedAt: new Date() })
-        .where(
-          and(
-            eq(keyCopyLabels.copyId, copy.id),
-            isNull(keyCopyLabels.blockedAt),
             isNull(keyCopyLabels.deletedAt),
           ),
         )
-        .returning({ id: keyCopyLabels.id })
+        .for('update', { of: keyCopyLabels })
 
-      if (blocked.length === 0) {
+      if (label === undefined) {
         throw new NotFoundException(missingLabel)
       }
 
-      return { blocked: blocked.length }
+      if (label.blockedAt !== null) {
+        return { blocked: 0 }
+      }
+
+      await tx
+        .update(keyCopyLabels)
+        .set({ blockedAt: new Date() })
+        .where(eq(keyCopyLabels.id, label.id))
+
+      return { blocked: 1 }
     })
   }
 

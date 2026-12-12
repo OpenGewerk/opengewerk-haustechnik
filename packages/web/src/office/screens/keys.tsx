@@ -50,7 +50,7 @@ import {
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { Link, useNavigate, useParams } from '@tanstack/react-router'
 import { Check, Download, Pencil, Plus, Printer, Trash2 } from 'lucide-react'
-import { type ReactNode, useEffect, useMemo, useState } from 'react'
+import { type ReactNode, useEffect, useMemo, useRef, useState } from 'react'
 
 import { fileTrouble } from '../../app/prints.js'
 import { printKeyLabels } from '../../app/labels.js'
@@ -313,22 +313,29 @@ function KeyDialog({
   const [chosen, setChosen] = useState<ReadonlySet<string>>(
     () => new Set(page?.rooms.map((room) => room.id) ?? []),
   )
+  // Whether the rooms were touched: a change of number or name alone leaves
+  // them as the server holds them.
+  const [touched, setTouched] = useState(page === undefined)
   const [problem, setProblem] = useState<string | null>(null)
   const { working, trouble, ask } = useAsking(onClose)
-  const offered = useMemo(
-    () =>
-      rooms
-        .filter((room) => text(room, 'propertyId') === propertyId)
-        .map((room) => ({
-          id: String(room['id']),
-          name: roomTitle({
-            number: maybeText(room, 'number'),
-            name: maybeText(room, 'name'),
-          }),
-        }))
-        .sort((left, right) => byNameIn(left.name, right.name)),
-    [rooms, propertyId],
-  )
+  // The rooms of the property on the device, and those the key locks as
+  // the server read them, which the device may not hold (yet).
+  const offered = useMemo(() => {
+    const byId = new Map<string, string>(page?.rooms.map((room) => [room.id, room.name]) ?? [])
+
+    for (const room of rooms) {
+      if (text(room, 'propertyId') === propertyId) {
+        byId.set(
+          String(room['id']),
+          roomTitle({ number: maybeText(room, 'number'), name: maybeText(room, 'name') }),
+        )
+      }
+    }
+
+    return [...byId.entries()]
+      .map(([id, name]) => ({ id, name }))
+      .sort((left, right) => byNameIn(left.name, right.name))
+  }, [rooms, propertyId, page])
 
   function send() {
     const wanted = Number(copies.trim())
@@ -340,6 +347,8 @@ function KeyDialog({
         ? []
         : offered.filter((room) => chosen.has(room.id)).map((room) => room.id),
     }
+    // Nothing of the rooms goes out that was not touched.
+    const { roomIds, ...rest } = values
     const found =
       keyProblem(values) ??
       (page === undefined ? keyCopiesProblem(/^\d+$/.test(copies.trim()) ? wanted : NaN, 0) : null)
@@ -356,7 +365,10 @@ function KeyDialog({
             ...values,
             copies: wanted,
           })
-        : askAt(client, 'PATCH', `/keys/${encodeURIComponent(page.key.id)}`, page.key.id, values),
+        : askAt(client, 'PATCH', `/keys/${encodeURIComponent(page.key.id)}`, page.key.id, {
+            ...rest,
+            ...(touched || everyRoom ? { roomIds } : {}),
+          }),
     )
   }
 
@@ -420,6 +432,7 @@ function KeyDialog({
               className="mt-[1px] size-[15px] shrink-0 accent-copper-solid max-lg:size-5"
               checked={everyRoom}
               onChange={(event) => {
+                setTouched(true)
                 setEveryRoom(event.target.checked)
               }}
             />
@@ -441,6 +454,7 @@ function KeyDialog({
                     onChange={(event) => {
                       const on = event.target.checked
 
+                      setTouched(true)
                       setChosen((held) => {
                         const next = new Set(held)
 
@@ -546,6 +560,9 @@ function KeyLabelsDialog({
   const [working, setWorking] = useState(false)
   const [trouble, setTrouble] = useState<string | null>(null)
   const [href, setHref] = useState<string | null>(null)
+  // Counts up with every change of the options: a print asked for before
+  // one does not offer its PDF for the options shown now.
+  const round = useRef(0)
   const begin = /^\d{1,3}$/.test(start.trim()) ? Number(start.trim()) : Number.NaN
   const problem =
     count === 0
@@ -566,7 +583,15 @@ function KeyLabelsDialog({
     setTrouble(null)
 
     try {
-      setHref(URL.createObjectURL(await printKeyLabels(page.key.id, format, begin)))
+      const mine = round.current
+      const made = URL.createObjectURL(await printKeyLabels(page.key.id, format, begin))
+
+      if (mine === round.current) {
+        setHref(made)
+      } else {
+        URL.revokeObjectURL(made)
+      }
+
       await queries.invalidateQueries({ queryKey: lockingSystemKey })
     } catch (error) {
       setTrouble(fileTrouble(error, 'Der Druck ist nicht gelungen.'))
@@ -594,6 +619,7 @@ function KeyLabelsDialog({
             options={labelFormats}
             value={format}
             onChange={(value) => {
+              round.current += 1
               setFormat(value as LabelFormat)
               setHref(null)
             }}
@@ -604,6 +630,7 @@ function KeyLabelsDialog({
               inputMode="numeric"
               value={start}
               onChange={(event) => {
+                round.current += 1
                 setStart(event.target.value)
                 setHref(null)
               }}
@@ -934,7 +961,7 @@ function CopyState({ copy }: { readonly copy: KeyCopyEntry }) {
 /** "verloren gemeldet am 12.05.2026: in der Turnhalle verloren", or whether it has a label. */
 function copyWords(copy: KeyCopyEntry): string {
   return copy.lostAt === null
-    ? copy.labelled
+    ? copy.labelId !== null
       ? keyWords.labelled
       : keyWords.unlabelled
     : `verloren gemeldet am ${date(copy.lostAt.slice(0, 10))}: ${copy.lostReason ?? ''}`
@@ -971,6 +998,43 @@ export function KeyScreen() {
 
   const data = page.data
   const { key } = data
+
+  /** What a copy offers whoever keeps the keys, in the table and on the telephone alike. */
+  function copyActions(copy: KeyCopyEntry): ReactNode {
+    if (!keeps || copy.lostAt !== null) {
+      return null
+    }
+
+    const labelId = copy.labelId
+
+    return (
+      <div className="flex justify-end gap-1.5">
+        {labelId === null ? null : (
+          <Button
+            size="small"
+            onClick={() => {
+              void asked(
+                'POST',
+                `/keys/${encodeURIComponent(key.id)}/labels/${encodeURIComponent(labelId)}/block`,
+                labelId,
+              )
+            }}
+          >
+            Etikett sperren
+          </Button>
+        )}
+        <Button
+          size="small"
+          tone="danger"
+          onClick={() => {
+            setDropping(copy)
+          }}
+        >
+          Entfernen
+        </Button>
+      </div>
+    )
+  }
   const crumbs = [list, { to: keyPlaces.system(data.system.id), label: data.system.name }]
 
   async function asked(method: 'DELETE' | 'POST', path: string, id: string, after?: () => void) {
@@ -1055,6 +1119,7 @@ export function KeyScreen() {
           title: copy.name,
           sub: copyWords(copy),
           right: <CopyState copy={copy} />,
+          ...(keeps && copy.lostAt === null ? { actions: copyActions(copy) } : {}),
         }))}
       >
         <thead>
@@ -1088,35 +1153,7 @@ export function KeyScreen() {
                 <Cell>
                   <span className="text-ink-muted">{copyWords(copy)}</span>
                 </Cell>
-                <Cell align="right">
-                  {keeps && copy.lostAt === null ? (
-                    <div className="flex justify-end gap-1.5">
-                      {copy.labelled ? (
-                        <Button
-                          size="small"
-                          onClick={() => {
-                            void asked(
-                              'POST',
-                              `/keys/${encodeURIComponent(key.id)}/labels/${encodeURIComponent(copy.id)}/block`,
-                              copy.id,
-                            )
-                          }}
-                        >
-                          Etikett sperren
-                        </Button>
-                      ) : null}
-                      <Button
-                        size="small"
-                        tone="danger"
-                        onClick={() => {
-                          setDropping(copy)
-                        }}
-                      >
-                        Entfernen
-                      </Button>
-                    </div>
-                  ) : null}
-                </Cell>
+                <Cell align="right">{copyActions(copy)}</Cell>
               </tr>
             ))
           )}

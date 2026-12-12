@@ -44,7 +44,6 @@ CREATE TABLE "key_rooms" (
 	"area_id" uuid NOT NULL,
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
 	"updated_at" timestamp with time zone DEFAULT now() NOT NULL,
-	"deleted_at" timestamp with time zone,
 	CONSTRAINT "key_rooms_tenant_id_key" UNIQUE("tenant_id","id")
 );
 --> statement-breakpoint
@@ -104,7 +103,7 @@ ALTER TABLE "locking_systems" ADD CONSTRAINT "locking_systems_tenant_id_tenants_
 ALTER TABLE "locking_systems" ADD CONSTRAINT "locking_systems_follow_their_property" FOREIGN KEY ("tenant_id","property_id","area_id") REFERENCES "public"."properties"("tenant_id","id","area_id") ON DELETE no action ON UPDATE cascade;--> statement-breakpoint
 CREATE UNIQUE INDEX "key_copy_labels_code_once" ON "key_copy_labels" USING btree ("code");--> statement-breakpoint
 CREATE UNIQUE INDEX "key_copy_labels_one_valid_per_copy" ON "key_copy_labels" USING btree ("tenant_id","copy_id") WHERE "key_copy_labels"."blocked_at" is null and "key_copy_labels"."deleted_at" is null;--> statement-breakpoint
-CREATE UNIQUE INDEX "key_rooms_once" ON "key_rooms" USING btree ("tenant_id","key_id","room_id") WHERE "key_rooms"."deleted_at" is null;--> statement-breakpoint
+CREATE UNIQUE INDEX "key_rooms_once" ON "key_rooms" USING btree ("tenant_id","key_id","room_id");--> statement-breakpoint
 CREATE INDEX "key_rooms_room_idx" ON "key_rooms" USING btree ("tenant_id","room_id");--> statement-breakpoint
 CREATE UNIQUE INDEX "keys_number_once" ON "keys" USING btree ("tenant_id","locking_system_id",lower(btrim("number"))) WHERE "keys"."deleted_at" is null;--> statement-breakpoint
 CREATE INDEX "locking_systems_property_idx" ON "locking_systems" USING btree ("tenant_id","property_id");--> statement-breakpoint
@@ -134,7 +133,7 @@ ALTER TABLE "key_copies" FORCE ROW LEVEL SECURITY;--> statement-breakpoint
 ALTER TABLE "key_copy_labels" FORCE ROW LEVEL SECURITY;--> statement-breakpoint
 GRANT SELECT, INSERT, UPDATE ON "locking_systems" TO "opengewerk_app";--> statement-breakpoint
 GRANT SELECT, INSERT, UPDATE ON "keys" TO "opengewerk_app";--> statement-breakpoint
-GRANT SELECT, INSERT, UPDATE ON "key_rooms" TO "opengewerk_app";--> statement-breakpoint
+GRANT SELECT, INSERT, UPDATE, DELETE ON "key_rooms" TO "opengewerk_app";--> statement-breakpoint
 GRANT SELECT, INSERT, UPDATE ON "key_copies" TO "opengewerk_app";--> statement-breakpoint
 GRANT SELECT, INSERT, UPDATE ON "key_copy_labels" TO "opengewerk_app";--> statement-breakpoint
 CREATE TRIGGER "audit_changes" AFTER INSERT OR UPDATE OR DELETE ON "locking_systems"
@@ -150,7 +149,9 @@ CREATE TRIGGER "audit_changes" AFTER INSERT OR UPDATE OR DELETE ON "key_copy_lab
 
 -- What hangs below a marked property, locking system, key, copy or room is
 -- marked with it, at the same moment and in every area, and the setting is
--- back as it was afterwards (#701).
+-- back as it was afterwards (#701). The rooms of a key are a list, not a
+-- record: a row goes when its key or its room does, kept in the log, so that
+-- only a room a key still locks holds its building at the property.
 CREATE FUNCTION "mark_keys_below"() RETURNS trigger
 	LANGUAGE plpgsql
 	SET search_path = pg_catalog, public, pg_temp
@@ -171,16 +172,14 @@ BEGIN
 		UPDATE public.keys SET deleted_at = new.deleted_at, updated_at = now()
 		 WHERE tenant_id = new.tenant_id AND locking_system_id = new.id AND deleted_at IS NULL;
 	ELSIF tg_table_name = 'keys' THEN
-		UPDATE public.key_rooms SET deleted_at = new.deleted_at, updated_at = now()
-		 WHERE tenant_id = new.tenant_id AND key_id = new.id AND deleted_at IS NULL;
+		DELETE FROM public.key_rooms WHERE tenant_id = new.tenant_id AND key_id = new.id;
 		UPDATE public.key_copies SET deleted_at = new.deleted_at, updated_at = now()
 		 WHERE tenant_id = new.tenant_id AND key_id = new.id AND deleted_at IS NULL;
 	ELSIF tg_table_name = 'key_copies' THEN
 		UPDATE public.key_copy_labels SET deleted_at = new.deleted_at, updated_at = now()
 		 WHERE tenant_id = new.tenant_id AND copy_id = new.id AND deleted_at IS NULL;
 	ELSIF tg_table_name = 'rooms' THEN
-		UPDATE public.key_rooms SET deleted_at = new.deleted_at, updated_at = now()
-		 WHERE tenant_id = new.tenant_id AND room_id = new.id AND deleted_at IS NULL;
+		DELETE FROM public.key_rooms WHERE tenant_id = new.tenant_id AND room_id = new.id;
 	END IF;
 
 	PERFORM set_config('app.all_areas', coalesce(areas, ''), true);
@@ -198,6 +197,7 @@ CREATE TRIGGER "keys_follow_deletion" AFTER UPDATE OF "deleted_at" ON "key_copie
 	FOR EACH ROW EXECUTE FUNCTION "mark_keys_below"();--> statement-breakpoint
 CREATE TRIGGER "keys_follow_deletion" AFTER UPDATE OF "deleted_at" ON "rooms"
 	FOR EACH ROW EXECUTE FUNCTION "mark_keys_below"();--> statement-breakpoint
+
 
 -- The rights to the locking systems (#655) for the shipped roles of the
 -- operators that are there: reading and keeping them from the Objektleitung on

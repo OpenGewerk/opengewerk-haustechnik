@@ -109,14 +109,14 @@ const answers = {
     rooms: [{ id: boilerRoom.id, name: 'E.14 Heizraum' }],
     hiddenRooms: 1,
     copies: [
-      { id: 'c-1', number: 1, name: 'T-03/1', lostAt: null, lostReason: null, labelled: true },
+      { id: 'c-1', number: 1, name: 'T-03/1', lostAt: null, lostReason: null, labelId: 'l-1' },
       {
         id: 'c-2',
         number: 2,
         name: 'T-03/2',
         lostAt: '2026-05-12T08:00:00.000Z',
         lostReason: 'In der Turnhalle verloren',
-        labelled: false,
+        labelId: null,
       },
     ],
   },
@@ -320,6 +320,42 @@ describe('a key with its copies (#655)', () => {
           },
         },
       ])
+    })
+  })
+
+  it('changes only the name and leaves the rooms as the server holds them', async () => {
+    const { written, done } = mounted('site_management', '/schluessel/k-t03')
+
+    await done
+    await untilTheRightsAreKnown()
+    await userEvent.click(await screen.findByRole('button', { name: 'Bearbeiten' }))
+
+    const dialog = within(await screen.findByRole('dialog', { name: 'T-03 ändern' }))
+
+    await userEvent.clear(dialog.getByLabelText(/^Bezeichnung/))
+    await userEvent.type(dialog.getByLabelText(/^Bezeichnung/), 'Technik')
+    await userEvent.click(dialog.getByRole('button', { name: 'Speichern' }))
+
+    await waitFor(() => {
+      expect(written).toEqual([
+        {
+          method: 'PATCH',
+          path: '/keys/k-t03',
+          body: { number: 'T-03', name: 'Technik', locksEveryRoom: false },
+        },
+      ])
+    })
+  })
+
+  it('blocks the label the page shows, by its own id', async () => {
+    const { written, done } = mounted('site_management', '/schluessel/k-t03')
+
+    await done
+    await untilTheRightsAreKnown()
+    await userEvent.click(await screen.findByRole('button', { name: 'Etikett sperren' }))
+
+    await waitFor(() => {
+      expect(written).toEqual([{ method: 'POST', path: '/keys/k-t03/labels/l-1/block' }])
     })
   })
 
