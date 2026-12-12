@@ -74,6 +74,8 @@ export function SiteKeyIssueScreen() {
   const [personName, setPersonName] = useState('')
   const [dueOn, setDueOn] = useState('')
   const [path, setPath] = useState<string | null>(null)
+  // The name the signature was given under: another name, and it counts no more.
+  const [signedFor, setSignedFor] = useState('')
   const [working, setWorking] = useState(false)
   const [trouble, setTrouble] = useState<string | null>(null)
   const firmChoices = useMemo(
@@ -97,23 +99,27 @@ export function SiteKeyIssueScreen() {
     return <NotOnDevice what="Dieses Exemplar" back={back} />
   }
 
-  const staffHere = people.data !== undefined
+  // The people of the operator come from the server: without a network, a
+  // copy goes to a firm, also when the list was read before the network went.
+  const staffHere = online && people.data !== undefined
   const name =
     kind === 'staff'
       ? (people.data?.find((person) => person.userId === userId)?.name ?? '')
       : personName
+  const signed = path !== null && signedFor === name ? path : null
   const values = {
     recipientKind: kind,
     recipientUserId: kind === 'staff' ? userId || null : null,
     contractorId: kind === 'contractor' ? contractorId || null : null,
     personName: name,
     dueOn: dueOn === '' ? null : dueOn,
-    path,
+    path: signed,
   }
-  const complete = Object.keys(keyIssueProblems(values, today())).length === 0
+  const complete =
+    (kind !== 'staff' || staffHere) && Object.keys(keyIssueProblems(values, today())).length === 0
 
   async function confirm() {
-    if (!complete || path === null) {
+    if (!complete || signed === null) {
       return
     }
 
@@ -128,7 +134,7 @@ export function SiteKeyIssueScreen() {
         contractorId: values.contractorId,
         personName: name,
         dueOn: values.dueOn,
-        path,
+        path: signed,
       })
 
       if (problem !== null) {
@@ -235,9 +241,12 @@ export function SiteKeyIssueScreen() {
               {/* A signature belongs to what it signs: another person, firm,
                   name or day to bring it back, and the pad is empty again. */}
               <SignaturePad
-                key={[kind, userId, contractorId, personName, dueOn].join('|')}
+                key={[kind, userId, contractorId, personName, dueOn, name].join('|')}
                 label={siteKeyWords.pad}
-                onChange={setPath}
+                onChange={(next) => {
+                  setPath(next)
+                  setSignedFor(name)
+                }}
               />
             </div>
             <SiteText muted>{siteKeyWords.cover}</SiteText>

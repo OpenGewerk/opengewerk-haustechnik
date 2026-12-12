@@ -133,6 +133,31 @@ describe('a copy of a key handed out on site (#656)', () => {
     })
   })
 
+  it('hands out to a person of the operator only with a network, also once the list was read', async () => {
+    const { server } = await mountSite(`/schluessel/${copy.id}/ausgeben`, {
+      server: withKeys(),
+      role: 'site_management',
+      answers: { '/key-issues/people': [{ userId: 'u-tobias', name: 'Tobias Wendt' }] },
+    })
+
+    fireEvent.click(await screen.findByRole('radio', { name: /Person des Betreibers/ }))
+    fireEvent.change(await screen.findByRole('combobox', { name: 'Person' }), {
+      target: { value: 'u-tobias' },
+    })
+    draw('Hier unterschreiben')
+
+    const confirm = screen.getByRole('button', { name: 'Ausgeben' }) as HTMLButtonElement
+
+    await waitFor(() => {
+      expect(confirm.disabled).toBe(false)
+    })
+    goOffline(server)
+    await waitFor(() => {
+      expect(confirm.disabled).toBe(true)
+    })
+    goOnline(server)
+  })
+
   it('offers nothing to whoever may not hand copies out', async () => {
     await mountSite(`/schluessel/${copy.id}/ausgeben`, { server: withKeys(), role: 'technician' })
 

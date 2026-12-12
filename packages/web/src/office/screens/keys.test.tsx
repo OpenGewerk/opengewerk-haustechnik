@@ -664,6 +664,14 @@ describe('handing a copy out and taking it back (#656)', () => {
     expect(await dialog.findByRole('alert')).toBeTruthy()
     expect(written).toEqual([])
 
+    // Signed, then another day: the signature was for the day it was given on.
+    draw('Hier unterschreiben')
+    await userEvent.clear(dialog.getByLabelText(/^Am/))
+    await userEvent.type(dialog.getByLabelText(/^Am/), '2026-12-01')
+    await userEvent.click(dialog.getByRole('button', { name: 'Eintragen' }))
+    expect(await dialog.findByRole('alert')).toBeTruthy()
+    expect(written).toEqual([])
+
     // Signed, to lost and back: the pad is empty, and so is what goes out.
     draw('Hier unterschreiben')
     await userEvent.click(dialog.getByRole('radio', { name: /^Verloren/ }))

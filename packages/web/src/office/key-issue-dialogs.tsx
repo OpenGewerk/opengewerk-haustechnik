@@ -157,6 +157,8 @@ export function IssueDialog({
   const [personName, setPersonName] = useState('')
   const [dueOn, setDueOn] = useState('')
   const [path, setPath] = useState<string | null>(null)
+  // The name the signature was given under: another name, and it counts no more.
+  const [signedFor, setSignedFor] = useState('')
   const [problem, setProblem] = useState<string | null>(null)
   const { working, trouble, ask } = useAsking(onClose)
   const firmChoices = useMemo(
@@ -179,7 +181,7 @@ export function IssueDialog({
       contractorId: kind === 'contractor' ? contractorId || null : null,
       personName: name.trim(),
       dueOn: dueOn === '' ? null : dueOn,
-      path,
+      path: path !== null && signedFor === name ? path : null,
       signedAt: new Date().toISOString(),
     }
     const [found] = Object.values(keyIssueProblems(values, today()))
@@ -292,9 +294,12 @@ export function IssueDialog({
           {/* A signature belongs to what it signs: another person, firm,
               name or day to bring it back, and the pad is empty again. */}
           <SignaturePad
-            key={[kind, userId, contractorId, personName, dueOn].join('|')}
+            key={[kind, userId, contractorId, personName, dueOn, name].join('|')}
             label={keyIssueWords.pad}
-            onChange={setPath}
+            onChange={(next) => {
+              setPath(next)
+              setSignedFor(name)
+            }}
           />
         </div>
         <p className="text-[12px] leading-[1.45] text-ink-muted">{keyIssueWords.frozen}</p>
@@ -419,13 +424,15 @@ export function ReturnDialog({
             value={endedOn}
             onChange={(event) => {
               setEndedOn(event.target.value)
+              // The signature was for the day it was given on.
+              setPath(null)
             }}
           />
         </div>
         {kind === 'returned' ? (
           <div className="flex flex-col gap-1.5">
             <span className="text-[13px] font-medium">Unterschrift, wer zurücknimmt</span>
-            <SignaturePad label={keyIssueWords.pad} onChange={setPath} />
+            <SignaturePad key={endedOn} label={keyIssueWords.pad} onChange={setPath} />
           </div>
         ) : (
           <TextArea

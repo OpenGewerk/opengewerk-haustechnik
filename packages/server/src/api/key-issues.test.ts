@@ -492,6 +492,19 @@ describe('taking a copy back (#656)', () => {
 
     expect(rows[0]).toEqual({ lost_reason: 'In der Turnhalle', blocked: true })
     await issued(made.key, copy).expect(409)
+
+    // The information to whoever recorded the loss names its day and the reason they wrote.
+    const access = (
+      await http()
+        .get('/settings/subject-access/people/u-site?format=json')
+        .set(testIdentityHeader, by('u-lead'))
+        .expect(200)
+    ).body as { parts: { key: string; rows: Record<string, unknown>[] }[] }
+    const lost = access.parts
+      .find((part) => part.key === 'keys')
+      ?.rows.find((row) => row['what'] === 'als verloren eingetragen')
+
+    expect(lost).toMatchObject({ day: today(), reason: 'In der Turnhalle' })
   })
 
   it('stands in the log of its key with its end, without the drawing or the receipt', async () => {

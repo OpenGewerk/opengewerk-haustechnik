@@ -348,7 +348,11 @@ export const subjectAccessParts = {
       column('copy', 'Exemplar'),
       place,
       column('what', 'Was'),
-      column('at', 'Am', 'moment'),
+      column('at', 'Erfasst', 'moment'),
+      // The day it came back or was lost, as entered, which may lie before it was recorded.
+      column('day', 'Tag der Rückgabe', 'day'),
+      // The reason of a loss the person wrote down themselves.
+      column('reason', 'Grund'),
     ],
     sources: ['key_issues.recipient_user_id', 'key_issues.issued_by', 'key_returns.recorded_by'],
     printed: true,
