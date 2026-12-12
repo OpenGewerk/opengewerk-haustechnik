@@ -1,10 +1,16 @@
-import { BadGatewayException, HttpException, HttpStatus } from '@nestjs/common'
+import {
+  BadGatewayException,
+  HttpException,
+  HttpStatus,
+  ServiceUnavailableException,
+} from '@nestjs/common'
 import type { EvidenceId, StatedAnswer } from '@opengewerk/haustechnik-domain'
 import {
   type Database,
   type FileStorage,
   noFileStorage,
   type PrintJob,
+  RendererBusyError,
   uploadAllowance,
   UploadLimits,
 } from '@opengewerk/platform-server'
@@ -56,6 +62,22 @@ describe('a print that fails (#475)', () => {
       'renderer:3000',
     )
     expect(complained).toHaveBeenCalledWith(expect.any(String), refusal)
+  })
+
+  it('says a busy renderer is busy, not missing (#704)', async () => {
+    const busy = new RendererBusyError('Der Renderer druckt gerade für andere.')
+    const printer = new Printer(
+      database,
+      noFileStorage,
+      () => Promise.reject(busy),
+      new UploadLimits(noFileStorage),
+    )
+    const failed: unknown = await printer
+      .fresh(job, { tenantId: 't-1' })
+      .catch((error: unknown) => error)
+
+    expect(failed).toBeInstanceOf(ServiceUnavailableException)
+    expect((failed as ServiceUnavailableException).message).toBe(busy.message)
   })
 })
 

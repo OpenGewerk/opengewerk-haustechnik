@@ -1,6 +1,6 @@
 import type { RoleKey } from '@opengewerk/haustechnik-domain'
 import { TestServer } from '@opengewerk/platform-web/testing'
-import { onlineManager } from '@tanstack/react-query'
+import { onlineManager, QueryClient } from '@tanstack/react-query'
 import { screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, describe, expect, it, vi } from 'vitest'
@@ -122,21 +122,48 @@ const answers = {
   },
 }
 
-function mounted(role: RoleKey, at = '/schluessel') {
+function mounted(
+  role: RoleKey,
+  at = '/schluessel',
+  read: Record<string, unknown> = answers,
+  rooms: readonly Record<string, unknown>[] = [boilerRoom, caretaker],
+  queries?: QueryClient,
+) {
   const server = new TestServer()
 
   server.put('properties', school)
+  server.put('buildings', {
+    id: 'b-house',
+    propertyId: school.id,
+    areaId: nord.id,
+    name: 'Schulhaus',
+  })
 
-  for (const room of [boilerRoom, caretaker]) {
+  for (const floor of [
+    { id: 'f-1', name: 'Erdgeschoss' },
+    { id: 'f-2', name: 'Obergeschoss' },
+  ]) {
+    server.put('floors', {
+      ...floor,
+      buildingId: 'b-house',
+      propertyId: school.id,
+      areaId: nord.id,
+    })
+  }
+
+  for (const room of rooms) {
     server.put('rooms', room)
   }
 
-  const written = signedInOffice(role, [nord], answers, (write: Written) => ({
+  const written = signedInOffice(role, [nord], read, (write: Written) => ({
     status: write.method === 'POST' ? 201 : 200,
     body: { id: 'made' },
   }))
 
-  return { written, done: mountOffice(at, server, ['properties', 'rooms']) }
+  return {
+    written,
+    done: mountOffice(at, server, ['properties', 'buildings', 'floors', 'rooms'], queries),
+  }
 }
 
 afterEach(() => {
@@ -342,6 +369,72 @@ describe('a key with its copies (#655)', () => {
           body: { name: 'Technik' },
         },
       ])
+    })
+  })
+
+  it('tells two rooms of one name in one building apart by their floor', async () => {
+    const upstairs = { ...boilerRoom, id: 'r-boiler-2', floorId: 'f-2' }
+    const { done } = mounted('site_management', '/schluessel/k-t03', answers, [
+      boilerRoom,
+      caretaker,
+      upstairs,
+    ])
+
+    await done
+    await untilTheRightsAreKnown()
+    await userEvent.click(await screen.findByRole('button', { name: 'Bearbeiten' }))
+
+    const dialog = within(await screen.findByRole('dialog', { name: 'T-03 ändern' }))
+
+    expect(
+      dialog.getByRole('checkbox', { name: 'E.14 Heizraum (Schulhaus, Erdgeschoss)' }),
+    ).toBeTruthy()
+    expect(
+      dialog.getByRole('checkbox', { name: 'E.14 Heizraum (Schulhaus, Obergeschoss)' }),
+    ).toBeTruthy()
+    expect(dialog.getByRole('checkbox', { name: 'E.10 Hausmeister' })).toBeTruthy()
+  })
+
+  it('sends no number it did not change, also when the page was read again meanwhile', async () => {
+    const queries = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    const { written, done } = mounted(
+      'site_management',
+      '/schluessel/k-t03',
+      answers,
+      [boilerRoom, caretaker],
+      queries,
+    )
+
+    await done
+    await untilTheRightsAreKnown()
+    await userEvent.click(await screen.findByRole('button', { name: 'Bearbeiten' }))
+    await screen.findByRole('dialog', { name: 'T-03 ändern' })
+
+    // Somebody else puts the number right while the dialog is open, and the
+    // page is read again.
+    const asked = globalThis.fetch
+    const renumbered = { ...answers['/keys/k-t03'], key: { ...technical, number: 'T-04' } }
+
+    vi.stubGlobal('fetch', (path: string, init?: RequestInit) =>
+      path === '/keys/k-t03' && (init?.method ?? 'GET') === 'GET'
+        ? Promise.resolve(
+            new Response(JSON.stringify(renumbered), {
+              status: 200,
+              headers: { 'content-type': 'application/json' },
+            }),
+          )
+        : asked(path, init),
+    )
+    await queries.invalidateQueries()
+
+    const dialog = within(await screen.findByRole('dialog', { name: 'T-04 ändern' }))
+
+    await userEvent.clear(dialog.getByLabelText(/^Bezeichnung/))
+    await userEvent.type(dialog.getByLabelText(/^Bezeichnung/), 'Technik')
+    await userEvent.click(dialog.getByRole('button', { name: 'Speichern' }))
+
+    await waitFor(() => {
+      expect(written).toEqual([{ method: 'PATCH', path: '/keys/k-t03', body: { name: 'Technik' } }])
     })
   })
 

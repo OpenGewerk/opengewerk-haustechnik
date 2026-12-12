@@ -101,6 +101,44 @@ export function keyCopyName(keyNumber: string, copyNumber: number): string {
   return `${keyNumber}/${String(copyNumber)}`
 }
 
+/**
+ * The rooms of a key as a person tells them apart: a name two rooms share
+ * says its building, and where that is not enough its floor as well. A name
+ * only one room has stays as it is.
+ */
+export function distinctRoomTitles(
+  rooms: readonly {
+    readonly id: string
+    readonly title: string
+    readonly building: string | null
+    readonly floor: string | null
+  }[],
+): ReadonlyMap<string, string> {
+  const shared = (titles: readonly string[]) =>
+    new Set(titles.filter((title, index) => titles.indexOf(title) !== index))
+  const twice = shared(rooms.map((room) => room.title))
+  const withBuilding = rooms.map((room) =>
+    twice.has(room.title) && room.building !== null
+      ? `${room.title} (${room.building})`
+      : room.title,
+  )
+  const stillTwice = shared(withBuilding)
+
+  return new Map(
+    rooms.map((room, index) => {
+      const title = withBuilding[index] ?? room.title
+
+      if (!stillTwice.has(title) || room.floor === null) {
+        return [room.id, title]
+      }
+
+      const where = [room.building, room.floor].filter((part) => part !== null).join(', ')
+
+      return [room.id, `${room.title} (${where})`]
+    }),
+  )
+}
+
 const said = (value: string) => value.trim().length > 0
 
 /** What is wrong with a locking system as entered, in a sentence, or null. */

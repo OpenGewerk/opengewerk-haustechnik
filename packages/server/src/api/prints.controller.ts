@@ -32,6 +32,7 @@ import {
   type PrintJob,
   RENDERER,
   type Renderer,
+  RendererBusyError,
   RendererUnavailableError,
   SIGNING,
   type SigningContext,
@@ -167,6 +168,11 @@ export class Printer {
     try {
       made = await this.render(asked, identity)
     } catch (error) {
+      // Busy is not missing: it says to try again in a moment.
+      if (error instanceof RendererBusyError) {
+        throw new ServiceUnavailableException(error.message)
+      }
+
       if (error instanceof RendererUnavailableError) {
         throw new ServiceUnavailableException(noRenderer)
       }
@@ -215,6 +221,11 @@ export class Printer {
     try {
       return await this.render(job, printedFor)
     } catch (error) {
+      // Busy is not missing: it says to try again in a moment.
+      if (error instanceof RendererBusyError) {
+        throw new ServiceUnavailableException(error.message)
+      }
+
       if (error instanceof RendererUnavailableError) {
         throw new ServiceUnavailableException(noRenderer)
       }

@@ -299,8 +299,10 @@ abstract class LabelPrinting {
   ): Promise<Uint8Array> {
     const origin = this.origin()
 
+    let bytes: Uint8Array
+
     try {
-      return await this.render(
+      bytes = await this.render(
         labelPrintJob({ labels: faces, origin, format, start, title }),
         printedFor,
       )
@@ -311,6 +313,14 @@ abstract class LabelPrinting {
 
       throw renderFailed(error)
     }
+
+    // An answer that is no PDF is a failed print: labels are written only
+    // after one that is.
+    if (Buffer.from(bytes.subarray(0, 5)).toString('latin1') !== '%PDF-') {
+      throw renderFailed(new Error('Der Renderer gab kein PDF zurück.'))
+    }
+
+    return bytes
   }
 
   /** Bytes of labels as the answer of a route. */
@@ -1159,6 +1169,13 @@ export class KeyLabelsController extends LabelPrinting {
 
     this.origin()
 
+    // One copy written in two ways is still one copy: the database reads a
+    // UUID in any case.
+    const picked =
+      chosen === undefined
+        ? undefined
+        : [...new Set((chosen as string[]).map((id) => id.toLowerCase()))]
+
     // A print that fails leaves no label behind, so that a number nothing was
     // printed with can still be put right; and no connection or lock is held
     // while the renderer works. The labels are read and their codes drawn,
@@ -1166,13 +1183,13 @@ export class KeyLabelsController extends LabelPrinting {
     // the key, if nothing changed meanwhile.
     return this.makingOnCopies(async (draw) => {
       const drawnFirst = await this.database.forTenant(identity, (tx) =>
-        this.keyLabels(tx, keyId, chosen, format, start, draw),
+        this.keyLabels(tx, keyId, picked, format, start, draw),
       )
       const title = `Etiketten ${drawnFirst.number} ${drawnFirst.name}`
       const bytes = await this.rendered(drawnFirst.faces, format, start, title, identity)
 
       await this.database.forTenant(identity, async (tx) => {
-        const now = await this.keyLabels(tx, keyId, chosen, format, start, draw, drawnFirst.fresh)
+        const now = await this.keyLabels(tx, keyId, picked, format, start, draw, drawnFirst.fresh)
 
         if (
           JSON.stringify(now.faces) !== JSON.stringify(drawnFirst.faces) ||
@@ -1208,7 +1225,7 @@ export class KeyLabelsController extends LabelPrinting {
   private async keyLabels(
     tx: TenantTransaction,
     keyId: string,
-    chosen: unknown,
+    chosen: readonly string[] | undefined,
     format: LabelFormat,
     start: number,
     draw: () => string,
@@ -1233,15 +1250,13 @@ export class KeyLabelsController extends LabelPrinting {
             eq(keyCopies.keyId, key.id),
             isNull(keyCopies.deletedAt),
             isNull(keyCopies.lostAt),
-            chosen === undefined
-              ? undefined
-              : inArray(keyCopies.id, chosen as readonly KeyCopyId[] as KeyCopyId[]),
+            chosen === undefined ? undefined : inArray(keyCopies.id, chosen as KeyCopyId[]),
           ),
         )
         .for('share')
     ).sort((left, right) => left.number - right.number)
 
-    if (chosen !== undefined && copies.length !== new Set(chosen as string[]).size) {
+    if (chosen !== undefined && copies.length !== chosen.length) {
       throw new UnprocessableEntityException(
         'Eines der Exemplare gibt es an diesem Schlüssel nicht, oder es ist verloren.',
       )

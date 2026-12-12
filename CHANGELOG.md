@@ -18,7 +18,7 @@ die Versionsnummern folgen der [Semantischen Versionierung](https://semver.org/l
 
 ### Sicherheit
 
-- Jeder Druck nennt dem Renderer den Mandanten, für den er entsteht. Bisher kam für die Warteschlange jeder Druck vom selben unbekannten Mandanten, und die Grenze von drei Wartenden je Mandant griff nie: Auf einer Instanz mit mehreren Mandanten konnte einer alle Plätze belegen und die Drucke der anderen mit 503 abweisen lassen.
+- Jeder Druck nennt dem Renderer den Mandanten, für den er entsteht. Bisher kam für die Warteschlange jeder Druck vom selben unbekannten Mandanten, und die Grenze von drei Wartenden je Mandant griff nie: Auf einer Instanz mit mehreren Mandanten konnte einer alle Plätze belegen und die Drucke der anderen mit 503 abweisen lassen. Ist der Renderer ausgelastet, sagt die Meldung das jetzt und bittet um einen zweiten Versuch, statt einen fehlenden Dienst zu nennen.
 
 ### Behoben
 

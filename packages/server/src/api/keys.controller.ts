@@ -17,6 +17,7 @@ import {
 import {
   byNameIn,
   byNumberIn,
+  distinctRoomTitles,
   type HandedOut,
   type Key,
   type KeyCopyEntry,
@@ -51,6 +52,8 @@ import {
 import { and, count, eq, inArray, isNull, max } from 'drizzle-orm'
 
 import {
+  buildings,
+  floors,
   keyCopies,
   keyCopyLabels,
   keyRooms,
@@ -616,12 +619,27 @@ export class LockingSystemsController {
       // Every room of the property the person sees, as a column: a master
       // key marks each of them, a room no key names stands empty.
       const seen = await tx
-        .select({ id: rooms.id, number: rooms.number, name: rooms.name })
+        .select({
+          id: rooms.id,
+          number: rooms.number,
+          name: rooms.name,
+          building: buildings.name,
+          floor: floors.name,
+        })
         .from(rooms)
+        .leftJoin(buildings, eq(buildings.id, rooms.buildingId))
+        .leftJoin(floors, eq(floors.id, rooms.floorId))
         .where(and(eq(rooms.propertyId, system.propertyId), isNull(rooms.deletedAt)))
-      const columns = seen
-        .map((room) => [room.id, roomTitle(room)] as const)
-        .sort((left, right) => byNameIn(left[1], right[1]))
+      // Two rooms of one name say their building, and their floor where needed.
+      const titles = distinctRoomTitles(
+        seen.map((room) => ({
+          id: room.id,
+          title: roomTitle(room),
+          building: room.building,
+          floor: room.floor,
+        })),
+      )
+      const columns = [...titles.entries()].sort((left, right) => byNameIn(left[1], right[1]))
 
       return tableAnswer(
         {
@@ -634,16 +652,18 @@ export class LockingSystemsController {
             ...columns.map(([, name]) => name),
             'Räume in anderen Bereichen',
           ],
-          rows: listed.map((key) => [
-            key.number,
-            key.name,
-            key.copies,
-            key.locksEveryRoom ? 'ja' : '',
-            ...columns.map(([roomId]) =>
-              key.locksEveryRoom || key.rooms.some((room) => room.id === roomId) ? 'x' : '',
-            ),
-            key.hiddenRooms,
-          ]),
+          rows: listed.map((key) => {
+            const locked = new Set<string>(key.rooms.map((room) => room.id))
+
+            return [
+              key.number,
+              key.name,
+              key.copies,
+              key.locksEveryRoom ? 'ja' : '',
+              ...columns.map(([roomId]) => (key.locksEveryRoom || locked.has(roomId) ? 'x' : '')),
+              key.hiddenRooms,
+            ]
+          }),
         },
         format,
         today,

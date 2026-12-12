@@ -58,6 +58,8 @@ let renderingFails = false
 let renderingWaits: Promise<void> | null = null
 /** Whom each print was made for, as the renderer was told. */
 let renderedFor: unknown[] = []
+/** What the renderer answers in place of a PDF, as one that went wrong. */
+let renderingAnswers: Uint8Array | null = null
 
 function http() {
   return request(app.getHttpServer())
@@ -248,7 +250,7 @@ beforeAll(async () => {
 
           printed.push(job)
 
-          return bytes
+          return renderingAnswers ?? bytes
         },
       }),
     ],
@@ -263,6 +265,7 @@ beforeEach(() => {
   renderingFails = false
   renderingWaits = null
   renderedFor = []
+  renderingAnswers = null
 })
 
 afterAll(async () => {
@@ -421,6 +424,45 @@ describe('a locking system (#655)', () => {
     // Every room of the property is a column, also one no key names.
     expect(text).toContain('E.14 Heizraum')
     expect(text).toMatch(/T-03;Technikräume;3;;;x/)
+  })
+
+  it('tells two rooms of one name apart by their building, and by their floor where needed', async () => {
+    const made = await systemWithKey(area.north)
+    const { rows } = await admin.query<{ id: string; area_id: string }>(
+      `select id, area_id from floors where building_id = $1`,
+      [made.building],
+    )
+    const floor = rows[0]
+    const upper = newId<'floor'>()
+
+    await admin.query(
+      `insert into floors (id, tenant_id, building_id, property_id, area_id, name, level)
+       values ($1, $2, $3, $4, $5, 'Obergeschoss', 1)`,
+      [upper, small, made.building, made.property, floor?.area_id],
+    )
+    await admin.query(
+      `insert into rooms (id, tenant_id, floor_id, building_id, property_id, area_id, number, name)
+       values ($1, $2, $3, $4, $5, $6, 'E.14', 'Heizraum'), ($7, $2, $8, $4, $5, $6, 'E.14', 'Heizraum')`,
+      [
+        newId<'room'>(),
+        small,
+        floor?.id,
+        made.building,
+        made.property,
+        floor?.area_id,
+        newId<'room'>(),
+        upper,
+      ],
+    )
+    const answer = await http()
+      .get(`/locking-systems/${made.system}/table?format=csv`)
+      .set(testIdentityHeader, by('u-site'))
+      .expect(200)
+    const header = answer.text.split('\n')[0] ?? ''
+
+    expect(header).toContain('E.14 Heizraum (Turnhalle)')
+    expect(header).toContain('E.14 Heizraum (Schulhaus, Untergeschoss)')
+    expect(header).toContain('E.14 Heizraum (Schulhaus, Obergeschoss)')
   })
 })
 
@@ -748,6 +790,36 @@ describe('the labels of the copies (#655)', () => {
       .set(testIdentityHeader, by('u-site'))
       .send({ number: 'T-09' })
       .expect(200)
+  })
+
+  it('write no label when the renderer answers with no PDF', async () => {
+    const made = await systemWithKey(area.north, 1)
+
+    renderingAnswers = new Uint8Array()
+    await http()
+      .post(`/keys/${made.key}/labels/print`)
+      .set(testIdentityHeader, by('u-site'))
+      .send({})
+      .expect(502)
+
+    expect(await labelsOf(made.key)).toEqual([])
+  })
+
+  it('take one copy written in two cases as one', async () => {
+    const made = await systemWithKey(area.north, 1)
+    const { rows } = await admin.query<{ id: string }>(
+      `select id from key_copies where key_id = $1`,
+      [made.key],
+    )
+    const copy = rows[0]?.id ?? ''
+
+    await http()
+      .post(`/keys/${made.key}/labels/print`)
+      .set(testIdentityHeader, by('u-site'))
+      .send({ copyIds: [copy, copy.toUpperCase()] })
+      .expect(200)
+
+    expect(await labelsOf(made.key)).toHaveLength(1)
   })
 
   it('hold no lock while the renderer works, and write nothing when the key changed meanwhile', async () => {

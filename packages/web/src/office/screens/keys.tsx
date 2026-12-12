@@ -1,5 +1,6 @@
 import {
   byNameIn,
+  distinctRoomTitles,
   type KeyCopyEntry,
   keyCopiesProblem,
   keyLimits,
@@ -309,6 +310,9 @@ function KeyDialog({
   const rooms = useRecords('rooms')
   const [number, setNumber] = useState(page?.key.number ?? '')
   const [name, setName] = useState(page?.key.name ?? '')
+  // The number and name as the dialog opened: what goes out is compared with
+  // these, not with a page read again meanwhile.
+  const [opened] = useState(() => ({ number: page?.key.number, name: page?.key.name }))
   const [copies, setCopies] = useState('1')
   const [everyRoom, setEveryRoom] = useState(page?.key.locksEveryRoom ?? false)
   const [chosen, setChosen] = useState<ReadonlySet<string>>(
@@ -322,37 +326,31 @@ function KeyDialog({
   // The rooms of the property on the device, and those the key locks as
   // the server read them, which the device may not hold (yet).
   const buildings = useRecords('buildings')
+  const floors = useRecords('floors')
   const offered = useMemo(() => {
-    const byId = new Map<string, { name: string; building: string | null }>(
-      page?.rooms.map((room) => [room.id, { name: room.name, building: null }]) ?? [],
+    const byId = new Map<string, { title: string; building: string | null; floor: string | null }>(
+      page?.rooms.map((room) => [room.id, { title: room.name, building: null, floor: null }]) ?? [],
     )
     const buildingName = new Map(buildings.map((each) => [String(each['id']), text(each, 'name')]))
+    const floorName = new Map(floors.map((each) => [String(each['id']), text(each, 'name')]))
 
     for (const room of rooms) {
       if (text(room, 'propertyId') === propertyId) {
         byId.set(String(room['id']), {
-          name: roomTitle({ number: maybeText(room, 'number'), name: maybeText(room, 'name') }),
+          title: roomTitle({ number: maybeText(room, 'number'), name: maybeText(room, 'name') }),
           building: buildingName.get(text(room, 'buildingId')) ?? null,
+          floor: floorName.get(text(room, 'floorId')) ?? null,
         })
       }
     }
 
-    const listed = [...byId.entries()].map(([id, room]) => ({ id, ...room }))
-    const twice = new Set(
-      listed.map((room) => room.name).filter((name, index, names) => names.indexOf(name) !== index),
-    )
+    // Two rooms of one name say their building, and their floor where needed.
+    const titles = distinctRoomTitles([...byId.entries()].map(([id, room]) => ({ id, ...room })))
 
-    // Two rooms of one name in two buildings say which building they are in.
-    return listed
-      .map((room) => ({
-        id: room.id,
-        name:
-          twice.has(room.name) && room.building !== null
-            ? `${room.name} (${room.building})`
-            : room.name,
-      }))
+    return [...titles.entries()]
+      .map(([id, title]) => ({ id, name: title }))
       .sort((left, right) => byNameIn(left.name, right.name))
-  }, [rooms, buildings, propertyId, page])
+  }, [rooms, buildings, floors, propertyId, page])
 
   function send() {
     const wanted = Number(copies.trim())
@@ -386,8 +384,8 @@ function KeyDialog({
             // Only what this dialog changed: a number put right, a name, and
             // the rooms where they were touched, so that what somebody else
             // changed meanwhile stays as it is.
-            ...(rest.number === page.key.number ? {} : { number: rest.number }),
-            ...(rest.name === page.key.name ? {} : { name: rest.name }),
+            ...(rest.number === opened.number ? {} : { number: rest.number }),
+            ...(rest.name === opened.name ? {} : { name: rest.name }),
             ...(touched ? { locksEveryRoom: rest.locksEveryRoom, roomIds } : {}),
           }),
     )
