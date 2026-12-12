@@ -32612,7 +32612,7 @@
       "checkConstraints": {
         "retention_removals_kind_known": {
           "name": "retention_removals_kind_known",
-          "value": "\"kind\" in ('activity', 'defect', 'task', 'reading_person', 'booking_person', 'access_reveal')"
+          "value": "\"kind\" in ('activity', 'defect', 'task', 'reading_person', 'booking_person', 'access_reveal', 'key_receipt')"
         },
         "retention_removals_count_shaped": {
           "name": "retention_removals_count_shaped",

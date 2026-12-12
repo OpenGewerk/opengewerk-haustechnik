@@ -156,6 +156,12 @@ export const defectEmptyings = pgTable(
 )
 
 /**
+ * What a removal counts: the kinds of the record retention and the receipts
+ * of keys (#656), which go when the Leitung confirms, not by a pass.
+ */
+const removalKinds = [...recordRetentionKinds, 'key_receipt'] as const
+
+/**
  * What the pass of the deadlines removed without a confirmation, one row per
  * pass and kind that removed anything: how many and when, and nothing of
  * what went. A device that holds every task learns from it that some are
@@ -175,7 +181,7 @@ export const retentionRemovals = pgTable(
     unique('retention_removals_tenant_id_key').on(table.tenantId, table.id),
     check(
       'retention_removals_kind_known',
-      sql.raw(`"kind" in (${recordRetentionKinds.map((kind) => `'${kind}'`).join(', ')})`),
+      sql.raw(`"kind" in (${removalKinds.map((kind) => `'${kind}'`).join(', ')})`),
     ),
     check('retention_removals_count_shaped', sql`${table.removedCount} > 0`),
   ],

@@ -8,6 +8,7 @@ import type {
   SignatureRole,
   WorkOrderMaterialId,
 } from '@opengewerk/haustechnik-domain'
+import { keyIssueSignedProblem } from '@opengewerk/haustechnik-domain'
 import type {
   FoundIdentity,
   SyncCheck,
@@ -221,6 +222,13 @@ export function visited(catalogue: Catalogue): SyncCheck<Sender> {
 export const keyIssued: SyncCheck<Sender> = async ({ tx, operation, values }) => {
   if (operation.entity !== 'key_issues' || operation.kind !== 'create') {
     return null
+  }
+
+  // Signed far ahead of the server, or long ago: a clock that is wrong, or a
+  // handing out that waited too long. A conflict about this one operation,
+  // not a refusal of the whole transmission, which would hold the outbox.
+  if (keyIssueSignedProblem(values['signedAt'], new Date()) !== null) {
+    return { kind: 'conflict', reason: 'record_is_fixed', fields: ['signedAt'] }
   }
 
   try {

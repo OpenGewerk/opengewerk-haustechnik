@@ -876,10 +876,13 @@ export class KeysController {
           receiptOf.set(issue.copyId, issue.id)
           openOf.set(issue.copyId, {
             id: issue.id,
+            // As the receipt says it, which names a person of the operator
+            // by their account.
             recipient:
-              issue.recipientKind === 'contractor'
+              issue.state?.recipient ??
+              (issue.recipientKind === 'contractor'
                 ? [issue.personName, firm].filter(Boolean).join(', ')
-                : issue.personName,
+                : issue.personName),
             since: issue.signedAt.toISOString(),
             dueOn: issue.dueOn,
             overdue: keyIssueOverdue(issue, false, today),
@@ -1032,6 +1035,14 @@ export class KeysController {
       if (!isUuid(copyId)) {
         throw new NotFoundException(missingCopy)
       }
+
+      // Held first, so that a handing out from a device that comes in
+      // meanwhile waits for this, and is then refused for a copy gone.
+      await tx
+        .select({ id: keyCopies.id })
+        .from(keyCopies)
+        .where(and(eq(keyCopies.id, copyId as KeyCopyEntry['id']), eq(keyCopies.keyId, key.id)))
+        .for('update')
 
       // A copy that was ever handed out keeps its receipt, and so its row (#656).
       const [issued] = await tx

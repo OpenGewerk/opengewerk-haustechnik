@@ -563,6 +563,21 @@ export const subjectAccessSearchParts = {
     sources: ['evidence.examiner'],
     printed: true,
   },
+  // Whoever took a copy of a key for a firm has no account here (#656).
+  keyReceipts: {
+    title: 'Schlüssel für eine Fremdfirma',
+    note: 'Welche Exemplare die Person für eine Fremdfirma entgegennahm, mit ihrer Unterschrift.',
+    columns: [
+      column('name', 'Name'),
+      column('firm', 'Fremdfirma'),
+      column('copy', 'Exemplar'),
+      place,
+      column('at', 'Unterschrieben', 'moment'),
+      column('drawing', 'Schriftzug', 'drawing'),
+    ],
+    sources: ['key_issues'],
+    printed: true,
+  },
 } as const satisfies Readonly<Record<string, SubjectAccessPartDefinition>>
 
 export type SubjectAccessPartKey =

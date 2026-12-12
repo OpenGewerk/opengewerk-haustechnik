@@ -10,9 +10,9 @@ import {
   type KeyRoomName,
   roomTitle,
 } from '@opengewerk/haustechnik-domain'
-import type { TenantTransaction } from '@opengewerk/platform-server'
+import { stillWorks, type TenantTransaction } from '@opengewerk/platform-server'
 import { memberships } from '@opengewerk/platform-server/schema'
-import { and, eq, isNull } from 'drizzle-orm'
+import { and, eq, isNull, sql } from 'drizzle-orm'
 
 import {
   contractors,
@@ -22,6 +22,8 @@ import {
   keyReturns,
   keys,
   lockingSystems,
+  memberLimitAssetKinds,
+  memberLimitProperties,
   properties,
   rooms,
 } from '../database/schema/index.js'
@@ -78,12 +80,7 @@ export async function refuseKeyIssue(tx: TenantTransaction, asked: KeyIssueAsked
   }
 
   if (asked.recipientKind === 'staff') {
-    const [member] = await tx
-      .select({ userId: memberships.userId })
-      .from(memberships)
-      .where(eq(memberships.userId, String(asked.recipientUserId)))
-
-    if (member === undefined) {
+    if ((await keyPeople(tx, String(asked.recipientUserId))).length === 0) {
       throw new KeyIssueRefusal('Diese Person hat keinen Zugang bei diesem Betreiber.', 'recipient')
     }
   }
@@ -103,6 +100,35 @@ export async function refuseKeyIssue(tx: TenantTransaction, asked: KeyIssueAsked
       throw new KeyIssueRefusal('Diese Fremdfirma gibt es nicht oder nicht mehr.', 'recipient')
     }
   }
+}
+
+/**
+ * The people of the operator a copy can go to: whoever still works here, not
+ * blocked and before their last day, and not with an access from outside,
+ * whose limits name properties or kinds of asset (an auditor). The list of
+ * the office and the check of every handing out read the same.
+ */
+export async function keyPeople(tx: TenantTransaction, only?: string): Promise<string[]> {
+  const rows = await tx
+    .select({
+      userId: memberships.userId,
+      blockedAt: memberships.blockedAt,
+      lastDay: memberships.lastDay,
+    })
+    .from(memberships)
+    .where(
+      and(
+        only === undefined ? undefined : eq(memberships.userId, only),
+        sql`not exists (select 1 from ${memberLimitProperties}
+                         where ${memberLimitProperties.tenantId} = ${memberships.tenantId}
+                           and ${memberLimitProperties.userId} = ${memberships.userId})`,
+        sql`not exists (select 1 from ${memberLimitAssetKinds}
+                         where ${memberLimitAssetKinds.tenantId} = ${memberships.tenantId}
+                           and ${memberLimitAssetKinds.userId} = ${memberships.userId})`,
+      ),
+    )
+
+  return rows.filter((member) => stillWorks(member)).map((member) => member.userId)
 }
 
 /** The handing out of a copy that has not ended, if there is one. */
@@ -149,7 +175,7 @@ async function locksOf(
 /**
  * Freezes the receipt of a handing out just written: the system, the key and
  * the copy, what it locks, to whom and by when, and who handed it out, by the
- * name of the account. Written once; the database refuses a second time.
+ * name of the account; a person of the operator it went to likewise. Written once; the database refuses a second time.
  */
 export async function freezeKeyIssue(
   tx: TenantTransaction,
@@ -185,10 +211,12 @@ export async function freezeKeyIssue(
     key: { number: found.key.number, name: found.key.name },
     copy: keyCopyName(found.key.number, found.copy),
     locks: await locksOf(tx, found.key),
+    // A person of the operator by the name of their account, not by what a
+    // form said: the receipt names who holds the access it was checked for.
     recipient:
       issue.recipientKind === 'contractor'
         ? [issue.personName, found.firm].filter(Boolean).join(', ')
-        : issue.personName,
+        : nameOf(issue.recipientUserId ?? ''),
     dueOn: issue.dueOn,
     issuedBy: nameOf(issue.issuedBy),
     signedAt: issue.signedAt.toISOString(),

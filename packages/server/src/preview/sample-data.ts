@@ -1805,7 +1805,7 @@ export async function plantSampleData(
 
         await send(address, `/key-issues/${back.id}/return`, {
           kind: 'returned',
-          endedOn: new Date().toISOString().slice(0, 10),
+          endedOn: dayInGermany(),
           path: 'M30,80L80,30L130,90L180,40',
         })
       }

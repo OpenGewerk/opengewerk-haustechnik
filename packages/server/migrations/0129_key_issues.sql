@@ -135,7 +135,7 @@ BEGIN
 		RETURN new;
 	END IF;
 
-	SELECT c.key_id, c.property_id, c.area_id, c.lost_at, c.deleted_at INTO copy
+	SELECT c.key_id, c.property_id, c.area_id, c.lost_at, c.deleted_at, c.created_at INTO copy
 	  FROM public.key_copies c
 	 WHERE c.tenant_id = new.tenant_id AND c.id = new.copy_id
 	   FOR UPDATE;
@@ -154,6 +154,15 @@ BEGIN
 	IF copy.lost_at IS NOT NULL THEN
 		RAISE EXCEPTION 'Ein verlorenes Exemplar wird nicht mehr ausgegeben.'
 			USING ERRCODE = 'HT023';
+	END IF;
+
+	-- Signed neither ahead of the server, which would hold the copy out until
+	-- then, nor long ago or before the copy was made, which would bring the
+	-- receipt early to its three years.
+	IF new.signed_at > now() + interval '10 minutes'
+	   OR new.signed_at < greatest(copy.created_at, now() - interval '30 days') THEN
+		RAISE EXCEPTION 'Der Zeitpunkt der Unterschrift liegt in der Zukunft, über dreißig Tage zurück oder vor dem Anlegen des Exemplars.'
+			USING ERRCODE = 'HT027';
 	END IF;
 
 	IF EXISTS (
@@ -187,13 +196,20 @@ CREATE FUNCTION "key_return_placed"() RETURNS trigger
 	SET search_path = pg_catalog, public, pg_temp
 AS $$
 BEGIN
-	IF current_user <> 'opengewerk_app' THEN
+	-- A row of another tenant is left to the line between the tenants.
+	IF current_user <> 'opengewerk_app'
+	   OR new.tenant_id IS DISTINCT FROM nullif(current_setting('app.tenant_id', true), '')::uuid THEN
 		RETURN new;
 	END IF;
 
 	SELECT i.copy_id, i.property_id, i.area_id INTO new.copy_id, new.property_id, new.area_id
 	  FROM public.key_issues i
 	 WHERE i.tenant_id = new.tenant_id AND i.id = new.issue_id AND i.deleted_at IS NULL;
+
+	IF NOT FOUND THEN
+		RAISE EXCEPTION 'Diese Ausgabe gibt es nicht oder nicht mehr.'
+			USING ERRCODE = 'HT026';
+	END IF;
 
 	new.recorded_by := nullif(current_setting('app.user_id', true), '');
 
@@ -221,6 +237,41 @@ END;
 $$;--> statement-breakpoint
 CREATE TRIGGER "key_copy_lost" AFTER INSERT ON "key_returns"
 	FOR EACH ROW EXECUTE FUNCTION "key_copy_lost"();--> statement-breakpoint
+
+-- A copy that is out stays (#656): marked removed, its handing out could no
+-- longer be taken back and would never reach the proposal to delete it. That
+-- holds for the route of the copy and for every removal above it, the key,
+-- its system and its property, which mark the copy through
+-- `mark_keys_below`, in every area. Whoever owns the tables is not held.
+CREATE FUNCTION "key_copy_kept_while_out"() RETURNS trigger
+	LANGUAGE plpgsql
+	SET search_path = pg_catalog, public, pg_temp
+AS $$
+BEGIN
+	IF current_user <> 'opengewerk_app' OR old.deleted_at IS NOT NULL OR new.deleted_at IS NULL THEN
+		RETURN new;
+	END IF;
+
+	IF EXISTS (
+		SELECT 1 FROM public.key_issues i
+		 WHERE i.tenant_id = new.tenant_id AND i.copy_id = new.id AND i.deleted_at IS NULL
+		   AND NOT EXISTS (SELECT 1 FROM public.key_returns r
+		                    WHERE r.tenant_id = i.tenant_id AND r.issue_id = i.id)
+	) THEN
+		RAISE EXCEPTION 'Hier hängt ein ausgegebenes Exemplar eines Schlüssels. Erst zurücknehmen oder als verloren eintragen, dann entfernen.'
+			USING ERRCODE = 'HT025';
+	END IF;
+
+	RETURN new;
+END;
+$$;--> statement-breakpoint
+CREATE TRIGGER "key_copy_kept_while_out" BEFORE UPDATE OF "deleted_at" ON "key_copies"
+	FOR EACH ROW EXECUTE FUNCTION "key_copy_kept_while_out"();--> statement-breakpoint
+
+-- Receipts deleted after their three years are counted like the other
+-- removals, so that a device that holds them lets them go as well.
+ALTER TABLE "retention_removals" DROP CONSTRAINT "retention_removals_kind_known";--> statement-breakpoint
+ALTER TABLE "retention_removals" ADD CONSTRAINT "retention_removals_kind_known" CHECK ("kind" in ('activity', 'defect', 'task', 'reading_person', 'booking_person', 'access_reveal', 'key_receipt'));--> statement-breakpoint
 
 -- A handing out and its end stay as they were written. What follows the
 -- place of the copy, its property and its area, moves with it, with the

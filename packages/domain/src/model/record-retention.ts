@@ -148,6 +148,8 @@ export const recordRetentionSentences = {
   activityNotEnded: 'Die Aufbewahrung dieses Vorgangs ist nicht abgelaufen.',
   defectNotEnded: 'Die Aufbewahrung dieses Mangels ist nicht abgelaufen.',
   keyReceiptNotEnded: 'Die Aufbewahrung dieser Schlüsselquittung ist nicht abgelaufen.',
+  keyReceiptGone:
+    'Eine dieser Schlüsselquittungen hat inzwischen jemand anderes gelöscht. Bitte die Liste neu laden.',
   nothingChosen: 'Nichts ausgewählt.',
   /** What a defect says after its content went. */
   emptiedDefect: 'Gelöscht nach Ablauf der Aufbewahrung.',

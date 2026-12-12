@@ -26,7 +26,6 @@ import {
   isUuid,
   pick,
 } from '@opengewerk/platform-server'
-import { memberships } from '@opengewerk/platform-server/schema'
 import { and, eq, isNull } from 'drizzle-orm'
 
 import { keyCopies, keyIssues, keyReturns } from '../database/schema/index.js'
@@ -35,6 +34,7 @@ import {
   freezeKeyIssue,
   keyIssueFormProblems,
   KeyIssueRefusal,
+  keyPeople,
   refuseKeyIssue,
 } from '../keys/issues.js'
 import { keyReceiptPrintJob } from '../prints/record-page.js'
@@ -117,7 +117,15 @@ export class KeyCopyIssuesController {
 
     refuseFirst(keyIssueFormProblems(said, dayInGermany(signedAt)))
 
-    const accounts = await accountsOf(this.database, [identity.userId], identity.userId)
+    // Who hands it out and, for a person of the operator, who gets it: both
+    // stand on the receipt by the name of their account.
+    const accounts = await accountsOf(
+      this.database,
+      said.recipientKind === 'staff' && typeof said.recipientUserId === 'string'
+        ? [identity.userId, said.recipientUserId]
+        : [identity.userId],
+      identity.userId,
+    )
 
     if (!isUuid(copyId)) {
       throw new NotFoundException('Dieses Exemplar gibt es nicht oder nicht mehr.')
@@ -205,19 +213,13 @@ export class KeyIssuesController {
   async people(
     @CurrentIdentity() identity: Asking,
   ): Promise<readonly { readonly userId: string; readonly name: string }[]> {
-    const members = await this.database.forTenant(identity, (tx) =>
-      tx.select({ userId: memberships.userId }).from(memberships),
-    )
-    const accounts = await accountsOf(
-      this.database,
-      members.map((member) => member.userId),
-      identity.userId,
-    )
+    const members = await this.database.forTenant(identity, (tx) => keyPeople(tx))
+    const accounts = await accountsOf(this.database, members, identity.userId)
 
     return members
-      .map((member) => ({
-        userId: member.userId,
-        name: accounts.get(member.userId)?.name ?? unknownAccount,
+      .map((userId) => ({
+        userId,
+        name: accounts.get(userId)?.name ?? unknownAccount,
       }))
       .sort((left, right) => byNameIn(left.name, right.name))
   }

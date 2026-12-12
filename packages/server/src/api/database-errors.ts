@@ -80,6 +80,14 @@ export const applicationConflicts: Readonly<Record<string, string>> = {
   // A handing out or its end changed or removed before its time (#656).
   HT024:
     'Eine Ausgabe und ihre Rückgabe bleiben, wie sie geschrieben wurden. Drei Jahre nach dem Ende des Jahres der Rückgabe schlägt die Anwendung vor, sie zu löschen.',
+  // A copy that is out marked removed, by itself or with what it hangs on (#656).
+  HT025:
+    'Hier hängt ein ausgegebenes Exemplar eines Schlüssels. Erst zurücknehmen oder als verloren eintragen, dann entfernen.',
+  // The end of a handing out that is not there (#656).
+  HT026: 'Diese Ausgabe gibt es nicht oder nicht mehr.',
+  // A copy signed for ahead of the server, long ago or before it was made (#656).
+  HT027:
+    'Der Zeitpunkt der Unterschrift liegt in der Zukunft, über dreißig Tage zurück oder vor dem Anlegen des Exemplars.',
 }
 
 export const { answerFor, DatabaseExceptionFilter } = databaseErrors(applicationConflicts)

@@ -112,8 +112,9 @@ const readBy: Readonly<Record<string, readonly Right[]>> = {
   store_articles: ['store.read'],
   stock_movements: ['store.read'],
   store_labels: ['store.read'],
-  // GET /contractors; the name at every duty, activity and contract (#377).
-  contractors: ['contractor.read', 'duty.read', 'activity.read', 'contract.read'],
+  // GET /contractors; the name at every duty, activity and contract (#377),
+  // and the firm a copy of a key goes to on site (#656).
+  contractors: ['contractor.read', 'duty.read', 'activity.read', 'contract.read', 'key.issue'],
   // GET /contracts.
   contracts: ['contract.read'],
   // GET /qualifications/mine with the kinds it names, GET /qualifications and /qualifications/kinds.

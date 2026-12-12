@@ -19,6 +19,7 @@ import {
   resetToMigrated,
   testIdentityHeader,
 } from '../database/test-database.js'
+import { deviceScope, pullScope } from '../sync/device-scope.js'
 import { ApiModule } from './api.module.js'
 import { as, onDevice, testIdentities } from './test-identity.js'
 
@@ -181,7 +182,7 @@ beforeAll(async () => {
   for (const [userId, role] of Object.entries(people)) {
     await admin.query('insert into auth_users (id, name, email) values ($1, $2, $3)', [
       userId,
-      userId === 'u-site' ? 'Dennis Roth' : userId,
+      userId === 'u-site' ? 'Dennis Roth' : userId === 'u-tech' ? 'Tobias Wendt' : userId,
       `${userId}@beispiel.example`,
     ])
     await admin.query('insert into memberships (tenant_id, user_id, roles) values ($1, $2, $3)', [
@@ -313,6 +314,30 @@ describe('handing out a copy (#656)', () => {
 
     expect((unsigned.body as { message: string }).message).toContain('Unterschrift')
 
+    // Nobody who no longer works here: blocked, or past the last day.
+    await admin.query(
+      `insert into auth_users (id, name, email) values ('u-gone', 'Ehemals Hier', 'gone@beispiel.example')
+       on conflict do nothing`,
+    )
+    await admin.query(
+      `insert into memberships (tenant_id, user_id, roles, blocked_at)
+       values ($1, 'u-gone', '{site_management}', now()) on conflict do nothing`,
+      [small],
+    )
+    await issued(made.key, copy, {
+      recipientKind: 'staff',
+      recipientUserId: 'u-gone',
+      contractorId: undefined,
+      personName: 'Ehemals Hier',
+    }).expect(422)
+
+    const offered = (
+      await http().get('/key-issues/people').set(testIdentityHeader, by('u-site')).expect(200)
+    ).body as { userId: string }[]
+
+    expect(offered.map((person) => person.userId)).toContain('u-tech')
+    expect(offered.map((person) => person.userId)).not.toContain('u-gone')
+
     await issued(made.key, copy, {
       recipientKind: 'staff',
       recipientUserId: 'u-tech',
@@ -347,6 +372,65 @@ describe('handing out a copy (#656)', () => {
       .set(testIdentityHeader, by('u-lead'))
       .expect(409)
     await http().delete(`/keys/${made.key}`).set(testIdentityHeader, by('u-lead')).expect(409)
+  })
+
+  it('keeps a copy that is out when its property is removed, until it is back', async () => {
+    const made = await keyIn(area.north)
+    const issue = (await issued(made.key, made.copies[0]?.id ?? '').expect(201)).body as {
+      id: string
+    }
+    const refused = await http()
+      .delete(`/properties/${made.property}`)
+      .set(testIdentityHeader, by('u-lead'))
+      .expect(409)
+
+    expect((refused.body as { message: string }).message).toContain('ausgegebenes Exemplar')
+
+    await ended(issue.id, { kind: 'returned', endedOn: today(), path: drawing }).expect(201)
+    await http()
+      .delete(`/properties/${made.property}`)
+      .set(testIdentityHeader, by('u-lead'))
+      .expect(200)
+  })
+
+  it('names a person of the operator on the receipt by their account, not by the form', async () => {
+    const made = await keyIn(area.north)
+    const issue = (
+      await issued(made.key, made.copies[0]?.id ?? '', {
+        recipientKind: 'staff',
+        recipientUserId: 'u-tech',
+        contractorId: undefined,
+        personName: 'Jemand anderes',
+      }).expect(201)
+    ).body as { id: string }
+
+    await http()
+      .get(`/key-issues/${issue.id}/pdf`)
+      .set(testIdentityHeader, by('u-site'))
+      .expect(200)
+
+    expect(printed.at(-1)?.html).toContain('Tobias Wendt')
+    expect(printed.at(-1)?.html).not.toContain('Jemand anderes')
+
+    const page = (await http().get(`/keys/${made.key}`).set(testIdentityHeader, by('u-site')))
+      .body as { copies: { issue: { recipient: string } | null }[] }
+
+    expect(page.copies[0]?.issue?.recipient).toBe('Tobias Wendt')
+  })
+
+  it('finds the person of a firm a copy went to in the information to a person', async () => {
+    const made = await keyIn(area.north)
+
+    await issued(made.key, made.copies[0]?.id ?? '', { personName: 'Ilse Quittenbaum' }).expect(201)
+
+    const matches = (
+      await http()
+        .get('/settings/subject-access/matches?term=quittenbaum')
+        .set(testIdentityHeader, by('u-lead'))
+        .expect(200)
+    ).body as { part: string }[]
+
+    expect(matches.map((match) => match.part)).toContain('keyReceipts')
   })
 })
 
@@ -412,7 +496,7 @@ describe('a copy handed out on a device (#656)', () => {
   it('travels with the sync, is written by the person sending, and is frozen there', async () => {
     const made = await keyIn(area.north)
     const copy = made.copies[1]?.id ?? ''
-    const sent = (recordId: string, named: object[] = []) =>
+    const sent = (recordId: string, named: object[] = [], signedAt = new Date().toISOString()) =>
       http()
         .post('/sync')
         .set(testIdentityHeader, onDevice(by('u-site'), 'phone'))
@@ -431,7 +515,7 @@ describe('a copy handed out on a device (#656)', () => {
                 { field: 'contractorId', from: null, to: firm },
                 { field: 'personName', from: null, to: 'Marco Petri' },
                 { field: 'path', from: null, to: drawing },
-                { field: 'signedAt', from: null, to: new Date().toISOString() },
+                { field: 'signedAt', from: null, to: signedAt },
                 ...named,
               ],
               recordedAt: new Date().toISOString(),
@@ -448,6 +532,23 @@ describe('a copy handed out on a device (#656)', () => {
     ).body as { receipts: { outcome: string; reason?: string }[] }
 
     expect(named.receipts[0]).toMatchObject({ outcome: 'conflict', reason: 'set_by_server' })
+
+    // Signed far ahead of the server, or long ago: not taken (#656). Ahead it
+    // would hold the copy out until then, long ago bring its receipt early to
+    // its three years.
+    for (const days of [40, -40]) {
+      const odd = newId<'key-issue'>()
+      const moment = new Date(Date.now() + days * 24 * 60 * 60 * 1000).toISOString()
+      const refused = (await sent(odd, [], moment).expect(201)).body as {
+        receipts: { outcome: string }[]
+      }
+
+      expect(refused.receipts[0]?.outcome).not.toBe('applied')
+
+      const { rows: none } = await admin.query('select 1 from key_issues where id = $1', [odd])
+
+      expect(none).toEqual([])
+    }
 
     await sent(first).expect(201)
 
@@ -501,6 +602,8 @@ describe('the receipts past their time (#656)', () => {
       .set(testIdentityHeader, by('u-site'))
       .send({ issueIds: [issue.id] })
       .expect(403)
+    const before = await namedReceipts('u-site')
+
     await http()
       .post('/settings/record-retention/key-receipts')
       .set(testIdentityHeader, by('u-lead'))
@@ -514,8 +617,27 @@ describe('the receipts past their time (#656)', () => {
     )
 
     expect(rows[0]?.left).toBe(0)
+
+    // Counted, so that a device that held the receipt lets it go as well.
+    const { rows: counted } = await admin.query<{ removed: number }>(
+      `select coalesce(sum(removed_count), 0)::int as removed from retention_removals
+        where tenant_id = $1 and kind = 'key_receipt'`,
+      [small],
+    )
+
+    expect(counted[0]?.removed).toBeGreaterThanOrEqual(1)
+    expect(await namedReceipts('u-site')).not.toBe(before)
   })
 })
+
+/** What a device of a person names the handings out by, at a pull. */
+async function namedReceipts(userId: string): Promise<string | undefined> {
+  return database.forTenant({ tenantId: small, userId }, async (tx) => {
+    const scope = pullScope(await deviceScope(tx, userId), { holds: () => true })
+
+    return scope.narrowed?.['key_issues']
+  })
+}
 
 function today(): string {
   return new Intl.DateTimeFormat('sv-SE', { timeZone: 'Europe/Berlin' }).format(new Date())

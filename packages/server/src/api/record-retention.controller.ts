@@ -1,6 +1,7 @@
 import {
   BadRequestException,
   Body,
+  ConflictException,
   Controller,
   ForbiddenException,
   Get,
@@ -39,6 +40,7 @@ import {
   keyReturns,
   properties,
   recordRetentionSettings,
+  retentionRemovals,
 } from '../database/schema/index.js'
 import { dayInGermany } from '../today.js'
 import { RequiresPermission } from './authorization.js'
@@ -330,10 +332,24 @@ export class RecordRetentionController {
         throw new BadRequestException(recordRetentionSentences.keyReceiptNotEnded)
       }
 
-      // The return goes with its handing out, by its key.
-      await tx.delete(keyIssues).where(inArray(keyIssues.id, ids))
+      // The return goes with its handing out, by its key. Counted by what
+      // went, which a confirmation running beside this one may have taken.
+      const removed = await tx
+        .delete(keyIssues)
+        .where(inArray(keyIssues.id, ids))
+        .returning({ id: keyIssues.id })
 
-      return { removed: found.length }
+      if (removed.length !== ids.length) {
+        throw new ConflictException(recordRetentionSentences.keyReceiptGone)
+      }
+
+      // A device that holds the receipts learns from the count that some are
+      // gone, and lets them go as well.
+      await tx
+        .insert(retentionRemovals)
+        .values({ tenantId: identity.tenantId, kind: 'key_receipt', removedCount: removed.length })
+
+      return { removed: removed.length }
     })
   }
 

@@ -60,6 +60,8 @@ export interface DeviceScope {
    * device are named by, so that it lets the removed ones go.
    */
   readonly revealsRemoved?: string
+  /** The receipts of keys deleted after their three years (#656). */
+  readonly receiptsRemoved?: string
   /**
    * A fingerprint over the rooms, assets, buildings and labels that moved to
    * another place or area (#616), empty while none did. Such a move changes no property and
@@ -139,6 +141,19 @@ export async function deviceScope(
           `count:${revealRemovals[0].count}`,
           `latest:${revealRemovals[0].latest ?? ''}`,
         ])
+  // And the receipts of keys deleted after their three years (#656), so that
+  // a device lets them go as well.
+  const { rows: receiptRemovals } = await tx.execute<{ count: string; latest: string | null }>(
+    sql`select count(*)::text as count, max(created_at)::text as latest
+          from retention_removals where kind = 'key_receipt'`,
+  )
+  const receiptsRemoved =
+    receiptRemovals[0] === undefined || receiptRemovals[0].count === '0'
+      ? ''
+      : fingerprintOf([
+          `count:${receiptRemovals[0].count}`,
+          `latest:${receiptRemovals[0].latest ?? ''}`,
+        ])
   // How many rooms, assets, buildings, properties and labels moved to another place or area, and
   // the last time one did (#616). The moves lie in no area: what moved out of sight
   // is exactly what the person no longer reads.
@@ -200,6 +215,7 @@ export async function deviceScope(
       emptied,
       tasksRemoved,
       revealsRemoved,
+      receiptsRemoved,
       placesMoved,
       placesAndKindsMoved,
       limits,
@@ -233,6 +249,7 @@ export async function deviceScope(
     emptied,
     tasksRemoved,
     revealsRemoved,
+    receiptsRemoved,
     placesMoved,
     placesAndKindsMoved,
     limits,
@@ -439,7 +456,10 @@ const readings: Readonly<Record<string, Reading>> = {
   store_articles: storesRead,
   stock_movements: storesRead,
   store_labels: storesRead,
-  contractors: { rights: ['contractor.read', 'duty.read', 'activity.read', 'contract.read'] },
+  // And for whoever hands copies of keys out on site, who picks the firm (#656).
+  contractors: {
+    rights: ['contractor.read', 'duty.read', 'activity.read', 'contract.read', 'key.issue'],
+  },
   // The word of the contracts since #329, so that no device asks for them again.
   contracts: { rights: ['contract.read'], word: 'without-contracts' },
   qualifications: { rights: ['activity.read', 'qualification.read'] },
@@ -701,8 +721,15 @@ export function pullScope(scope: DeviceScope, reads: PullRights): PullScope {
         : words
 
     // And for the tasks, the passes that removed some a year after they were done (#412).
-    return entity === 'tasks' && scope.tasksRemoved !== undefined && scope.tasksRemoved !== ''
-      ? `${withEmptied}:removed-${scope.tasksRemoved}`
+    if (entity === 'tasks' && scope.tasksRemoved !== undefined && scope.tasksRemoved !== '') {
+      return `${withEmptied}:removed-${scope.tasksRemoved}`
+    }
+
+    // For the receipts of keys, the confirmations that deleted some (#656).
+    return (entity === 'key_issues' || entity === 'key_returns') &&
+      scope.receiptsRemoved !== undefined &&
+      scope.receiptsRemoved !== ''
+      ? `${withEmptied}:removed-${scope.receiptsRemoved}`
       : withEmptied
   }
 

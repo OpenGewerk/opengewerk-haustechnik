@@ -168,7 +168,10 @@ export function SiteKeyIssueScreen() {
                 { value: 'contractor', label: siteKeyWords.contractor },
                 { value: 'staff', label: siteKeyWords.staff },
               ]}
-              onChange={setKind}
+              onChange={(value) => {
+                setKind(value)
+                setPath(null)
+              }}
             />
             {kind === 'staff' ? (
               staffHere ? (
@@ -182,7 +185,10 @@ export function SiteKeyIssueScreen() {
                       label: person.name,
                     })),
                   ]}
-                  onChange={setUserId}
+                  onChange={(value) => {
+                    setUserId(value)
+                    setPath(null)
+                  }}
                 />
               ) : (
                 <SiteText muted>{siteKeyWords.staffOffline}</SiteText>
@@ -193,7 +199,10 @@ export function SiteKeyIssueScreen() {
                   label={siteKeyWords.contractor}
                   value={contractorId}
                   options={[{ value: '', label: 'Bitte wählen' }, ...firmChoices]}
-                  onChange={setContractorId}
+                  onChange={(value) => {
+                    setContractorId(value)
+                    setPath(null)
+                  }}
                 />
                 <Field
                   label={siteKeyWords.name}
@@ -204,6 +213,7 @@ export function SiteKeyIssueScreen() {
                   spellCheck={false}
                   onChange={(event) => {
                     setPersonName(event.target.value)
+                    setPath(null)
                   }}
                 />
               </>
@@ -221,7 +231,13 @@ export function SiteKeyIssueScreen() {
               <SiteLabel>
                 {name.trim() === '' ? 'Unterschrift' : `Unterschrift von ${name.trim()}`}
               </SiteLabel>
-              <SignaturePad label={siteKeyWords.pad} onChange={setPath} />
+              {/* A signature belongs to whom it names: another person, another
+                  firm or another name, and the pad is empty again. */}
+              <SignaturePad
+                key={[kind, userId, contractorId, personName].join('|')}
+                label={siteKeyWords.pad}
+                onChange={setPath}
+              />
             </div>
             <SiteText muted>{siteKeyWords.cover}</SiteText>
           </>

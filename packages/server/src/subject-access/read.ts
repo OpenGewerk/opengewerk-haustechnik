@@ -674,6 +674,14 @@ export async function searchParts(
     sql`select e.examiner as name, e.examiner_organisation as organisation, e.number, e.performed_on::text as day
           from evidence e where e.examiner ilike ${like}`,
   )
+  // The person of a firm a copy of a key went to, by the name they gave (#656).
+  const keyReceipts = await rowsOf(
+    tx,
+    sql`select i.person_name as name, (select f.name from contractors f where f.id = i.contractor_id) as firm,
+               i.state->>'copy' as copy, ${propertyOf(sql`i.property_id`)} as place, i.signed_at as at,
+               i.path as drawing
+          from key_issues i where i.recipient_kind = 'contractor' and i.person_name ilike ${like}`,
+  )
 
   return [
     part('contacts', contacts),
@@ -682,6 +690,7 @@ export async function searchParts(
     part('permits', permits),
     part('faultAddresses', faultAddresses),
     part('examiners', examiners),
+    part('keyReceipts', keyReceipts),
   ]
 }
 

@@ -226,7 +226,10 @@ export function IssueDialog({
               about: keyIssueWords.contractorAbout,
             },
           ]}
-          onChange={setKind}
+          onChange={(value) => {
+            setKind(value)
+            setPath(null)
+          }}
         />
         {kind === 'staff' ? (
           <SelectField
@@ -240,7 +243,10 @@ export function IssueDialog({
                 label: person.name,
               })),
             ]}
-            onChange={setUserId}
+            onChange={(value) => {
+              setUserId(value)
+              setPath(null)
+            }}
           />
         ) : (
           <div className="grid gap-3 sm:grid-cols-2">
@@ -249,7 +255,10 @@ export function IssueDialog({
               required
               value={contractorId}
               options={[{ value: '', label: 'Bitte wählen' }, ...firmChoices]}
-              onChange={setContractorId}
+              onChange={(value) => {
+                setContractorId(value)
+                setPath(null)
+              }}
             />
             <Field
               label="Name der Person"
@@ -259,6 +268,7 @@ export function IssueDialog({
               maxLength={keyIssueLimits.personName}
               onChange={(event) => {
                 setPersonName(event.target.value)
+                setPath(null)
               }}
             />
           </div>
@@ -278,7 +288,13 @@ export function IssueDialog({
           <span className="text-[13px] font-medium">
             {name.trim() === '' ? 'Unterschrift' : `Unterschrift von ${name.trim()}`}
           </span>
-          <SignaturePad label={keyIssueWords.pad} onChange={setPath} />
+          {/* A signature belongs to whom it names: another person, another
+              firm or another name, and the pad is empty again. */}
+          <SignaturePad
+            key={[kind, userId, contractorId, personName].join('|')}
+            label={keyIssueWords.pad}
+            onChange={setPath}
+          />
         </div>
         <p className="text-[12px] leading-[1.45] text-ink-muted">{keyIssueWords.frozen}</p>
         <Trouble>{problem ?? trouble}</Trouble>
@@ -388,7 +404,11 @@ export function ReturnDialog({
             },
             { value: 'lost', label: keyIssueWords.lost, about: keyIssueWords.lostAbout },
           ]}
-          onChange={setKind}
+          onChange={(value) => {
+            setKind(value)
+            // The pad comes back empty: so does what it held.
+            setPath(null)
+          }}
         />
         <div className="w-[180px] max-sm:w-full">
           <Field

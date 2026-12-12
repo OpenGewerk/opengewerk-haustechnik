@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest'
 import {
   keyIssueOverdue,
   keyIssueProblems,
+  keyIssueSignedProblem,
   keyReceiptKeptUntil,
   keyReturnProblems,
 } from './key-issue.js'
@@ -58,6 +59,21 @@ describe('a copy handed out', () => {
     expect(keyIssueOverdue({ dueOn: '2026-12-12' }, false, '2026-12-12')).toBe(false)
     expect(keyIssueOverdue({ dueOn: '2026-12-11' }, true, '2026-12-12')).toBe(false)
     expect(keyIssueOverdue({ dueOn: null }, false, '2026-12-12')).toBe(false)
+  })
+})
+
+describe('the moment a copy was signed for on a device', () => {
+  const now = new Date('2026-12-12T12:00:00.000Z')
+
+  it('is taken up to ten minutes ahead and thirty days back, as text or as a moment', () => {
+    expect(keyIssueSignedProblem('2026-12-12T12:09:00.000Z', now)).toBeNull()
+    expect(keyIssueSignedProblem(new Date('2026-11-13T12:00:01.000Z'), now)).toBeNull()
+  })
+
+  it('is refused further ahead, further back or missing', () => {
+    expect(keyIssueSignedProblem('2026-12-12T12:11:00.000Z', now)).toContain('Zukunft')
+    expect(keyIssueSignedProblem('2026-11-12T11:59:00.000Z', now)).toContain('dreißig Tage')
+    expect(keyIssueSignedProblem(null, now)).toContain('fehlt')
   })
 })
 

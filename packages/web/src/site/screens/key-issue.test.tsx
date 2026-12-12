@@ -100,6 +100,15 @@ describe('a copy of a key handed out on site (#656)', () => {
     await waitFor(() => {
       expect(confirm.disabled).toBe(false)
     })
+    // Another name after the signature: it was for the first one.
+    fireEvent.change(screen.getByLabelText('Name der Person'), {
+      target: { value: 'Marco Petring' },
+    })
+    expect(confirm.disabled).toBe(true)
+    draw('Hier unterschreiben')
+    await waitFor(() => {
+      expect(confirm.disabled).toBe(false)
+    })
 
     goOffline(server)
     fireEvent.click(confirm)
@@ -113,7 +122,7 @@ describe('a copy of a key handed out on site (#656)', () => {
       copyId: copy.id,
       recipientKind: 'contractor',
       contractorId: firm.id,
-      personName: 'Marco Petri',
+      personName: 'Marco Petring',
     })
   })
 

@@ -577,6 +577,13 @@ describe('handing a copy out and taking it back (#656)', () => {
     expect(written).toEqual([])
 
     draw('Hier unterschreiben')
+    // Signed, then another name: the signature was for the first one.
+    await userEvent.type(dialog.getByLabelText(/^Name der Person/), 'ng')
+    await userEvent.click(dialog.getByRole('button', { name: 'Ausgeben' }))
+    expect(await dialog.findByText(/Unterschrift der Person/)).toBeTruthy()
+    expect(written).toEqual([])
+
+    draw('Hier unterschreiben')
     await userEvent.click(dialog.getByRole('button', { name: 'Ausgeben' }))
 
     await waitFor(() => {
@@ -588,7 +595,7 @@ describe('handing a copy out and taking it back (#656)', () => {
             recipientKind: 'contractor',
             recipientUserId: null,
             contractorId: firm.id,
-            personName: 'Marco Petri',
+            personName: 'Marco Petring',
             dueOn: null,
             path: expect.stringMatching(/^M/),
           }),
@@ -638,6 +645,14 @@ describe('handing a copy out and taking it back (#656)', () => {
 
     const dialog = within(await screen.findByRole('dialog', { name: 'T-03/3 zurücknehmen' }))
 
+    await userEvent.click(dialog.getByRole('button', { name: 'Eintragen' }))
+    expect(await dialog.findByRole('alert')).toBeTruthy()
+    expect(written).toEqual([])
+
+    // Signed, to lost and back: the pad is empty, and so is what goes out.
+    draw('Hier unterschreiben')
+    await userEvent.click(dialog.getByRole('radio', { name: /^Verloren/ }))
+    await userEvent.click(dialog.getByRole('radio', { name: /^Zurückgegeben/ }))
     await userEvent.click(dialog.getByRole('button', { name: 'Eintragen' }))
     expect(await dialog.findByRole('alert')).toBeTruthy()
     expect(written).toEqual([])
