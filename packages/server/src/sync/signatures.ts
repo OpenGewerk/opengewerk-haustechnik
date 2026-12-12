@@ -244,7 +244,12 @@ export const keyIssued: SyncCheck<Sender> = async ({ tx, operation, values }) =>
   const signed = values['signedAt']
   const signedAt = signed instanceof Date ? signed : new Date(String(signed ?? ''))
 
-  if (Number.isNaN(signedAt.getTime())) {
+  // A moment the database cannot hold at all, before it is asked about it.
+  if (
+    Number.isNaN(signedAt.getTime()) ||
+    signedAt.getUTCFullYear() < 1 ||
+    signedAt.getUTCFullYear() > 9999
+  ) {
     return { kind: 'conflict', reason: 'record_is_fixed', fields: ['signedAt'] }
   }
 
@@ -253,7 +258,7 @@ export const keyIssued: SyncCheck<Sender> = async ({ tx, operation, values }) =>
   // conflict, not as a refusal of its whole transmission.
   await tx.execute(
     sql`select c.id from key_copies c
-         where c.id::text = lower(${String(values['copyId'] ?? '')}) for update`,
+         where c.id = ${String(values['copyId'] ?? '')}::uuid for update`,
   )
 
   // The very expression of `key_issue_placed`, in the database and to the
@@ -262,7 +267,7 @@ export const keyIssued: SyncCheck<Sender> = async ({ tx, operation, values }) =>
     sql`select (${signedAt.toISOString()}::timestamptz > now() + interval '10 minutes'
              or ${signedAt.toISOString()}::timestamptz < greatest(
                   coalesce((select c.created_at from key_copies c
-                             where c.id::text = lower(${String(values['copyId'] ?? '')})), '-infinity')
+                             where c.id = ${String(values['copyId'] ?? '')}::uuid), '-infinity')
                     - interval '10 minutes',
                   now() - interval '30 days')) as refused`,
   )

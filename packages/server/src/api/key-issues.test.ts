@@ -652,6 +652,15 @@ describe('a copy handed out on a device (#656)', () => {
       ).expect(201)
     ).body as { receipts: { outcome: string; fields?: string[] }[] }
 
+    // A moment the database cannot hold at all: a conflict, not a failure.
+    for (const moment of ['+010000-01-01T00:00:00.000Z', '0000-01-01T00:00:00.000Z']) {
+      const absurd = (
+        await sent(newId<'key-issue'>(), [], moment, made.copies[2]?.id ?? '').expect(201)
+      ).body as { receipts: { outcome: string; fields?: string[] }[] }
+
+      expect(absurd.receipts[0]).toMatchObject({ outcome: 'conflict', fields: ['signedAt'] })
+    }
+
     // A firm named by something that is no identifier: a conflict as well.
     const noFirm = (
       await sent(
