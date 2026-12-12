@@ -64,7 +64,7 @@ export const placeAccessWords = {
     'Vor Ort steht der Code auf einem Gerät nur, solange seine Person dort einen offenen Rundgang, Auftrag oder Vorgang hat. Jedes Aufdecken steht ein Jahr lang im Protokoll, mit Person und Zeit.',
   remove: 'Entfernen',
   removal:
-    'Danach steht der Zugang an dieser Liegenschaft nicht mehr, und sein Code ist gelöscht, auch auf den Geräten vor Ort.',
+    'Danach steht der Zugang an dieser Liegenschaft nicht mehr, und sein Code ist gelöscht. Ein Gerät vor Ort lässt ihn mit seinem nächsten Abgleich los.',
 }
 
 /** The ways into a property and its rooms, read from the server. */

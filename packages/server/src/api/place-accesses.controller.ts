@@ -134,6 +134,20 @@ async function roomAt(
   return room
 }
 
+/** Refuses a change of a way in to whoever does not hold the area of its property (#309). */
+async function refuseOutsideThePropertyOf(tx: TenantTransaction, propertyId: string) {
+  const [property] = await tx
+    .select()
+    .from(properties)
+    .where(and(eq(properties.id, propertyId as PropertyId), isNull(properties.deletedAt)))
+
+  if (property === undefined) {
+    throw new NotFoundException(missingProperty)
+  }
+
+  await refuseOutsideItsArea(tx, property as Property)
+}
+
 /** A way in of the property, there for the person asking, held as `lock` asks. */
 async function openAccess(
   tx: TenantTransaction,
@@ -243,7 +257,15 @@ export class PlaceAccessesController {
 
     const key = access.value === undefined ? null : this.sealing()
 
+    if (!isUuid(propertyId)) {
+      throw new NotFoundException(missingProperty)
+    }
+
     return this.database.forTenant(identity, async (tx) => {
+      // Kept at the page of the property, by whoever holds its area, a way
+      // into one of its rooms as well (#309).
+      await refuseOutsideThePropertyOf(tx, propertyId)
+
       // Held until the way in is written: a property marked meanwhile would
       // otherwise miss it, and its code would outlive it.
       const [property] = await tx
@@ -252,7 +274,7 @@ export class PlaceAccessesController {
         .where(and(eq(properties.id, propertyId as PropertyId), isNull(properties.deletedAt)))
         .for('share')
 
-      if (!isUuid(propertyId) || property === undefined) {
+      if (property === undefined) {
         throw new NotFoundException(missingProperty)
       }
 
@@ -260,11 +282,6 @@ export class PlaceAccessesController {
         access.roomId === undefined || access.roomId === null
           ? null
           : await roomAt(tx, property.id, access.roomId)
-
-      // At the property itself only whoever holds its area writes.
-      if (room === null) {
-        await refuseOutsideItsArea(tx, property as Property)
-      }
 
       const [created] = await tx
         .insert(placeAccesses)
@@ -305,6 +322,8 @@ export class PlaceAccessesController {
         throw new NotFoundException(missingAccess)
       }
 
+      await refuseOutsideThePropertyOf(tx, existing.propertyId)
+
       const problem = accessProblem({
         designation: access.designation ?? existing.designation,
         hint: access.hint === undefined ? existing.hint : access.hint,
@@ -322,19 +341,6 @@ export class PlaceAccessesController {
           : access.roomId === null
             ? null
             : await roomAt(tx, existing.propertyId, access.roomId)
-
-      if (moved === null) {
-        const [property] = await tx
-          .select()
-          .from(properties)
-          .where(eq(properties.id, existing.propertyId))
-
-        if (property === undefined) {
-          throw new NotFoundException(missingProperty)
-        }
-
-        await refuseOutsideItsArea(tx, property as Property)
-      }
 
       if (key !== null && access.value !== undefined) {
         await placeAccessValues.keep(tx, key, identity.tenantId, existing.id, access.value)
@@ -386,6 +392,8 @@ export class PlaceAccessesController {
       if (!existing) {
         throw new NotFoundException(missingAccess)
       }
+
+      await refuseOutsideThePropertyOf(tx, existing.propertyId)
 
       await tx
         .update(placeAccesses)

@@ -757,7 +757,9 @@ export function pullScope(scope: DeviceScope, reads: PullRights): PullScope {
     qualifications: ownValue,
     // The ways in by the places, and by the open work their codes go with (#654).
     place_accesses: `${places}:${openWork}`,
-    place_access_reveals: ownRevealsValue,
+    // The own showings by the places as well: one in an area the person lost
+    // leaves the device.
+    place_access_reveals: `${ownRevealsValue}:${places}`,
     qualification_kinds: operator,
     round_templates: operator,
     round_template_versions: operator,

@@ -40,6 +40,7 @@ const people: Readonly<Record<string, RoleKey>> = {
   'u-site': 'site_management',
   'u-tech': 'technician',
   'u-south': 'technician',
+  'u-house': 'site_management',
   'u-report': 'reporter',
 }
 
@@ -280,7 +281,8 @@ beforeAll(async () => {
     )
   }
   await admin.query(
-    `insert into member_areas (tenant_id, user_id, area_id) values ($1, 'u-tech', $2), ($1, 'u-south', $3)`,
+    `insert into member_areas (tenant_id, user_id, area_id)
+     values ($1, 'u-tech', $2), ($1, 'u-south', $3), ($1, 'u-house', $3)`,
     [small, area.north, area.south],
   )
 
@@ -417,6 +419,50 @@ describe('a way into a place (#654)', () => {
     await revealed(property, access.id).expect(404)
     await revealed(property, access.id, by('u-lead', other)).expect(404)
     expect(await revealsOf(access.id)).toEqual([])
+  })
+
+  it('is kept only by whoever holds the area of its property, a way into a room as well (#309)', async () => {
+    // A property in the north with a building of its own in the south.
+    const { property } = await propertyIn(area.north)
+    const building = newId<'building'>()
+    const floor = newId<'floor'>()
+    const room = newId<'room'>()
+
+    await admin.query(
+      `insert into buildings (id, tenant_id, property_id, area_id, own_area_id, name, kinds)
+       values ($1, $2, $3, $4, $4, 'Turnhalle', '{school}')`,
+      [building, small, property, area.south],
+    )
+    await admin.query(
+      `insert into floors (id, tenant_id, building_id, property_id, area_id, name, level)
+       values ($1, $2, $3, $4, $5, 'Erdgeschoss', 0)`,
+      [floor, small, building, property, area.south],
+    )
+    await admin.query(
+      `insert into rooms (id, tenant_id, floor_id, building_id, property_id, area_id, name)
+       values ($1, $2, $3, $4, $5, $6, 'Geräteraum')`,
+      [room, small, floor, building, property, area.south],
+    )
+
+    await http()
+      .get(`/properties/${property}/accesses`)
+      .set(testIdentityHeader, by('u-house'))
+      .expect(200)
+    await added(property, { designation: 'Geräteraum', roomId: room }, by('u-house')).expect(403)
+
+    const access = (await added(property, { designation: 'Geräteraum', roomId: room }).expect(201))
+      .body as { id: string; areaId: string }
+
+    expect(access.areaId).toBe(area.south)
+    await http()
+      .patch(`/properties/${property}/accesses/${access.id}`)
+      .set(testIdentityHeader, by('u-house'))
+      .send({ hint: 'Hinten' })
+      .expect(403)
+    await http()
+      .delete(`/properties/${property}/accesses/${access.id}`)
+      .set(testIdentityHeader, by('u-house'))
+      .expect(403)
   })
 
   it('takes the area of its room, and a room of another property is refused', async () => {
@@ -655,6 +701,27 @@ describe('the trace of a code (#654)', () => {
     ).toBe(0)
     // A device that holds its own showings lets the removed ones go.
     expect((await narrowedFor('u-tech'))['place_access_reveals']).not.toBe(before)
+  })
+
+  it('lets the own showings go from a device whose person loses their area', async () => {
+    const { property } = await propertyIn(area.north)
+    const access = (await added(property, { designation: 'Tresor', value: code }).expect(201))
+      .body as { id: string }
+
+    await revealed(property, access.id, by('u-south')).expect(404)
+    await admin.query(
+      "insert into member_areas (tenant_id, user_id, area_id) values ($1, 'u-south', $2)",
+      [small, area.north],
+    )
+    await revealed(property, access.id, by('u-south')).expect(201)
+
+    const withNorth = (await narrowedFor('u-south'))['place_access_reveals']
+
+    await admin.query(
+      "delete from member_areas where tenant_id = $1 and user_id = 'u-south' and area_id = $2",
+      [small, area.north],
+    )
+    expect((await narrowedFor('u-south'))['place_access_reveals']).not.toBe(withNorth)
   })
 
   it('takes a showing made on site before the office removed the way in', async () => {
