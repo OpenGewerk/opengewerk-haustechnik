@@ -595,6 +595,11 @@ describe('a store and an article that go (#391)', () => {
 
     try {
       await client.query('begin')
+      // The routes of the stores take the tenant first, as this one does.
+      await client.query(
+        "select set_config('app.tenant_id', $1, true), public.file_naming_lock($1::uuid)",
+        [small],
+      )
       await client.query(
         'select id from store_articles where store_id = $1 and article_id = $2 for update',
         [store, article],
@@ -897,6 +902,11 @@ describe('a vehicle (#653)', () => {
 
     try {
       await client.query('begin')
+      // The routes of the stores take the tenant first, as this one does.
+      await client.query(
+        "select set_config('app.tenant_id', $1, true), public.file_naming_lock($1::uuid)",
+        [small],
+      )
       await client.query('select id from stores where id = $1 for update', [vehicle.id])
 
       const waiting = changed(vehicle.id, { userId: 'u-tech' }).then((answer) => answer)
@@ -1010,6 +1020,11 @@ describe('a vehicle (#653)', () => {
     try {
       // The removal of the empty store holds it, as the route does.
       await client.query('begin')
+      // The routes of the stores take the tenant first, as this one does.
+      await client.query(
+        "select set_config('app.tenant_id', $1, true), public.file_naming_lock($1::uuid)",
+        [small],
+      )
       await client.query('select id from stores where id = $1 for update', [empty.id])
 
       const waiting = transferred(store, {
@@ -1028,6 +1043,47 @@ describe('a vehicle (#653)', () => {
 
     expect((await stockOf(store)).lines).toEqual([
       expect.objectContaining({ articleId: article, levelMilli: 3000 }),
+    ])
+  })
+
+  it('takes the counter of the tenant before a line, so that a device booking meanwhile waits for nothing', async () => {
+    const { store, article } = await storeWithArticle()
+    const empty = await made('/stores', { name: `Werkstatt ${newId<'store'>().slice(-6)}` })
+
+    await book(store, { articleId: article, kind: 'receipt', quantityMilli: 3000 }).expect(201)
+
+    const client = await admin.connect()
+
+    try {
+      // A write from a device holds the counter of the tenant, as its
+      // trigger takes it, and then the line it books on.
+      await client.query('begin')
+      await client.query("set local lock_timeout = '3s'")
+      await client.query(
+        'select tenant_id from sync_sequences where tenant_id = $1 for no key update',
+        [small],
+      )
+
+      const waiting = transferred(store, {
+        articleId: article,
+        toStoreId: empty.id,
+        quantityMilli: 1000,
+      }).then((answer) => answer)
+
+      await new Promise((resolve) => setTimeout(resolve, 300))
+      await client.query(
+        'select id from store_articles where store_id = $1 and article_id = $2 for update',
+        [store, article],
+      )
+      await client.query('commit')
+      expect((await waiting).status).toBe(201)
+    } finally {
+      await client.query('rollback').catch(() => undefined)
+      client.release()
+    }
+
+    expect((await stockOf(store)).lines).toEqual([
+      expect.objectContaining({ articleId: article, levelMilli: 2000 }),
     ])
   })
 
@@ -1167,6 +1223,11 @@ describe('a vehicle (#653)', () => {
 
     try {
       await client.query('begin')
+      // The routes of the stores take the tenant first, as this one does.
+      await client.query(
+        "select set_config('app.tenant_id', $1, true), public.file_naming_lock($1::uuid)",
+        [small],
+      )
       await client.query(
         'select id from store_articles where store_id = $1 and article_id = $2 for update',
         [store, article],

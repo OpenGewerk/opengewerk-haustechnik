@@ -94,6 +94,10 @@ export const storeDialogWords = {
     about: 'Ein Fahrzeug mit Kennzeichen, das Material mitführt.',
   },
   noPerson: 'Keine Person',
+  noPeople: 'Die Personen ließen sich nicht laden. Gespeichert wird das Fahrzeug auch ohne Person.',
+  noStock: 'Der Bestand ließ sich nicht laden.',
+  stockLoading: 'Der Bestand wird geladen …',
+  again: 'Noch einmal laden',
   personHint:
     'Nur, wenn das Fahrzeug einer Person gehört. Dann zeigt sein Bestand, was diese Person verbraucht; die Verfahrensbeschreibung nennt das.',
   transferSub: 'Von einem Lager in ein anderes, etwa in ein Fahrzeug',
@@ -769,16 +773,32 @@ export function StoreDialog({
 
           // Only what changed here goes out (#671): a person or a plate
           // somebody else gave the vehicle meanwhile stays as it is.
+          // A store that turns into another kind sends its plate and its
+          // person with it, so that no person given meanwhile stays at a
+          // store that is no vehicle.
           const changes =
             store === undefined
               ? values
-              : changedFields(values, {
-                  name: store.name,
-                  location: store.location,
-                  vehicle: store.vehicle,
-                  plate: store.plate,
-                  userId: store.userId,
-                })
+              : store.vehicle !== vehicle
+                ? {
+                    ...changedFields(values, {
+                      name: store.name,
+                      location: store.location,
+                      vehicle: store.vehicle,
+                      plate: store.plate,
+                      userId: store.userId,
+                    }),
+                    vehicle: values.vehicle,
+                    plate: values.plate,
+                    userId: values.userId,
+                  }
+                : changedFields(values, {
+                    name: store.name,
+                    location: store.location,
+                    vehicle: store.vehicle,
+                    plate: store.plate,
+                    userId: store.userId,
+                  })
 
           if (store !== undefined && Object.keys(changes).length === 0) {
             onClose()
@@ -866,9 +886,21 @@ export function StoreDialog({
               label="Person"
               value={userId}
               options={choices}
-              hint={storeDialogWords.personHint}
+              hint={people.isError ? storeDialogWords.noPeople : storeDialogWords.personHint}
               onChange={setUserId}
             />
+            {people.isError ? (
+              <div>
+                <Button
+                  type="button"
+                  onClick={() => {
+                    void people.refetch()
+                  }}
+                >
+                  {storeDialogWords.again}
+                </Button>
+              </div>
+            ) : null}
           </>
         ) : (
           <>
@@ -980,7 +1012,23 @@ export function TransferDialog({
           <p className="text-[14px]">{storeDialogWords.noOtherStore}</p>
         ) : (
           <>
-            {stock.data !== undefined && line === undefined ? (
+            {stock.data === undefined ? (
+              stock.isError ? (
+                <div className="flex flex-wrap items-center gap-3">
+                  <p className="text-[14px]">{storeDialogWords.noStock}</p>
+                  <Button
+                    type="button"
+                    onClick={() => {
+                      void stock.refetch()
+                    }}
+                  >
+                    {storeDialogWords.again}
+                  </Button>
+                </div>
+              ) : (
+                <p className="text-[14px] text-ink-muted">{storeDialogWords.stockLoading}</p>
+              )
+            ) : line === undefined ? (
               <p className="text-[14px]">{storeDialogWords.transferNothing(storeLine(from))}</p>
             ) : (
               <SelectField
@@ -1008,6 +1056,9 @@ export function TransferDialog({
                 onChange={(value) => {
                   setFromId(value)
                   setArticleId('')
+                  // A quantity typed for an article of another store is not
+                  // carried over to the article chosen here.
+                  setQuantity('')
                 }}
               />
               <SelectField

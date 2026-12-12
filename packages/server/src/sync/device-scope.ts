@@ -593,7 +593,10 @@ export function pullScope(scope: DeviceScope, reads: PullRights): PullScope {
     [value, ...(withheld.get(entity)?.words ?? [])].join(':')
   // A store without the person a vehicle is given to (#653), for every
   // device: whom it goes to is the business of the office.
-  const answering: Pick<PullScope, 'answer'> = {
+  const answering: Pick<PullScope, 'answer' | 'conflictShown'> = {
+    // Nor in a conflict about a store, which no device writes (#653): what it
+    // found on the server would name the person.
+    conflictShown: (entity) => entity !== 'stores',
     answer: (changes) =>
       changes.map((change) =>
         change.entity === 'stores'

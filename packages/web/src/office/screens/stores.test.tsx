@@ -823,6 +823,41 @@ describe('a vehicle (#653)', () => {
 
     expect(person.value).toBe('u-tech')
     expect(within(dialog).getByRole('option', { name: 'Tobias Wendt' })).toBeTruthy()
+    expect(
+      await within(dialog).findByText(
+        'Die Personen ließen sich nicht laden. Gespeichert wird das Fahrzeug auch ohne Person.',
+      ),
+    ).toBeTruthy()
+    expect(within(dialog).getByRole('button', { name: 'Noch einmal laden' })).toBeTruthy()
+  })
+
+  it('takes the person and the plate away when a vehicle becomes a store in a place', async () => {
+    // Given to nobody as the dialog opens: a person given meanwhile goes as well.
+    const written = signedInOffice(
+      'site_management',
+      [nord],
+      { ...withVehicle, '/stores': [...stores, { ...vehicle, userId: null, person: null }] },
+      (write: Written) => ({ status: write.method === 'POST' ? 201 : 200, body: { id: 'made' } }),
+    )
+
+    await mountOffice('/lager?lager=s-van', new TestServer(), [])
+    await untilTheRightsAreKnown()
+    await userEvent.click(await screen.findByRole('button', { name: 'Bearbeiten' }))
+
+    const dialog = await screen.findByRole('dialog', { name: 'Transporter Haustechnik bearbeiten' })
+
+    await userEvent.click(within(dialog).getByRole('radio', { name: /^Ortsfestes Lager/ }))
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Speichern' }))
+
+    await waitFor(() => {
+      expect(written).toEqual([
+        {
+          method: 'PATCH',
+          path: '/stores/s-van',
+          body: { vehicle: false, plate: null, userId: null },
+        },
+      ])
+    })
   })
 
   it('offers the Haustechnik, which only looks, neither a change nor a transfer', async () => {
@@ -859,7 +894,16 @@ describe('a vehicle (#653)', () => {
     ).toBeTruthy()
     expect(written).toEqual([])
 
-    await userEvent.clear(within(dialog).getByLabelText(/^Menge/))
+    // A quantity typed for an article of one store does not stay for another.
+    await userEvent.selectOptions(within(dialog).getByLabelText(/^Von/), 's-van')
+    expect((within(dialog).getByLabelText(/^Menge/) as HTMLInputElement).value).toBe('')
+    await userEvent.selectOptions(within(dialog).getByLabelText(/^Von/), 's-main')
+    await waitFor(() => {
+      expect(
+        within(dialog).getByRole('option', { name: 'A-1002 Akku Notleuchte 3,6 V' }),
+      ).toBeTruthy()
+    })
+
     await userEvent.type(within(dialog).getByLabelText(/^Menge/), '2')
     await userEvent.click(within(dialog).getByRole('button', { name: 'Umbuchen' }))
 

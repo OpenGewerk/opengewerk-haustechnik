@@ -16,6 +16,7 @@ import {
   stores,
   workOrderMaterials,
 } from '../database/schema/index.js'
+import { holdTheTenant } from '../database/hold-the-tenant.js'
 import { dayInGermany } from '../today.js'
 
 // Material taken for a work order (#326, sections 4.8 and 4.12 of the
@@ -42,6 +43,8 @@ export async function bookWithdrawal(
     throw new Error('The withdrawal to book is not there')
   }
 
+  // The locks of the tenant before the line, in the order of the office (#653).
+  await holdTheTenant(tx, tenantId)
   // The store shows the article from now on, as after a receipt.
   await tx
     .insert(storeArticles)

@@ -629,6 +629,33 @@ describe('taking stock without a connection', () => {
     }
   })
 
+  it('shows nothing of a store in a conflict, which would name the person of a vehicle (#653)', async () => {
+    const made = await http()
+      .post('/stores')
+      .set(testIdentityHeader, by('u-site'))
+      .send({ name: 'Transporter Konflikt', vehicle: true, plate: 'HD-HT 777' })
+      .expect(201)
+    const vehicle = made.body.id as string
+
+    // Given to a person as the office gives it.
+    await admin.query('update stores set user_id = $2 where id = $1', [vehicle, 'u-tech'])
+
+    expect(
+      await outcomes('u-site', [operation('stores', 'update', vehicle, { userId: 'u-site' })]),
+    ).toEqual([{ outcome: 'conflict', reason: 'online_only', fields: [] }])
+
+    const answer = await http()
+      .get('/sync/conflicts')
+      .set(testIdentityHeader, onDevice(by('u-site'), 'phone'))
+      .expect(200)
+    const about = (answer.body as { recordId: string }[]).filter(
+      (conflict) => conflict.recordId === vehicle,
+    )
+
+    expect(about).toHaveLength(1)
+    expect(JSON.stringify(about)).not.toContain('u-tech')
+  })
+
   it('keeps what may not be written without a connection to the office, as online_only', async () => {
     const asset = await elevatorIn(place)
 
