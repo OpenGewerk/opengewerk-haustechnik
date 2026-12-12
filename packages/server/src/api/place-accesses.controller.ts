@@ -278,6 +278,10 @@ export class PlaceAccessesController {
         throw new NotFoundException(missingProperty)
       }
 
+      // Asked again under the lock: the area of the property may have
+      // changed between the first answer and the lock.
+      await refuseOutsideItsArea(tx, property as Property)
+
       const room =
         access.roomId === undefined || access.roomId === null
           ? null
@@ -415,7 +419,7 @@ export class PlaceAccessesController {
     @CurrentIdentity() identity: Asking,
     @Param('propertyId') propertyId: string,
     @Param('id') id: string,
-  ): Promise<RevealedAccess> {
+  ): Promise<RevealedAccess & { readonly valueSetAt?: string | null }> {
     const key = this.sealing()
 
     return this.database.forTenant(identity, async (tx) => {
@@ -444,8 +448,13 @@ export class PlaceAccessesController {
         })
       }
 
+      // With the moment of the code shown, which the screen goes by.
       return stored.state === 'readable'
-        ? { state: 'readable', value: stored.value }
+        ? {
+            state: 'readable',
+            value: stored.value,
+            valueSetAt: access.valueSetAt === null ? null : access.valueSetAt.toISOString(),
+          }
         : { state: stored.state }
     })
   }

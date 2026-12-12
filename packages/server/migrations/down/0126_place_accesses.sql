@@ -1,6 +1,13 @@
 -- Takes back 0126_place_accesses: the ways into a property or a room, their
 -- showings and deliveries, the kind `access_reveal` of the retention and the
--- purpose `place_access` of the secrets, whose sealed values go with it.
+-- purpose `place_access` of the secrets, whose sealed values go with it,
+-- and the two rights to the codes.
+ALTER TABLE "tenant_roles" NO FORCE ROW LEVEL SECURITY;--> statement-breakpoint
+SELECT set_config('app.reason', 'migration', true);--> statement-breakpoint
+UPDATE "tenant_roles" SET "rights" = array_remove(array_remove("rights", 'code.reveal'), 'code.write'), "updated_at" = now()
+ WHERE 'code.reveal' = ANY ("rights") OR 'code.write' = ANY ("rights");--> statement-breakpoint
+SELECT set_config('app.reason', '', true);--> statement-breakpoint
+ALTER TABLE "tenant_roles" FORCE ROW LEVEL SECURITY;--> statement-breakpoint
 DROP TRIGGER IF EXISTS "place_accesses_follow_deletion" ON "properties";--> statement-breakpoint
 DROP TRIGGER IF EXISTS "place_accesses_follow_deletion" ON "rooms";--> statement-breakpoint
 DROP FUNCTION IF EXISTS "mark_place_accesses_below"();--> statement-breakpoint

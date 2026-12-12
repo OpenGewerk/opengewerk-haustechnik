@@ -138,7 +138,7 @@ export function PlaceAccessesCard({
     setTrouble(null)
 
     try {
-      const answer = await request<RevealedAccess>(
+      const answer = await request<RevealedAccess & { readonly valueSetAt?: string | null }>(
         `/properties/${encodeURIComponent(propertyId)}/accesses/${encodeURIComponent(access.id)}/reveal`,
         { method: 'POST', body: JSON.stringify({}) },
       )
@@ -147,7 +147,9 @@ export function PlaceAccessesCard({
         setShown({
           id: access.id,
           value: answer.value,
-          valueSetAt: access.valueSetAt,
+          // The moment of the code the server opened, which a list read
+          // before may not know yet.
+          valueSetAt: answer.valueSetAt ?? access.valueSetAt,
           at: new Date(),
         })
       } else {

@@ -50,9 +50,9 @@ export const placeAccessDelivery = accessDelivery({
  * holds with the value (decided on 11.12.2026): a round, an inspection, a
  * work order or any other activity that is open or begun, and either theirs,
  * as the one responsible, the one doing it or one working on the order, or
- * nobody's yet, as every device of the area holds it. One that is done, or
- * that went to somebody else, takes the value off the device with the next
- * exchange.
+ * nobody's yet, neither with a person nor with anybody working on it, as
+ * every device of the area holds it. One that is done, or that went to
+ * somebody else, takes the value off the device with the next exchange.
  */
 export async function propertiesWithOpenWork(
   tx: TenantTransaction,
@@ -63,7 +63,9 @@ export async function propertiesWithOpenWork(
      where deleted_at is null
        and status in ('open', 'started')
        and (responsible_user_id = ${userId} or performer_user_id = ${userId}
-            or (responsible_user_id is null and performer_user_id is null)
+            or (responsible_user_id is null and performer_user_id is null
+                and not exists (select 1 from work_order_participants p
+                                 where p.activity_id = activities.id and p.deleted_at is null))
             or id = any(array(select activity_id from work_order_participants
                                where user_id = ${userId} and deleted_at is null)))`)
 

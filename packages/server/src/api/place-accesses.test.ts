@@ -386,7 +386,7 @@ describe('a way into a place (#654)', () => {
 
     const shown = await revealed(property, access.id).expect(201)
 
-    expect(shown.body).toEqual({ state: 'readable', value: code })
+    expect(shown.body).toEqual({ state: 'readable', value: code, valueSetAt: access.valueSetAt })
     expect(await revealsOf(access.id)).toEqual([
       { user_id: 'u-tech', value_set_at: new Date(access.valueSetAt) },
     ])
@@ -495,7 +495,7 @@ describe('a way into a place (#654)', () => {
       .expect(200)
 
     expect(new Date(String(changed.body.valueSetAt)).getTime()).toBe(ahead.getTime() + 1)
-    expect((await revealed(property, access.id).expect(201)).body).toEqual({
+    expect((await revealed(property, access.id).expect(201)).body).toMatchObject({
       state: 'readable',
       value: 'neu-2',
     })
@@ -568,6 +568,29 @@ describe('the code of a way in on a device (#654)', () => {
     await admin.query("update activities set status = 'done' where id = $1", [work])
     expect((await onDeviceRow())?.['value']).toBeUndefined()
     expect((await narrowedFor('u-tech'))['place_accesses']).not.toBe(withWork)
+  })
+
+  it('stands on no device for work somebody else works on, though nobody leads it', async () => {
+    const { property } = await propertyIn(area.north)
+    const access = (await added(property, { designation: 'Tresor', value: code }).expect(201))
+      .body as { id: string }
+    const { rows } = await admin.query<{ id: string }>(
+      `insert into activities (tenant_id, property_id, area_id, kind, title, status)
+       select tenant_id, id, area_id, 'work_order', 'Tür richten', 'open' from properties where id = $1
+       returning id`,
+      [property],
+    )
+
+    await admin.query(
+      `insert into work_order_participants (tenant_id, property_id, area_id, activity_id, user_id)
+       select tenant_id, property_id, area_id, id, 'u-site' from activities where id = $1`,
+      [rows[0]?.id],
+    )
+
+    const held = (await pulledAccesses('u-tech')).find((row) => row['id'] === access.id)
+
+    expect(held).toMatchObject({ valueState: 'readable' })
+    expect(held?.['value']).toBeUndefined()
   })
 
   it('never stands in the office, which shows it at the route', async () => {
