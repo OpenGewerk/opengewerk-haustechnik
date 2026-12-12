@@ -654,6 +654,18 @@ describe('taking stock without a connection', () => {
 
     expect(about).toHaveLength(1)
     expect(JSON.stringify(about)).not.toContain('u-tech')
+
+    // Nor once the person sees no places any more, a scope of its own.
+    const later = await http()
+      .get('/sync/conflicts')
+      .set(testIdentityHeader, onDevice(as(small, 'u-site', 'reporter'), 'phone'))
+      .expect(200)
+    const still = (later.body as { recordId: string }[]).filter(
+      (conflict) => conflict.recordId === vehicle,
+    )
+
+    expect(still).toHaveLength(1)
+    expect(JSON.stringify(still)).not.toContain('u-tech')
   })
 
   it('keeps what may not be written without a connection to the office, as online_only', async () => {

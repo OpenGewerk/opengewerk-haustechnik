@@ -716,7 +716,7 @@ const bookingAction = {
  * and, where one is chosen, the person it is given to (#653).
  */
 export function StoreDialog({
-  store,
+  store: listed,
   onClose,
   onMade,
 }: {
@@ -724,6 +724,9 @@ export function StoreDialog({
   readonly onClose: () => void
   readonly onMade: (id: string) => void
 }) {
+  // The store as the dialog opened, which a fresh list read meanwhile does not
+  // replace: what changed is told against what was shown here (#671).
+  const [store] = useState(listed)
   const client = useSync()
   const { working, trouble, ask } = useAsking(onClose)
   const [vehicle, setVehicle] = useState(store?.vehicle ?? false)
@@ -958,11 +961,17 @@ export function TransferDialog({
   // What lies here of an article still kept; one that is no longer kept is booked nowhere.
   const lines = (stock.data?.lines ?? []).filter((line) => line.levelMilli > 0 && !line.removed)
   const [articleId, setArticleId] = useState('')
-  const line = lines.find((each) => each.articleId === articleId) ?? lines[0]
+  // The first article only while none was chosen: one that went meanwhile is
+  // not replaced by another, the quantity typed for it would book that one.
+  const line = articleId === '' ? lines[0] : lines.find((each) => each.articleId === articleId)
   const others = (stores.data ?? []).filter((each) => each.id !== from.id)
   const [toId, setToId] = useState('')
   const to = others.find((each) => each.id === toId) ?? others[0]
-  const [quantity, setQuantity] = useState('')
+  // The quantity stands for the article it was typed for: one that takes its
+  // place in the list, a store chosen anew or an article gone meanwhile, starts
+  // with none, so that no quantity typed for another is booked on it.
+  const [typed, setTyped] = useState({ articleId: '', quantity: '' })
+  const quantity = line !== undefined && typed.articleId === line.articleId ? typed.quantity : ''
   const [problem, setProblem] = useState<string | null>(null)
   const { working, trouble, ask } = useAsking(onClose)
   const unit = line === undefined ? null : stockUnitLabel[line.unit]
@@ -1028,7 +1037,7 @@ export function TransferDialog({
               ) : (
                 <p className="text-[14px] text-ink-muted">{storeDialogWords.stockLoading}</p>
               )
-            ) : line === undefined ? (
+            ) : lines.length === 0 ? (
               <p className="text-[14px]">{storeDialogWords.transferNothing(storeLine(from))}</p>
             ) : (
               <SelectField
@@ -1036,10 +1045,15 @@ export function TransferDialog({
                 required
                 starred
                 value={line?.articleId ?? ''}
-                options={lines.map((each) => ({
-                  value: each.articleId,
-                  label: `${each.number} ${each.designation}`,
-                }))}
+                options={[
+                  ...(line === undefined
+                    ? [{ value: '', label: storeDialogWords.chooseArticle }]
+                    : []),
+                  ...lines.map((each) => ({
+                    value: each.articleId,
+                    label: `${each.number} ${each.designation}`,
+                  })),
+                ]}
                 onChange={setArticleId}
               />
             )}
@@ -1056,9 +1070,7 @@ export function TransferDialog({
                 onChange={(value) => {
                   setFromId(value)
                   setArticleId('')
-                  // A quantity typed for an article of another store is not
-                  // carried over to the article chosen here.
-                  setQuantity('')
+                  setTyped({ articleId: '', quantity: '' })
                 }}
               />
               <SelectField
@@ -1088,7 +1100,7 @@ export function TransferDialog({
                     ),
                   })}
               onChange={(event) => {
-                setQuantity(event.target.value)
+                setTyped({ articleId: line?.articleId ?? '', quantity: event.target.value })
               }}
             />
             <NoteBox tone="neutral">

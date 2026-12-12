@@ -293,6 +293,18 @@ export function StoreStockScreen() {
               {table.button}
               {keeps ? (
                 <>
+                  {chosen.vehicle ? null : (
+                    // A vehicle has its own at its facts; a store in a place
+                    // changes here, also into a vehicle (#653).
+                    <Button
+                      icon={Pencil}
+                      onClick={() => {
+                        setOpen('edit')
+                      }}
+                    >
+                      Bearbeiten
+                    </Button>
+                  )}
                   <Button
                     icon={Minus}
                     onClick={() => {

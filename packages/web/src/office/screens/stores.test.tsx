@@ -831,6 +831,99 @@ describe('a vehicle (#653)', () => {
     expect(within(dialog).getByRole('button', { name: 'Noch einmal laden' })).toBeTruthy()
   })
 
+  it('tells a change against the vehicle as the dialog opened, though the list was read anew (#671)', async () => {
+    const listed: object[] = [...stores, { ...vehicle }]
+    const written = signedInOffice(
+      'site_management',
+      [nord],
+      { ...withVehicle, '/stores': listed },
+      () => ({ status: 200, body: {} }),
+    )
+
+    await mountOffice('/lager?lager=s-van', new TestServer(), [])
+    await untilTheRightsAreKnown()
+    await userEvent.click(await screen.findByRole('button', { name: 'Bearbeiten' }))
+
+    const dialog = await screen.findByRole('dialog', { name: 'Transporter Haustechnik bearbeiten' })
+
+    // Somebody else changes the plate, and the list is read again.
+    listed[listed.length - 1] = { ...vehicle, plate: 'HD-HT 215' }
+    window.dispatchEvent(new Event('visibilitychange'))
+    expect(
+      await screen.findByText('Kennzeichen HD-HT 215 · Tobias Wendt · betreiberweit'),
+    ).toBeTruthy()
+
+    await waitFor(() => {
+      expect(within(dialog).getByRole('option', { name: 'Sabine Krämer' })).toBeTruthy()
+    })
+    await userEvent.selectOptions(within(dialog).getByLabelText('Person'), '')
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Speichern' }))
+
+    await waitFor(() => {
+      expect(written).toEqual([{ method: 'PATCH', path: '/stores/s-van', body: { userId: null } }])
+    })
+  })
+
+  it('offers a store in a place to be changed, also into a vehicle', async () => {
+    const { written, done } = mountedWith('site_management', '/lager?lager=s-main')
+
+    await done
+    await untilTheRightsAreKnown()
+    await userEvent.click(await screen.findByRole('button', { name: 'Bearbeiten' }))
+
+    const dialog = await screen.findByRole('dialog', { name: 'Hauptlager Betriebshof bearbeiten' })
+
+    await userEvent.click(within(dialog).getByRole('radio', { name: /^Fahrzeug/ }))
+    await userEvent.type(within(dialog).getByLabelText(/^Kennzeichen/), 'HD-HT 216')
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Speichern' }))
+
+    await waitFor(() => {
+      expect(written).toEqual([
+        {
+          method: 'PATCH',
+          path: '/stores/s-main',
+          body: { vehicle: true, plate: 'HD-HT 216', userId: null },
+        },
+      ])
+    })
+  })
+
+  it('books no quantity on an article that takes the place of one gone meanwhile', async () => {
+    const stock = { storeId: 's-main', name: stores[0]?.name, lines: [...lines], belowCount: 1 }
+    const written = signedInOffice(
+      'site_management',
+      [nord],
+      { ...withVehicle, '/stores/s-main/stock': stock },
+      () => ({ status: 201, body: {} }),
+    )
+
+    await mountOffice('/lager?lager=s-main', new TestServer(), [])
+    await untilTheRightsAreKnown()
+    await userEvent.click(await screen.findByRole('button', { name: 'Umbuchen' }))
+
+    const dialog = await screen.findByRole('dialog', { name: 'Umbuchen' })
+
+    await waitFor(() => {
+      expect(
+        within(dialog).getByRole('option', { name: 'A-1002 Akku Notleuchte 3,6 V' }),
+      ).toBeTruthy()
+    })
+    await userEvent.type(within(dialog).getByLabelText(/^Menge/), '2')
+
+    // The battery is taken meanwhile, and the stock is read again.
+    stock.lines = lines.slice(1)
+    window.dispatchEvent(new Event('visibilitychange'))
+    await waitFor(() => {
+      expect(
+        within(dialog).queryByRole('option', { name: 'A-1002 Akku Notleuchte 3,6 V' }),
+      ).toBeNull()
+    })
+
+    expect((within(dialog).getByLabelText(/^Menge/) as HTMLInputElement).value).toBe('')
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Umbuchen' }))
+    expect(written).toEqual([])
+  })
+
   it('takes the person and the plate away when a vehicle becomes a store in a place', async () => {
     // Given to nobody as the dialog opens: a person given meanwhile goes as well.
     const written = signedInOffice(
