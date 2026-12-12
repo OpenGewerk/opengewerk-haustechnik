@@ -305,6 +305,33 @@ async function tenantRows(tx: TenantTransaction, userId: string) {
          order by at`,
   )
 
+  const keys = await rowsOf(
+    tx,
+    sql`select i.state->>'copy' as copy, ${propertyOf(sql`i.property_id`)} as place,
+               'bekommen' as what, i.signed_at as at, null::text as day, null::text as reason,
+               i.path as drawing
+          from key_issues i where i.recipient_user_id = ${u}
+        union all
+        select i.state->>'copy' as copy, ${propertyOf(sql`i.property_id`)} as place,
+               'ausgegeben' as what, i.signed_at as at, null::text as day, null::text as reason,
+               null::text as drawing
+          from key_issues i where i.issued_by = ${u}
+        union all
+        select i.state->>'copy' as copy, ${propertyOf(sql`r.property_id`)} as place,
+               case r.kind when 'lost' then 'als verloren eingetragen' else 'zurückgenommen' end as what,
+               r.created_at as at, r.ended_on::text as day, r.lost_reason as reason, r.path as drawing
+          from key_returns r join key_issues i on i.id = r.issue_id where r.recorded_by = ${u}
+        union all
+        -- The end of a copy the person had, recorded by somebody else: its day,
+        -- without who recorded it and without their reason.
+        select i.state->>'copy' as copy, ${propertyOf(sql`r.property_id`)} as place,
+               case r.kind when 'lost' then 'verloren' else 'zurückgegeben' end as what,
+               r.created_at as at, r.ended_on::text as day, null::text as reason, null::text as drawing
+          from key_returns r join key_issues i on i.id = r.issue_id
+         where i.recipient_user_id = ${u} and r.recorded_by is distinct from ${u}
+         order by at`,
+  )
+
   const faults = await rowsOf(
     tx,
     sql`select f.received_at as at, ${propertyOf(sql`f.property_id`)} as place, f.description as text,
@@ -462,6 +489,7 @@ async function tenantRows(tx: TenantTransaction, userId: string) {
     stock,
     vehicles,
     codes,
+    keys,
     faults,
     qualifications,
     documents,
@@ -589,6 +617,7 @@ export async function accountParts(
     part('stock', here.stock),
     part('vehicles', here.vehicles),
     part('codes', here.codes),
+    part('keys', here.keys),
     part('faults', here.faults),
     part('qualifications', here.qualifications),
     part('documents', here.documents),
@@ -655,6 +684,14 @@ export async function searchParts(
     sql`select e.examiner as name, e.examiner_organisation as organisation, e.number, e.performed_on::text as day
           from evidence e where e.examiner ilike ${like}`,
   )
+  // The person of a firm a copy of a key went to, by the name they gave (#656).
+  const keyReceipts = await rowsOf(
+    tx,
+    sql`select i.person_name as name, (select f.name from contractors f where f.id = i.contractor_id) as firm,
+               i.state->>'copy' as copy, ${propertyOf(sql`i.property_id`)} as place, i.signed_at as at,
+               i.path as drawing
+          from key_issues i where i.recipient_kind = 'contractor' and i.person_name ilike ${like}`,
+  )
 
   return [
     part('contacts', contacts),
@@ -663,6 +700,7 @@ export async function searchParts(
     part('permits', permits),
     part('faultAddresses', faultAddresses),
     part('examiners', examiners),
+    part('keyReceipts', keyReceipts),
   ]
 }
 

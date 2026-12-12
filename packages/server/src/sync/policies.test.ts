@@ -208,6 +208,8 @@ describe('the rights of an operation', () => {
       // A briefing and a permit for hot work at an order of a firm (#330).
       briefings: { create: true },
       work_permits: { create: true },
+      // A copy of a key is handed out from the Objektleitung on (#656).
+      key_issues: { create: false },
       // Filed and corrected by everybody, taken out of the records from the
       // Objektleitung on (section 7 of the concept).
       attachments: { create: true, change: true, remove: false },

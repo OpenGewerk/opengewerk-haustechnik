@@ -104,6 +104,11 @@ describe('the policies of the sync', () => {
       meter_settings: [false, 'never'],
       place_accesses: [false, 'never'],
       place_access_reveals: [true, 'never'],
+      keys: [false, 'never'],
+      key_copies: [false, 'never'],
+      key_copy_labels: [false, 'never'],
+      key_issues: [true, 'never'],
+      key_returns: [false, 'never'],
       work_order_settings: [false, 'never'],
       // A task, written and done in the office and on site (#124).
       tasks: [true, 'merge'],

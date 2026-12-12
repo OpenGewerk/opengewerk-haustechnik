@@ -382,6 +382,18 @@ async function placeIn(where: 'north' | 'south'): Promise<void> {
       where === 'north' ? 'KEYN0RTH00000001' : 'KEYS0VTH00000001',
     ],
   )
+  // The copy handed out to the Leitung and taken back (#656).
+  const { rows: handed } = await admin.query<{ id: string }>(
+    `insert into key_issues (tenant_id, copy_id, key_id, property_id, area_id, recipient_kind,
+                             recipient_user_id, person_name, path, signed_at, issued_by)
+     values ($1, $2, $3, $4, $5, 'staff', $6, 'Leitung', 'M1,1L2,2', now(), $6) returning id`,
+    [tenant, copies[0]?.id, madeKeys[0]?.id, at.property, areaId, person.lead],
+  )
+  await admin.query(
+    `insert into key_returns (tenant_id, issue_id, copy_id, property_id, area_id, kind, ended_on, path, recorded_by)
+     values ($1, $2, $3, $4, $5, 'returned', current_date, 'M1,1L2,2', $6)`,
+    [tenant, handed[0]?.id, copies[0]?.id, at.property, areaId, person.lead],
+  )
   await admin.query(
     `insert into assets (id, tenant_id, property_id, area_id, building_id, room_id, kind, number, name)
      values ($1, $2, $3, $4, $5, $6, 'probe.elevator', $7, 'Aufzug')`,
@@ -891,6 +903,8 @@ describe('a person with the north', () => {
       'inverters',
       'key_copies',
       'key_copy_labels',
+      'key_issues',
+      'key_returns',
       'key_rooms',
       'keys',
       'labels',
@@ -1157,6 +1171,8 @@ describe('a property moved to another area', () => {
         'inverters',
         'key_copies',
         'key_copy_labels',
+        'key_issues',
+        'key_returns',
         'key_rooms',
         'keys',
         'labels',
@@ -1259,6 +1275,8 @@ describe('a building with an area of its own', () => {
       // The locking systems of the property, their keys, rooms and copies (#655).
       'key_copies',
       'key_copy_labels',
+      'key_issues',
+      'key_returns',
       'key_rooms',
       'keys',
       'locking_systems',

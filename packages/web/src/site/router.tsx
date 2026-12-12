@@ -137,6 +137,10 @@ const SiteMaterialScreen = lazyRouteComponent(
   () => import('./screens/material.js'),
   'SiteMaterialScreen',
 )
+const SiteKeyIssueScreen = lazyRouteComponent(
+  () => import('./screens/key-issue.js'),
+  'SiteKeyIssueScreen',
+)
 const SiteBriefingScreen = lazyRouteComponent(
   () => import('./screens/visit.js'),
   'SiteBriefingScreen',
@@ -182,6 +186,8 @@ export function siteRoutes() {
     // The tab "Scannen": the label of an asset or a room, read by the camera;
     // for whoever only reports, the place to report at (#331).
     at('/scannen', ScanForTheRole),
+    // A copy of a key found by its label, handed out on site (#656).
+    at('/schluessel/$copyId/ausgeben', SiteKeyIssueScreen),
     // The tab "Aufnehmen": where, and then a room on a floor or an asset in a
     // building, on request in one of its rooms.
     at('/aufnehmen', StockStartScreen),

@@ -14,13 +14,18 @@ import { unprecachedScripts } from './precached.js'
  * site, from ADR 0004, and a ceiling of 450 kB for the office, which catches a
  * careless import. Raising one is a decision worth a sentence in the pull
  * request, which is the whole point of having it.
+ *
+ * Raised to 310 kB for the entry on site with the handing out of keys (#656):
+ * the entry stood at 299.8 kB before, and what the exchange needs of the keys
+ * on every device, their rules and the sentences of a conflict, is no careless
+ * import. The screen itself is fetched when it opens.
  */
 const dist = resolve(dirname(fileURLToPath(import.meta.url)), '..', 'dist')
 
 checkBudgets({
   dist,
   budgets: [
-    { name: 'Vor Ort', document: 'm/index.html', limit: 300 * 1024 },
+    { name: 'Vor Ort', document: 'm/index.html', limit: 310 * 1024 },
     { name: 'Büro', document: 'index.html', limit: 450 * 1024 },
   ],
 })

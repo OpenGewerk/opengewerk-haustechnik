@@ -27,6 +27,7 @@ export type DeletionRuleKey =
   | 'person-at-record'
   | 'code-trace'
   | 'code'
+  | 'key-receipt'
   | 'access-data'
   | 'sessions'
   | 'password-link'
@@ -187,6 +188,17 @@ export const processingActivities = [
       'Nachvollziehen, wer eine Liegenschaft oder einen Raum öffnen konnte, und den Code nur dort halten, wo gearbeitet wird',
     legalBasis: 'Art. 6 Abs. 1 lit. f DSGVO',
     deletion: ['code-trace', 'code'],
+  },
+  {
+    key: 'keys',
+    title: 'Schlüssel',
+    sections: ['3.24'],
+    subjects: 'Beschäftigte und Personen von Fremdfirmen',
+    data: 'Wer welches Exemplar eines Schlüssels bekam, wann, bis wann, mit Unterschrift, wer es ausgab und zurücknahm',
+    purpose:
+      'Nachweisen, wer einen Schlüssel hat und wer ihn ausgegeben hat, und ihn zurückfordern, wenn er überfällig ist',
+    legalBasis: 'Art. 6 Abs. 1 lit. f DSGVO',
+    deletion: ['key-receipt'],
   },
   {
     key: 'privacy',

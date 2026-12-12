@@ -51,14 +51,15 @@ import {
 } from '@opengewerk/platform-web/sync'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { Link, useNavigate, useParams } from '@tanstack/react-router'
-import { Check, Download, Pencil, Plus, Printer, Trash2 } from 'lucide-react'
+import { Check, Download, FileText, KeyRound, Pencil, Plus, Printer, Trash2 } from 'lucide-react'
 import { type ReactNode, useEffect, useMemo, useRef, useState } from 'react'
 
-import { fileTrouble } from '../../app/prints.js'
+import { fetchPdf, fileTrouble, savePdf } from '../../app/prints.js'
 import { printKeyLabels } from '../../app/labels.js'
 import { areaName, useAreas } from '../../session/areas.js'
 import { askAt, makeAt } from '../../sync/made-at.js'
 import { AreaBadge } from '../area-badge.js'
+import { IssueDialog, ReturnDialog } from '../key-issue-dialogs.js'
 import {
   keyPlaces,
   keyQuery,
@@ -107,6 +108,8 @@ export const keyWords = {
   labelsSub:
     'Ein Etikett für jedes Exemplar, das nicht verloren ist: das, das es hat, oder ein neues.',
   inCabinet: 'Im Schrank',
+  issued: 'Ausgegeben',
+  overdue: 'Überfällig',
   lost: 'Verloren',
   labelled: 'Etikett',
   unlabelled: 'ohne Etikett',
@@ -972,6 +975,17 @@ export function LockingSystemScreen() {
 
 /** The state of a copy as the board shows it: in the cabinet, or lost. */
 function CopyState({ copy }: { readonly copy: KeyCopyEntry }) {
+  // Out with somebody (#656), and overdue once its day has passed.
+  if (copy.lostAt === null && copy.issue !== null) {
+    return copy.issue.overdue ? (
+      <Status tone="conflict">{keyWords.overdue}</Status>
+    ) : (
+      <Status tone="neutral" icon={KeyRound}>
+        {keyWords.issued}
+      </Status>
+    )
+  }
+
   return copy.lostAt === null ? (
     <Status tone="done">{keyWords.inCabinet}</Status>
   ) : (
@@ -983,11 +997,23 @@ function CopyState({ copy }: { readonly copy: KeyCopyEntry }) {
 
 /** "verloren gemeldet am 12.05.2026: in der Turnhalle verloren", or whether it has a label. */
 function copyWords(copy: KeyCopyEntry): string {
+  const out = copy.issue
+
+  if (copy.lostAt === null && out !== null) {
+    return [
+      out.recipient,
+      `seit ${date(out.since)}`,
+      out.dueOn === null ? null : `zurück bis ${date(out.dueOn)}`,
+    ]
+      .filter(Boolean)
+      .join(', ')
+  }
+
   return copy.lostAt === null
     ? copy.labelId !== null
       ? keyWords.labelled
       : keyWords.unlabelled
-    : `verloren gemeldet am ${date(copy.lostAt.slice(0, 10))}: ${copy.lostReason ?? ''}`
+    : `verloren gemeldet am ${date(copy.lostAt)}: ${copy.lostReason ?? ''}`
 }
 
 /**
@@ -1006,6 +1032,10 @@ export function KeyScreen() {
   const [printing, setPrinting] = useState(false)
   const [adding, setAdding] = useState(false)
   const [dropping, setDropping] = useState<KeyCopyEntry | null>(null)
+  // Handing a copy out and taking it back (#656).
+  const issues = useRight('key.issue')
+  const [issuing, setIssuing] = useState<KeyCopyEntry | null>(null)
+  const [returning, setReturning] = useState<KeyCopyEntry | null>(null)
   const [trouble, setTrouble] = useState<string | null>(null)
   const page = useQuery({ ...keyQuery(keyId), retry: refusedOnce })
   const list = { to: keyPlaces.list, label: 'Schlüssel' }
@@ -1024,37 +1054,100 @@ export function KeyScreen() {
 
   /** What a copy offers whoever keeps the keys, in the table and on the telephone alike. */
   function copyActions(copy: KeyCopyEntry): ReactNode {
-    if (!keeps || copy.lostAt !== null) {
-      return null
+    const receiptId = copy.receiptId
+    // The receipt of the handing out, open or the last that ended (#656).
+    const receipt =
+      receiptId === null ? null : (
+        <Button
+          size="small"
+          icon={FileText}
+          onClick={() => {
+            fetchPdf(`/key-issues/${encodeURIComponent(receiptId)}/pdf`)
+              .then((file) => {
+                savePdf(file, `Schlüsselquittung ${copy.name}`)
+              })
+              .catch((error: unknown) => {
+                setTrouble(fileTrouble(error, 'Ohne Verbindung zum Server gibt es kein PDF.'))
+              })
+          }}
+        >
+          Quittung
+        </Button>
+      )
+
+    if (copy.lostAt !== null) {
+      return receipt === null ? null : <div className="flex justify-end gap-1.5">{receipt}</div>
     }
 
     const labelId = copy.labelId
+    // A label lost while its copy is out is blocked all the same.
+    const blockLabel =
+      !keeps || labelId === null ? null : (
+        <Button
+          size="small"
+          onClick={() => {
+            void asked(
+              'POST',
+              `/keys/${encodeURIComponent(key.id)}/labels/${encodeURIComponent(labelId)}/block`,
+              labelId,
+            )
+          }}
+        >
+          Etikett sperren
+        </Button>
+      )
+
+    if (copy.issue !== null) {
+      return (
+        <div className="flex justify-end gap-1.5">
+          {receipt}
+          {blockLabel}
+          {issues ? (
+            <Button
+              size="small"
+              onClick={() => {
+                setReturning(copy)
+              }}
+            >
+              Zurücknehmen
+            </Button>
+          ) : null}
+        </div>
+      )
+    }
+
+    if (!keeps && !issues) {
+      return receipt === null ? null : <div className="flex justify-end gap-1.5">{receipt}</div>
+    }
 
     return (
       <div className="flex justify-end gap-1.5">
-        {labelId === null ? null : (
+        {issues ? (
           <Button
             size="small"
             onClick={() => {
-              void asked(
-                'POST',
-                `/keys/${encodeURIComponent(key.id)}/labels/${encodeURIComponent(labelId)}/block`,
-                labelId,
-              )
+              setIssuing(copy)
             }}
           >
-            Etikett sperren
+            Ausgeben
           </Button>
+        ) : null}
+        {receipt}
+        {!keeps ? null : (
+          <>
+            {blockLabel}
+            <Button
+              size="small"
+              tone="danger"
+              disabled={receiptId !== null}
+              onClick={() => {
+                setDropping(copy)
+              }}
+            >
+              Entfernen
+            </Button>
+          </>
         )}
-        <Button
-          size="small"
-          tone="danger"
-          onClick={() => {
-            setDropping(copy)
-          }}
-        >
-          Entfernen
-        </Button>
       </div>
     )
   }
@@ -1142,7 +1235,7 @@ export function KeyScreen() {
           title: copy.name,
           sub: copyWords(copy),
           right: <CopyState copy={copy} />,
-          ...(keeps && copy.lostAt === null ? { actions: copyActions(copy) } : {}),
+          actions: copyActions(copy),
         }))}
       >
         <thead>
@@ -1200,6 +1293,24 @@ export function KeyScreen() {
           }}
         />
       ) : null}
+      {issuing === null ? null : (
+        <IssueDialog
+          page={data}
+          copy={issuing}
+          onClose={() => {
+            setIssuing(null)
+          }}
+        />
+      )}
+      {returning === null ? null : (
+        <ReturnDialog
+          page={data}
+          copy={returning}
+          onClose={() => {
+            setReturning(null)
+          }}
+        />
+      )}
       {printing ? (
         <KeyLabelsDialog
           page={data}

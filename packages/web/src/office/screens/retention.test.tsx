@@ -56,6 +56,7 @@ const proposals = (mayConfirm: boolean): RetentionProposals => ({
 })
 
 const recordProposals = (mayConfirm: boolean): RecordRetentionProposals => ({
+  keyReceipts: [],
   activities: [
     {
       activityId: 'a-1' as never,

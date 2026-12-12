@@ -1,4 +1,4 @@
-import type { Id, TenantOwned } from '@opengewerk/platform-domain'
+import type { Id, Synced, TenantOwned } from '@opengewerk/platform-domain'
 
 import { labelBatchMost } from './label.js'
 
@@ -38,7 +38,7 @@ export type KeyId = Id<'key'>
  * room of it. A plan of the system as a matrix is the table to hand out, not
  * a record of its own.
  */
-export interface Key extends KeptInTheOffice {
+export interface Key extends Synced {
   readonly id: KeyId
   readonly lockingSystemId: LockingSystemId
   readonly propertyId: Id<'property'>
@@ -68,7 +68,7 @@ export type KeyCopyId = Id<'key-copy'>
  * copy that is lost stays with that state and is never deleted; it can no
  * longer be handed out (#656).
  */
-export interface KeyCopy extends KeptInTheOffice {
+export interface KeyCopy extends Synced {
   readonly id: KeyCopyId
   readonly keyId: KeyId
   readonly propertyId: Id<'property'>
@@ -78,6 +78,19 @@ export interface KeyCopy extends KeptInTheOffice {
   /** When it was recorded as lost, or null for one that is not. */
   readonly lostAt: Date | null
   readonly lostReason: string | null
+}
+
+/**
+ * The label on a copy (#655): what a scan on site finds the copy by (#656).
+ * A blocked one opens nothing.
+ */
+export interface KeyCopyLabel extends Synced {
+  readonly id: Id<'key-copy-label'>
+  readonly copyId: KeyCopyId
+  readonly propertyId: Id<'property'>
+  readonly areaId: Id<'area'>
+  readonly code: string
+  readonly blockedAt: Date | null
 }
 
 export const keyLimits = {
@@ -298,6 +311,17 @@ export interface KeyCopyEntry {
   readonly lostReason: string | null
   /** Its valid label, or null for a copy without one. */
   readonly labelId: string | null
+  /** Who has it now (#656), or null for a copy in the cabinet. */
+  readonly issue: {
+    readonly id: string
+    /** "Marco Petri, Elektro Beispiel GmbH". */
+    readonly recipient: string
+    readonly since: string
+    readonly dueOn: string | null
+    readonly overdue: boolean
+  } | null
+  /** The handing out its receipt is of: the open one, else the last that ended. */
+  readonly receiptId: string | null
 }
 
 /** The page of a key: the key, its system, the rooms it locks and its copies by number. */

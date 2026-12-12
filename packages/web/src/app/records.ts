@@ -152,6 +152,9 @@ export const records: RecordWords = {
     // That a code was shown on the device (#654).
     place_access_reveals:
       'Das Aufdecken wurde nicht angenommen: Dieses Gerät hat den Code so nicht bekommen, oder die Liegenschaft liegt nicht mehr in einem Bereich dieses Zugangs. Bitte im Büro Bescheid geben, dass der Code gezeigt wurde.',
+    // A copy of a key handed out on site (#656).
+    key_issues:
+      'Die Ausgabe wurde nicht angenommen: Das Exemplar ist inzwischen schon ausgegeben, verloren oder entfernt, oder die Uhr des Geräts ging falsch, oder die Ausgabe lag über dreißig Tage auf dem Gerät. Bitte im Büro am Schlüssel nachsehen und das Exemplar, wenn nötig, neu ausgeben.',
   },
   // A possible duplicate of an asset taken stock of on site is decided in a
   // card of its own, with what was sent beside the asset (#99).

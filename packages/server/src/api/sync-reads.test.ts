@@ -101,13 +101,20 @@ const readBy: Readonly<Record<string, readonly Right[]>> = {
   // The ways in and the own showings of their codes (#654).
   place_accesses: ['code.reveal'],
   place_access_reveals: ['code.reveal'],
+  // The keys, their copies, labels and handings out, for whoever hands them out (#656).
+  keys: ['key.issue'],
+  key_copies: ['key.issue'],
+  key_copy_labels: ['key.issue'],
+  key_issues: ['key.issue'],
+  key_returns: ['key.issue'],
   suppliers: ['store.read'],
   stores: ['store.read'],
   store_articles: ['store.read'],
   stock_movements: ['store.read'],
   store_labels: ['store.read'],
-  // GET /contractors; the name at every duty, activity and contract (#377).
-  contractors: ['contractor.read', 'duty.read', 'activity.read', 'contract.read'],
+  // GET /contractors; the name at every duty, activity and contract (#377),
+  // and the firm a copy of a key goes to on site (#656).
+  contractors: ['contractor.read', 'duty.read', 'activity.read', 'contract.read', 'key.issue'],
   // GET /contracts.
   contracts: ['contract.read'],
   // GET /qualifications/mine with the kinds it names, GET /qualifications and /qualifications/kinds.
@@ -161,6 +168,13 @@ beforeAll(async () => {
 
   app = built.createNestApplication()
   await app.init()
+
+  // A label of a copy of a key, which the preview cannot print without its
+  // renderer (#655, #656).
+  await admin.query(
+    `insert into key_copy_labels (tenant_id, copy_id, property_id, area_id, code)
+     select tenant_id, id, property_id, area_id, 'READSKEY00000001' from key_copies limit 1`,
+  )
 
   // What the sample leaves out: the two settings of the operator, and a
   // qualification of the Leitung's own.
@@ -409,7 +423,9 @@ describe.each([
     const own = rightsOfRoles([key])
     const asBefore = rights.filter(
       (right) =>
-        !['location.read', 'contractor.read', 'contract.read'].includes(right) || own.has(right),
+        // The keys and their copies are held only with the right to hand them out (#656).
+        !['location.read', 'contractor.read', 'contract.read', 'key.issue'].includes(right) ||
+        own.has(right),
     )
     const now = await pulled(userId, [...own], [key])
 

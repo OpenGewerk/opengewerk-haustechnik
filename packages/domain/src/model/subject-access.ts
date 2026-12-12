@@ -340,6 +340,25 @@ export const subjectAccessParts = {
     sources: ['place_access_reveals.user_id', 'place_access_deliveries.user_id'],
     printed: true,
   },
+  // The copies of keys the person got, handed out or took back (#656).
+  keys: {
+    title: 'Schlüssel',
+    note: 'Welche Exemplare die Person bekam, zurückgab oder verlor und welche sie ausgab oder zurücknahm. Der Zeitpunkt ist bei einer Ausgabe der der Unterschrift, bei einer Rückgabe oder einem Verlust der, an dem sie erfasst wurde. Der Schriftzug steht bei dem, was die Person bekam oder zurücknahm.',
+    columns: [
+      column('copy', 'Exemplar'),
+      place,
+      column('what', 'Was'),
+      column('at', 'Zeitpunkt', 'moment'),
+      // The day it came back or was lost, as entered, which may lie before it was recorded.
+      column('day', 'Tag der Rückgabe oder des Verlusts', 'day'),
+      // The reason of a loss the person wrote down themselves.
+      column('reason', 'Grund'),
+      // The signature the person gave when they got the copy.
+      column('drawing', 'Schriftzug', 'drawing'),
+    ],
+    sources: ['key_issues.recipient_user_id', 'key_issues.issued_by', 'key_returns.recorded_by'],
+    printed: true,
+  },
   faults: {
     title: 'Störmeldungen',
     note: null,
@@ -548,6 +567,21 @@ export const subjectAccessSearchParts = {
       column('day', 'Tag', 'day'),
     ],
     sources: ['evidence.examiner'],
+    printed: true,
+  },
+  // Whoever took a copy of a key for a firm has no account here (#656).
+  keyReceipts: {
+    title: 'Schlüssel für eine Fremdfirma',
+    note: 'Welche Exemplare die Person für eine Fremdfirma entgegennahm, mit ihrer Unterschrift.',
+    columns: [
+      column('name', 'Name'),
+      column('firm', 'Fremdfirma'),
+      column('copy', 'Exemplar'),
+      place,
+      column('at', 'Unterschrieben', 'moment'),
+      column('drawing', 'Schriftzug', 'drawing'),
+    ],
+    sources: ['key_issues'],
     printed: true,
   },
 } as const satisfies Readonly<Record<string, SubjectAccessPartDefinition>>

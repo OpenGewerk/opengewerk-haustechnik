@@ -23,6 +23,7 @@ import {
   type KeyCopyEntry,
   keyCopiesProblem,
   keyCopyName,
+  keyIssueOverdue,
   keyLimits,
   type KeyEntry,
   type KeyId,
@@ -49,13 +50,16 @@ import {
   tableFormatOf,
   type TenantTransaction,
 } from '@opengewerk/platform-server'
-import { and, count, eq, inArray, isNull, max } from 'drizzle-orm'
+import { and, count, desc, eq, inArray, isNull, max, type SQL } from 'drizzle-orm'
 
 import {
   buildings,
+  contractors,
   floors,
   keyCopies,
   keyCopyLabels,
+  keyIssues,
+  keyReturns,
   keyRooms,
   keys,
   lockingSystems,
@@ -492,6 +496,26 @@ async function makeCopies(
   )
 }
 
+/**
+ * Refuses removing what still has a copy out (#656): a copy that is handed
+ * out is taken back first, or recorded as lost. `where` names the copies.
+ */
+async function refuseWhileOut(tx: TenantTransaction, where: SQL | undefined, what: string) {
+  const [out] = await tx
+    .select({ id: keyIssues.id })
+    .from(keyIssues)
+    .innerJoin(keyCopies, eq(keyCopies.id, keyIssues.copyId))
+    .leftJoin(keyReturns, eq(keyReturns.issueId, keyIssues.id))
+    .where(and(where, isNull(keyIssues.deletedAt), isNull(keyReturns.id)))
+    .limit(1)
+
+  if (out !== undefined) {
+    throw new ConflictException(
+      `${what} hat ein ausgegebenes Exemplar. Erst zurücknehmen oder als verloren eintragen, dann entfernen.`,
+    )
+  }
+}
+
 /** A unique number or copy number taken meanwhile, said as a sentence. */
 function sayTaken(error: unknown): never {
   if (isUniqueViolation(error, 'keys_number_once')) {
@@ -712,6 +736,15 @@ export class LockingSystemsController {
     return this.database.forTenant(identity, async (tx) => {
       const system = await heldSystem(tx, id, 'no key update')
 
+      await refuseWhileOut(
+        tx,
+        inArray(
+          keyCopies.keyId,
+          tx.select({ id: keys.id }).from(keys).where(eq(keys.lockingSystemId, system.id)),
+        ),
+        'Ein Schlüssel dieser Schließanlage',
+      )
+
       await tx
         .update(lockingSystems)
         .set({ deletedAt: new Date() })
@@ -807,6 +840,57 @@ export class KeysController {
                 ),
               )
       const labelOf = new Map(labelled.map((row) => [row.copyId, row.id]))
+      // The handings out of the copies (#656), the newest first by when the
+      // server wrote them, not by the clock of a device; an open one goes
+      // first all the same.
+      const issued =
+        copies.length === 0
+          ? []
+          : await tx
+              .select({
+                issue: keyIssues,
+                ended: keyReturns.id,
+                firm: contractors.name,
+              })
+              .from(keyIssues)
+              .leftJoin(keyReturns, eq(keyReturns.issueId, keyIssues.id))
+              .leftJoin(contractors, eq(contractors.id, keyIssues.contractorId))
+              .where(
+                and(
+                  inArray(
+                    keyIssues.copyId,
+                    copies.map((copy) => copy.id),
+                  ),
+                  isNull(keyIssues.deletedAt),
+                ),
+              )
+              .orderBy(desc(keyIssues.createdAt), desc(keyIssues.id))
+      const today = dayInGermany()
+      const openOf = new Map<string, KeyCopyEntry['issue']>()
+      const receiptOf = new Map<string, string>()
+
+      for (const { issue, ended, firm } of issued) {
+        if (!receiptOf.has(issue.copyId)) {
+          receiptOf.set(issue.copyId, issue.id)
+        }
+
+        if (ended === null && !openOf.has(issue.copyId)) {
+          receiptOf.set(issue.copyId, issue.id)
+          openOf.set(issue.copyId, {
+            id: issue.id,
+            // As the receipt says it, which names a person of the operator
+            // by their account.
+            recipient:
+              issue.state?.recipient ??
+              (issue.recipientKind === 'contractor'
+                ? [issue.personName, firm].filter(Boolean).join(', ')
+                : issue.personName),
+            since: issue.signedAt.toISOString(),
+            dueOn: issue.dueOn,
+            overdue: keyIssueOverdue(issue, false, today),
+          })
+        }
+      }
 
       return {
         key: handedOut(key as Key),
@@ -823,6 +907,8 @@ export class KeysController {
             lostAt: copy.lostAt === null ? null : copy.lostAt.toISOString(),
             lostReason: copy.lostReason,
             labelId: labelOf.get(copy.id) ?? null,
+            issue: openOf.get(copy.id) ?? null,
+            receiptId: receiptOf.get(copy.id) ?? null,
           })),
       }
     })
@@ -901,6 +987,7 @@ export class KeysController {
     return this.database.forTenant(identity, async (tx) => {
       const key = await heldKey(tx, id)
 
+      await refuseWhileOut(tx, eq(keyCopies.keyId, key.id), 'Dieser Schlüssel')
       await tx.update(keys).set({ deletedAt: new Date() }).where(eq(keys.id, key.id))
 
       return { removed: key.id }
@@ -949,6 +1036,27 @@ export class KeysController {
 
       if (!isUuid(copyId)) {
         throw new NotFoundException(missingCopy)
+      }
+
+      // Held first, so that a handing out from a device that comes in
+      // meanwhile waits for this, and is then refused for a copy gone.
+      await tx
+        .select({ id: keyCopies.id })
+        .from(keyCopies)
+        .where(and(eq(keyCopies.id, copyId as KeyCopyEntry['id']), eq(keyCopies.keyId, key.id)))
+        .for('update')
+
+      // A copy that was ever handed out keeps its receipt, and so its row (#656).
+      const [issued] = await tx
+        .select({ id: keyIssues.id })
+        .from(keyIssues)
+        .where(eq(keyIssues.copyId, copyId as KeyCopyEntry['id']))
+        .limit(1)
+
+      if (issued !== undefined) {
+        throw new ConflictException(
+          'Ein Exemplar, das schon ausgegeben war, bleibt mit seinen Quittungen stehen.',
+        )
       }
 
       const removed = await tx

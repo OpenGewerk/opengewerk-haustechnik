@@ -50,6 +50,7 @@ export function rowsOf(tenant: Tenant): readonly Row[] {
   const lockingSystem = randomUUID()
   const key = randomUUID()
   const keyCopy = randomUUID()
+  const keyIssue = randomUUID()
   const building = randomUUID()
   const floor = randomUUID()
   const asset = randomUUID()
@@ -466,6 +467,38 @@ export function rowsOf(tenant: Tenant): readonly Row[] {
         property_id: property,
         area_id: area,
         code: labelCodeFrom(randomBytes(10)),
+      },
+    },
+    // The copy handed out to the colleague and taken back (#656).
+    {
+      table: 'key_issues',
+      values: {
+        id: keyIssue,
+        tenant_id: tenant.id,
+        copy_id: keyCopy,
+        key_id: key,
+        property_id: property,
+        area_id: area,
+        recipient_kind: 'staff',
+        recipient_user_id: tenant.colleagueId,
+        person_name: 'Tobias Wendt',
+        path: 'M10,10L20,20',
+        signed_at: '2026-12-01T08:00:00.000Z',
+        issued_by: tenant.colleagueId,
+      },
+    },
+    {
+      table: 'key_returns',
+      values: {
+        tenant_id: tenant.id,
+        issue_id: keyIssue,
+        copy_id: keyCopy,
+        property_id: property,
+        area_id: area,
+        kind: 'returned',
+        ended_on: '2026-12-05',
+        path: 'M10,10L20,20',
+        recorded_by: tenant.colleagueId,
       },
     },
     {

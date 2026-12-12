@@ -41,6 +41,7 @@ import { meterUnitSymbol } from './meter.js'
 import { meterReadingSourceLabel } from './meter-reading.js'
 import { numberRangeLabel } from './number-range.js'
 import { ownFieldSortLabel } from './own-kinds.js'
+import { keyRecipientKindLabel, keyReturnKindLabel } from './key-issue.js'
 import { pushOccasionWords } from './push.js'
 import { planRhythmLabel, weekdayLabel } from './round-plan.js'
 import { templateKeyPrefix } from './round-template.js'
@@ -369,6 +370,36 @@ export const auditVocabulary: AuditVocabulary = {
     key_copy_labels: {
       label: 'Etikett eines Exemplars',
       fields: { copy_id: 'Exemplar', code: 'Code', blocked_at: 'Gesperrt am' },
+    },
+    // A copy handed out and its end (#656).
+    key_issues: {
+      label: 'Ausgabe eines Schlüssels',
+      fields: {
+        copy_id: 'Exemplar',
+        key_id: 'Schlüssel',
+        recipient_kind: 'An',
+        recipient_user_id: 'Person',
+        contractor_id: 'Fremdfirma',
+        person_name: 'Name der Person',
+        due_on: 'Zurück bis',
+        path: 'Unterschrift',
+        signed_at: 'Unterschrieben am',
+        device_info: 'Gerät',
+        issued_by: 'Ausgegeben von',
+        state: 'Quittung',
+      },
+    },
+    key_returns: {
+      label: 'Rückgabe eines Schlüssels',
+      fields: {
+        issue_id: 'Ausgabe',
+        copy_id: 'Exemplar',
+        kind: 'Art',
+        ended_on: 'Am',
+        path: 'Unterschrift',
+        lost_reason: 'Grund des Verlusts',
+        recorded_by: 'Eingetragen von',
+      },
     },
     place_access_reveals: {
       label: 'Aufgedeckter Code',
@@ -1202,7 +1233,11 @@ export const auditVocabulary: AuditVocabulary = {
     keys: [
       { table: 'key_rooms', column: 'key_id' },
       { table: 'key_copies', column: 'key_id' },
+      // Who had a copy of it, and when it came back (#656).
+      { table: 'key_issues', column: 'key_id' },
     ],
+    // And the end of each handing out, back or lost (#656).
+    key_issues: [{ table: 'key_returns', column: 'issue_id' }],
   },
   // The records the log is opened from, each from the screen that shows it.
   records: [
@@ -1256,6 +1291,7 @@ export const auditVocabulary: AuditVocabulary = {
     locking_system_id: 'locking_systems',
     key_id: 'keys',
     copy_id: 'key_copies',
+    issue_id: 'key_issues',
     work_order_id: 'work_orders',
     evidence_id: 'evidence',
     replaces_evidence_id: 'evidence',
@@ -1339,6 +1375,9 @@ export const auditVocabulary: AuditVocabulary = {
     'member_user_id',
     // Who made a description of the processing (#357).
     'made_by',
+    // Who got a copy of a key and who handed it out (#656).
+    'recipient_user_id',
+    'issued_by',
   ],
   // Rows without a name of their own are named after the person they are
   // about, and a substitution after the person whose areas it takes over.
@@ -1400,6 +1439,8 @@ export const auditVocabulary: AuditVocabulary = {
     key_rooms: ['room_id'],
     key_copies: ['number'],
     key_copy_labels: ['code'],
+    key_issues: ['person_name'],
+    key_returns: ['kind'],
     // A contractor by its name (#328).
     contractors: ['name'],
     // A contract by its title, and what it covers by the building or the asset (#329).
@@ -1499,6 +1540,9 @@ export const auditVocabulary: AuditVocabulary = {
     round_template_versions: ['definition'],
     activity_signatures: ['path'],
     briefings: ['path'],
+    // The drawing under a receipt of a key and the receipt itself (#656).
+    key_issues: ['path', 'state'],
+    key_returns: ['path'],
     duty_delegation_signatures: ['path'],
     service_reports: ['path'],
   },
@@ -1555,6 +1599,9 @@ export const auditValues: Readonly<
   deadlines: { status: { open: 'Offen', done: 'Erledigt', dropped: 'Entfallen' } },
   deadline_settings: { reminder: deadlineReminderLabel },
   contracts: { notice_unit: noticeUnitLabel },
+  // To whom a copy went and how its handing out ended (#656).
+  key_issues: { recipient_kind: keyRecipientKindLabel },
+  key_returns: { kind: keyReturnKindLabel },
   duty_delegations: { scope: delegationScopeLabel },
   duty_delegation_signatures: { role: delegationRoleLabel },
   qualification_kinds: { level: personLevelLabel },

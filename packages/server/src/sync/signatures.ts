@@ -3,6 +3,7 @@ import type {
   Catalogue,
   ContractorId,
   Identity,
+  KeyIssueId,
   ServiceReportId,
   SignatureRole,
   WorkOrderMaterialId,
@@ -13,6 +14,7 @@ import type {
   SyncCheckContext,
   SyncRefusal,
 } from '@opengewerk/platform-server'
+import { sql } from 'drizzle-orm'
 
 import {
   checkSignature,
@@ -23,6 +25,7 @@ import {
 import { bookWithdrawal } from '../activities/materials.js'
 import { checkServiceReport, freezeServiceReport } from '../activities/service-reports.js'
 import { checkBriefing, checkWorkPermit } from '../activities/visits.js'
+import { freezeKeyIssue, KeyIssueRefusal, refuseKeyIssue } from '../keys/issues.js'
 
 // A signature given on a device, also without a connection (ADR 0004, points
 // 10 and 11). It travels as a record of its own, and the server checks it
@@ -211,6 +214,93 @@ export function visited(catalogue: Catalogue): SyncCheck<Sender> {
 }
 
 /**
+ * A copy handed out on site (#656), checked against the copy as the server
+ * holds it: one lost, removed or out already meanwhile is what changed while
+ * the device was away, a conflict about this one operation; a person without
+ * an access or a firm no longer there as well, about whom it named.
+ */
+export const keyIssued: SyncCheck<Sender> = async ({ tx, operation, values }) => {
+  if (operation.entity !== 'key_issues' || operation.kind !== 'create') {
+    return null
+  }
+
+  // Signed far ahead of the server, long ago, or before the copy was made: a
+  // clock that is wrong, or a handing out that waited too long. A conflict
+  // about this one operation, not a refusal of the whole transmission, which
+  // would hold the outbox. Measured as the database measures it, by the
+  // moment of this transaction, so that nothing slips through to its check.
+  // A person of the operator names no firm, a firm no account: what the
+  // database refuses for the whole transmission is a conflict here.
+  const staff = values['recipientKind'] === 'staff'
+
+  if ((staff ? values['contractorId'] : values['recipientUserId']) != null) {
+    return {
+      kind: 'conflict',
+      reason: 'record_is_fixed',
+      fields: [staff ? 'contractorId' : 'recipientUserId'],
+    }
+  }
+
+  const signed = values['signedAt']
+  const signedAt = signed instanceof Date ? signed : new Date(String(signed ?? ''))
+
+  // A moment the database cannot hold at all, before it is asked about it.
+  if (
+    Number.isNaN(signedAt.getTime()) ||
+    signedAt.getUTCFullYear() < 1 ||
+    signedAt.getUTCFullYear() > 9999
+  ) {
+    return { kind: 'conflict', reason: 'record_is_fixed', fields: ['signedAt'] }
+  }
+
+  // The copy held first, as the database holds it when it writes: a second
+  // device that sends the same copy waits here and then meets the first as a
+  // conflict, not as a refusal of its whole transmission.
+  await tx.execute(
+    sql`select c.id from key_copies c
+         where c.id = ${String(values['copyId'] ?? '')}::uuid for update`,
+  )
+
+  // The very expression of `key_issue_placed`, in the database and to the
+  // microsecond, so that what the trigger refuses is refused here first.
+  const { rows } = await tx.execute<{ refused: boolean }>(
+    sql`select (${signedAt.toISOString()}::timestamptz > now() + interval '10 minutes'
+             or ${signedAt.toISOString()}::timestamptz < greatest(
+                  coalesce((select c.created_at from key_copies c
+                             where c.id = ${String(values['copyId'] ?? '')}::uuid), '-infinity')
+                    - interval '10 minutes',
+                  now() - interval '30 days')) as refused`,
+  )
+
+  if (rows[0]?.refused !== false) {
+    return { kind: 'conflict', reason: 'record_is_fixed', fields: ['signedAt'] }
+  }
+
+  try {
+    await refuseKeyIssue(tx, {
+      copyId: String(values['copyId'] ?? ''),
+      recipientKind: values['recipientKind'],
+      recipientUserId: values['recipientUserId'],
+      contractorId: values['contractorId'],
+    })
+
+    return null
+  } catch (error) {
+    if (error instanceof KeyIssueRefusal) {
+      return error.about === 'copy'
+        ? { kind: 'conflict', reason: 'record_is_fixed', fields: ['copyId'] }
+        : {
+            kind: 'conflict',
+            reason: 'record_missing',
+            fields: [values['recipientKind'] === 'staff' ? 'recipientUserId' : 'contractorId'],
+          }
+    }
+
+    throw error
+  }
+}
+
+/**
  * What follows a signature from a device once it is written, with the
  * catalogue the kinds of duty come from: the activity written down when every
  * signature it calls for is there, and its state, in the name of whoever sent
@@ -221,6 +311,13 @@ export function followed(
 ): (context: SyncCheckContext<Sender>) => Promise<void> {
   return async ({ tx, tenantId, operation, values, sender }) => {
     if (operation.kind !== 'create') {
+      return
+    }
+
+    // A copy handed out has its receipt frozen the moment it is written (#656).
+    if (operation.entity === 'key_issues') {
+      await freezeKeyIssue(tx, operation.recordId as KeyIssueId, sender.nameOf)
+
       return
     }
 

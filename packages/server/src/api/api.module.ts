@@ -101,6 +101,7 @@ import { SearchController } from './search.controller.js'
 import { TasksController } from './tasks.controller.js'
 import { PlaceAccessesController } from './place-accesses.controller.js'
 import { KeysController, LockingSystemsController } from './keys.controller.js'
+import { KeyCopyIssuesController, KeyIssuesController } from './key-issues.controller.js'
 import { syncRoutesFor } from './sync-routes.js'
 import { MeterSettingsController, MetersController } from './meters.controller.js'
 import { EvidenceRetentionController } from './retention.controller.js'
@@ -525,6 +526,9 @@ export class ApiModule {
         // The locking systems, their keys and copies (#655).
         LockingSystemsController,
         KeysController,
+        // Handing the copies out and taking them back, and the receipt (#656).
+        KeyCopyIssuesController,
+        KeyIssuesController,
       ],
       providers: [
         { provide: Database, useValue: database },

@@ -1,5 +1,6 @@
 import {
   type Activity,
+  type KeyCopyId,
   type PlaceAccessId,
   type Asset,
   boardAssetKind,
@@ -37,6 +38,7 @@ import {
   distributionBoards,
   floors,
   inverters,
+  keyCopies,
   placeAccesses,
   properties,
   pvStrings,
@@ -624,6 +626,34 @@ async function revealPlace(
   return null
 }
 
+/** A copy handed out stands where its copy stands and names its key (#656). */
+async function keyIssuePlace(
+  tx: TenantTransaction,
+  values: Record<string, unknown>,
+): Promise<SyncRefusal | null> {
+  const id = values['copyId']
+  const [copy] = isUuid(id)
+    ? await tx
+        .select({
+          keyId: keyCopies.keyId,
+          propertyId: keyCopies.propertyId,
+          areaId: keyCopies.areaId,
+        })
+        .from(keyCopies)
+        .where(and(eq(keyCopies.id, id as KeyCopyId), isNull(keyCopies.deletedAt)))
+    : []
+
+  if (!copy) {
+    return missing('copyId')
+  }
+
+  values['keyId'] = copy.keyId
+  values['propertyId'] = copy.propertyId
+  values['areaId'] = copy.areaId
+
+  return null
+}
+
 const placeOf: Readonly<
   Record<
     string,
@@ -662,6 +692,7 @@ const placeOf: Readonly<
   // does not let a task name (#124).
   tasks: documentPlace,
   place_access_reveals: revealPlace,
+  key_issues: keyIssuePlace,
 }
 
 /**

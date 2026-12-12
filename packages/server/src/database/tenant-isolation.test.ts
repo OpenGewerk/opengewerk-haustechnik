@@ -340,6 +340,9 @@ describe('the tables', () => {
       'activity_signatures',
       'attachment_versions',
       'briefings',
+      // A handing out of a key and its end, three years after (#656), which their lock alone lets through.
+      'key_issues',
+      'key_returns',
       // A showing of a code a year after it (#654), which its lock alone lets through.
       'place_access_reveals',
       'service_reports',
