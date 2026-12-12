@@ -232,15 +232,23 @@ CREATE TRIGGER "place_access_forgets_its_value" BEFORE UPDATE OR DELETE ON "plac
 
 -- The ways into a marked property or room are marked with it, at the same
 -- moment, and their values go with them. A room marked because its floor or
--- building was takes its ways along the same way.
+-- building was takes its ways along the same way. In every area, and back to
+-- what it was afterwards: a way into a room of a building with an area of its
+-- own is out of sight of somebody who holds only the area of the property,
+-- and its code would outlive the property.
 CREATE FUNCTION "mark_place_accesses_below"() RETURNS trigger
 	LANGUAGE plpgsql
 	SET search_path = pg_catalog, public, pg_temp
 AS $$
+DECLARE
+	areas text;
 BEGIN
 	IF old.deleted_at IS NOT NULL OR new.deleted_at IS NULL THEN
 		RETURN NULL;
 	END IF;
+
+	areas := current_setting('app.all_areas', true);
+	PERFORM set_config('app.all_areas', 'on', true);
 
 	IF tg_table_name = 'properties' THEN
 		UPDATE public.place_accesses SET deleted_at = new.deleted_at
@@ -249,6 +257,8 @@ BEGIN
 		UPDATE public.place_accesses SET deleted_at = new.deleted_at
 		 WHERE tenant_id = new.tenant_id AND room_id = new.id AND deleted_at IS NULL;
 	END IF;
+
+	PERFORM set_config('app.all_areas', coalesce(areas, ''), true);
 
 	RETURN NULL;
 END;

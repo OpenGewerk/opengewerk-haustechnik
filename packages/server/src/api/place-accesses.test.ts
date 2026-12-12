@@ -41,6 +41,7 @@ const people: Readonly<Record<string, RoleKey>> = {
   'u-tech': 'technician',
   'u-south': 'technician',
   'u-house': 'site_management',
+  'u-own': 'caretaker' as RoleKey,
   'u-report': 'reporter',
 }
 
@@ -249,6 +250,13 @@ beforeAll(async () => {
         [tenantId, role.key, role.label, [...role.rights], role.leads, role.secondFactor],
       )
     }
+
+    // A role of the operator's own that keeps the places in its areas.
+    await admin.query(
+      `insert into tenant_roles (tenant_id, key, label, rights, leads, second_factor)
+       values ($1, 'caretaker', 'Hausmeisterei', $2, false, false)`,
+      [tenantId, ['location.read', 'location.write', 'code.reveal']],
+    )
   }
 
   const { rows: areas } = await admin.query<{ id: string; name: string }>(
@@ -286,7 +294,7 @@ beforeAll(async () => {
   }
   await admin.query(
     `insert into member_areas (tenant_id, user_id, area_id)
-     values ($1, 'u-tech', $2), ($1, 'u-south', $3), ($1, 'u-house', $3)`,
+     values ($1, 'u-tech', $2), ($1, 'u-south', $3), ($1, 'u-house', $3), ($1, 'u-own', $2)`,
     [small, area.north, area.south],
   )
 
@@ -482,6 +490,64 @@ describe('a way into a place (#654)', () => {
       .expect(200)
 
     expect(answer.body).toMatchObject({ id: access.id, roomId: room })
+  })
+
+  it('forgets the code of a room in an area of its own when somebody without that area removes the property', async () => {
+    const { property } = await propertyIn(area.north)
+    const building = newId<'building'>()
+    const floor = newId<'floor'>()
+    const room = newId<'room'>()
+
+    await admin.query(
+      `insert into buildings (id, tenant_id, property_id, area_id, own_area_id, name, kinds)
+       values ($1, $2, $3, $4, $4, 'Turnhalle', '{school}')`,
+      [building, small, property, area.south],
+    )
+    await admin.query(
+      `insert into floors (id, tenant_id, building_id, property_id, area_id, name, level)
+       values ($1, $2, $3, $4, $5, 'Erdgeschoss', 0)`,
+      [floor, small, building, property, area.south],
+    )
+    await admin.query(
+      `insert into rooms (id, tenant_id, floor_id, building_id, property_id, area_id, name)
+       values ($1, $2, $3, $4, $5, $6, 'Geräteraum')`,
+      [room, small, floor, building, property, area.south],
+    )
+
+    const access = (
+      await added(property, { designation: 'Geräteraum', roomId: room, value: code }).expect(201)
+    ).body as { id: string }
+
+    // Removed by a role of the operator's own that keeps the places of the
+    // north and does not see the south.
+    await http()
+      .delete(`/properties/${property}`)
+      .set(
+        testIdentityHeader,
+        JSON.stringify({
+          userId: 'u-own',
+          tenantId: small,
+          roles: ['caretaker'],
+          rights: ['location.read', 'location.write', 'code.reveal'],
+        }),
+      )
+      .expect(200)
+
+    const { rows } = await admin.query<{ deleted: boolean }>(
+      'select deleted_at is not null as deleted from place_accesses where id = $1',
+      [access.id],
+    )
+
+    expect(rows).toEqual([{ deleted: true }])
+    expect(
+      (
+        await admin.query(
+          "select 1 from secrets where purpose = 'place_access' and record_id = $1",
+          [access.id],
+        )
+      ).rowCount,
+    ).toBe(0)
+    await revealed(property, access.id, by('u-south')).expect(404)
   })
 
   it('takes the area of its room, and a room of another property is refused', async () => {
