@@ -1200,10 +1200,12 @@ export class KeyLabelsController extends LabelPrinting {
       await this.database.forTenant(identity, async (tx) => {
         const now = await this.keyLabels(tx, keyId, picked, format, start, draw, drawnFirst.fresh)
 
-        if (
-          JSON.stringify(now.faces) !== JSON.stringify(drawnFirst.faces) ||
-          now.fresh.size !== drawnFirst.fresh.size
-        ) {
+        // Another print made labels meanwhile, or the key changed: either way nothing is written.
+        if (now.fresh.size !== drawnFirst.fresh.size) {
+          throw new ConflictException(madeMeanwhile)
+        }
+
+        if (JSON.stringify(now.faces) !== JSON.stringify(drawnFirst.faces)) {
           throw new ConflictException(keyChangedMeanwhile)
         }
 

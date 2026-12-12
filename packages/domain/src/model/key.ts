@@ -340,10 +340,6 @@ export function keyLocksWords(key: {
   readonly rooms: readonly KeyRoomName[]
   readonly hiddenRooms: number
 }): string {
-  if (key.locksEveryRoom) {
-    return 'alle Räume der Liegenschaft'
-  }
-
   const hidden =
     key.hiddenRooms === 0
       ? []
@@ -352,6 +348,12 @@ export function keyLocksWords(key: {
             ? '1 Raum in einem anderen Bereich'
             : `${String(key.hiddenRooms)} Räume in anderen Bereichen`,
         ]
+
+  // A key for every room counts the rooms the person does not see as well (#705).
+  if (key.locksEveryRoom) {
+    return ['alle Räume der Liegenschaft', ...hidden.map((each) => `davon ${each}`)].join(', ')
+  }
+
   const parts = [...key.rooms.map((room) => room.name), ...hidden]
 
   return parts.length === 0 ? 'keinen Raum' : parts.join(', ')

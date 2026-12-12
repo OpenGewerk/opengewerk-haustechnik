@@ -125,7 +125,7 @@ const answers = {
         name: 'Generalhauptschlüssel',
         locksEveryRoom: true,
         rooms: [],
-        hiddenRooms: 0,
+        hiddenRooms: 2,
         copies: 2,
       },
       {
@@ -302,7 +302,12 @@ describe('a locking system with its keys (#655)', () => {
     await screen.findByRole('table', { name: keysTable })
 
     expect(rowsOf(keysTable)).toEqual([
-      ['GHS', 'Generalhauptschlüssel', 'alle Räume der Liegenschaft', '2'],
+      [
+        'GHS',
+        'Generalhauptschlüssel',
+        'alle Räume der Liegenschaft, davon 2 Räume in anderen Bereichen',
+        '2',
+      ],
       ['T-03', 'Technikräume', 'E.14 Heizraum, 1 Raum in einem anderen Bereich', '6'],
     ])
   })
