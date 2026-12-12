@@ -160,7 +160,7 @@ BEGIN
 	-- then, nor long ago or before the copy was made, which would bring the
 	-- receipt early to its three years.
 	IF new.signed_at > now() + interval '10 minutes'
-	   OR new.signed_at < greatest(copy.created_at, now() - interval '30 days') THEN
+	   OR new.signed_at < greatest(copy.created_at - interval '10 minutes', now() - interval '30 days') THEN
 		RAISE EXCEPTION 'Der Zeitpunkt der Unterschrift liegt in der Zukunft, über dreißig Tage zurück oder vor dem Anlegen des Exemplars.'
 			USING ERRCODE = 'HT027';
 	END IF;

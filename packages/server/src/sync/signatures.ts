@@ -8,13 +8,14 @@ import type {
   SignatureRole,
   WorkOrderMaterialId,
 } from '@opengewerk/haustechnik-domain'
-import { keyIssueSignedProblem } from '@opengewerk/haustechnik-domain'
+import { keyIssueLimits, keyIssueSignedProblem } from '@opengewerk/haustechnik-domain'
 import type {
   FoundIdentity,
   SyncCheck,
   SyncCheckContext,
   SyncRefusal,
 } from '@opengewerk/platform-server'
+import { sql } from 'drizzle-orm'
 
 import {
   checkSignature,
@@ -224,10 +225,28 @@ export const keyIssued: SyncCheck<Sender> = async ({ tx, operation, values }) =>
     return null
   }
 
-  // Signed far ahead of the server, or long ago: a clock that is wrong, or a
-  // handing out that waited too long. A conflict about this one operation,
-  // not a refusal of the whole transmission, which would hold the outbox.
-  if (keyIssueSignedProblem(values['signedAt'], new Date()) !== null) {
+  // Signed far ahead of the server, long ago, or before the copy was made: a
+  // clock that is wrong, or a handing out that waited too long. A conflict
+  // about this one operation, not a refusal of the whole transmission, which
+  // would hold the outbox. Measured as the database measures it, by the
+  // moment of this transaction, so that nothing slips through to its check.
+  const copyId = String(values['copyId'] ?? '')
+  const { rows } = await tx.execute<{ now: Date; made: Date | null }>(
+    sql`select now() as now,
+               (select c.created_at from key_copies c
+                 where c.id::text = ${copyId}) as made`,
+  )
+  const moment = rows[0]
+  const signed = values['signedAt']
+  const signedAt = signed instanceof Date ? signed : new Date(String(signed ?? ''))
+
+  if (
+    moment === undefined ||
+    keyIssueSignedProblem(signed, new Date(moment.now)) !== null ||
+    (moment.made !== null &&
+      signedAt.getTime() <
+        new Date(moment.made).getTime() - keyIssueLimits.signedAheadMinutes * 60 * 1000)
+  ) {
     return { kind: 'conflict', reason: 'record_is_fixed', fields: ['signedAt'] }
   }
 

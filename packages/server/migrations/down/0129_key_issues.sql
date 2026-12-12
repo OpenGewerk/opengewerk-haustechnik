@@ -7,7 +7,9 @@ UPDATE "tenant_roles" SET "rights" = array_remove("rights", 'key.issue'), "updat
  WHERE 'key.issue' = ANY ("rights");--> statement-breakpoint
 SELECT set_config('app.reason', '', true);--> statement-breakpoint
 ALTER TABLE "tenant_roles" FORCE ROW LEVEL SECURITY;--> statement-breakpoint
+ALTER TABLE "retention_removals" NO FORCE ROW LEVEL SECURITY;--> statement-breakpoint
 DELETE FROM "retention_removals" WHERE "kind" = 'key_receipt';--> statement-breakpoint
+ALTER TABLE "retention_removals" FORCE ROW LEVEL SECURITY;--> statement-breakpoint
 ALTER TABLE "retention_removals" DROP CONSTRAINT "retention_removals_kind_known";--> statement-breakpoint
 ALTER TABLE "retention_removals" ADD CONSTRAINT "retention_removals_kind_known" CHECK ("kind" in ('activity', 'defect', 'task', 'reading_person', 'booking_person', 'access_reveal'));--> statement-breakpoint
 DROP TRIGGER IF EXISTS "key_copy_kept_while_out" ON "key_copies";--> statement-breakpoint

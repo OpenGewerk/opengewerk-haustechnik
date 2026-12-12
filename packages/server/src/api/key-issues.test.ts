@@ -331,12 +331,43 @@ describe('handing out a copy (#656)', () => {
       personName: 'Ehemals Hier',
     }).expect(422)
 
+    // Nor past the last day, nor an access from outside with its limits.
+    await admin.query(
+      `insert into auth_users (id, name, email)
+       values ('u-ended', 'Abgelaufen', 'ended@beispiel.example'),
+              ('u-outside', 'Von Außen', 'outside@beispiel.example')
+       on conflict do nothing`,
+    )
+    await admin.query(
+      `insert into memberships (tenant_id, user_id, roles, last_day)
+       values ($1, 'u-ended', '{site_management}', '2020-01-01'),
+              ($1, 'u-outside', '{auditor}', null) on conflict do nothing`,
+      [small],
+    )
+    await admin.query(
+      `insert into member_limit_properties (tenant_id, user_id, property_id)
+       values ($1, 'u-outside', $2) on conflict do nothing`,
+      [small, made.property],
+    )
+
+    for (const userId of ['u-ended', 'u-outside']) {
+      await issued(made.key, copy, {
+        recipientKind: 'staff',
+        recipientUserId: userId,
+        contractorId: undefined,
+        personName: 'Jemand',
+      }).expect(422)
+    }
+
     const offered = (
       await http().get('/key-issues/people').set(testIdentityHeader, by('u-site')).expect(200)
     ).body as { userId: string }[]
 
     expect(offered.map((person) => person.userId)).toContain('u-tech')
-    expect(offered.map((person) => person.userId)).not.toContain('u-gone')
+
+    for (const userId of ['u-gone', 'u-ended', 'u-outside']) {
+      expect(offered.map((person) => person.userId)).not.toContain(userId)
+    }
 
     await issued(made.key, copy, {
       recipientKind: 'staff',
@@ -536,9 +567,13 @@ describe('a copy handed out on a device (#656)', () => {
     // Signed far ahead of the server, or long ago: not taken (#656). Ahead it
     // would hold the copy out until then, long ago bring its receipt early to
     // its three years.
-    for (const days of [40, -40]) {
+    // And a quarter of an hour before the copy was made, a moment ago: a
+    // conflict about this one, not a refusal of the whole transmission.
+    const day = 24 * 60 * 60 * 1000
+
+    for (const offset of [40 * day, -40 * day, -15 * 60 * 1000]) {
       const odd = newId<'key-issue'>()
-      const moment = new Date(Date.now() + days * 24 * 60 * 60 * 1000).toISOString()
+      const moment = new Date(Date.now() + offset).toISOString()
       const refused = (await sent(odd, [], moment).expect(201)).body as {
         receipts: { outcome: string }[]
       }
