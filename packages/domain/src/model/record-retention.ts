@@ -61,7 +61,7 @@ export const recordRetentionFrom: Readonly<Record<RecordRetentionKind, string>> 
   task: 'ab der Erledigung',
   reading_person: 'ab der Ablesung',
   booking_person: 'ab der Buchung',
-  access_reveal: 'ab dem Aufdecken',
+  access_reveal: 'ab dem Eingang beim Server',
 }
 
 /** What is wrong with each year a form sends, by kind, or nothing. */

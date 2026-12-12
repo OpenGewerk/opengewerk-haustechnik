@@ -96,8 +96,9 @@ export const placeAccesses = pgTable(
  * device of somebody on site, written through the outbox and so also without
  * a network, or by the route that hands the value to the office. Who it was
  * the database writes from the request, and the row is never changed. Its
- * place follows the access. A year after it was shown it goes, with the pass
- * of the deadlines (decided on 11.12.2026).
+ * place follows the access. A year after it reached the server it goes, by
+ * the clock of the server, with the pass of the deadlines (decided on
+ * 11.12.2026).
  */
 export const placeAccessReveals = pgTable(
   'place_access_reveals',

@@ -469,6 +469,21 @@ describe('a way into a place (#654)', () => {
       .expect(403)
   })
 
+  it('answers a change that leaves nothing to write with the way in as it stands', async () => {
+    const { property, room } = await propertyIn(area.north)
+    const access = (await added(property, { designation: 'Tor', roomId: room }).expect(201))
+      .body as { id: string }
+
+    // Somebody moved it into this room first.
+    const answer = await http()
+      .patch(`/properties/${property}/accesses/${access.id}`)
+      .set(testIdentityHeader, by('u-site'))
+      .send({ roomId: room })
+      .expect(200)
+
+    expect(answer.body).toMatchObject({ id: access.id, roomId: room })
+  })
+
   it('takes the area of its room, and a room of another property is refused', async () => {
     const north = await propertyIn(area.north)
     const south = await propertyIn(area.south)
@@ -611,6 +626,7 @@ describe('the code of a way in on a device (#654)', () => {
 
     const held = (await pulledAccesses('u-tech')).find((row) => row['id'] === access.id)
 
+    expect(held).toMatchObject({ valueState: 'readable' })
     expect(held?.['value']).toBeUndefined()
   })
 

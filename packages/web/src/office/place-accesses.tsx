@@ -282,6 +282,11 @@ export function PlaceAccessesCard({
           onClose={() => {
             setOpen(null)
           }}
+          onChanged={(id) => {
+            // A code changed or removed here is not the one shown any more,
+            // whether or not the list could be read again.
+            setShown((before) => (before?.id === id ? null : before))
+          }}
         />
       )}
     </Panel>
@@ -300,12 +305,14 @@ function PlaceAccessDialog({
   holdsTheProperty,
   access,
   onClose,
+  onChanged,
 }: {
   readonly propertyId: string
   readonly propertyName: string
   readonly holdsTheProperty: boolean
   readonly access?: ListedPlaceAccess
   readonly onClose: () => void
+  readonly onChanged: (id: string) => void
 }) {
   const queries = useQueryClient()
   const rooms = useRelated('rooms', 'propertyId', propertyId)
@@ -337,6 +344,10 @@ function PlaceAccessDialog({
         method,
         ...(body === undefined ? {} : { body: JSON.stringify(body) }),
       })
+      if (access !== undefined) {
+        onChanged(access.id)
+      }
+
       await queries.invalidateQueries({ queryKey: ['place-accesses', propertyId] })
       onClose()
     } catch (error) {

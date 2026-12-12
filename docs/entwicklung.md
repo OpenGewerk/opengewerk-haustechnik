@@ -59,7 +59,7 @@ Die Migrationen liegen als SQL-Dateien unter `packages/server/migrations/`. Eine
 Eine Rücknahme läuft als Superuser, wie die Sicherung, nicht als Eigentümer der Tabellen: unter `FORCE` sähe dieser keine Zeile. Vorher wird gesichert (siehe [Betrieb](betrieb.md)), dann zum Beispiel:
 
 ```bash
-docker compose -f docker/compose.yaml exec -T postgres psql -U postgres -d haustechnik -v ON_ERROR_STOP=1 < packages/server/migrations/down/0034_prints.sql
+docker compose -f docker/compose.yaml exec -T postgres psql -U postgres -d haustechnik -v ON_ERROR_STOP=1 --single-transaction < packages/server/migrations/down/0034_prints.sql
 ```
 
 Alle ausstehenden Migrationen laufen in einer Transaktion. Schlägt eine fehl, steht die Datenbank auf dem Stand davor. Der Preis: nichts in einer Migration darf außerhalb einer Transaktion laufen müssen, `CREATE INDEX CONCURRENTLY` an erster Stelle.

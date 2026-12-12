@@ -14,6 +14,8 @@ export const sitePlaceAccessWords = {
     'Der Code steht auf diesem Gerät nur, solange Sie hier einen offenen Rundgang, Auftrag oder Vorgang haben.',
   unreadable:
     'Der Code lässt sich nicht öffnen, weil sich der Schlüssel der Instanz geändert hat. Das Büro setzt ihn neu.',
+  notKept:
+    'Das Aufdecken ließ sich auf diesem Gerät nicht festhalten, deshalb bleibt der Code verborgen. Bitte noch einmal versuchen.',
 }
 
 /** The time of the clock, as the card says when a code was shown. */
@@ -86,11 +88,20 @@ export function SitePlaceAccesses({ propertyId }: { readonly propertyId: string 
     setTrouble(null)
 
     const valueSetAt = access['valueSetAt'] ?? null
-    const made = await client.create('place_access_reveals', {
-      accessId: access.id,
-      revealedAt: new Date().toISOString(),
-      valueSetAt,
-    })
+    let made: Awaited<ReturnType<typeof client.create>>
+
+    // The code shows only once the showing stands in the outbox of the device.
+    try {
+      made = await client.create('place_access_reveals', {
+        accessId: access.id,
+        revealedAt: new Date().toISOString(),
+        valueSetAt,
+      })
+    } catch {
+      setTrouble(sitePlaceAccessWords.notKept)
+
+      return
+    }
 
     if (made.outcome === 'refused') {
       setTrouble(refusalFor(made))

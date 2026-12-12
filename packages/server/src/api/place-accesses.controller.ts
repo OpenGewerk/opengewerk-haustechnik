@@ -146,6 +146,20 @@ async function refuseOutsideThePropertyOf(tx: TenantTransaction, propertyId: str
   }
 
   await refuseOutsideItsArea(tx, property as Property)
+
+  // Held until the change is written, and asked again under the lock: a
+  // move of the property to another area waits for it, or it for the move.
+  const [held] = await tx
+    .select()
+    .from(properties)
+    .where(and(eq(properties.id, propertyId as PropertyId), isNull(properties.deletedAt)))
+    .for('share')
+
+  if (held === undefined) {
+    throw new NotFoundException(missingProperty)
+  }
+
+  await refuseOutsideItsArea(tx, held as Property)
 }
 
 /** A way in of the property, there for the person asking, held as `lock` asks. */
@@ -362,19 +376,27 @@ export class PlaceAccessesController {
               )[0]?.areaId
             : moved.areaId
 
+      const changes = {
+        ...(access.designation === undefined ? {} : { designation: access.designation }),
+        ...(access.hint === undefined ? {} : { hint: access.hint }),
+        ...(access.value === undefined ? {} : { valueSetAt: valueSetNow(true) }),
+        ...(moved === undefined
+          ? {}
+          : {
+              roomId: moved === null ? null : moved.id,
+              ...(areaId ? { areaId: areaId as AreaId } : {}),
+            }),
+      }
+
+      // Nothing left to write, as when somebody else moved it there first:
+      // the way in stands as asked.
+      if (Object.keys(changes).length === 0) {
+        return existing
+      }
+
       const [updated] = await tx
         .update(placeAccesses)
-        .set({
-          ...(access.designation === undefined ? {} : { designation: access.designation }),
-          ...(access.hint === undefined ? {} : { hint: access.hint }),
-          ...(access.value === undefined ? {} : { valueSetAt: valueSetNow(true) }),
-          ...(moved === undefined
-            ? {}
-            : {
-                roomId: moved === null ? null : moved.id,
-                ...(areaId ? { areaId: areaId as AreaId } : {}),
-              }),
-        })
+        .set(changes)
         .where(eq(placeAccesses.id, existing.id))
         .returning()
 
