@@ -350,7 +350,7 @@ export const subjectAccessParts = {
       column('what', 'Was'),
       column('at', 'Erfasst', 'moment'),
       // The day it came back or was lost, as entered, which may lie before it was recorded.
-      column('day', 'Tag der Rückgabe', 'day'),
+      column('day', 'Tag der Rückgabe oder des Verlusts', 'day'),
       // The reason of a loss the person wrote down themselves.
       column('reason', 'Grund'),
     ],

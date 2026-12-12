@@ -152,10 +152,14 @@ describe('a copy of a key handed out on site (#656)', () => {
       expect(confirm.disabled).toBe(false)
     })
     goOffline(server)
-    await waitFor(() => {
-      expect(confirm.disabled).toBe(true)
-    })
-    goOnline(server)
+
+    try {
+      await waitFor(() => {
+        expect(confirm.disabled).toBe(true)
+      })
+    } finally {
+      goOnline(server)
+    }
   })
 
   it('offers nothing to whoever may not hand copies out', async () => {
