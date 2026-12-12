@@ -815,6 +815,21 @@ describe('a vehicle (#653)', () => {
     })
   })
 
+  it('keeps showing the person a vehicle is given to while the people to choose from are not there', async () => {
+    const { '/stores/people': _people, ...withoutPeople } = withVehicle
+
+    signedInOffice('site_management', [nord], withoutPeople, () => ({ status: 200, body: {} }))
+    await mountOffice('/lager?lager=s-van', new TestServer(), [])
+    await untilTheRightsAreKnown()
+    await userEvent.click(await screen.findByRole('button', { name: 'Bearbeiten' }))
+
+    const dialog = await screen.findByRole('dialog', { name: 'Transporter Haustechnik bearbeiten' })
+    const person = within(dialog).getByLabelText('Person') as HTMLSelectElement
+
+    expect(person.value).toBe('u-tech')
+    expect(within(dialog).getByRole('option', { name: 'Tobias Wendt' })).toBeTruthy()
+  })
+
   it('offers the Haustechnik, which only looks, neither a change nor a transfer', async () => {
     const { done } = mountedWith('technician', '/lager?lager=s-van')
 

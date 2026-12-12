@@ -439,6 +439,8 @@ export function StoreStockScreen() {
       ) : null}
       {open === 'edit' && chosen !== null ? (
         <StoreDialog
+          // Bound to its store: another one shown meanwhile opens anew.
+          key={chosen.id}
           store={chosen}
           onClose={() => {
             setOpen(null)

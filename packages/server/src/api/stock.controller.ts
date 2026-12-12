@@ -50,7 +50,7 @@ import {
   type TenantTransaction,
 } from '@opengewerk/platform-server'
 import { memberships } from '@opengewerk/platform-server/schema'
-import { and, asc, eq, isNotNull, isNull, sql } from 'drizzle-orm'
+import { and, asc, eq, inArray, isNotNull, isNull, sql } from 'drizzle-orm'
 import { alias } from 'drizzle-orm/pg-core'
 
 import {
@@ -587,6 +587,19 @@ async function keepLine(
     })
 }
 
+/** Holds the line of an article in a store until the transaction ends, so that its bookings follow one another. */
+async function holdLine(
+  tx: TenantTransaction,
+  storeId: StoreId,
+  articleId: StockArticleId,
+): Promise<void> {
+  await tx
+    .select({ id: storeArticles.id })
+    .from(storeArticles)
+    .where(and(eq(storeArticles.storeId, storeId), eq(storeArticles.articleId, articleId)))
+    .for('update')
+}
+
 /** The stores of the operator, their stock, and the bookings of the office. */
 @Controller('stores')
 export class StoresController {
@@ -701,7 +714,14 @@ export class StoresController {
     refuse(storeProblems(store))
 
     const row = await this.database.forTenant(identity, async (tx) => {
-      const held = await heldStore(tx, id)
+      // Held until the change is written, so that a change asked at the same
+      // time reads this one and does not write back what it read before.
+      const found = await heldStore(tx, id)
+      const [held = found] = await tx
+        .select()
+        .from(stores)
+        .where(eq(stores.id, found.id))
+        .for('update')
       // What the store is afterwards, as a whole: a vehicle keeps its plate
       // and person where the change does not name them.
       const kind =
@@ -878,21 +898,27 @@ export class StoresController {
         throw new BadRequestException('Umgebucht wird in ein anderes Lager.')
       }
 
-      const [line] = await tx
-        .select({ id: storeArticles.id })
+      // The lines of both stores are held, in the order of their stores, so
+      // that two transfers the other way round wait for each other instead
+      // of locking each other; the other store carries the article afterwards.
+      const held = await tx
+        .select({ id: storeArticles.id, storeId: storeArticles.storeId })
         .from(storeArticles)
         .where(
           and(
-            eq(storeArticles.storeId, from.id),
+            inArray(storeArticles.storeId, [from.id, to.id]),
             eq(storeArticles.articleId, article.id),
             isNull(storeArticles.deletedAt),
           ),
         )
+        .orderBy(asc(storeArticles.storeId))
         .for('update')
 
-      if (line === undefined) {
+      if (!held.some((each) => each.storeId === from.id)) {
         throw new NotFoundException(notCarried)
       }
+
+      await keepLine(tx, identity.tenantId, to.id, article.id)
 
       const quantity = values.quantityMilli as number
       const level = await levelOf(tx, from.id, article.id)
@@ -903,13 +929,15 @@ export class StoresController {
         )
       }
 
-      await keepLine(tx, identity.tenantId, to.id, article.id)
-
+      // At the time of the clock, after the line was held: a count booked
+      // meanwhile, which waited for the line, stands before it, and one that
+      // comes after stands after it, not at the start of this transaction.
       const transfer = {
         tenantId: identity.tenantId,
         articleId: article.id,
         quantityMilli: quantity,
         bookedBy: identity.userId,
+        createdAt: sql`clock_timestamp()`,
       }
 
       await tx.insert(stockMovements).values([
@@ -1180,10 +1208,14 @@ export class StoresController {
           : await heldSupplier(tx, String(values.supplierId))
 
       await keepLine(tx, identity.tenantId, store.id, article.id)
+      // The line held, as a transfer holds it (#653), and the booking at the
+      // time of the clock: the order of the bookings is the order they were made in.
+      await holdLine(tx, store.id, article.id)
       await tx.insert(stockMovements).values({
         tenantId: identity.tenantId,
         storeId: store.id,
         articleId: article.id,
+        createdAt: sql`clock_timestamp()` as unknown as Date,
         kind: values.kind as NewStockMovement['kind'],
         quantityMilli: values.quantityMilli as number,
         supplierId: supplier?.id ?? null,

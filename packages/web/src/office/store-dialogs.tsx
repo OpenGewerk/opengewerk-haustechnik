@@ -735,8 +735,7 @@ export function StoreDialog({
     // A person who no longer works here stays shown until somebody else is chosen.
     ...(store?.userId !== null &&
     store?.userId !== undefined &&
-    people.data !== undefined &&
-    !people.data.some((person) => person.userId === store.userId)
+    !(people.data ?? []).some((person) => person.userId === store.userId)
       ? [{ value: store.userId, label: store.person ?? store.userId }]
       : []),
   ]

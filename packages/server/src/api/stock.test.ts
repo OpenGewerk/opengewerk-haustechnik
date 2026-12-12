@@ -851,6 +851,33 @@ describe('a vehicle (#653)', () => {
     ).rejects.toThrow(/stores_user_works_here/)
   })
 
+  it('keeps a plate changed meanwhile when somebody else gives the vehicle to a person', async () => {
+    const vehicle = await made('/stores', {
+      name: `Transporter ${newId<'store'>().slice(-6)}`,
+      vehicle: true,
+      plate: 'HD-HT 301',
+    })
+    const client = await admin.connect()
+
+    try {
+      await client.query('begin')
+      await client.query('select id from stores where id = $1 for update', [vehicle.id])
+
+      const waiting = changed(vehicle.id, { userId: 'u-tech' }).then((answer) => answer)
+
+      await new Promise((resolve) => setTimeout(resolve, 300))
+      await client.query('update stores set plate = $2 where id = $1', [vehicle.id, 'HD-HT 302'])
+      await client.query('commit')
+      expect((await waiting).status).toBe(200)
+    } finally {
+      client.release()
+    }
+
+    expect(
+      (await admin.query('select plate, user_id from stores where id = $1', [vehicle.id])).rows,
+    ).toEqual([{ plate: 'HD-HT 302', user_id: 'u-tech' }])
+  })
+
   it('gives a vehicle to nobody whose access has ended', async () => {
     const vehicle = await made('/stores', {
       name: `Transporter ${newId<'store'>().slice(-6)}`,
@@ -944,6 +971,51 @@ describe('a vehicle (#653)', () => {
       counterpartStore: { id: store },
     })
 
+    // A count booked while the transfer waited for the line stands before it:
+    // the transfer takes from what was counted, not from what lay there before.
+    const client = await admin.connect()
+
+    try {
+      await client.query('begin')
+      await client.query(
+        'select id from store_articles where store_id = $1 and article_id = $2 for update',
+        [store, article],
+      )
+
+      const waiting = transferred(store, {
+        articleId: article,
+        toStoreId: vehicle.id,
+        quantityMilli: 500,
+      }).then((answer) => answer)
+
+      await new Promise((resolve) => setTimeout(resolve, 300))
+      await client.query(
+        `insert into stock_movements (tenant_id, store_id, article_id, kind, quantity_milli, reason,
+                                      booked_by, created_at)
+         values ($1, $2, $3, 'count', 10000, 'Inventur', 'u-site', clock_timestamp())`,
+        [small, store, article],
+      )
+      await client.query('commit')
+      expect((await waiting).status).toBe(201)
+    } finally {
+      client.release()
+    }
+
+    expect((await stockOf(store)).lines).toEqual([
+      expect.objectContaining({ articleId: article, levelMilli: 9500 }),
+    ])
+    await book(store, {
+      articleId: article,
+      kind: 'count',
+      quantityMilli: 1000,
+      reason: 'Inventur',
+    }).expect(201)
+    await transferred(vehicle.id, {
+      articleId: article,
+      toStoreId: store,
+      quantityMilli: 500,
+    }).expect(201)
+
     // Back again, all of it: the vehicle keeps its line at nothing.
     await transferred(vehicle.id, {
       articleId: article,
@@ -951,7 +1023,7 @@ describe('a vehicle (#653)', () => {
       quantityMilli: 2000,
     }).expect(201)
     expect((await stockOf(store)).lines).toEqual([
-      expect.objectContaining({ articleId: article, levelMilli: 3000 }),
+      expect.objectContaining({ articleId: article, levelMilli: 3500 }),
     ])
   })
 })
