@@ -671,14 +671,7 @@ export function pullScope(scope: DeviceScope, reads: PullRights): PullScope {
       : `${ownValue}:removed-${scope.revealsRemoved}`
   // The ways in, taken up again whenever the properties with open work
   // change: those are where a device holds a code (#654).
-  // And by the passes of the deadlines that removed deliveries: a device
-  // that still holds a code takes the ways in anew and gets the delivery its
-  // showing is held against written again.
-  const openWork = `open-work:${fingerprintOf(scope.openWork ?? [])}${
-    scope.revealsRemoved === undefined || scope.revealsRemoved === ''
-      ? ''
-      : `:removed-${scope.revealsRemoved}`
-  }`
+  const openWork = `open-work:${fingerprintOf(scope.openWork ?? [])}`
   // The value of an entity, with the words of what its rights keep from it
   // and, for what an emptied activity held, the activities emptied (#409).
   const valueOf = (entity: string, value: string) => {

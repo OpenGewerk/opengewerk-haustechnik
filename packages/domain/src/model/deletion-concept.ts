@@ -183,7 +183,7 @@ export function deletionRules(facts: DeletionFacts): readonly DeletionRule[] {
     {
       key: 'code-trace',
       data: 'Wer einen Code eines Zugangs aufgedeckt hat und auf welches Gerät ein Code kam',
-      when: `${years(facts, 'access_reveal')} danach, mit dem Fristenlauf`,
+      when: `${years(facts, 'access_reveal')} danach, mit dem Fristenlauf; auf welches Gerät ein Code kam, erst wenn er ersetzt oder der Zugang entfernt ist`,
       setting: 'Jahre unter „Aufbewahrung“',
       proofs: ['B505'],
     },

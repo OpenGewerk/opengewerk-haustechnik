@@ -718,10 +718,11 @@ describe('the trace of a code (#654)', () => {
       ),
     ).rejects.toThrow()
 
-    // And a device that got the code more than a year ago.
+    // And a device that got a code before this one more than a year ago.
     await admin.query(
       `insert into place_access_deliveries (tenant_id, access_id, property_id, area_id, user_id, device_id, value_set_at)
-       select tenant_id, id, property_id, area_id, 'u-tech', 'old-phone', value_set_at from place_accesses where id = $1`,
+       select tenant_id, id, property_id, area_id, 'u-tech', 'old-phone', value_set_at - interval '1 day'
+         from place_accesses where id = $1`,
       [access.id],
     )
     await pastTheLocks(
@@ -777,7 +778,7 @@ describe('the trace of a code (#654)', () => {
     expect((await narrowedFor('u-south'))['place_access_reveals']).not.toBe(withNorth)
   })
 
-  it('writes the delivery again for a device that still holds the code a year later', async () => {
+  it('keeps the delivery of a code that still holds, so that a showing without a network a year later lands', async () => {
     const { property } = await propertyIn(area.north)
     const access = (await added(property, { designation: 'Tresor', value: code }).expect(201))
       .body as { id: string; valueSetAt: string }
@@ -789,21 +790,15 @@ describe('the trace of a code (#654)', () => {
         where access_id = $1 and device_id = 'year-phone'`,
       [access.id],
     )
-
-    const before = (await narrowedFor('u-tech', 'year-phone'))['place_accesses']
-
     await removeAfterRetention(database, small)
 
-    // The narrowing changes, so that the device takes the ways in anew, and
-    // the pull that brings the code writes its delivery again.
-    expect((await narrowedFor('u-tech', 'year-phone'))['place_accesses']).not.toBe(before)
-    await pulledAccesses('u-tech', 'year-phone')
-
+    // Shown in the cellar, sent before the device pulls again.
     const taken = await shownOnDevice('u-tech', access.id, access.valueSetAt, 'year-phone').expect(
       201,
     )
 
     expect(taken.body.receipts[0]).toMatchObject({ outcome: 'applied' })
+    expect((await revealsOf(access.id)).map((row) => row.user_id)).toEqual(['u-tech'])
   })
 
   it('takes a showing made on site before the office removed the way in', async () => {

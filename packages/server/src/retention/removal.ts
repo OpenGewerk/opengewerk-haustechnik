@@ -31,9 +31,11 @@ async function touched(tx: TenantTransaction, statement: SQL): Promise<number> {
  * was done, and the person at a meter reading, at a booking in a store and at
  * the material taken for a work order three years after it, an operator's
  * longer years counting. The reading, the booking and the material stay.
- * A showing of a code goes a year after it reached the server, and which
- * device got which code a year after it got it (#654, decided on 11.12.2026):
- * by the clock of the server, not of a device that may be wrong.
+ * A showing of a code goes a year after it reached the server, by its clock
+ * and not by that of a device that may be wrong (#654, decided on
+ * 11.12.2026). Which device got which code goes a year after it got it, but
+ * not while the code still holds: a device may hold it that long, and a
+ * showing it makes without a network is taken only against that delivery.
  *
  * Runs after the pass of the deadlines, for nobody, in every area and as that
  * pass, which the database asks for (#542). The
@@ -91,7 +93,11 @@ export function removeAfterRetention(database: Database, tenantId: TenantId): Pr
           await tx
             .delete(placeAccessDeliveries)
             .where(
-              sql`public.record_retention_ended('access_reveal', (${placeAccessDeliveries.createdAt} at time zone 'Europe/Berlin')::date)`,
+              sql`public.record_retention_ended('access_reveal', (${placeAccessDeliveries.createdAt} at time zone 'Europe/Berlin')::date)
+                  and not exists (select 1 from place_accesses a
+                                   where a.id = ${placeAccessDeliveries.accessId}
+                                     and a.deleted_at is null
+                                     and a.value_set_at = ${placeAccessDeliveries.valueSetAt})`,
             )
             .returning({ id: placeAccessDeliveries.id })
         ).length,
