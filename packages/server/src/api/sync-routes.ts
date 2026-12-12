@@ -376,7 +376,12 @@ export function syncRoutesFor(
       const stateOnly =
         isAllowed(identity, 'asset.read') && !isAllowed(identity, 'defect.read') && !limited
 
-      const scope = await deviceScope(tx, identity.userId)
+      const scope = await deviceScope(
+        tx,
+        identity.userId,
+        new Date(),
+        isAllowed(identity, 'code.reveal'),
+      )
       const pulled = pullScope(scope, {
         holds: (right) => isAllowed(identity, right),
         onlyWhatDutiesHangOn: limited,

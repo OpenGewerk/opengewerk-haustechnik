@@ -19,6 +19,7 @@ import {
   resetToMigrated,
   testIdentityHeader,
 } from '../database/test-database.js'
+import { asTheDeadlineRun } from '../database/every-area.js'
 import { removeAfterRetention } from '../retention/removal.js'
 import { ApiModule } from './api.module.js'
 import { as, onDevice, testIdentities } from './test-identity.js'
@@ -492,7 +493,7 @@ describe('a way into a place (#654)', () => {
     expect(answer.body).toMatchObject({ id: access.id, roomId: room })
   })
 
-  it('forgets the code of a room in an area of its own when somebody without that area removes the property', async () => {
+  it('forgets the code of a room in an area of its own when somebody without that area removes the property, and marks what hangs below it there', async () => {
     const { property } = await propertyIn(area.north)
     const building = newId<'building'>()
     const floor = newId<'floor'>()
@@ -517,6 +518,13 @@ describe('a way into a place (#654)', () => {
     const access = (
       await added(property, { designation: 'Geräteraum', roomId: room, value: code }).expect(201)
     ).body as { id: string }
+    const asset = newId<'asset'>()
+
+    await admin.query(
+      `insert into assets (id, tenant_id, property_id, area_id, building_id, room_id, kind, number, name)
+       values ($1, $2, $3, $4, $5, $6, 'probe.elevator', 'A-701', 'Aufzug')`,
+      [asset, small, property, area.south, building, room],
+    )
 
     // Removed by a role of the operator's own that keeps the places of the
     // north and does not see the south.
@@ -539,6 +547,21 @@ describe('a way into a place (#654)', () => {
     )
 
     expect(rows).toEqual([{ deleted: true }])
+    // And the places and the asset below it with it, in that area as well (#701).
+    const below = await admin.query<{ what: string; deleted: boolean }>(
+      `select 'building' as what, deleted_at is not null as deleted from buildings where id = $1
+       union all select 'floor', deleted_at is not null from floors where id = $2
+       union all select 'room', deleted_at is not null from rooms where id = $3
+       union all select 'asset', deleted_at is not null from assets where id = $4`,
+      [building, floor, room, asset],
+    )
+
+    expect(below.rows).toEqual([
+      { what: 'building', deleted: true },
+      { what: 'floor', deleted: true },
+      { what: 'room', deleted: true },
+      { what: 'asset', deleted: true },
+    ])
     expect(
       (
         await admin.query(
@@ -881,6 +904,45 @@ describe('the trace of a code (#654)', () => {
 
     expect(taken.body.receipts[0]).toMatchObject({ outcome: 'applied' })
     expect((await revealsOf(access.id)).map((row) => row.user_id)).toEqual(['u-tech'])
+  })
+
+  it('refuses in the database to let the delivery of a code that still holds go (#700)', async () => {
+    const { property } = await propertyIn(area.north)
+    const access = (await added(property, { designation: 'Tresor', value: code }).expect(201))
+      .body as { id: string }
+
+    await workAt(property, 'u-tech')
+    await pulledAccesses('u-tech', 'old-phone')
+    await pastTheLocks(
+      `update place_access_deliveries set created_at = now() - interval '13 months'
+        where access_id = $1 and device_id = 'old-phone'`,
+      [access.id],
+    )
+
+    // The deadline run itself, past the removal that already asks for it.
+    const deleting = () =>
+      asTheDeadlineRun(database, { tenantId: small, reason: 'retention.removal' }, (tx) =>
+        tx.execute(sql`delete from place_access_deliveries where access_id = ${access.id}`),
+      )
+
+    await expect(deleting()).rejects.toThrow()
+
+    // Once the code is replaced, the delivery of the old one may go.
+    await http()
+      .patch(`/properties/${property}/accesses/${access.id}`)
+      .set(testIdentityHeader, by('u-site'))
+      .send({ value: '0000' })
+      .expect(200)
+    await deleting()
+
+    expect(
+      (
+        await admin.query(
+          "select 1 from place_access_deliveries where access_id = $1 and device_id = 'old-phone'",
+          [access.id],
+        )
+      ).rowCount,
+    ).toBe(0)
   })
 
   it('takes a showing made on site before the office removed the way in', async () => {

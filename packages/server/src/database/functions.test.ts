@@ -85,4 +85,27 @@ describe('the functions of this database', () => {
 
     expect(rows).toEqual([])
   })
+
+  it('that mark what hangs below a marked row do so in every area, and set it back (#701)', async () => {
+    // Somebody who holds only some areas removes a property or a contractor;
+    // what hangs below it in an area out of their sight is marked as well.
+    const { rows } = await admin.query<{ name: string; source: string }>(
+      `select p.proname as name, p.prosrc as source
+       ${ownFunctions}
+         and p.prorettype = 'trigger'::regtype
+         and p.proname ~ '^mark_(.+_below|below_.+)$'
+       order by 1`,
+    )
+
+    expect(rows.length).toBeGreaterThan(10)
+    expect(
+      rows
+        .filter(
+          ({ source }) =>
+            !source.includes("set_config('app.all_areas', 'on', true)") ||
+            !source.includes("set_config('app.all_areas', coalesce(areas, ''), true)"),
+        )
+        .map(({ name }) => name),
+    ).toEqual([])
+  })
 })

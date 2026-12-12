@@ -98,7 +98,12 @@ export async function deviceScope(
   tx: TenantTransaction,
   userId: string,
   now: Date = new Date(),
+  readsCodes = true,
 ): Promise<DeviceScope> {
+  // The properties with open work name the codes a device holds (#654); for
+  // whoever sees no code they are not asked for (#700).
+  const openWork = readsCodes ? [...(await propertiesWithOpenWork(tx, userId))].sort() : []
+
   const { rows: seen } = await tx.execute<{ every: boolean }>(
     sql`select session_sees_all_areas() as every`,
   )
@@ -190,7 +195,7 @@ export async function deviceScope(
       activityIds: [],
       defectIds: [],
       taskIds: [],
-      openWork: [...(await propertiesWithOpenWork(tx, userId))].sort(),
+      openWork,
       userId,
       emptied,
       tasksRemoved,
@@ -224,7 +229,7 @@ export async function deviceScope(
   return {
     everyArea: false,
     userId,
-    openWork: [...(await propertiesWithOpenWork(tx, userId))].sort(),
+    openWork,
     emptied,
     tasksRemoved,
     revealsRemoved,

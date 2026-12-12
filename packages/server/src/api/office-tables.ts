@@ -700,7 +700,8 @@ export async function taskTable(
   identity: Asking,
   today: IsoDate,
 ): Promise<OutgoingTable> {
-  const scope = await deviceScope(tx, identity.userId)
+  // The office tables hold no code (#654).
+  const scope = await deviceScope(tx, identity.userId, new Date(), false)
   const held =
     !scope.everyArea && scope.taskIds.length === 0
       ? []
