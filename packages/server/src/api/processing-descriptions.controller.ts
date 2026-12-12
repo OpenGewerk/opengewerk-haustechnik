@@ -208,6 +208,7 @@ export class ProcessingDescriptionsController {
         found.text,
         `Verfahrensbeschreibung für ${found.operator}, erzeugt am ${madeAtInWords(found.madeAt)}.`,
       ),
+      identity,
     )
 
     return pdf(response, bytes, `Verfahrensbeschreibung ${day}`)

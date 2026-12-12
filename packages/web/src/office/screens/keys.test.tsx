@@ -1,0 +1,477 @@
+import type { RoleKey } from '@opengewerk/haustechnik-domain'
+import { TestServer } from '@opengewerk/platform-web/testing'
+import { onlineManager, QueryClient } from '@tanstack/react-query'
+import { screen, waitFor, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+
+import {
+  mountOffice,
+  type NamedArea,
+  rowsOf,
+  signedInOffice,
+  untilTheRightsAreKnown,
+  type Written,
+} from '../test-office.js'
+
+/**
+ * "Schlüssel" (#655, 4.13 of the concept, the boards "Schließanlagen je
+ * Liegenschaft", "Schließanlage mit ihren Schlüsseln", "Schlüssel anlegen"
+ * and "Ein Schlüssel mit seinen Exemplaren"): the locking systems of the own
+ * areas, a system with its keys, a key with its copies. Read and kept from
+ * the Objektleitung on.
+ */
+
+const nord: NamedArea = { id: 'a-nord', name: 'Nord' }
+
+const kept = {
+  tenantId: 't-1',
+  createdAt: '2026-12-01T08:00:00.000Z',
+  updatedAt: '2026-12-01T08:00:00.000Z',
+  deletedAt: null,
+}
+
+const school = {
+  id: 'p-school',
+  areaId: nord.id,
+  name: 'Schulzentrum Am Lindenhain',
+  street: 'Am Lindenhain 7',
+  postalCode: '00003',
+  city: 'Musterhausen',
+  federalState: 'DE-BW',
+  note: null,
+}
+
+const inSchool = { propertyId: school.id, areaId: nord.id, buildingId: 'b-house', floorId: 'f-1' }
+const boilerRoom = { id: 'r-boiler', ...inSchool, number: 'E.14', name: 'Heizraum', use: null }
+const caretaker = { id: 'r-care', ...inSchool, number: 'E.10', name: 'Hausmeister', use: null }
+
+const system = {
+  ...kept,
+  id: 'ls-1',
+  propertyId: school.id,
+  areaId: nord.id,
+  name: 'Schließanlage Schulzentrum',
+  description: 'BKS Janus, Sicherungskarte 41-8820',
+}
+
+const technical = {
+  ...kept,
+  id: 'k-t03',
+  lockingSystemId: system.id,
+  propertyId: school.id,
+  areaId: nord.id,
+  number: 'T-03',
+  name: 'Technikräume',
+  locksEveryRoom: false,
+}
+
+const answers = {
+  '/locking-systems': [
+    {
+      id: system.id,
+      propertyId: school.id,
+      property: school.name,
+      name: system.name,
+      description: system.description,
+      keys: 2,
+      copies: 8,
+    },
+  ],
+  '/locking-systems/ls-1': {
+    system,
+    property: school.name,
+    keys: [
+      {
+        id: 'k-ghs',
+        number: 'GHS',
+        name: 'Generalhauptschlüssel',
+        locksEveryRoom: true,
+        rooms: [],
+        hiddenRooms: 0,
+        copies: 2,
+      },
+      {
+        id: technical.id,
+        number: 'T-03',
+        name: 'Technikräume',
+        locksEveryRoom: false,
+        rooms: [{ id: boilerRoom.id, name: 'E.14 Heizraum' }],
+        hiddenRooms: 1,
+        copies: 6,
+      },
+    ],
+  },
+  '/keys/k-t03': {
+    key: technical,
+    system: { id: system.id, name: system.name },
+    property: school.name,
+    rooms: [{ id: boilerRoom.id, name: 'E.14 Heizraum' }],
+    hiddenRooms: 1,
+    copies: [
+      { id: 'c-1', number: 1, name: 'T-03/1', lostAt: null, lostReason: null, labelId: 'l-1' },
+      {
+        id: 'c-2',
+        number: 2,
+        name: 'T-03/2',
+        lostAt: '2026-05-12T08:00:00.000Z',
+        lostReason: 'In der Turnhalle verloren',
+        labelId: null,
+      },
+    ],
+  },
+}
+
+function mounted(
+  role: RoleKey,
+  at = '/schluessel',
+  read: Record<string, unknown> = answers,
+  rooms: readonly Record<string, unknown>[] = [boilerRoom, caretaker],
+  queries?: QueryClient,
+) {
+  const server = new TestServer()
+
+  server.put('properties', school)
+  server.put('buildings', {
+    id: 'b-house',
+    propertyId: school.id,
+    areaId: nord.id,
+    name: 'Schulhaus',
+  })
+
+  for (const floor of [
+    { id: 'f-1', name: 'Erdgeschoss' },
+    { id: 'f-2', name: 'Obergeschoss' },
+  ]) {
+    server.put('floors', {
+      ...floor,
+      buildingId: 'b-house',
+      propertyId: school.id,
+      areaId: nord.id,
+    })
+  }
+
+  for (const room of rooms) {
+    server.put('rooms', room)
+  }
+
+  const written = signedInOffice(role, [nord], read, (write: Written) => ({
+    status: write.method === 'POST' ? 201 : 200,
+    body: { id: 'made' },
+  }))
+
+  return {
+    written,
+    done: mountOffice(at, server, ['properties', 'buildings', 'floors', 'rooms'], queries),
+  }
+}
+
+afterEach(() => {
+  vi.unstubAllGlobals()
+  onlineManager.setOnline(true)
+})
+
+const listTable = 'Schließanlagen mit Liegenschaft, Schlüsseln und Exemplaren'
+const keysTable = 'Schlüssel mit dem, was sie schließen, und ihren Exemplaren'
+const copiesTable = 'Exemplare des Schlüssels mit ihrem Zustand'
+
+describe('the locking systems (#655)', () => {
+  it('lists every system with its property, its keys and copies', async () => {
+    const { done } = mounted('site_management')
+
+    await done
+    await untilTheRightsAreKnown()
+    await screen.findByRole('table', { name: listTable })
+
+    expect(rowsOf(listTable)).toEqual([
+      [
+        'Schließanlage SchulzentrumBKS Janus, Sicherungskarte 41-8820',
+        'Schulzentrum Am Lindenhain',
+        '2',
+        '8',
+      ],
+    ])
+  })
+
+  it('makes a system at a property of the device, with its name and description', async () => {
+    const { written, done } = mounted('site_management')
+
+    await done
+    await untilTheRightsAreKnown()
+    await userEvent.click(await screen.findByRole('button', { name: 'Schließanlage anlegen' }))
+
+    const dialog = within(await screen.findByRole('dialog', { name: 'Schließanlage anlegen' }))
+
+    await userEvent.click(dialog.getByRole('button', { name: 'Anlegen' }))
+    expect(await dialog.findByText('An welcher Liegenschaft ist die Schließanlage?')).toBeTruthy()
+    expect(written).toEqual([])
+
+    await userEvent.selectOptions(dialog.getByRole('combobox', { name: /Liegenschaft/ }), school.id)
+    await userEvent.type(dialog.getByLabelText(/^Name/), ' Schließanlage Kita ')
+    await userEvent.click(dialog.getByRole('button', { name: 'Anlegen' }))
+
+    await waitFor(() => {
+      expect(written).toEqual([
+        {
+          method: 'POST',
+          path: '/locking-systems',
+          body: { propertyId: school.id, name: 'Schließanlage Kita', description: null },
+        },
+      ])
+    })
+  })
+})
+
+describe('a locking system with its keys (#655)', () => {
+  it('lists the keys by number with what each locks', async () => {
+    const { done } = mounted('technical_management', '/schluessel/anlagen/ls-1')
+
+    await done
+    await untilTheRightsAreKnown()
+    await screen.findByRole('table', { name: keysTable })
+
+    expect(rowsOf(keysTable)).toEqual([
+      ['GHS', 'Generalhauptschlüssel', 'alle Räume der Liegenschaft', '2'],
+      ['T-03', 'Technikräume', 'E.14 Heizraum, 1 Raum in einem anderen Bereich', '6'],
+    ])
+  })
+
+  it('makes a key with its rooms of the property and its copies', async () => {
+    const { written, done } = mounted('site_management', '/schluessel/anlagen/ls-1')
+
+    await done
+    await untilTheRightsAreKnown()
+    await userEvent.click(await screen.findByRole('button', { name: 'Schlüssel anlegen' }))
+
+    const dialog = within(await screen.findByRole('dialog', { name: 'Schlüssel anlegen' }))
+
+    await userEvent.type(dialog.getByLabelText(/^Nummer/), 'H-01')
+    await userEvent.type(dialog.getByLabelText(/^Bezeichnung/), 'Hausmeister')
+    await userEvent.clear(dialog.getByLabelText(/^Exemplare/))
+    await userEvent.type(dialog.getByLabelText(/^Exemplare/), '3')
+    await userEvent.click(dialog.getByRole('checkbox', { name: 'E.10 Hausmeister' }))
+    await userEvent.click(dialog.getByRole('button', { name: 'Anlegen' }))
+
+    await waitFor(() => {
+      expect(written).toEqual([
+        {
+          method: 'POST',
+          path: '/locking-systems/ls-1/keys',
+          body: {
+            number: 'H-01',
+            name: 'Hausmeister',
+            locksEveryRoom: false,
+            roomIds: [caretaker.id],
+            copies: 3,
+          },
+        },
+      ])
+    })
+  })
+
+  it('sends no room beside every room, and no key with a slash in its number', async () => {
+    const { written, done } = mounted('site_management', '/schluessel/anlagen/ls-1')
+
+    await done
+    await untilTheRightsAreKnown()
+    await userEvent.click(await screen.findByRole('button', { name: 'Schlüssel anlegen' }))
+
+    const dialog = within(await screen.findByRole('dialog', { name: 'Schlüssel anlegen' }))
+
+    await userEvent.type(dialog.getByLabelText(/^Nummer/), 'G/1')
+    await userEvent.type(dialog.getByLabelText(/^Bezeichnung/), 'General')
+    await userEvent.click(dialog.getByRole('button', { name: 'Anlegen' }))
+    expect(await dialog.findByText(/enthält keinen Schrägstrich/)).toBeTruthy()
+
+    await userEvent.clear(dialog.getByLabelText(/^Nummer/))
+    await userEvent.type(dialog.getByLabelText(/^Nummer/), 'GHS2')
+    await userEvent.click(dialog.getByRole('checkbox', { name: 'E.14 Heizraum' }))
+    await userEvent.click(dialog.getByRole('checkbox', { name: 'Alle Räume der Liegenschaft' }))
+    await userEvent.click(dialog.getByRole('button', { name: 'Anlegen' }))
+
+    await waitFor(() => {
+      expect(written).toEqual([
+        {
+          method: 'POST',
+          path: '/locking-systems/ls-1/keys',
+          body: {
+            number: 'GHS2',
+            name: 'General',
+            locksEveryRoom: true,
+            roomIds: [],
+            copies: 1,
+          },
+        },
+      ])
+    })
+  })
+})
+
+describe('a key with its copies (#655)', () => {
+  it('shows each copy with its state, a lost one with its reason', async () => {
+    const { done } = mounted('site_management', '/schluessel/k-t03')
+
+    await done
+    await untilTheRightsAreKnown()
+    await screen.findByRole('table', { name: copiesTable })
+
+    expect(rowsOf(copiesTable)).toEqual([
+      ['T-03/1', 'Im Schrank', 'Etikett', 'Etikett sperrenEntfernen'],
+      ['T-03/2', 'Verloren', 'verloren gemeldet am 12.05.2026: In der Turnhalle verloren', ''],
+    ])
+  })
+
+  it('changes the rooms it locks and keeps the room it does not show', async () => {
+    const { written, done } = mounted('site_management', '/schluessel/k-t03')
+
+    await done
+    await untilTheRightsAreKnown()
+    await userEvent.click(await screen.findByRole('button', { name: 'Bearbeiten' }))
+
+    const dialog = within(await screen.findByRole('dialog', { name: 'T-03 ändern' }))
+
+    expect(dialog.getByText(/1 Raum in einem Bereich, den Sie nicht sehen/)).toBeTruthy()
+    await userEvent.click(dialog.getByRole('checkbox', { name: 'E.10 Hausmeister' }))
+    await userEvent.click(dialog.getByRole('button', { name: 'Speichern' }))
+
+    await waitFor(() => {
+      expect(written).toEqual([
+        {
+          method: 'PATCH',
+          path: '/keys/k-t03',
+          body: {
+            locksEveryRoom: false,
+            roomIds: [caretaker.id, boilerRoom.id],
+          },
+        },
+      ])
+    })
+  })
+
+  it('changes only the name and leaves the rooms as the server holds them', async () => {
+    const { written, done } = mounted('site_management', '/schluessel/k-t03')
+
+    await done
+    await untilTheRightsAreKnown()
+    await userEvent.click(await screen.findByRole('button', { name: 'Bearbeiten' }))
+
+    const dialog = within(await screen.findByRole('dialog', { name: 'T-03 ändern' }))
+
+    await userEvent.clear(dialog.getByLabelText(/^Bezeichnung/))
+    await userEvent.type(dialog.getByLabelText(/^Bezeichnung/), 'Technik')
+    await userEvent.click(dialog.getByRole('button', { name: 'Speichern' }))
+
+    await waitFor(() => {
+      expect(written).toEqual([
+        {
+          method: 'PATCH',
+          path: '/keys/k-t03',
+          body: { name: 'Technik' },
+        },
+      ])
+    })
+  })
+
+  it('tells two rooms of one name in one building apart by their floor', async () => {
+    const upstairs = { ...boilerRoom, id: 'r-boiler-2', floorId: 'f-2' }
+    const { done } = mounted('site_management', '/schluessel/k-t03', answers, [
+      boilerRoom,
+      caretaker,
+      upstairs,
+    ])
+
+    await done
+    await untilTheRightsAreKnown()
+    await userEvent.click(await screen.findByRole('button', { name: 'Bearbeiten' }))
+
+    const dialog = within(await screen.findByRole('dialog', { name: 'T-03 ändern' }))
+
+    expect(
+      dialog.getByRole('checkbox', { name: 'E.14 Heizraum (Schulhaus, Erdgeschoss)' }),
+    ).toBeTruthy()
+    expect(
+      dialog.getByRole('checkbox', { name: 'E.14 Heizraum (Schulhaus, Obergeschoss)' }),
+    ).toBeTruthy()
+    expect(dialog.getByRole('checkbox', { name: 'E.10 Hausmeister' })).toBeTruthy()
+  })
+
+  it('sends no number it did not change, also when the page was read again meanwhile', async () => {
+    const queries = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    const { written, done } = mounted(
+      'site_management',
+      '/schluessel/k-t03',
+      answers,
+      [boilerRoom, caretaker],
+      queries,
+    )
+
+    await done
+    await untilTheRightsAreKnown()
+    await userEvent.click(await screen.findByRole('button', { name: 'Bearbeiten' }))
+    await screen.findByRole('dialog', { name: 'T-03 ändern' })
+
+    // Somebody else puts the number right while the dialog is open, and the
+    // page is read again.
+    const asked = globalThis.fetch
+    const renumbered = { ...answers['/keys/k-t03'], key: { ...technical, number: 'T-04' } }
+
+    vi.stubGlobal('fetch', (path: string, init?: RequestInit) =>
+      path === '/keys/k-t03' && (init?.method ?? 'GET') === 'GET'
+        ? Promise.resolve(
+            new Response(JSON.stringify(renumbered), {
+              status: 200,
+              headers: { 'content-type': 'application/json' },
+            }),
+          )
+        : asked(path, init),
+    )
+    await queries.invalidateQueries()
+
+    const dialog = within(await screen.findByRole('dialog', { name: 'T-04 ändern' }))
+
+    await userEvent.clear(dialog.getByLabelText(/^Bezeichnung/))
+    await userEvent.type(dialog.getByLabelText(/^Bezeichnung/), 'Technik')
+    await userEvent.click(dialog.getByRole('button', { name: 'Speichern' }))
+
+    await waitFor(() => {
+      expect(written).toEqual([{ method: 'PATCH', path: '/keys/k-t03', body: { name: 'Technik' } }])
+    })
+  })
+
+  it('blocks the label the page shows, by its own id', async () => {
+    const { written, done } = mounted('site_management', '/schluessel/k-t03')
+
+    await done
+    await untilTheRightsAreKnown()
+    await userEvent.click(await screen.findByRole('button', { name: 'Etikett sperren' }))
+
+    await waitFor(() => {
+      expect(written).toEqual([{ method: 'POST', path: '/keys/k-t03/labels/l-1/block' }])
+    })
+  })
+
+  it('makes further copies, 1 to 50 at once', async () => {
+    const { written, done } = mounted('site_management', '/schluessel/k-t03')
+
+    await done
+    await untilTheRightsAreKnown()
+    await userEvent.click(await screen.findByRole('button', { name: 'Exemplare anlegen' }))
+
+    const dialog = within(await screen.findByRole('dialog', { name: 'Exemplare anlegen' }))
+    const count = dialog.getByLabelText(/^Wie viele/)
+
+    await userEvent.clear(count)
+    await userEvent.type(count, '51')
+    await userEvent.click(dialog.getByRole('button', { name: 'Anlegen' }))
+    expect(await dialog.findByText('Auf einmal entstehen 1 bis 50 Exemplare.')).toBeTruthy()
+    expect(written).toEqual([])
+
+    await userEvent.clear(count)
+    await userEvent.type(count, '2')
+    await userEvent.click(dialog.getByRole('button', { name: 'Anlegen' }))
+
+    await waitFor(() => {
+      expect(written).toEqual([{ method: 'POST', path: '/keys/k-t03/copies', body: { count: 2 } }])
+    })
+  })
+})

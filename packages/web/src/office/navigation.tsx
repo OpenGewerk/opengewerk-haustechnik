@@ -16,6 +16,7 @@ import {
   Gauge,
   Handshake,
   HardHat,
+  KeyRound,
   LayoutDashboard,
   MessageSquareWarning,
   Package,
@@ -83,6 +84,8 @@ export const officeNavigation: readonly OfficePlaces[] = [
       { to: '/anlagen', label: 'Anlagen', icon: Zap, right: 'asset.read' },
       // A meter is an asset with readings (4.9).
       { to: '/zaehler', label: 'Zähler', icon: Gauge, right: 'asset.read' },
+      // The locking systems of the properties, their keys and copies (#655).
+      { to: '/schluessel', label: 'Schlüssel', icon: KeyRound, right: 'key.read' },
       { to: '/dokumente', label: 'Dokumente', icon: FileText, right: 'document.read' },
     ],
   },

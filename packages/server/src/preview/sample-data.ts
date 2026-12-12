@@ -1674,6 +1674,8 @@ export async function plantSampleData(
 
     const buildingIds = new Map<string, string>()
     const supplying: Supplying[] = []
+    // The rooms of the property by number, for the keys that lock them (#655).
+    const propertyRooms = new Map<string, string>()
 
     for (const building of buildings) {
       const {
@@ -1718,6 +1720,7 @@ export async function plantSampleData(
         } of floor.rooms) {
           const madeRoom = await send(address, `/floors/${madeFloor.id}/rooms`, room)
           rooms.set(room.number, madeRoom.id)
+          propertyRooms.set(room.number, madeRoom.id)
 
           if (onTheDoor) {
             await send(address, `/rooms/${madeRoom.id}/labels`, {})
@@ -1755,6 +1758,30 @@ export async function plantSampleData(
         { buildingIds: names.map((name) => buildingIds.get(name)) },
         'PUT',
       )
+    }
+
+    // The locking system of the school, as the boards "Schließanlage mit
+    // ihren Schlüsseln" draw it (#655): a master key for every room, and a
+    // key for the rooms of the caretaker and the heating, with their copies.
+    if (fields.name === 'Schulzentrum Am Lindenhain') {
+      const system = await send(address, '/locking-systems', {
+        propertyId: created.id,
+        name: 'Schließanlage Schulzentrum',
+        description: 'BKS Janus, Sicherungskarte 41-8820',
+      })
+
+      await send(address, `/locking-systems/${system.id}/keys`, {
+        number: 'GHS',
+        name: 'Generalhauptschlüssel',
+        locksEveryRoom: true,
+        copies: 2,
+      })
+      await send(address, `/locking-systems/${system.id}/keys`, {
+        number: 'T-03',
+        name: 'Technikräume',
+        roomIds: ['E.10', 'E.14'].flatMap((number) => propertyRooms.get(number) ?? []),
+        copies: 6,
+      })
     }
   }
 

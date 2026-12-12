@@ -85,6 +85,7 @@ import { ImportsController } from './imports.controller.js'
 import {
   AssetLabelsController,
   FreeLabelsController,
+  KeyLabelsController,
   LabelsController,
   RoomLabelsController,
   StoreLabelsController,
@@ -99,6 +100,7 @@ import { RoundsController } from './rounds.controller.js'
 import { SearchController } from './search.controller.js'
 import { TasksController } from './tasks.controller.js'
 import { PlaceAccessesController } from './place-accesses.controller.js'
+import { KeysController, LockingSystemsController } from './keys.controller.js'
 import { syncRoutesFor } from './sync-routes.js'
 import { MeterSettingsController, MetersController } from './meters.controller.js'
 import { EvidenceRetentionController } from './retention.controller.js'
@@ -441,6 +443,7 @@ export class ApiModule {
         LabelsController,
         FreeLabelsController,
         StoreLabelsController,
+        KeyLabelsController,
         // The list of the documents as a table; the documents themselves
         // are the foundation's.
         DocumentsController,
@@ -519,6 +522,9 @@ export class ApiModule {
         TasksController,
         // The ways into a property and its rooms, and their codes (#654).
         PlaceAccessesController,
+        // The locking systems, their keys and copies (#655).
+        LockingSystemsController,
+        KeysController,
       ],
       providers: [
         { provide: Database, useValue: database },

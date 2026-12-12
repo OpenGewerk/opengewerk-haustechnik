@@ -149,7 +149,7 @@ export class SubjectAccessController {
     const parts = await accountParts(this.database, identity, userId)
     const account = parts.find((each) => each.key === 'account')?.rows[0]
 
-    return this.file(response, chosen, {
+    return this.file(identity, response, chosen, {
       format: subjectAccessFormat,
       version: 1,
       operator,
@@ -185,7 +185,7 @@ export class SubjectAccessController {
     const chosen = formatOf(format)
     const found = await this.searched(identity, term)
 
-    return this.file(response, chosen, {
+    return this.file(identity, response, chosen, {
       format: subjectAccessFormat,
       version: 1,
       operator: found.operator,
@@ -217,6 +217,7 @@ export class SubjectAccessController {
 
   /** The file, as it was asked for; kept nowhere, and not in a cache either. */
   private async file(
+    identity: Asking,
     response: Response,
     format: SubjectAccessFormat,
     access: SubjectAccess,
@@ -224,7 +225,11 @@ export class SubjectAccessController {
     const name = `${subjectAccessTitle(access)} ${access.madeAt.slice(0, 10)}`
 
     if (format === 'pdf') {
-      return pdf(response, await this.printer.freshSigned(subjectAccessPrintJob(access)), name)
+      return pdf(
+        response,
+        await this.printer.freshSigned(subjectAccessPrintJob(access), identity),
+        name,
+      )
     }
 
     // Without the drawings of the signatures (#457): a file any editor

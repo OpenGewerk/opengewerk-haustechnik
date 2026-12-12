@@ -125,6 +125,17 @@ export function printShelfLabels(
   })
 }
 
+/**
+ * The labels on the copies of a key (#655): every copy that is not lost. The
+ * server makes the labels that are missing and answers with the PDF.
+ */
+export function printKeyLabels(keyId: string, format: LabelFormat, start: number): Promise<Blob> {
+  return pdfOfLabels(`/keys/${encodeURIComponent(keyId)}/labels/print`, {
+    format,
+    ...(format === 'sheet' ? { start } : {}),
+  })
+}
+
 /** Asks a route for a PDF of labels, and says what it refused with. */
 async function pdfOfLabels(path: string, body: object): Promise<Blob> {
   // An answer that comes after another account took the page over reaches

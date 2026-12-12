@@ -127,6 +127,8 @@ const kindOf: Readonly<Record<string, string>> = {
   meters: 'assets',
   // The contracts that cover an asset (#329).
   'at-asset': 'assets',
+  // A key, named on the page of its locking system (#655).
+  keys: 'locking-systems',
 }
 
 /**

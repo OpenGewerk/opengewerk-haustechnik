@@ -1,5 +1,9 @@
 import type {
   Activity,
+  Key,
+  KeyCopy,
+  KeyRoom,
+  LockingSystem,
   Article,
   ActivityDuty,
   ActivitySignature,
@@ -110,6 +114,10 @@ import type {
   stockMovements,
   storeLabels,
   storeArticles,
+  keyCopies,
+  keyRooms,
+  keys,
+  lockingSystems,
   stores,
   suppliers,
   workOrderSettings,
@@ -252,6 +260,11 @@ export type WorkOrderMaterialMatches = Assert<
   Exact<Omit<typeof workOrderMaterials.$inferSelect, 'activityKind'>, WorkOrderMaterial>
 >
 export type StoreLabelMatches = Assert<Exact<typeof storeLabels.$inferSelect, StoreLabel>>
+// The locking systems, their keys, rooms and copies (#655).
+export type LockingSystemMatches = Assert<Exact<typeof lockingSystems.$inferSelect, LockingSystem>>
+export type KeyMatches = Assert<Exact<typeof keys.$inferSelect, Key>>
+export type KeyRoomMatches = Assert<Exact<typeof keyRooms.$inferSelect, KeyRoom>>
+export type KeyCopyMatches = Assert<Exact<typeof keyCopies.$inferSelect, KeyCopy>>
 export type WorkOrderSettingMatches = Assert<
   Exact<typeof workOrderSettings.$inferSelect, WorkOrderSetting>
 >

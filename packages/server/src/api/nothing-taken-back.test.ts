@@ -350,6 +350,7 @@ describe('a written down activity', () => {
     // above could come from calls that never found a record.
     expect(routes.length).toBeGreaterThanOrEqual(40)
     expect(answered.get(200) ?? 0).toBeGreaterThanOrEqual(20)
-    // Every route twice over every key there is takes its time.
-  }, 120_000)
+    // Every route twice over every key there is takes its time: alone close
+    // to two minutes by now, longer while other tests run beside it.
+  }, 300_000)
 })

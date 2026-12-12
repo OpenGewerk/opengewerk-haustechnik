@@ -46,6 +46,10 @@ export function rowsOf(tenant: Tenant): readonly Row[] {
   const area = randomUUID()
   const property = randomUUID()
   const placeAccess = randomUUID()
+  const room = randomUUID()
+  const lockingSystem = randomUUID()
+  const key = randomUUID()
+  const keyCopy = randomUUID()
   const building = randomUUID()
   const floor = randomUUID()
   const asset = randomUUID()
@@ -400,12 +404,68 @@ export function rowsOf(tenant: Tenant): readonly Row[] {
     {
       table: 'rooms',
       values: {
+        id: room,
         tenant_id: tenant.id,
         floor_id: floor,
         building_id: building,
         property_id: property,
         area_id: area,
         number: '0.01',
+      },
+    },
+    // A locking system of the property, a key with a room it locks, a copy
+    // and its label (#655).
+    {
+      table: 'locking_systems',
+      values: {
+        id: lockingSystem,
+        tenant_id: tenant.id,
+        property_id: property,
+        area_id: area,
+        name: 'Schließanlage Schulzentrum',
+      },
+    },
+    {
+      table: 'keys',
+      values: {
+        id: key,
+        tenant_id: tenant.id,
+        locking_system_id: lockingSystem,
+        property_id: property,
+        area_id: area,
+        number: 'T-03',
+        name: 'Technikräume',
+      },
+    },
+    {
+      table: 'key_rooms',
+      values: {
+        tenant_id: tenant.id,
+        key_id: key,
+        room_id: room,
+        property_id: property,
+        area_id: area,
+      },
+    },
+    {
+      table: 'key_copies',
+      values: {
+        id: keyCopy,
+        tenant_id: tenant.id,
+        key_id: key,
+        property_id: property,
+        area_id: area,
+        number: 1,
+      },
+    },
+    {
+      table: 'key_copy_labels',
+      values: {
+        tenant_id: tenant.id,
+        copy_id: keyCopy,
+        property_id: property,
+        area_id: area,
+        code: labelCodeFrom(randomBytes(10)),
       },
     },
     {

@@ -1525,7 +1525,10 @@ export class DutiesController {
       }
     })
     const listed = (attached: EvidencePages | null) =>
-      this.printer.fresh(evidenceRegisterPrintJob(made.head, made.blocks, made.named, attached))
+      this.printer.fresh(
+        evidenceRegisterPrintJob(made.head, made.blocks, made.named, attached),
+        identity,
+      )
 
     if (query['attach'] !== '1') {
       return pdf(response, await listed(null), `Nachweisverzeichnis ${today}`)

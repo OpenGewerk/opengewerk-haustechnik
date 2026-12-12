@@ -262,6 +262,8 @@ describe('the words of the change log in the office', () => {
         'mit den Pflichten, die er erfüllen soll, den Antworten auf sein Formular und bei einem Auftrag dessen Angaben und Beteiligten',
       defects: 'mit seinen Fotos',
       round_templates: 'mit ihren Fassungen',
+      locking_systems: 'mit ihren Schlüsseln',
+      keys: 'mit den Räumen, die er schließt, und seinen Exemplaren',
     })
     expect(Object.keys(auditScreenWords.partsWords ?? {})).toEqual(
       Object.keys(auditVocabulary.parts),
@@ -314,6 +316,12 @@ describe('the words of the change log in the office', () => {
       defects: [{ table: 'attachments', column: 'defect_id' }],
       // A template of a round with its versions (#112).
       round_templates: [{ table: 'round_template_versions', column: 'template_id' }],
+      // A locking system with its keys, a key with its rooms and copies (#655).
+      locking_systems: [{ table: 'keys', column: 'locking_system_id' }],
+      keys: [
+        { table: 'key_rooms', column: 'key_id' },
+        { table: 'key_copies', column: 'key_id' },
+      ],
     })
   })
 
@@ -345,6 +353,8 @@ describe('the words of the change log in the office', () => {
       'round_plans',
       'fault_reports',
       'own_asset_kinds',
+      'locking_systems',
+      'keys',
     ])
     expect(auditVocabulary.records).toEqual([
       'properties',
@@ -361,6 +371,8 @@ describe('the words of the change log in the office', () => {
       'round_plans',
       'fault_reports',
       'own_asset_kinds',
+      'locking_systems',
+      'keys',
     ])
   })
 

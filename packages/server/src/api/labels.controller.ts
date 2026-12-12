@@ -26,6 +26,8 @@ import {
   type Catalogue,
   type FreeLabels,
   type FreePrint,
+  type KeyCopyId,
+  keyCopyName,
   isLabelCode,
   labelBatchMost,
   labelCountMax,
@@ -65,7 +67,10 @@ import {
   assets,
   buildings,
   floors,
+  keyCopies,
+  keyCopyLabels,
   labelCodeIndex,
+  lockingSystems,
   labels,
   oneValidLabelIndexes,
   properties,
@@ -79,6 +84,7 @@ import { assetFaces, blankFace, keeperOf, roomFaces } from '../labels/faces.js'
 import { dayInGermany } from '../today.js'
 import { assetRegister, registerQuestion } from './asset-register.js'
 import { RequiresPermission } from './authorization.js'
+import { heldKey } from './keys.controller.js'
 import { type Asking, placeOf } from './places.js'
 import { renderFailed } from './prints.controller.js'
 
@@ -271,12 +277,35 @@ abstract class LabelPrinting {
     format: LabelFormat,
     start: number,
     title: string,
+    printedFor: { readonly tenantId: string },
   ): Promise<StreamableFile> {
+    return this.answer(
+      response,
+      await this.rendered(faces, format, start, title, printedFor),
+      title,
+    )
+  }
+
+  /**
+   * The bytes of these labels. Named for the tenant, so that the queue of the
+   * renderer keeps one tenant from taking every place in it.
+   */
+  protected async rendered(
+    faces: readonly LabelFace[],
+    format: LabelFormat,
+    start: number,
+    title: string,
+    printedFor: { readonly tenantId: string },
+  ): Promise<Uint8Array> {
     const origin = this.origin()
+
     let bytes: Uint8Array
 
     try {
-      bytes = await this.render(labelPrintJob({ labels: faces, origin, format, start, title }))
+      bytes = await this.render(
+        labelPrintJob({ labels: faces, origin, format, start, title }),
+        printedFor,
+      )
     } catch (error) {
       if (error instanceof RendererUnavailableError) {
         throw new ServiceUnavailableException(error.message)
@@ -285,6 +314,24 @@ abstract class LabelPrinting {
       throw renderFailed(error)
     }
 
+    // An answer that is no whole PDF is a failed print: a print of the copies
+    // of a key writes its labels only after one that is.
+    const head = Buffer.from(bytes.subarray(0, 5)).toString('latin1')
+    const tail = Buffer.from(bytes.subarray(Math.max(0, bytes.byteLength - 1024))).toString(
+      'latin1',
+    )
+
+    // A PDF opens with its header and closes with its end mark; one cut short
+    // has none.
+    if (head !== '%PDF-' || !tail.includes('%%EOF')) {
+      throw renderFailed(new Error('Der Renderer gab kein PDF zurück.'))
+    }
+
+    return bytes
+  }
+
+  /** Bytes of labels as the answer of a route. */
+  protected answer(response: Response, bytes: Uint8Array, title: string): StreamableFile {
     response.setHeader('Cache-Control', 'no-store')
 
     // The title can carry the name of a store, quotes and all (#475).
@@ -514,7 +561,7 @@ export class AssetLabelsController extends LabelPrinting {
       return { ...faces.get(asset.id), code: label.code } as LabelFace
     })
 
-    return this.pdf(response, copiesOf(face, count), format, start, 'Etikett')
+    return this.pdf(response, copiesOf(face, count), format, start, 'Etikett', identity)
   }
 }
 
@@ -574,7 +621,7 @@ export class RoomLabelsController extends LabelPrinting {
       return { ...faces.get(room.id), code: label.code } as LabelFace
     })
 
-    return this.pdf(response, copiesOf(face, count), format, start, 'Etikett')
+    return this.pdf(response, copiesOf(face, count), format, start, 'Etikett', identity)
   }
 }
 
@@ -667,7 +714,7 @@ export class LabelsController extends LabelPrinting {
       }),
     )
 
-    return this.pdf(response, faces, format, start, 'Etiketten')
+    return this.pdf(response, faces, format, start, 'Etiketten', identity)
   }
 
   /**
@@ -727,7 +774,7 @@ export class LabelsController extends LabelPrinting {
       }),
     )
 
-    return this.pdf(response, faces, format, start, 'Etiketten')
+    return this.pdf(response, faces, format, start, 'Etiketten', identity)
   }
 
   /**
@@ -776,7 +823,7 @@ export class LabelsController extends LabelPrinting {
       }),
     )
 
-    return this.pdf(response, faces, format, start, 'Etiketten')
+    return this.pdf(response, faces, format, start, 'Etiketten', identity)
   }
 
   /**
@@ -943,7 +990,7 @@ export class StoreLabelsController extends LabelPrinting {
       }),
     )
 
-    return this.pdf(response, faces, format, start, `Etiketten ${name}`)
+    return this.pdf(response, faces, format, start, `Etiketten ${name}`, identity)
   }
 
   /** As `making`, for the labels of the shelves and their own index. */
@@ -1085,3 +1132,262 @@ export class FreeLabelsController {
 const freeLabelGone =
   'Dieses Etikett ist nicht mehr frei: es hängt an einer Anlage oder einem Raum, ist gesperrt oder gehört zu einer anderen Liegenschaft.'
 const freePrintGone = 'Von diesem Druck ist hier kein Etikett mehr frei.'
+
+const keyLabelCodeIndex = 'key_copy_labels_code_once'
+
+/**
+ * The labels on the copies of a key (#655, the board "Ein Schlüssel mit
+ * seinen Exemplaren"): one for each copy that is not lost, the one it has or
+ * a new one, so that a copy is found on site by a scan (#656). What stands on
+ * one: the property, the name of the key and the name of the copy, "T-03/2".
+ * Made and blocked by whoever keeps the keys, within the own areas.
+ */
+@Controller('keys/:keyId/labels')
+export class KeyLabelsController extends LabelPrinting {
+  constructor(
+    database: Database,
+    @Inject(RENDERER) render: Renderer,
+    @Inject(TRUSTED_ORIGINS) origins: readonly string[],
+  ) {
+    super(database, render, origins)
+  }
+
+  /** Without `copyIds`, every copy of the key that is not lost; with them, these. */
+  @Post('print')
+  @HttpCode(200)
+  @RequiresPermission('key.write')
+  async print(
+    @CurrentIdentity() identity: Asking,
+    @Param('keyId') keyId: string,
+    @Body() body: unknown,
+    @Res({ passthrough: true }) response: Response,
+  ): Promise<StreamableFile> {
+    const said = saidIn(body)
+    const format = formatOf(said['format'])
+    const start = whole(said['start'], 1)
+    const chosen = said['copyIds']
+
+    if (
+      chosen !== undefined &&
+      (!Array.isArray(chosen) || chosen.some((id) => typeof id !== 'string' || !isUuid(id)))
+    ) {
+      throw new BadRequestException('copyIds ist eine Liste von Kennungen der Exemplare.')
+    }
+
+    this.origin()
+
+    // One copy written in two ways is still one copy: the database reads a
+    // UUID in any case.
+    const picked =
+      chosen === undefined
+        ? undefined
+        : [...new Set((chosen as string[]).map((id) => id.toLowerCase()))]
+
+    // A print that fails leaves no label behind, so that a number nothing was
+    // printed with can still be put right; and no connection or lock is held
+    // while the renderer works. The labels are read and their codes drawn,
+    // rendered with no transaction open, and written after under the locks of
+    // the key, if nothing changed meanwhile.
+    return this.makingOnCopies(async (draw) => {
+      const drawnFirst = await this.database.forTenant(identity, (tx) =>
+        this.keyLabels(tx, keyId, picked, format, start, draw),
+      )
+      const title = `Etiketten ${drawnFirst.number} ${drawnFirst.name}`
+      const bytes = await this.rendered(drawnFirst.faces, format, start, title, identity)
+
+      await this.database.forTenant(identity, async (tx) => {
+        const now = await this.keyLabels(tx, keyId, picked, format, start, draw, drawnFirst.fresh)
+
+        if (
+          JSON.stringify(now.faces) !== JSON.stringify(drawnFirst.faces) ||
+          now.fresh.size !== drawnFirst.fresh.size
+        ) {
+          throw new ConflictException(madeMeanwhile)
+        }
+
+        for (const [copyId, code] of now.fresh) {
+          const copy = now.copies.find((each) => each.id === copyId)
+
+          if (copy) {
+            await tx.insert(keyCopyLabels).values({
+              tenantId: identity.tenantId,
+              copyId,
+              propertyId: copy.propertyId,
+              areaId: copy.areaId,
+              code,
+            })
+          }
+        }
+      })
+
+      return this.answer(response, bytes, title)
+    })
+  }
+
+  /**
+   * The labels of the copies of a key as a print shows them, under the locks
+   * of the key: a valid label keeps its code, a copy without one gets the code
+   * drawn before or a new one. Writes nothing.
+   */
+  private async keyLabels(
+    tx: TenantTransaction,
+    keyId: string,
+    chosen: readonly string[] | undefined,
+    format: LabelFormat,
+    start: number,
+    draw: () => string,
+    drawn?: ReadonlyMap<KeyCopyId, string>,
+  ) {
+    const key = await heldKey(tx, keyId)
+    const [property] = await tx
+      .select({ name: properties.name })
+      .from(properties)
+      .where(eq(properties.id, key.propertyId))
+    // The system as well: a property may have several (#655).
+    const [system] = await tx
+      .select({ name: lockingSystems.name })
+      .from(lockingSystems)
+      .where(eq(lockingSystems.id, key.lockingSystemId))
+    const copies = (
+      await tx
+        .select()
+        .from(keyCopies)
+        .where(
+          and(
+            eq(keyCopies.keyId, key.id),
+            isNull(keyCopies.deletedAt),
+            isNull(keyCopies.lostAt),
+            chosen === undefined ? undefined : inArray(keyCopies.id, chosen as KeyCopyId[]),
+          ),
+        )
+        .for('share')
+    ).sort((left, right) => left.number - right.number)
+
+    if (chosen !== undefined && copies.length !== chosen.length) {
+      throw new UnprocessableEntityException(
+        'Eines der Exemplare gibt es an diesem Schlüssel nicht, oder es ist verloren.',
+      )
+    }
+
+    if (copies.length === 0) {
+      throw new UnprocessableEntityException(
+        'Dieser Schlüssel hat kein Exemplar, das ein Etikett bekommen kann.',
+      )
+    }
+
+    this.checked(format, copies.length, start, labelBatchMost)
+
+    const held = await tx
+      .select({ copyId: keyCopyLabels.copyId, code: keyCopyLabels.code })
+      .from(keyCopyLabels)
+      .where(
+        and(
+          inArray(
+            keyCopyLabels.copyId,
+            copies.map((copy) => copy.id),
+          ),
+          isNull(keyCopyLabels.blockedAt),
+          isNull(keyCopyLabels.deletedAt),
+        ),
+      )
+    const codes = new Map(held.map((row) => [row.copyId, row.code]))
+
+    const fresh = new Map<KeyCopyId, string>()
+
+    for (const copy of copies) {
+      const code = codes.get(copy.id) ?? drawn?.get(copy.id) ?? draw()
+
+      if (!codes.has(copy.id)) {
+        fresh.set(copy.id, code)
+      }
+
+      codes.set(copy.id, code)
+    }
+
+    return {
+      number: key.number,
+      name: key.name,
+      copies,
+      fresh,
+      faces: copies.map(
+        (copy) =>
+          ({
+            keeper: property?.name ?? '',
+            name: key.name,
+            place: `${keyCopyName(key.number, copy.number)}, ${system?.name ?? ''}`,
+            code: codes.get(copy.id),
+          }) as LabelFace,
+      ),
+    }
+  }
+
+  /**
+   * A label of a copy of the key, blocked for good: it opens nothing any more
+   * and is not printed again; the next print makes a new one. Named by the
+   * label, so that a request that saw an older one does not block the one
+   * printed since. One that is blocked already answers with nothing to do.
+   */
+  @Post(':labelId/block')
+  @HttpCode(200)
+  @RequiresPermission('key.write')
+  blockLabel(
+    @CurrentIdentity() identity: Asking,
+    @Param('keyId') keyId: string,
+    @Param('labelId') labelId: string,
+  ): Promise<{ readonly blocked: number }> {
+    return this.database.forTenant(identity, async (tx) => {
+      const key = await heldKey(tx, keyId)
+
+      if (!isUuid(labelId)) {
+        throw new NotFoundException(missingLabel)
+      }
+
+      // The label of a copy of this key, held with its copy.
+      const [label] = await tx
+        .select({ id: keyCopyLabels.id, blockedAt: keyCopyLabels.blockedAt })
+        .from(keyCopyLabels)
+        .innerJoin(keyCopies, eq(keyCopies.id, keyCopyLabels.copyId))
+        .where(
+          and(
+            eq(keyCopyLabels.id, labelId as typeof keyCopyLabels.$inferSelect.id),
+            eq(keyCopies.keyId, key.id),
+            isNull(keyCopies.deletedAt),
+            isNull(keyCopyLabels.deletedAt),
+          ),
+        )
+        .for('update', { of: keyCopyLabels })
+
+      if (label === undefined) {
+        throw new NotFoundException(missingLabel)
+      }
+
+      if (label.blockedAt !== null) {
+        return { blocked: 0 }
+      }
+
+      await tx
+        .update(keyCopyLabels)
+        .set({ blockedAt: new Date() })
+        .where(eq(keyCopyLabels.id, label.id))
+
+      return { blocked: 1 }
+    })
+  }
+
+  /** As `making`, for the labels of the copies and their own index. */
+  private async makingOnCopies<Written>(write: (draw: () => string) => Promise<Written>) {
+    try {
+      return await withLabelCode(keyLabelCodeIndex, write)
+    } catch (error) {
+      if (isUniqueViolation(error, 'key_copy_labels_one_valid_per_copy')) {
+        throw new ConflictException(madeMeanwhile)
+      }
+
+      if (error instanceof LabelCodeUnavailableError) {
+        throw new ServiceUnavailableException(error.message)
+      }
+
+      throw error
+    }
+  }
+}

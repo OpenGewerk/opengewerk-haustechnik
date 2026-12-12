@@ -33,6 +33,7 @@ const whole = [
   'Liegenschaften',
   'Anlagen',
   'Zähler',
+  'Schlüssel',
   'Dokumente',
   'Pflichtenverzeichnis',
   'Fristen',
@@ -61,7 +62,7 @@ describe('the navigation of the board', () => {
     ])
     expect(officeNavigation.map((group) => group.entries.map((place) => place.label))).toEqual([
       ['Übersicht', 'Auswertungen'],
-      ['Liegenschaften', 'Anlagen', 'Zähler', 'Dokumente'],
+      ['Liegenschaften', 'Anlagen', 'Zähler', 'Schlüssel', 'Dokumente'],
       [
         'Pflichtenverzeichnis',
         'Fristen',
@@ -113,7 +114,7 @@ describe('what a role is offered once every screen is built', () => {
 
   // As the board says it: "der Rolle Haustechnik fehlen Fristen und
   // Einstellungen". The settings are the frame's and stand in the tests below.
-  it('is everything but the deadlines, the delegations, the qualifications, the faults, the contracts and the figures for the Haustechnik', () => {
+  it('is everything but the deadlines, the delegations, the qualifications, the faults, the contracts, the figures and the keys for the Haustechnik', () => {
     expect(offeredTo('technician')).toEqual(
       whole.filter(
         (label) =>
@@ -124,6 +125,7 @@ describe('what a role is offered once every screen is built', () => {
             'Störungen',
             'Verträge',
             'Auswertungen',
+            'Schlüssel',
           ].includes(label),
       ),
     )
@@ -239,6 +241,8 @@ describe('the navigation of the office as it is built today', () => {
     'Liegenschaften',
     'Anlagen',
     'Zähler',
+    // The locking systems, from the Objektleitung on (#655).
+    'Schlüssel',
     'Dokumente',
     'Pflichtenverzeichnis',
     'Fristen',
@@ -281,7 +285,10 @@ describe('the navigation of the office as it is built today', () => {
     [
       'site_management',
       [
-        ...built.slice(0, built.indexOf('Prüfungen') + 1),
+        ...built.slice(0, built.indexOf('Zähler') + 1),
+        // The locking systems, from the Objektleitung on (#655).
+        'Schlüssel',
+        ...built.slice(built.indexOf('Zähler') + 1, built.indexOf('Prüfungen') + 1),
         'Qualifikationen',
         ...built.slice(built.indexOf('Prüfungen') + 1, built.indexOf('Rundgänge') + 1),
         'Störungen',

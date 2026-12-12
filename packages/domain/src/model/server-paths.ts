@@ -85,6 +85,9 @@ export const serverPaths: readonly string[] = [
   'stores',
   // The contractors of the operator (#328).
   'contractors',
+  // The locking systems of the properties, their keys and copies (#655).
+  'locking-systems',
+  'keys',
   // The contracts with them (#329).
   'contracts',
   // The fault reports: reporting one with its photo, the own reports, the

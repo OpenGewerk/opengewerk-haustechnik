@@ -342,6 +342,34 @@ export const auditVocabulary: AuditVocabulary = {
         value_set_at: 'Code gesetzt am',
       },
     },
+    // The locking systems of the properties, their keys and copies (#655).
+    locking_systems: {
+      label: 'Schließanlage',
+      fields: { name: 'Name', description: 'Beschreibung' },
+    },
+    keys: {
+      label: 'Schlüssel',
+      fields: {
+        locking_system_id: 'Schließanlage',
+        number: 'Nummer',
+        name: 'Bezeichnung',
+        locks_every_room: 'Schließt alle Räume',
+      },
+    },
+    key_rooms: { label: 'Raum eines Schlüssels', fields: { key_id: 'Schlüssel', room_id: 'Raum' } },
+    key_copies: {
+      label: 'Exemplar eines Schlüssels',
+      fields: {
+        key_id: 'Schlüssel',
+        number: 'Nummer',
+        lost_at: 'Verloren am',
+        lost_reason: 'Grund des Verlusts',
+      },
+    },
+    key_copy_labels: {
+      label: 'Etikett eines Exemplars',
+      fields: { copy_id: 'Exemplar', code: 'Code', blocked_at: 'Gesperrt am' },
+    },
     place_access_reveals: {
       label: 'Aufgedeckter Code',
       fields: {
@@ -1169,6 +1197,12 @@ export const auditVocabulary: AuditVocabulary = {
     defects: [{ table: 'attachments', column: 'defect_id' }],
     // A template with its versions: who saved which, and when.
     round_templates: [{ table: 'round_template_versions', column: 'template_id' }],
+    // A locking system with its keys, a key with its rooms and copies (#655).
+    locking_systems: [{ table: 'keys', column: 'locking_system_id' }],
+    keys: [
+      { table: 'key_rooms', column: 'key_id' },
+      { table: 'key_copies', column: 'key_id' },
+    ],
   },
   // The records the log is opened from, each from the screen that shows it.
   records: [
@@ -1188,6 +1222,9 @@ export const auditVocabulary: AuditVocabulary = {
     'fault_reports',
     // An asset kind of the operator's own, from its page in the catalogue (#62).
     'own_asset_kinds',
+    // A locking system and a key, from their pages (#655).
+    'locking_systems',
+    'keys',
   ],
   references: {
     area_id: 'areas',
@@ -1215,6 +1252,10 @@ export const auditVocabulary: AuditVocabulary = {
     defect_id: 'defects',
     // The way in a showing or a delivery of a code names (#654).
     access_id: 'place_accesses',
+    // What a key, its room, its copy and a label of a copy hang on (#655).
+    locking_system_id: 'locking_systems',
+    key_id: 'keys',
+    copy_id: 'key_copies',
     work_order_id: 'work_orders',
     evidence_id: 'evidence',
     replaces_evidence_id: 'evidence',
@@ -1353,6 +1394,12 @@ export const auditVocabulary: AuditVocabulary = {
     place_access_deliveries: ['device_id'],
     work_order_materials: ['article_id'],
     store_labels: ['code'],
+    // A key by its number and name, its room by the room, a copy by its
+    // number, its label by the code (#655).
+    keys: { joined: ['number', 'name'] },
+    key_rooms: ['room_id'],
+    key_copies: ['number'],
+    key_copy_labels: ['code'],
     // A contractor by its name (#328).
     contractors: ['name'],
     // A contract by its title, and what it covers by the building or the asset (#329).
