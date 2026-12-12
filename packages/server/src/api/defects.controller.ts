@@ -287,6 +287,7 @@ export class DefectsController {
         },
         parts,
       ),
+      identity,
     )
 
     return pdf(response, bytes, `${defectReportWords.title} ${day}`)

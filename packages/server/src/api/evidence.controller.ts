@@ -740,7 +740,7 @@ export class AssetEvidenceController {
       ),
     )
     const listed = (attached: BookPages | null) =>
-      this.printer.fresh(assetBookPrintJob(book.head, book.lines, attached))
+      this.printer.fresh(assetBookPrintJob(book.head, book.lines, attached), identity)
     const name = `${book.head.title} ${book.head.asset} ${today}`
 
     if (query['attach'] !== '1') {

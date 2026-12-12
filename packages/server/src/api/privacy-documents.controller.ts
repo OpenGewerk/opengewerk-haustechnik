@@ -212,6 +212,7 @@ export class PrivacyDocumentsController {
         found.text,
         `${title} für ${found.operator}, erzeugt am ${madeAtInWords(found.madeAt)}.`,
       ),
+      identity,
     )
 
     return pdf(response, bytes, `${title} ${madeAtInWords(found.madeAt).slice(0, 10)}`)

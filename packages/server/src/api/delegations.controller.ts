@@ -256,6 +256,7 @@ export class DelegationsController {
         },
         stateFingerprint(reading.page),
       ),
+      identity,
     )
 
     return pdf(response, bytes, `Pflichtenübertragung ${reading.delegateName}`)

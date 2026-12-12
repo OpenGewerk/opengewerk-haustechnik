@@ -46,7 +46,9 @@ describe('a print that fails (#475)', () => {
       () => Promise.reject(refusal),
       new UploadLimits(noFileStorage),
     )
-    const failed: unknown = await printer.fresh(job).catch((error: unknown) => error)
+    const failed: unknown = await printer
+      .fresh(job, { tenantId: 't-1' })
+      .catch((error: unknown) => error)
 
     expect(failed).toBeInstanceOf(BadGatewayException)
     expect((failed as BadGatewayException).getResponse()).toMatchObject({ message: printFailed })

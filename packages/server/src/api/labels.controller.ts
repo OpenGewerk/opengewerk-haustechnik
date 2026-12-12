@@ -277,12 +277,33 @@ abstract class LabelPrinting {
     format: LabelFormat,
     start: number,
     title: string,
+    printedFor: { readonly tenantId: string },
   ): Promise<StreamableFile> {
+    return this.answer(
+      response,
+      await this.rendered(faces, format, start, title, printedFor),
+      title,
+    )
+  }
+
+  /**
+   * The bytes of these labels. Named for the tenant, so that the queue of the
+   * renderer keeps one tenant from taking every place in it.
+   */
+  protected async rendered(
+    faces: readonly LabelFace[],
+    format: LabelFormat,
+    start: number,
+    title: string,
+    printedFor: { readonly tenantId: string },
+  ): Promise<Uint8Array> {
     const origin = this.origin()
-    let bytes: Uint8Array
 
     try {
-      bytes = await this.render(labelPrintJob({ labels: faces, origin, format, start, title }))
+      return await this.render(
+        labelPrintJob({ labels: faces, origin, format, start, title }),
+        printedFor,
+      )
     } catch (error) {
       if (error instanceof RendererUnavailableError) {
         throw new ServiceUnavailableException(error.message)
@@ -290,7 +311,10 @@ abstract class LabelPrinting {
 
       throw renderFailed(error)
     }
+  }
 
+  /** Bytes of labels as the answer of a route. */
+  protected answer(response: Response, bytes: Uint8Array, title: string): StreamableFile {
     response.setHeader('Cache-Control', 'no-store')
 
     // The title can carry the name of a store, quotes and all (#475).
@@ -520,7 +544,7 @@ export class AssetLabelsController extends LabelPrinting {
       return { ...faces.get(asset.id), code: label.code } as LabelFace
     })
 
-    return this.pdf(response, copiesOf(face, count), format, start, 'Etikett')
+    return this.pdf(response, copiesOf(face, count), format, start, 'Etikett', identity)
   }
 }
 
@@ -580,7 +604,7 @@ export class RoomLabelsController extends LabelPrinting {
       return { ...faces.get(room.id), code: label.code } as LabelFace
     })
 
-    return this.pdf(response, copiesOf(face, count), format, start, 'Etikett')
+    return this.pdf(response, copiesOf(face, count), format, start, 'Etikett', identity)
   }
 }
 
@@ -673,7 +697,7 @@ export class LabelsController extends LabelPrinting {
       }),
     )
 
-    return this.pdf(response, faces, format, start, 'Etiketten')
+    return this.pdf(response, faces, format, start, 'Etiketten', identity)
   }
 
   /**
@@ -733,7 +757,7 @@ export class LabelsController extends LabelPrinting {
       }),
     )
 
-    return this.pdf(response, faces, format, start, 'Etiketten')
+    return this.pdf(response, faces, format, start, 'Etiketten', identity)
   }
 
   /**
@@ -782,7 +806,7 @@ export class LabelsController extends LabelPrinting {
       }),
     )
 
-    return this.pdf(response, faces, format, start, 'Etiketten')
+    return this.pdf(response, faces, format, start, 'Etiketten', identity)
   }
 
   /**
@@ -949,7 +973,7 @@ export class StoreLabelsController extends LabelPrinting {
       }),
     )
 
-    return this.pdf(response, faces, format, start, `Etiketten ${name}`)
+    return this.pdf(response, faces, format, start, `Etiketten ${name}`, identity)
   }
 
   /** As `making`, for the labels of the shelves and their own index. */
@@ -1135,98 +1159,144 @@ export class KeyLabelsController extends LabelPrinting {
 
     this.origin()
 
-    // Rendered within the transaction: a print that fails leaves no label
-    // behind, so a number nothing was printed with can still be put right.
-    return this.makingOnCopies((draw) =>
-      this.database.forTenant(identity, async (tx) => {
-        const key = await heldKey(tx, keyId)
-        const [property] = await tx
-          .select({ name: properties.name })
-          .from(properties)
-          .where(eq(properties.id, key.propertyId))
-        // The system as well: a property may have several (#655).
-        const [system] = await tx
-          .select({ name: lockingSystems.name })
-          .from(lockingSystems)
-          .where(eq(lockingSystems.id, key.lockingSystemId))
-        const copies = (
-          await tx
-            .select()
-            .from(keyCopies)
-            .where(
-              and(
-                eq(keyCopies.keyId, key.id),
-                isNull(keyCopies.deletedAt),
-                isNull(keyCopies.lostAt),
-                chosen === undefined
-                  ? undefined
-                  : inArray(keyCopies.id, chosen as readonly KeyCopyId[] as KeyCopyId[]),
-              ),
-            )
-            .for('share')
-        ).sort((left, right) => left.number - right.number)
+    // A print that fails leaves no label behind, so that a number nothing was
+    // printed with can still be put right; and no connection or lock is held
+    // while the renderer works. The labels are read and their codes drawn,
+    // rendered with no transaction open, and written after under the locks of
+    // the key, if nothing changed meanwhile.
+    return this.makingOnCopies(async (draw) => {
+      const drawnFirst = await this.database.forTenant(identity, (tx) =>
+        this.keyLabels(tx, keyId, chosen, format, start, draw),
+      )
+      const title = `Etiketten ${drawnFirst.number} ${drawnFirst.name}`
+      const bytes = await this.rendered(drawnFirst.faces, format, start, title, identity)
 
-        if (chosen !== undefined && copies.length !== new Set(chosen as string[]).size) {
-          throw new UnprocessableEntityException(
-            'Eines der Exemplare gibt es an diesem Schlüssel nicht, oder es ist verloren.',
-          )
+      await this.database.forTenant(identity, async (tx) => {
+        const now = await this.keyLabels(tx, keyId, chosen, format, start, draw, drawnFirst.fresh)
+
+        if (
+          JSON.stringify(now.faces) !== JSON.stringify(drawnFirst.faces) ||
+          now.fresh.size !== drawnFirst.fresh.size
+        ) {
+          throw new ConflictException(madeMeanwhile)
         }
 
-        if (copies.length === 0) {
-          throw new UnprocessableEntityException(
-            'Dieser Schlüssel hat kein Exemplar, das ein Etikett bekommen kann.',
-          )
-        }
+        for (const [copyId, code] of now.fresh) {
+          const copy = now.copies.find((each) => each.id === copyId)
 
-        this.checked(format, copies.length, start, labelBatchMost)
-
-        const held = await tx
-          .select({ copyId: keyCopyLabels.copyId, code: keyCopyLabels.code })
-          .from(keyCopyLabels)
-          .where(
-            and(
-              inArray(
-                keyCopyLabels.copyId,
-                copies.map((copy) => copy.id),
-              ),
-              isNull(keyCopyLabels.blockedAt),
-              isNull(keyCopyLabels.deletedAt),
-            ),
-          )
-        const codes = new Map(held.map((row) => [row.copyId, row.code]))
-
-        for (const copy of copies) {
-          if (!codes.has(copy.id)) {
-            const code = draw()
-
+          if (copy) {
             await tx.insert(keyCopyLabels).values({
               tenantId: identity.tenantId,
-              copyId: copy.id,
+              copyId,
               propertyId: copy.propertyId,
               areaId: copy.areaId,
               code,
             })
-            codes.set(copy.id, code)
           }
         }
+      })
 
-        return this.pdf(
-          response,
-          copies.map(
-            (copy) =>
-              ({
-                keeper: property?.name ?? '',
-                name: key.name,
-                place: `${keyCopyName(key.number, copy.number)}, ${system?.name ?? ''}`,
-                code: codes.get(copy.id),
-              }) as LabelFace,
+      return this.answer(response, bytes, title)
+    })
+  }
+
+  /**
+   * The labels of the copies of a key as a print shows them, under the locks
+   * of the key: a valid label keeps its code, a copy without one gets the code
+   * drawn before or a new one. Writes nothing.
+   */
+  private async keyLabels(
+    tx: TenantTransaction,
+    keyId: string,
+    chosen: unknown,
+    format: LabelFormat,
+    start: number,
+    draw: () => string,
+    drawn?: ReadonlyMap<KeyCopyId, string>,
+  ) {
+    const key = await heldKey(tx, keyId)
+    const [property] = await tx
+      .select({ name: properties.name })
+      .from(properties)
+      .where(eq(properties.id, key.propertyId))
+    // The system as well: a property may have several (#655).
+    const [system] = await tx
+      .select({ name: lockingSystems.name })
+      .from(lockingSystems)
+      .where(eq(lockingSystems.id, key.lockingSystemId))
+    const copies = (
+      await tx
+        .select()
+        .from(keyCopies)
+        .where(
+          and(
+            eq(keyCopies.keyId, key.id),
+            isNull(keyCopies.deletedAt),
+            isNull(keyCopies.lostAt),
+            chosen === undefined
+              ? undefined
+              : inArray(keyCopies.id, chosen as readonly KeyCopyId[] as KeyCopyId[]),
           ),
-          format,
-          start,
-          `Etiketten ${key.number} ${key.name}`,
         )
-      }),
-    )
+        .for('share')
+    ).sort((left, right) => left.number - right.number)
+
+    if (chosen !== undefined && copies.length !== new Set(chosen as string[]).size) {
+      throw new UnprocessableEntityException(
+        'Eines der Exemplare gibt es an diesem Schlüssel nicht, oder es ist verloren.',
+      )
+    }
+
+    if (copies.length === 0) {
+      throw new UnprocessableEntityException(
+        'Dieser Schlüssel hat kein Exemplar, das ein Etikett bekommen kann.',
+      )
+    }
+
+    this.checked(format, copies.length, start, labelBatchMost)
+
+    const held = await tx
+      .select({ copyId: keyCopyLabels.copyId, code: keyCopyLabels.code })
+      .from(keyCopyLabels)
+      .where(
+        and(
+          inArray(
+            keyCopyLabels.copyId,
+            copies.map((copy) => copy.id),
+          ),
+          isNull(keyCopyLabels.blockedAt),
+          isNull(keyCopyLabels.deletedAt),
+        ),
+      )
+    const codes = new Map(held.map((row) => [row.copyId, row.code]))
+
+    const fresh = new Map<KeyCopyId, string>()
+
+    for (const copy of copies) {
+      const code = codes.get(copy.id) ?? drawn?.get(copy.id) ?? draw()
+
+      if (!codes.has(copy.id)) {
+        fresh.set(copy.id, code)
+      }
+
+      codes.set(copy.id, code)
+    }
+
+    return {
+      number: key.number,
+      name: key.name,
+      copies,
+      fresh,
+      faces: copies.map(
+        (copy) =>
+          ({
+            keeper: property?.name ?? '',
+            name: key.name,
+            place: `${keyCopyName(key.number, copy.number)}, ${system?.name ?? ''}`,
+            code: codes.get(copy.id),
+          }) as LabelFace,
+      ),
+    }
   }
 
   /**

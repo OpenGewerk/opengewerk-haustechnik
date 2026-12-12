@@ -54,6 +54,10 @@ let area: { north: string; south: string }
 let printed: PrintJob[] = []
 /** Whether the renderer fails, as one that is down. */
 let renderingFails = false
+/** While set, the renderer waits for it, as one that is slow. */
+let renderingWaits: Promise<void> | null = null
+/** Whom each print was made for, as the renderer was told. */
+let renderedFor: unknown[] = []
 
 function http() {
   return request(app.getHttpServer())
@@ -231,14 +235,20 @@ beforeAll(async () => {
       ApiModule.create(database, testIdentities, {
         catalogue: catalogueOf(probeCatalogueBundle),
         trustedOrigins: [address],
-        renderer: (job) => {
+        renderer: async (job, printedFor) => {
+          renderedFor.push(printedFor)
+
+          if (renderingWaits) {
+            await renderingWaits
+          }
+
           if (renderingFails) {
-            return Promise.reject(new RendererUnavailableError('Kein Renderer eingerichtet.'))
+            throw new RendererUnavailableError('Kein Renderer eingerichtet.')
           }
 
           printed.push(job)
 
-          return Promise.resolve(bytes)
+          return bytes
         },
       }),
     ],
@@ -251,6 +261,8 @@ beforeAll(async () => {
 beforeEach(() => {
   printed = []
   renderingFails = false
+  renderingWaits = null
+  renderedFor = []
 })
 
 afterAll(async () => {
@@ -736,6 +748,40 @@ describe('the labels of the copies (#655)', () => {
       .set(testIdentityHeader, by('u-site'))
       .send({ number: 'T-09' })
       .expect(200)
+  })
+
+  it('hold no lock while the renderer works, and write nothing when the key changed meanwhile', async () => {
+    const made = await systemWithKey(area.north, 1)
+    let open = () => undefined as void
+    renderingWaits = new Promise((resolve) => {
+      open = resolve
+    })
+    const printing = http()
+      .post(`/keys/${made.key}/labels/print`)
+      .set(testIdentityHeader, by('u-site'))
+      .send({})
+      .then((answer) => answer)
+
+    while (renderedFor.length === 0) {
+      await new Promise((resolve) => setTimeout(resolve, 20))
+    }
+
+    // The key is not held: a change of its name goes through at once.
+    try {
+      await http()
+        .patch(`/keys/${made.key}`)
+        .set(testIdentityHeader, by('u-lead'))
+        .send({ name: 'Neuer Name' })
+        .timeout(5000)
+        .expect(200)
+    } finally {
+      open()
+    }
+
+    expect((await printing).status).toBe(409)
+    expect(await labelsOf(made.key)).toEqual([])
+    // The queue of the renderer is told the tenant (#704).
+    expect(renderedFor).toEqual([expect.objectContaining({ tenantId: small })])
   })
 
   it('make a new label after one is blocked, and a block of the old one leaves the new one', async () => {

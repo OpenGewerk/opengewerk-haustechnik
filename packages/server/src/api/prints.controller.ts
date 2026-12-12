@@ -165,7 +165,7 @@ export class Printer {
     let made: Uint8Array
 
     try {
-      made = await this.render(asked)
+      made = await this.render(asked, identity)
     } catch (error) {
       if (error instanceof RendererUnavailableError) {
         throw new ServiceUnavailableException(noRenderer)
@@ -211,9 +211,9 @@ export class Printer {
    * the register of evidence (#338) says how things stand today, and the next
    * one is made afresh.
    */
-  async fresh(job: PrintJob): Promise<Uint8Array> {
+  async fresh(job: PrintJob, printedFor: { readonly tenantId: string }): Promise<Uint8Array> {
     try {
-      return await this.render(job)
+      return await this.render(job, printedFor)
     } catch (error) {
       if (error instanceof RendererUnavailableError) {
         throw new ServiceUnavailableException(noRenderer)
@@ -224,8 +224,8 @@ export class Printer {
   }
 
   /** A print of the day with a signature in it, made now, not kept, and signed (#457). */
-  async freshSigned(job: PrintJob): Promise<Uint8Array> {
-    return this.sign(await this.fresh(job))
+  async freshSigned(job: PrintJob, printedFor: { readonly tenantId: string }): Promise<Uint8Array> {
+    return this.sign(await this.fresh(job, printedFor))
   }
 
   /**

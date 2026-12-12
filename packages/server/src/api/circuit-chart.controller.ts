@@ -80,7 +80,7 @@ export class CircuitChartController {
     @Res({ passthrough: true }) response: { setHeader(name: string, value: string): void },
   ): Promise<StreamableFile> {
     const chart = await this.database.forTenant(identity, (tx) => chartOf(tx, identity, id, board))
-    const bytes = await this.printer.fresh(circuitChartJob(chart))
+    const bytes = await this.printer.fresh(circuitChartJob(chart), identity)
     const only = board === undefined ? null : chart.boards[0]
     const name = `Stromkreisverzeichnis ${safe(only ? only.designation : chart.installation)} ${dayInGermany()}`
 
