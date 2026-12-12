@@ -138,6 +138,7 @@ export function distinctRoomTitles(
   // What is still shared, say a room named as another one is told apart, is
   // counted in the order the rooms came.
   const left = shared(withFloor)
+  const taken = new Set(withFloor)
   const counted = new Map<string, number>()
 
   return new Map(
@@ -148,11 +149,26 @@ export function distinctRoomTitles(
         return [room.id, title]
       }
 
-      const nth = (counted.get(title) ?? 0) + 1
+      const seen = counted.get(title) ?? 0
 
-      counted.set(title, nth)
+      counted.set(title, seen + 1)
 
-      return [room.id, nth === 1 ? title : `${title} (${String(nth)})`]
+      if (seen === 0) {
+        return [room.id, title]
+      }
+
+      // The count skips what another room is called already.
+      let nth = seen + 1
+
+      while (taken.has(`${title} (${String(nth)})`)) {
+        nth += 1
+      }
+
+      const numbered = `${title} (${String(nth)})`
+
+      taken.add(numbered)
+
+      return [room.id, numbered]
     }),
   )
 }

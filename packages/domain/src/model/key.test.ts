@@ -57,6 +57,22 @@ describe('the titles of the rooms of a key', () => {
     )
   })
 
+  it('count past a name another room has already', () => {
+    expect(
+      distinctRoomTitles([
+        room('r-1', 'Heizraum', null, null),
+        room('r-2', 'Heizraum', null, null),
+        room('r-3', 'Heizraum (2)', null, null),
+      ]),
+    ).toEqual(
+      new Map([
+        ['r-1', 'Heizraum'],
+        ['r-2', 'Heizraum (3)'],
+        ['r-3', 'Heizraum (2)'],
+      ]),
+    )
+  })
+
   it('keep a name as it is where nothing about the room is known', () => {
     expect(
       distinctRoomTitles([

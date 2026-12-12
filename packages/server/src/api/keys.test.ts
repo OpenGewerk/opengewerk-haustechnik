@@ -792,15 +792,17 @@ describe('the labels of the copies (#655)', () => {
       .expect(200)
   })
 
-  it('write no label when the renderer answers with no PDF', async () => {
+  it('write no label when the renderer answers with no PDF or one cut short', async () => {
     const made = await systemWithKey(area.north, 1)
 
-    renderingAnswers = new Uint8Array()
-    await http()
-      .post(`/keys/${made.key}/labels/print`)
-      .set(testIdentityHeader, by('u-site'))
-      .send({})
-      .expect(502)
+    for (const answer of [new Uint8Array(), Buffer.from('%PDF-', 'latin1')]) {
+      renderingAnswers = answer
+      await http()
+        .post(`/keys/${made.key}/labels/print`)
+        .set(testIdentityHeader, by('u-site'))
+        .send({})
+        .expect(502)
+    }
 
     expect(await labelsOf(made.key)).toEqual([])
   })

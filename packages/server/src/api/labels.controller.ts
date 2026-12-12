@@ -314,9 +314,16 @@ abstract class LabelPrinting {
       throw renderFailed(error)
     }
 
-    // An answer that is no PDF is a failed print: labels are written only
-    // after one that is.
-    if (Buffer.from(bytes.subarray(0, 5)).toString('latin1') !== '%PDF-') {
+    // An answer that is no whole PDF is a failed print: a print of the copies
+    // of a key writes its labels only after one that is.
+    const head = Buffer.from(bytes.subarray(0, 5)).toString('latin1')
+    const tail = Buffer.from(bytes.subarray(Math.max(0, bytes.byteLength - 1024))).toString(
+      'latin1',
+    )
+
+    // A PDF opens with its header and closes with its end mark; one cut short
+    // has none.
+    if (head !== '%PDF-' || !tail.includes('%%EOF')) {
       throw renderFailed(new Error('Der Renderer gab kein PDF zurück.'))
     }
 
