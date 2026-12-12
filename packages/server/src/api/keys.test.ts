@@ -762,12 +762,16 @@ describe('the labels of the copies (#655)', () => {
       .send({})
       .then((answer) => answer)
 
-    while (renderedFor.length === 0) {
-      await new Promise((resolve) => setTimeout(resolve, 20))
-    }
-
-    // The key is not held: a change of its name goes through at once.
     try {
+      for (let waited = 0; renderedFor.length === 0; waited += 20) {
+        if (waited > 5000) {
+          throw new Error('Der Druck kam nicht beim Renderer an.')
+        }
+
+        await new Promise((resolve) => setTimeout(resolve, 20))
+      }
+
+      // The key is not held: a change of its name goes through at once.
       await http()
         .patch(`/keys/${made.key}`)
         .set(testIdentityHeader, by('u-lead'))
