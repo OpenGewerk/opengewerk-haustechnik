@@ -155,6 +155,9 @@ async function vehiclePeople(tx: TenantTransaction, only?: string): Promise<stri
 async function vehicleOf(
   tx: TenantTransaction,
   wanted: Readonly<Record<string, unknown>>,
+  // The person the vehicle is given to already: keeping it gives nothing new,
+  // and holds up no change of the plate or the name.
+  kept: string | null = null,
 ): Promise<{ vehicle: boolean; plate: string | null; userId: string | null }> {
   const vehicle = wanted['vehicle'] === true
   const shaped = {
@@ -171,7 +174,7 @@ async function vehicleOf(
 
   const userId = shaped.userId as string | null
 
-  if (userId !== null && (await vehiclePeople(tx, userId)).length === 0) {
+  if (userId !== null && userId !== kept && (await vehiclePeople(tx, userId)).length === 0) {
     throw new BadRequestException(
       'Ein Fahrzeug bekommt nur eine Person, die für den Betreiber arbeitet und das Lager nutzt.',
     )
@@ -750,11 +753,15 @@ export class StoresController {
       const kind =
         vehicle === undefined && plate === undefined && userId === undefined
           ? {}
-          : await vehicleOf(tx, {
-              vehicle: vehicle ?? held.vehicle,
-              plate: plate === undefined ? held.plate : plate,
-              userId: userId === undefined ? held.userId : userId,
-            })
+          : await vehicleOf(
+              tx,
+              {
+                vehicle: vehicle ?? held.vehicle,
+                plate: plate === undefined ? held.plate : plate,
+                userId: userId === undefined ? held.userId : userId,
+              },
+              held.userId,
+            )
       const [written] = await tx
         .update(stores)
         .set({
@@ -826,17 +833,21 @@ export class StoresController {
       }
 
       const target = await heldStore(tx, String(values.toStoreId ?? ''))
-      const [line] = await tx
+      // The lines of both stores held in the order of their stores, as a
+      // transfer holds them (#653), so that the two wait for each other.
+      const lines = await tx
         .select()
         .from(storeArticles)
         .where(
           and(
-            eq(storeArticles.storeId, store.id),
+            inArray(storeArticles.storeId, [store.id, target.id]),
             eq(storeArticles.articleId, article.id),
             isNull(storeArticles.deletedAt),
           ),
         )
+        .orderBy(asc(storeArticles.storeId))
         .for('update')
+      const line = lines.find((each) => each.storeId === store.id)
 
       if (line === undefined) {
         throw new NotFoundException(notCarried)

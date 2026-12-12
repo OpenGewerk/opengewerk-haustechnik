@@ -955,7 +955,7 @@ describe('a vehicle (#653)', () => {
     expect(people).toContain('u-tech')
   })
 
-  it('is given to nobody once removed, and still named in the information about the person', async () => {
+  it('is given to nobody once removed, and changed no more', async () => {
     const vehicle = await made('/stores', {
       name: `Transporter ${newId<'store'>().slice(-6)}`,
       vehicle: true,
@@ -968,6 +968,43 @@ describe('a vehicle (#653)', () => {
       (await admin.query('select user_id from stores where id = $1', [vehicle.id])).rows,
     ).toEqual([{ user_id: null }])
     await changed(vehicle.id, { userId: 'u-tech' }).expect(404)
+  })
+
+  it('keeps its person through a change of the plate, though she uses the stores no more (#653)', async () => {
+    const vehicle = await made('/stores', {
+      name: `Transporter ${newId<'store'>().slice(-6)}`,
+      vehicle: true,
+      plate: 'HD-HT 501',
+      userId: 'u-tech',
+    })
+
+    await admin.query(
+      'update memberships set blocked_at = now() where tenant_id = $1 and user_id = $2',
+      [small, 'u-tech'],
+    )
+
+    try {
+      expect(
+        (
+          await changed(vehicle.id, {
+            name: 'Transporter Süd',
+            vehicle: true,
+            plate: 'HD-HT 502',
+            userId: 'u-tech',
+          }).expect(200)
+        ).body,
+      ).toMatchObject({ plate: 'HD-HT 502', userId: 'u-tech' })
+      await changed(vehicle.id, { plate: 'HD-HT 503' }).expect(200)
+
+      // Given anew, she is refused, as anybody who does not use the stores.
+      await changed(vehicle.id, { userId: null }).expect(200)
+      await changed(vehicle.id, { userId: 'u-tech' }).expect(400)
+    } finally {
+      await admin.query(
+        'update memberships set blocked_at = null where tenant_id = $1 and user_id = $2',
+        [small, 'u-tech'],
+      )
+    }
   })
 
   it('gives a vehicle to nobody whose access has ended', async () => {

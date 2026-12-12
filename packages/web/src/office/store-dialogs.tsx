@@ -902,7 +902,8 @@ export function TransferDialog({
   const [fromId, setFromId] = useState<string>(store.id)
   const from = (stores.data ?? []).find((each) => each.id === fromId) ?? store
   const stock = useQuery(stockQuery(from.id, false))
-  const lines = (stock.data?.lines ?? []).filter((line) => line.levelMilli > 0)
+  // What lies here of an article still kept; one that is no longer kept is booked nowhere.
+  const lines = (stock.data?.lines ?? []).filter((line) => line.levelMilli > 0 && !line.removed)
   const [articleId, setArticleId] = useState('')
   const line = lines.find((each) => each.articleId === articleId) ?? lines[0]
   const others = (stores.data ?? []).filter((each) => each.id !== from.id)
