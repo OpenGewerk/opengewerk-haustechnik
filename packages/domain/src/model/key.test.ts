@@ -41,6 +41,22 @@ describe('the titles of the rooms of a key', () => {
     )
   })
 
+  it('count what is still shared, as a room named as another is told apart', () => {
+    expect(
+      distinctRoomTitles([
+        room('r-1', 'E.14 Heizraum', 'Schulhaus', 'Erdgeschoss'),
+        room('r-2', 'E.14 Heizraum', 'Schulhaus', 'Obergeschoss'),
+        room('r-3', 'E.14 Heizraum (Schulhaus, Erdgeschoss)', 'Schulhaus', 'Erdgeschoss'),
+      ]),
+    ).toEqual(
+      new Map([
+        ['r-1', 'E.14 Heizraum (Schulhaus, Erdgeschoss)'],
+        ['r-2', 'E.14 Heizraum (Schulhaus, Obergeschoss)'],
+        ['r-3', 'E.14 Heizraum (Schulhaus, Erdgeschoss) (2)'],
+      ]),
+    )
+  })
+
   it('keep a name as it is where nothing about the room is known', () => {
     expect(
       distinctRoomTitles([

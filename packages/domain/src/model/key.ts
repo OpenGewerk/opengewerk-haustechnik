@@ -124,17 +124,35 @@ export function distinctRoomTitles(
   )
   const stillTwice = shared(withBuilding)
 
+  const withFloor = rooms.map((room, index) => {
+    const title = withBuilding[index] ?? room.title
+
+    if (!stillTwice.has(title) || room.floor === null) {
+      return title
+    }
+
+    const where = [room.building, room.floor].filter((part) => part !== null).join(', ')
+
+    return `${room.title} (${where})`
+  })
+  // What is still shared, say a room named as another one is told apart, is
+  // counted in the order the rooms came.
+  const left = shared(withFloor)
+  const counted = new Map<string, number>()
+
   return new Map(
     rooms.map((room, index) => {
-      const title = withBuilding[index] ?? room.title
+      const title = withFloor[index] ?? room.title
 
-      if (!stillTwice.has(title) || room.floor === null) {
+      if (!left.has(title)) {
         return [room.id, title]
       }
 
-      const where = [room.building, room.floor].filter((part) => part !== null).join(', ')
+      const nth = (counted.get(title) ?? 0) + 1
 
-      return [room.id, `${room.title} (${where})`]
+      counted.set(title, nth)
+
+      return [room.id, nth === 1 ? title : `${title} (${String(nth)})`]
     }),
   )
 }
