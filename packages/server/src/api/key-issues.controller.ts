@@ -337,6 +337,7 @@ export class KeyIssuesController {
         },
         stateFingerprint(state),
       ),
+      identity,
     )
 
     return pdf(response as never, bytes, `Schlüsselquittung ${state.copy}`)
