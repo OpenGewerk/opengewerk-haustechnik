@@ -153,6 +153,7 @@ function shownOnDevice(
   access: string,
   valueSetAt: unknown,
   deviceId = 'phone',
+  revealedAt = new Date().toISOString(),
 ) {
   return http()
     .post('/sync')
@@ -168,7 +169,7 @@ function shownOnDevice(
           baseVersion: null,
           patches: [
             { field: 'accessId', from: null, to: access },
-            { field: 'revealedAt', from: null, to: new Date().toISOString() },
+            { field: 'revealedAt', from: null, to: revealedAt },
             { field: 'valueSetAt', from: null, to: valueSetAt },
           ],
           recordedAt: new Date().toISOString(),
@@ -186,6 +187,9 @@ async function pastTheLocks(statement: string, values: unknown[]): Promise<void>
     await client.query('set local session_replication_role = replica')
     await client.query(statement, values)
     await client.query('commit')
+  } catch (error) {
+    await client.query('rollback').catch(() => undefined)
+    throw error
   } finally {
     client.release()
   }
@@ -593,6 +597,23 @@ describe('the code of a way in on a device (#654)', () => {
     expect(held?.['value']).toBeUndefined()
   })
 
+  it('stands on no device for work a contractor does, though no person of the operator leads it', async () => {
+    const { property } = await propertyIn(area.north)
+    const access = (await added(property, { designation: 'Tresor', value: code }).expect(201))
+      .body as { id: string }
+
+    await admin.query(
+      `insert into activities (tenant_id, property_id, area_id, kind, title, status, performer)
+       select tenant_id, id, area_id, 'maintenance', 'Wartung durch die Firma', 'open', 'contractor'
+         from properties where id = $1`,
+      [property],
+    )
+
+    const held = (await pulledAccesses('u-tech')).find((row) => row['id'] === access.id)
+
+    expect(held?.['value']).toBeUndefined()
+  })
+
   it('never stands in the office, which shows it at the route', async () => {
     const { property } = await propertyIn(area.north)
     const access = (await added(property, { designation: 'Tresor', value: code }).expect(201))
@@ -754,12 +775,22 @@ describe('the trace of a code (#654)', () => {
 
     await workAt(property, 'u-tech')
     await pulledAccesses('u-tech')
+
+    // Shown without a network, then the office removes the way in.
+    const shownAt = new Date().toISOString()
+
     await http()
       .delete(`/properties/${property}/accesses/${access.id}`)
       .set(testIdentityHeader, by('u-site'))
       .expect(200)
 
-    const taken = await shownOnDevice('u-tech', access.id, access.valueSetAt).expect(201)
+    const taken = await shownOnDevice(
+      'u-tech',
+      access.id,
+      access.valueSetAt,
+      'phone',
+      shownAt,
+    ).expect(201)
 
     expect(taken.body.receipts[0]).toMatchObject({ outcome: 'applied' })
     expect((await revealsOf(access.id)).map((row) => row.user_id)).toEqual(['u-tech'])

@@ -45,6 +45,23 @@ export function SitePlaceAccesses({ propertyId }: { readonly propertyId: string 
   } | null>(null)
   const [trouble, setTrouble] = useState<string | null>(null)
 
+  // The code shown is still the one the device holds: one taken off the
+  // device, or changed, ends the showing, and holding it again asks anew.
+  const stillHeld =
+    shown !== null &&
+    accesses.some(
+      (each) =>
+        String(each.id) === shown.id &&
+        maybeText(each, 'value') !== null &&
+        (each['valueSetAt'] ?? null) === shown.valueSetAt,
+    )
+
+  // Set while rendering, as React has it for what follows from the render
+  // before: the showing ends at once, before anything is drawn with it.
+  if (shown !== null && !stillHeld) {
+    setShown(null)
+  }
+
   // A code stands for a minute, then goes from the screen.
   useEffect(() => {
     if (shown === null) {

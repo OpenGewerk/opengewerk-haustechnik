@@ -20,7 +20,7 @@ import { useRight } from '@opengewerk/platform-web/session'
 import { request, text, useRelated } from '@opengewerk/platform-web/sync'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { Check, Eye, KeyRound, Plus, Trash2 } from 'lucide-react'
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 
 import { saysWhy } from '../app/says-why.js'
 import { useHoldsArea } from '../session/areas.js'
@@ -102,6 +102,7 @@ export function PlaceAccessesCard({
   // At the property only whoever holds its area keeps them, as everything there (#309).
   const keeps = useRight('code.write') && holds
   const accesses = useQuery({ ...placeAccessesQuery(propertyId), enabled: reads })
+  const queries = useQueryClient()
   const [open, setOpen] = useState<ListedPlaceAccess | 'new' | null>(null)
   // The code shown, with the moment it was set: a code changed meanwhile is
   // not the one that was shown, and goes from the screen.
@@ -112,6 +113,8 @@ export function PlaceAccessesCard({
     readonly at: Date
   } | null>(null)
   const [trouble, setTrouble] = useState<string | null>(null)
+  // The last showing asked for: the answer to one asked before it comes too late.
+  const asked = useRef(0)
 
   // A code stands for a minute, then goes from the screen.
   useEffect(() => {
@@ -136,6 +139,9 @@ export function PlaceAccessesCard({
 
   async function reveal(access: ListedPlaceAccess) {
     setTrouble(null)
+    asked.current += 1
+
+    const asking = asked.current
 
     try {
       const answer = await request<RevealedAccess & { readonly valueSetAt?: string | null }>(
@@ -143,7 +149,17 @@ export function PlaceAccessesCard({
         { method: 'POST', body: JSON.stringify({}) },
       )
 
+      if (asking !== asked.current) {
+        return
+      }
+
       if (answer.state === 'readable') {
+        // A code changed since the list was read: the list is read again, so
+        // that it names the code that was opened.
+        if (answer.valueSetAt !== undefined && answer.valueSetAt !== access.valueSetAt) {
+          void queries.invalidateQueries({ queryKey: ['place-accesses', propertyId] })
+        }
+
         setShown({
           id: access.id,
           value: answer.value,
