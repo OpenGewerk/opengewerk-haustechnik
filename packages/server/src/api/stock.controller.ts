@@ -826,12 +826,14 @@ export class StoresController {
       const reason = (values.reason ?? null) as string | null
 
       if (level > 0) {
+        // At the time of the clock after the line was held, as every booking of the office.
         const transfer = {
           tenantId: identity.tenantId,
           articleId: article.id,
           quantityMilli: level,
           reason,
           bookedBy: identity.userId,
+          createdAt: sql`clock_timestamp()` as unknown as Date,
         }
 
         await tx.insert(stockMovements).values([

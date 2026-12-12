@@ -585,6 +585,42 @@ describe('a store and an article that go (#391)', () => {
     ])
   })
 
+  it('moves the stock a count confirmed meanwhile set, and books the move after it (#653)', async () => {
+    const { store, article } = await storeWithArticle()
+    const target = await made('/stores', { name: `Werkstatt ${newId<'store'>().slice(-6)}` })
+
+    await book(store, { articleId: article, kind: 'receipt', quantityMilli: 3000 }).expect(201)
+
+    const client = await admin.connect()
+
+    try {
+      await client.query('begin')
+      await client.query(
+        'select id from store_articles where store_id = $1 and article_id = $2 for update',
+        [store, article],
+      )
+
+      const waiting = moved(store, article, { toStoreId: target.id }).then((answer) => answer)
+
+      await new Promise((resolve) => setTimeout(resolve, 300))
+      await client.query(
+        `insert into stock_movements (tenant_id, store_id, article_id, kind, quantity_milli, reason,
+                                      booked_by, created_at)
+         values ($1, $2, $3, 'count', 10000, 'Inventur', 'u-site', clock_timestamp())`,
+        [small, store, article],
+      )
+      await client.query('commit')
+      expect((await waiting).status).toBe(201)
+    } finally {
+      client.release()
+    }
+
+    expect((await pageOf(store, article)).levelMilli).toBe(0)
+    expect((await stockOf(target.id)).lines).toEqual([
+      expect.objectContaining({ articleId: article, levelMilli: 10_000 }),
+    ])
+  })
+
   it('moves an article without bookings with its minimum and books nothing', async () => {
     const { store, article } = await storeWithArticle()
     const target = await made('/stores', { name: `Werkstatt ${newId<'store'>().slice(-6)}` })

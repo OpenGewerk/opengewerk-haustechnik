@@ -7,7 +7,7 @@ import type {
   WorkOrderMaterialLine,
 } from '@opengewerk/haustechnik-domain'
 import type { TenantTransaction } from '@opengewerk/platform-server'
-import { and, asc, eq, isNull } from 'drizzle-orm'
+import { and, asc, eq, isNull, sql } from 'drizzle-orm'
 
 import {
   articles,
@@ -51,12 +51,26 @@ export async function bookWithdrawal(
       articleId: material.articleId,
     })
     .onConflictDoNothing()
+  // Held, and booked at the time of the clock after that, as every booking of
+  // the office (#653): a count confirmed meanwhile stands in its order.
+  await tx
+    .select({ id: storeArticles.id })
+    .from(storeArticles)
+    .where(
+      and(
+        eq(storeArticles.tenantId, material.tenantId),
+        eq(storeArticles.storeId, material.storeId),
+        eq(storeArticles.articleId, material.articleId),
+      ),
+    )
+    .for('update')
   await tx
     .insert(stockMovements)
     .values({
       tenantId: material.tenantId,
       storeId: material.storeId,
       articleId: material.articleId,
+      createdAt: sql`clock_timestamp()` as unknown as Date,
       kind: 'withdrawal',
       quantityMilli: material.quantityMilli,
       supplierId: null,
