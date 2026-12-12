@@ -803,13 +803,8 @@ describe('a vehicle (#653)', () => {
         {
           method: 'PATCH',
           path: '/stores/s-van',
-          body: {
-            name: 'Transporter Haustechnik',
-            location: null,
-            vehicle: true,
-            plate: 'HD-HT 214',
-            userId: null,
-          },
+          // Only what changed here (#671): a plate changed meanwhile stays.
+          body: { userId: null },
         },
       ])
     })

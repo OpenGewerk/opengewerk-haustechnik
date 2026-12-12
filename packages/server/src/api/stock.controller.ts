@@ -1167,7 +1167,7 @@ export class StoresController {
     refuse(storeArticleProblems({ minimumMilli }))
 
     return this.database.forTenant(identity, async (tx) => {
-      const store = await heldStore(tx, id)
+      const store = await heldStore(tx, id, 'share')
       const article = await heldArticle(tx, articleId)
 
       await tx
@@ -1206,7 +1206,7 @@ export class StoresController {
     refuse(storeArticleProblems({ bin }))
 
     return this.database.forTenant(identity, async (tx) => {
-      const store = await heldStore(tx, id)
+      const store = await heldStore(tx, id, 'share')
       const article = await heldArticle(tx, articleId)
 
       await tx

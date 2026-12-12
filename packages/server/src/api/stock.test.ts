@@ -936,6 +936,35 @@ describe('a vehicle (#653)', () => {
        values ($1, 'u-mixed', 'allgemein.kg_460') on conflict do nothing`,
       [small],
     )
+    // And one limited to a property, the other kind of limit.
+    await admin.query(
+      'insert into auth_users (id, name, email) values ($1, $1, $2) on conflict do nothing',
+      ['u-placed', 'u-placed@beispiel.example'],
+    )
+    await admin.query(
+      'insert into memberships (tenant_id, user_id, roles) values ($1, $2, $3) on conflict do nothing',
+      [small, 'u-placed', ['site_management']],
+    )
+
+    const area = (
+      await admin.query<{ id: string }>(
+        "insert into areas (tenant_id, name) values ($1, 'Bereich Lager') returning id",
+        [small],
+      )
+    ).rows[0]?.id
+    const property = (
+      await admin.query<{ id: string }>(
+        `insert into properties (tenant_id, area_id, name, street, postal_code, city, federal_state)
+         values ($1, $2, 'Wohnanlage Lager', 'Nordstraße 12', '68535', 'Edingen-Neckarhausen', 'DE-BW')
+         returning id`,
+        [small, area],
+      )
+    ).rows[0]?.id
+
+    await admin.query(
+      'insert into member_limit_properties (tenant_id, user_id, property_id) values ($1, $2, $3)',
+      [small, 'u-placed', property],
+    )
 
     const vehicle = await made('/stores', {
       name: `Transporter ${newId<'store'>().slice(-6)}`,
@@ -947,7 +976,7 @@ describe('a vehicle (#653)', () => {
         .body as { userId: string }[]
     ).map((person) => person.userId)
 
-    for (const userId of ['u-melder', 'u-auditor', 'u-mixed']) {
+    for (const userId of ['u-melder', 'u-auditor', 'u-mixed', 'u-placed']) {
       expect(people).not.toContain(userId)
       await changed(vehicle.id, { userId }).expect(400)
     }

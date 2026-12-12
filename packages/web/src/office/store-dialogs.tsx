@@ -763,28 +763,49 @@ export function StoreDialog({
 
           setProblems(found)
 
-          if (Object.keys(found).length === 0) {
-            void ask(async () => {
-              if (store !== undefined) {
-                return askAt(
-                  client,
-                  'PATCH',
-                  `/stores/${encodeURIComponent(store.id)}`,
-                  store.id,
-                  values,
-                )
-              }
-
-              const result = await makeAt(client, '/stores', values)
-
-              if (result.outcome !== 'refused') {
-                // The stock of the new store is what the screen shows next.
-                onMade(result.id)
-              }
-
-              return result
-            })
+          if (Object.keys(found).length > 0) {
+            return
           }
+
+          // Only what changed here goes out (#671): a person or a plate
+          // somebody else gave the vehicle meanwhile stays as it is.
+          const changes =
+            store === undefined
+              ? values
+              : changedFields(values, {
+                  name: store.name,
+                  location: store.location,
+                  vehicle: store.vehicle,
+                  plate: store.plate,
+                  userId: store.userId,
+                })
+
+          if (store !== undefined && Object.keys(changes).length === 0) {
+            onClose()
+
+            return
+          }
+
+          void ask(async () => {
+            if (store !== undefined) {
+              return askAt(
+                client,
+                'PATCH',
+                `/stores/${encodeURIComponent(store.id)}`,
+                store.id,
+                changes,
+              )
+            }
+
+            const result = await makeAt(client, '/stores', values)
+
+            if (result.outcome !== 'refused') {
+              // The stock of the new store is what the screen shows next.
+              onMade(result.id)
+            }
+
+            return result
+          })
         }}
       >
         <fieldset className="flex flex-col gap-1.5">
