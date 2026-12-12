@@ -27,7 +27,7 @@ import {
   labelMessages,
   useLabelLookup,
 } from '../../app/labels.js'
-import { keyCopyOfCode } from '../../app/key-issues.js'
+import { keyCopyOfCode } from '../../app/key-labels.js'
 import { titleOfRoom } from '../../app/place-records.js'
 import { assetTitle, CameraFrame, CameraPicture } from '../kit.js'
 import { sitePlaces } from '../places.js'

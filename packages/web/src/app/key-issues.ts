@@ -11,19 +11,6 @@ import type { SyncClient } from '../sync/client.js'
  * the copy and the person again and freezes the receipt.
  */
 
-/** A copy on this device by the code of its label, or null where it holds none that opens. */
-export function keyCopyOfCode(client: Pick<SyncClient, 'list'>, code: string): RecordState | null {
-  const label = client
-    .list('key_copy_labels')
-    .find((each) => text(each, 'code') === code && each['blockedAt'] == null)
-
-  if (label === undefined) {
-    return null
-  }
-
-  return client.list('key_copies').find((copy) => copy['id'] === label['copyId']) ?? null
-}
-
 /** What the device knows of a copy: its key, its name, whether it is lost or out. */
 export function keyCopyOnDevice(
   client: Pick<SyncClient, 'list'>,
