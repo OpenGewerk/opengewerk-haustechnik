@@ -1101,7 +1101,7 @@ Pfade ohne Vorsatz liegen im Repository `opengewerk/opengewerk-haustechnik`. Pfa
 | B512 | Test | `packages/server/src/api/key-issues.test.ts` | `travels with the sync, is written by the person sending, and is frozen there` |
 | B513 | Test | `packages/server/src/api/key-issues.test.ts` | `reaches the devices of whoever hands out, with the copies and their labels` |
 | B514 | Test | `packages/server/src/api/planning.test.ts` | `shows the board of an area to whoever gives out work, and the own week to everybody else` |
-| B515 | Test | `packages/server/src/api/planning.test.ts` | `goes ninety days after its last day` |
+| B515 | Test | `packages/server/src/api/planning.test.ts` | `goes on the ninetieth day after its last day` |
 | B516 | Test | `packages/server/src/api/planning.test.ts` | `carries no sum, no load and no ranking per person` |
 
 ---
