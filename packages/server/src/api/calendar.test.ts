@@ -37,6 +37,28 @@ import { as, testIdentities } from './test-identity.js'
 const small = newId<'tenant'>() as TenantId
 const today = dayInGermany()
 
+/** The next day the clocks go forward in Germany, the last Sunday of March, from today on. */
+const springForward = ((): string => {
+  for (const year of [Number(today.slice(0, 4)), Number(today.slice(0, 4)) + 1]) {
+    const last = new Date(Date.UTC(year, 2, 31))
+
+    last.setUTCDate(31 - last.getUTCDay())
+
+    const day = last.toISOString().slice(0, 10)
+
+    if (day >= today) {
+      return day
+    }
+  }
+
+  return today
+})()
+
+/** A day as a calendar file writes it. */
+function stamp(day: string): string {
+  return day.replaceAll('-', '')
+}
+
 const people: Readonly<Record<string, RoleKey>> = {
   'u-lead': 'management',
   'u-north': 'technician',
@@ -352,7 +374,7 @@ describe('the own calendar (#659)', () => {
     // Across the change of time in spring: the end is the clock time planned.
     await activity('north', 'work_order', {
       title: 'Auftrag über die Umstellung',
-      dueOn: '2027-03-28',
+      dueOn: springForward,
       performer: 'u-north',
       from: '01:30',
       until: '03:30',
@@ -361,7 +383,7 @@ describe('the own calendar (#659)', () => {
     // On the day the clocks go forward, from within the hour that is skipped.
     await activity('north', 'work_order', {
       title: 'Auftrag in der Umstellung',
-      dueOn: '2027-03-28',
+      dueOn: springForward,
       performer: 'u-north',
       from: '02:30',
       until: '03:00',
@@ -418,8 +440,8 @@ describe('the own calendar (#659)', () => {
       .slice(-2)
 
     expect(stamps).toEqual([
-      'DTSTART;TZID=Europe/Berlin:20270328T033000',
-      'DTEND;TZID=Europe/Berlin:20270328T040000',
+      `DTSTART;TZID=Europe/Berlin:${stamp(springForward)}T033000`,
+      `DTEND;TZID=Europe/Berlin:${stamp(springForward)}T040000`,
     ])
 
     const across = lines.indexOf('SUMMARY:Auftrag AU-2027-0002: Auftrag über die Umstellung')
@@ -430,8 +452,8 @@ describe('the own calendar (#659)', () => {
         .filter((line) => line.startsWith('DTSTART;TZID') || line.startsWith('DTEND;TZID'))
         .slice(-2),
     ).toEqual([
-      'DTSTART;TZID=Europe/Berlin:20270328T013000',
-      'DTEND;TZID=Europe/Berlin:20270328T033000',
+      `DTSTART;TZID=Europe/Berlin:${stamp(springForward)}T013000`,
+      `DTEND;TZID=Europe/Berlin:${stamp(springForward)}T033000`,
     ])
 
     // A role that sees work but no tasks: the tasks go, the own work stays.
