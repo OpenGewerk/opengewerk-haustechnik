@@ -501,6 +501,16 @@ export function rowsOf(tenant: Tenant): readonly Row[] {
         recorded_by: tenant.colleagueId,
       },
     },
+    // A colleague not available for two days (#658).
+    {
+      table: 'unavailabilities',
+      values: {
+        tenant_id: tenant.id,
+        user_id: tenant.colleagueId,
+        starts_on: '2026-12-14',
+        ends_on: '2026-12-15',
+      },
+    },
     {
       table: 'assets',
       values: {

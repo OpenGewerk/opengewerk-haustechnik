@@ -90,6 +90,7 @@ export const serverPaths: readonly string[] = [
   'keys',
   // Handing the copies out and taking them back, and the receipts (#656).
   'key-issues',
+  'planning',
   // The contracts with them (#329).
   'contracts',
   // The fault reports: reporting one with its photo, the own reports, the

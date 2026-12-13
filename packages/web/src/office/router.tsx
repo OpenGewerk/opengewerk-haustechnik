@@ -281,6 +281,7 @@ const KeyOverviewScreen = lazyRouteComponent(
   () => import('./screens/key-overview.js'),
   'KeyOverviewScreen',
 )
+const PlanningScreen = lazyRouteComponent(() => import('./screens/planning.js'), 'PlanningScreen')
 const StaffScreen = lazyRouteComponent(() => import('./screens/staff.js'), 'StaffScreen')
 const RolesScreen = lazyRouteComponent(() => import('./screens/roles.js'), 'RolesScreen')
 const RoleScreen = lazyRouteComponent(() => import('./screens/roles.js'), 'RoleScreen')
@@ -835,6 +836,11 @@ export function officeRoutes() {
       getParentRoute: () => office,
       path: '/schluessel/ausgegeben',
       component: KeyOverviewScreen,
+    }),
+    createRoute({
+      getParentRoute: () => office,
+      path: '/einsatzplanung',
+      component: PlanningScreen,
     }),
     createRoute({
       getParentRoute: () => office,

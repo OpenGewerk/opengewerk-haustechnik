@@ -2184,6 +2184,13 @@ export async function planSampleActivities(
     )
   }
 
+  // Tobias Wendt not available tomorrow and the day after, for the board of the planning (#658).
+  await send(address, '/planning/unavailable', {
+    userId: 'preview-wendt',
+    startsOn: daysAhead(1),
+    endsOn: daysAhead(2),
+  })
+
   if (forContractor) {
     await send(
       address,

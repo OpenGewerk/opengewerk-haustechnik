@@ -331,6 +331,17 @@ async function tenantRows(tx: TenantTransaction, userId: string) {
          where i.recipient_user_id = ${u} and r.recorded_by is distinct from ${u}
          order by at`,
   )
+  // The days not available (#658): the own ones, and those entered for
+  // somebody else, without naming them.
+  const unavailable = await rowsOf(
+    tx,
+    sql`select 'nicht verfügbar' as what, starts_on::text as "startsOn", ends_on::text as "endsOn"
+          from unavailabilities where user_id = ${u}
+        union all
+        select 'für eine andere Person eingetragen' as what, starts_on::text, ends_on::text
+          from unavailabilities where created_by = ${u} and user_id <> ${u}
+         order by "startsOn"`,
+  )
 
   const faults = await rowsOf(
     tx,
@@ -490,6 +501,7 @@ async function tenantRows(tx: TenantTransaction, userId: string) {
     vehicles,
     codes,
     keys,
+    unavailable,
     faults,
     qualifications,
     documents,
@@ -618,6 +630,7 @@ export async function accountParts(
     part('vehicles', here.vehicles),
     part('codes', here.codes),
     part('keys', here.keys),
+    part('unavailable', here.unavailable),
     part('faults', here.faults),
     part('qualifications', here.qualifications),
     part('documents', here.documents),

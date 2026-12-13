@@ -147,20 +147,21 @@ export async function fillRounds(
     return 0
   }
 
+  // A pass is taken by its round, also one moved to another day (#658).
   const taken = new Set(
     (
       await tx
-        .select({ dueOn: activities.dueOn })
+        .select({ passOn: activities.roundPassOn })
         .from(activities)
         .where(
           and(
             eq(activities.roundPlanId, plan.id),
             isNull(activities.deletedAt),
-            gte(activities.dueOn, from),
-            lte(activities.dueOn, furthest),
+            gte(activities.roundPassOn, from),
+            lte(activities.roundPassOn, furthest),
           ),
         )
-    ).map((row) => row.dueOn),
+    ).map((row) => row.passOn),
   )
   const fulfilled = await dutiesOf(tx, version.definition, plan.propertyId)
   const fixed = await roundAssetsOf(tx, version.definition, plan)
@@ -187,6 +188,7 @@ export async function fillRounds(
         formKey: templateFormKey(plan.templateId),
         formVersion: version.formVersion,
         roundPlanId: plan.id,
+        roundPassOn: pass,
         pointAssets: fixed.on(pass),
       })
       .onConflictDoNothing()
@@ -271,6 +273,7 @@ async function openRoundsOf(tx: TenantTransaction, planId: PlanRow['id'], from: 
     .select({
       id: activities.id,
       dueOn: activities.dueOn,
+      passOn: activities.roundPassOn,
       performerUserId: activities.performerUserId,
     })
     .from(activities)
@@ -286,7 +289,7 @@ async function openRoundsOf(tx: TenantTransaction, planId: PlanRow['id'], from: 
 
 /**
  * What a change of a plan does to its rounds from today on that nobody has
- * begun (#113). A round whose day is no pass of the plan any more is taken
+ * begun (#113). A round whose pass is no pass of the plan any more is taken
  * back, every one when the plan rests or walks another template; one whose
  * day stays keeps the person it was handed to, unless it went to the person
  * the plan named before, who is then replaced by the one it names now. Then
@@ -307,7 +310,9 @@ export async function replan(
     (round) =>
       every ||
       round.dueOn === null ||
-      !isPassDay(after, round.dueOn) ||
+      // Whether its pass is still one of the plan, also for a round moved
+      // to another day (#658); a closure counts on the day it lies on.
+      !isPassDay(after, round.passOn ?? round.dueOn) ||
       closureOn(closures, round.dueOn) !== null,
   )
   const goneIds = new Set(gone.map((round) => round.id))
@@ -380,7 +385,7 @@ export type HolidayRules = Pick<Catalogue, 'ruleSet'>
  * the statutory public holidays of the state of its property (#200). A pass
  * on either is left out and not moved.
  */
-async function daysOffOf(
+export async function daysOffOf(
   tx: TenantTransaction,
   plan: Pick<PlanRow, 'buildingId' | 'propertyId' | 'skipHolidays'>,
   rules: HolidayRules,

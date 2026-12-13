@@ -41,6 +41,7 @@ const whole = [
   'Übertragungen',
   'Qualifikationen',
   'PDF prüfen',
+  'Einsatzplanung',
   'Rundgänge',
   'Störungen',
   'Mängel',
@@ -72,6 +73,7 @@ describe('the navigation of the board', () => {
         'PDF prüfen',
       ],
       [
+        'Einsatzplanung',
         'Rundgänge',
         'Störungen',
         'Mängel',
@@ -219,6 +221,8 @@ describe('the navigation of the office as it is built today', () => {
     'Prüfungen',
     // The check of a PDF, for whoever sees the evidence (#457).
     'PDF prüfen',
+    // The planning of the work, for every role: the board or the own week (#658).
+    'Einsatzplanung',
     // The templates of the rounds, for every role (#112).
     'Rundgänge',
     // The defects, for every role (#116).
@@ -248,6 +252,7 @@ describe('the navigation of the office as it is built today', () => {
     'Fristen',
     'Prüfungen',
     'PDF prüfen',
+    'Einsatzplanung',
     'Rundgänge',
     // The inbox of the faults, for whoever accepts them (#331).
     'Störungen',

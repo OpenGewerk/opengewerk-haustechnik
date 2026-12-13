@@ -54,6 +54,12 @@ const places: Readonly<Record<string, readonly Why[]>> = {
   ],
   // The receipts of keys past their three years, when the Leitung confirms (#656).
   'packages/server/src/api/record-retention.controller.ts#keyIssues': ['key-receipt'],
+  // A day not available, removed by whoever gives out work (#658), and the
+  // entries ninety days after their last day.
+  'packages/server/src/api/planning.controller.ts#unavailabilities': [
+    { byHand: 'ein Eintrag „nicht verfügbar“' },
+  ],
+  'packages/server/src/planning/removal.ts#unavailabilities': ['unavailability'],
   'packages/server/src/api/roles.controller.ts#tenantRoles': [{ byHand: 'eine eigene Rolle' }],
   'packages/server/src/areas/areas.ts#areas': [{ byHand: 'ein Bereich' }],
   'packages/server/src/areas/areas.ts#memberAllAreas': [{ byHand: 'die Bereiche einer Person' }],

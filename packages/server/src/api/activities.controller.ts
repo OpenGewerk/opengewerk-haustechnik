@@ -15,6 +15,7 @@ import {
 } from '@nestjs/common'
 import {
   type ContractorId,
+  closureOn,
   type Activity,
   type ActivityCandidates,
   type ActivityDetails,
@@ -71,10 +72,12 @@ import {
   memberAreas,
   memberships,
   properties,
+  roundPlans,
   tenantRoles,
   workOrders,
 } from '../database/schema/index.js'
 import { qualificationHints } from '../qualifications/hints.js'
+import { daysOffOf } from '../rounds/plans.js'
 import { dayInGermany } from '../today.js'
 import { RequiresPermission } from './authorization.js'
 import { checkContractor } from './contractor-checks.js'
@@ -229,6 +232,8 @@ const planFields = [
   'contractorNote',
   'contractorId',
   'dueOn',
+  'plannedFrom',
+  'plannedUntil',
 ] as const
 
 const emptiable = [
@@ -236,6 +241,8 @@ const emptiable = [
   'performerUserId',
   'contractorNote',
   'contractorId',
+  'plannedFrom',
+  'plannedUntil',
 ] as const
 
 /**
@@ -524,12 +531,17 @@ export class ActivitiesController {
   ): Promise<ActivityDetails> {
     const values = fieldsOf(body, planFields, emptiable)
     const plan = {
-      responsibleUserId: values.responsibleUserId ?? null,
+      // Who answers for it (#658): left out, it stays as it is, also against
+      // a change made meanwhile.
+      responsibleUserId: values.responsibleUserId,
       performer: values.performer ?? null,
       performerUserId: values.performerUserId ?? null,
       contractorNote: values.contractorNote ?? null,
       contractorId: values.contractorId ?? null,
       dueOn: values.dueOn ?? null,
+      // The time of a work order (#658): left out, it stays as it is.
+      plannedFrom: values.plannedFrom,
+      plannedUntil: values.plannedUntil,
     }
 
     refuse(activityPlanProblems(plan))
@@ -546,6 +558,54 @@ export class ActivitiesController {
       const { responsible, performers } = await candidatesIn(tx, activity.areaId)
       const anew = (value: unknown, before: string | null) =>
         typeof value === 'string' && value !== before
+      // Both halves of the time come together or not at all (activityPlanProblems).
+      const timed = plan.plannedFrom !== undefined
+      const plannedFrom = timed ? (plan.plannedFrom as string | null) : activity.plannedFrom
+      const plannedUntil = timed ? (plan.plannedUntil as string | null) : activity.plannedUntil
+      const responsibleUserId =
+        plan.responsibleUserId === undefined
+          ? activity.responsibleUserId
+          : (plan.responsibleUserId as string | null)
+      // Only what the request names is written: what it leaves out stays as
+      // the database holds it, also where somebody changed it meanwhile.
+      const named = {
+        ...(plan.responsibleUserId === undefined ? {} : { responsibleUserId }),
+        ...(timed ? { plannedFrom, plannedUntil } : {}),
+      }
+
+      if (timed && plannedFrom !== null && activity.kind !== 'work_order') {
+        throw new BadRequestException('Eine Uhrzeit hat nur ein Arbeitsauftrag.')
+      }
+
+      // A round moved to another day keeps the rules of its plan (#658):
+      // no day its building is closed, no public holiday it leaves out.
+      if (
+        activity.kind === 'round' &&
+        activity.roundPlanId !== null &&
+        plan.dueOn !== activity.dueOn &&
+        typeof plan.dueOn === 'string'
+      ) {
+        const [roundPlan] = await tx
+          .select({
+            buildingId: roundPlans.buildingId,
+            propertyId: roundPlans.propertyId,
+            skipHolidays: roundPlans.skipHolidays,
+          })
+          .from(roundPlans)
+          .where(eq(roundPlans.id, activity.roundPlanId))
+
+        if (
+          roundPlan !== undefined &&
+          closureOn(
+            await daysOffOf(tx, roundPlan, this.catalogue, plan.dueOn, plan.dueOn),
+            plan.dueOn,
+          ) !== null
+        ) {
+          throw new BadRequestException(
+            'An diesem Tag ist das Gebäude geschlossen oder es ist ein Feiertag, den der Plan des Rundgangs auslässt.',
+          )
+        }
+      }
 
       // A firm named anew is one of the list that is not removed (#328); one named before stays named.
       if (anew(plan.contractorId, activity.contractorId)) {
@@ -573,7 +633,7 @@ export class ActivitiesController {
       const [planned] = await tx
         .update(activities)
         .set({
-          responsibleUserId: plan.responsibleUserId as string | null,
+          ...named,
           performer: plan.performer as Activity['performer'],
           performerUserId: plan.performerUserId as string | null,
           contractorNote: plan.contractorNote as string | null,
@@ -597,7 +657,7 @@ export class ActivitiesController {
         await tx
           .update(activities)
           .set({
-            responsibleUserId: plan.responsibleUserId as string | null,
+            ...(plan.responsibleUserId === undefined ? {} : { responsibleUserId }),
             performer: plan.performer as Activity['performer'],
             performerUserId: plan.performerUserId as string | null,
             contractorNote: plan.contractorNote as string | null,

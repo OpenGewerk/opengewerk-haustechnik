@@ -242,6 +242,22 @@ describe('the plan of an activity', () => {
     })
   })
 
+  it('takes a time of day with both halves or none (#658)', () => {
+    expect(activityPlanProblems({ ...plan, plannedFrom: '09:00', plannedUntil: '10:30' })).toEqual(
+      {},
+    )
+    expect(activityPlanProblems({ ...plan, plannedFrom: null, plannedUntil: null })).toEqual({})
+    expect(activityPlanProblems({ ...plan, plannedFrom: '' })).toEqual({
+      plannedFrom: 'Von und bis kommen zusammen, beide als Uhrzeit oder beide leer.',
+    })
+    expect(activityPlanProblems({ ...plan, plannedUntil: '10:30' })).toEqual({
+      plannedFrom: 'Von und bis kommen zusammen, beide als Uhrzeit oder beide leer.',
+    })
+    expect(activityPlanProblems({ ...plan, plannedFrom: null, plannedUntil: '10:30' })).toEqual({
+      plannedFrom: 'Von und bis sind Uhrzeiten, geschrieben 09:00, oder beide leer.',
+    })
+  })
+
   it('names a person for the own people and a contractor for a contractor, and not the other way round', () => {
     expect(activityPlanProblems({ ...plan, performer: 'contractor' })).toEqual({
       performerUserId: 'Eine Person führt aus, wenn die eigenen Leute es tun.',
