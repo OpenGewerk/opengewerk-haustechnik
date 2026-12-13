@@ -7,8 +7,8 @@ export const costsKey = ['costs'] as const
 /**
  * Whether the operator switched the view of costs on (#660). Every screen
  * with a field of it asks: switched off, the tab of the figures and the
- * fields of cost centre, amount and flat rate stay away. Without an answer,
- * as without a connection, it counts as off.
+ * fields of cost centre, amount and flat rate stay away. Until the first
+ * answer it counts as off; an answer once had stays without a connection.
  */
 export function useCostsEnabled(): boolean {
   const asked = useQuery({

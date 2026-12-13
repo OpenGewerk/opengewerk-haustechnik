@@ -656,6 +656,21 @@ describe('the form of a building there is', () => {
     ])
   })
 
+  it('starts with the cost centre the building holds once the view of costs is known (#660)', async () => {
+    server.put('buildings', { ...house, costCenter: 'KST 4100' })
+    written = signedInOffice(
+      'technical_management',
+      [nord, sued],
+      { '/costs': { enabled: true } },
+      (write) => answerToWrite(write),
+    )
+    await mount(address)
+
+    expect(
+      ((await screen.findByRole('textbox', { name: /Kostenstelle/ })) as HTMLInputElement).value,
+    ).toBe('KST 4100')
+  })
+
   it('offers no cost centre while the view of costs is off (#660)', async () => {
     await mount(address)
 

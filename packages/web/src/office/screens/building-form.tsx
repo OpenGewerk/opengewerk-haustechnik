@@ -328,6 +328,9 @@ function BuildingForm({
       />
       <Panel className="max-w-[860px] px-5! py-[18px]!">
         <RecordForm
+          // Anew once the view of costs is known: a form takes what it starts
+          // with from the fields it has when it is made.
+          key={costs ? 'with-costs' : 'without-costs'}
           fields={fields}
           record={asTyped(building)}
           columns="lg:grid-cols-4"
