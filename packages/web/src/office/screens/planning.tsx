@@ -17,7 +17,7 @@ import {
   SelectField,
 } from '@opengewerk/platform-web'
 import { date, today } from '@opengewerk/platform-web/format'
-import { Chip, Empty, PageHead, Screen } from '@opengewerk/platform-web/office'
+import { Chip, Empty, NoteBox, PageHead, Screen } from '@opengewerk/platform-web/office'
 import { refusalFor, request, useRecords, useSync } from '@opengewerk/platform-web/sync'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { Ban, Check, ChevronLeft, ChevronRight, ClipboardList, Route } from 'lucide-react'
@@ -59,8 +59,17 @@ function weekLabel(days: readonly string[]): string {
   return `KW ${String(week)}, ${String(Number(first.slice(8, 10)))}. bis ${date(last)}`
 }
 
-function dayHead(day: string, index: number): string {
-  return `${weekdays[index] ?? ''} ${day.slice(8, 10)}.${day.slice(5, 7)}.`
+function dayHead(day: string): string {
+  const weekday = weekdays[(new Date(`${day}T12:00:00Z`).getUTCDay() + 6) % 7] ?? ''
+
+  return `${weekday} ${day.slice(8, 10)}.${day.slice(5, 7)}.`
+}
+
+/** The columns of the grid: the people, then a week or one day. */
+function columns(days: number): string {
+  return days === 1
+    ? 'grid-cols-[150px_minmax(140px,1fr)]'
+    : 'grid-cols-[150px_repeat(5,minmax(140px,1fr))]'
 }
 
 /** Whether a person is not available on a day. */
@@ -133,18 +142,15 @@ function WeekGrid({
       aria-label={`Woche ${weekLabel(board.days)}`}
       className="grid overflow-x-auto rounded-md border border-line bg-surface"
     >
-      <div
-        role="row"
-        className="grid grid-cols-[150px_repeat(5,minmax(140px,1fr))] border-b border-line"
-      >
+      <div role="row" className={`grid ${columns(board.days.length)} border-b border-line`}>
         <span role="columnheader" className="p-2" />
-        {board.days.map((day, index) => (
+        {board.days.map((day) => (
           <span
             key={day}
             role="columnheader"
             className="p-2 text-[12px] font-semibold text-ink-muted"
           >
-            {dayHead(day, index)}
+            {dayHead(day)}
           </span>
         ))}
       </div>
@@ -152,7 +158,7 @@ function WeekGrid({
         <div
           key={person.userId}
           role="row"
-          className="grid grid-cols-[150px_repeat(5,minmax(140px,1fr))] border-b border-row"
+          className={`grid ${columns(board.days.length)} border-b border-row`}
         >
           <span role="rowheader" className="p-2 text-[13px] font-semibold">
             {person.name}
@@ -314,6 +320,7 @@ function AssignDialog({
             <SelectField
               label="Person"
               required
+              starred
               value={userId}
               options={[
                 { value: '', label: 'Niemand' },
@@ -337,6 +344,7 @@ function AssignDialog({
                   label="Tag"
                   type="date"
                   required
+                  starred
                   value={day}
                   onChange={(event) => {
                     setDay(event.target.value)
@@ -446,6 +454,7 @@ function AwayDialog({
         <SelectField
           label="Person"
           required
+          starred
           value={userId}
           options={[
             { value: '', label: 'Bitte wählen' },
@@ -459,6 +468,7 @@ function AwayDialog({
               label="Von"
               type="date"
               required
+              starred
               value={startsOn}
               onChange={(event) => {
                 setStartsOn(event.target.value)
@@ -470,6 +480,7 @@ function AwayDialog({
               label="Bis"
               type="date"
               required
+              starred
               value={endsOn}
               onChange={(event) => {
                 setEndsOn(event.target.value)
@@ -477,9 +488,7 @@ function AwayDialog({
             />
           </div>
         </div>
-        <p className="rounded border border-line bg-sunken p-2.5 text-[13px] leading-[1.45] text-ink-muted">
-          {planningWords.unavailableHint}
-        </p>
+        <NoteBox tone="neutral">{planningWords.unavailableHint}</NoteBox>
         <Trouble>{problem}</Trouble>
         <DialogActions>
           <Button type="button" disabled={working} onClick={onClose}>
@@ -553,6 +562,7 @@ function AwayRemoveDialog({
 
 export function PlanningScreen() {
   const [week, setWeek] = useState(today())
+  const [view, setView] = useState<'week' | 'day'>('week')
   const [areaId, setAreaId] = useState('')
   const [assigning, setAssigning] = useState<{
     readonly item: PlanningItem
@@ -566,7 +576,13 @@ export function PlanningScreen() {
     queryKey: [...planningKey, week, areaId],
     queryFn: () => request<PlanningBoard>(`/planning?${query}`),
   })
-  const data = board.data
+  const fetched = board.data
+  // The day shown in the view of a day: the chosen one, when it is a working day of the week.
+  const shownDay = fetched?.days.includes(week) === true ? week : (fetched?.days[0] ?? week)
+  const data =
+    fetched === undefined || view === 'week'
+      ? fetched
+      : { ...fetched, days: fetched.days.filter((day) => day === shownDay) }
   const open = (item: PlanningItem, userId = item.performerUserId ?? '', day = item.dueOn) => {
     setAssigning({ item, userId, day })
   }
@@ -618,9 +634,10 @@ export function PlanningScreen() {
         <span className="grow max-lg:hidden" />
         <div className="flex items-center gap-1.5">
           <IconButton
-            label="Woche davor"
+            tone="secondary"
+            label={view === 'day' ? 'Tag davor' : 'Woche davor'}
             onClick={() => {
-              setWeek(addDays(data?.days[0] ?? week, -7))
+              setWeek(view === 'day' ? addDays(shownDay, -1) : addDays(data?.days[0] ?? week, -7))
             }}
           >
             <ChevronLeft size={16} aria-hidden />
@@ -629,9 +646,10 @@ export function PlanningScreen() {
             {data === undefined ? '' : weekLabel(data.days)}
           </span>
           <IconButton
-            label="Woche danach"
+            tone="secondary"
+            label={view === 'day' ? 'Tag danach' : 'Woche danach'}
             onClick={() => {
-              setWeek(addDays(data?.days[0] ?? week, 7))
+              setWeek(view === 'day' ? addDays(shownDay, 1) : addDays(data?.days[0] ?? week, 7))
             }}
           >
             <ChevronRight size={16} aria-hidden />
@@ -647,8 +665,21 @@ export function PlanningScreen() {
         </div>
         {data !== undefined && !data.own ? (
           <div role="group" aria-label="Ansicht" className="flex gap-1.5">
-            <Chip pressed onPress={() => undefined}>
+            <Chip
+              pressed={view === 'week'}
+              onPress={() => {
+                setView('week')
+              }}
+            >
               Woche
+            </Chip>
+            <Chip
+              pressed={view === 'day'}
+              onPress={() => {
+                setView('day')
+              }}
+            >
+              Tag
             </Chip>
           </div>
         ) : null}
@@ -689,7 +720,9 @@ export function PlanningScreen() {
             <p className="text-[12px] text-ink-muted">{planningWords.note}</p>
           </div>
           <Panel>
-            <h2 className="mb-2 text-[14px] font-semibold">{planningWords.unassigned}</h2>
+            <h2 className="mb-2 text-[12px] font-semibold uppercase tracking-[0.04em] text-ink-muted">
+              {planningWords.unassigned}
+            </h2>
             {data.unassigned.length === 0 ? (
               <p className="text-[13px] text-ink-muted">Alles in dieser Woche ist zugeteilt.</p>
             ) : (
