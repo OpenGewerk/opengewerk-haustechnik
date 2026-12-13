@@ -38,6 +38,10 @@ export function CalendarCard() {
     queryKey: ownCalendarKey,
     queryFn: () => request<OwnCalendar>('/calendar/feed'),
     enabled: online,
+    // Read anew each time the card opens, past the half minute the
+    // application keeps an answer: what the cache holds may be from before an
+    // address was made elsewhere.
+    refetchOnMount: 'always',
   })
   const [address, setAddress] = useState<string | null>(null)
   const [renewed, setRenewed] = useState(false)
@@ -159,7 +163,7 @@ export function CalendarCard() {
         </div>
         {address === null ? <p className="m-0 text-[12px] text-ink-muted">{words.hint}</p> : null}
         {online ? null : <SettingsText muted>{words.offline}</SettingsText>}
-        {online && own.isError ? (
+        {online && own.isError && own.data === undefined ? (
           <p role="alert" className="m-0 text-[13px] font-semibold text-conflict">
             {words.unknown}
           </p>

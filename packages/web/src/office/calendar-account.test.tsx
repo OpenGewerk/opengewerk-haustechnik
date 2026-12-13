@@ -1,6 +1,6 @@
 import { calendarWords } from '@opengewerk/haustechnik-domain'
 import { TestServer } from '@opengewerk/platform-web/testing'
-import { onlineManager } from '@tanstack/react-query'
+import { onlineManager, QueryClient } from '@tanstack/react-query'
 import { screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, describe, expect, it, vi } from 'vitest'
@@ -24,7 +24,7 @@ const nord: NamedArea = { id: 'a-nord', name: 'Nord' }
 const address = 'https://haustechnik.example/calendar/h3Kp9wQ7mLx2.ics'
 
 /** The card with an address since a day, with none, or with no answer to the reading at all. */
-function mounted(since: string | null | 'no answer') {
+function mounted(since: string | null | 'no answer', queries?: QueryClient) {
   const written = signedInOffice(
     'technician',
     [nord],
@@ -35,7 +35,7 @@ function mounted(since: string | null | 'no answer') {
         : { status: 204, body: null },
   )
 
-  return { written, done: mountOffice('/konto', new TestServer(), []) }
+  return { written, done: mountOffice('/konto', new TestServer(), [], queries) }
 }
 
 async function theCard(): Promise<HTMLElement> {
@@ -101,6 +101,31 @@ describe('the own calendar under "Konto"', () => {
     expect(
       (card.getByRole('button', { name: 'Adresse erzeugen' }) as HTMLButtonElement).disabled,
     ).toBe(true)
+    expect(written).toEqual([])
+  })
+
+  it('reads anew when it opens, and makes no address from what the cache held before', async () => {
+    // The cache of the application, which keeps an answer for half a minute,
+    // still holds "none" from an earlier visit; meanwhile an address was made
+    // elsewhere.
+    const queries = new QueryClient({
+      defaultOptions: { queries: { retry: false, staleTime: 30_000 } },
+    })
+
+    queries.setQueryData(['calendar', 'feed'], { since: null })
+
+    const user = userEvent.setup()
+    const { written, done } = mounted('2026-12-01T08:00:00.000Z', queries)
+
+    await done
+    await untilTheRightsAreKnown()
+
+    const card = within(await theCard())
+
+    expect(await card.findByText('Abo seit 01.12.2026')).toBeTruthy()
+    expect(card.queryByRole('button', { name: 'Adresse erzeugen' })).toBeNull()
+    await user.click(card.getByRole('button', { name: 'Neue Adresse erzeugen' }))
+    expect(await screen.findByRole('alertdialog', { name: calendarWords.renewTitle })).toBeTruthy()
     expect(written).toEqual([])
   })
 })
