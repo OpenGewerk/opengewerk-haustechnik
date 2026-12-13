@@ -5681,9 +5681,17 @@ describe('the rounds from before they know their pass, from before 0133', () => 
     // One emptied after its retention, which its triggers keep from every change.
     const emptied = rounds.find((row) => row.due_on === '2027-03-01')?.id
 
-    await admin.query(`set session_replication_role = replica`)
-    await admin.query(`update activities set emptied_at = now() where id = $1`, [emptied])
-    await admin.query(`set session_replication_role = origin`)
+    // On one connection of the pool, inside one transaction: the role ends with it.
+    const connection = await admin.connect()
+
+    try {
+      await connection.query('begin')
+      await connection.query(`set local session_replication_role = replica`)
+      await connection.query(`update activities set emptied_at = now() where id = $1`, [emptied])
+      await connection.query('commit')
+    } finally {
+      connection.release()
+    }
     const stamped = async () =>
       (
         await admin.query<{ kind: string; pass: string | null; sequence: string }>(
