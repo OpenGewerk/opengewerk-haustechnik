@@ -643,6 +643,7 @@ export class LockingSystemsController {
         system: handedOut(system as LockingSystem),
         property: await propertyName(tx, system.propertyId),
         keys: await keysOf(tx, system.id),
+        everyRoomOpen: (await roomsOutOfSight(tx, system.propertyId)) === 0,
       }
     })
   }
@@ -798,6 +799,12 @@ export class LockingSystemsController {
     try {
       return await this.database.forTenant(identity, async (tx) => {
         const system = await heldSystem(tx, id, 'share')
+
+        // A new key for every room says as much about rooms out of sight as a switch to it (#707).
+        if (values.locksEveryRoom && (await roomsOutOfSight(tx, system.propertyId)) > 0) {
+          refuseProblem(everyRoomHeld)
+        }
+
         const locked = await roomsAt(tx, system.propertyId, values.roomIds)
         const [created] = await tx
           .insert(keys)

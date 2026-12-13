@@ -118,6 +118,7 @@ const answers = {
   '/locking-systems/ls-1': {
     system,
     property: school.name,
+    everyRoomOpen: true,
     keys: [
       {
         id: 'k-ghs',

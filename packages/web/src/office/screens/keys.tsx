@@ -303,11 +303,14 @@ function KeyDialog({
   systemId,
   propertyId,
   page,
+  everyRoomOpen,
   onClose,
 }: {
   readonly systemId: string
   readonly propertyId: string
   readonly page?: KeyPage
+  /** Whether the person sees every room of the property; else "every room" stays as it is (#707). */
+  readonly everyRoomOpen: boolean
   readonly onClose: () => void
 }) {
   const client = useSync()
@@ -454,7 +457,7 @@ function KeyDialog({
               type="checkbox"
               className="mt-[1px] size-[15px] shrink-0 accent-copper-solid max-lg:size-5"
               checked={everyRoom}
-              disabled={page !== undefined && !page.everyRoomOpen}
+              disabled={!everyRoomOpen}
               onChange={(event) => {
                 setTouched(true)
                 setEveryRoom(event.target.checked)
@@ -462,9 +465,7 @@ function KeyDialog({
             />
             <span>{keyWords.everyRoom}</span>
           </label>
-          {page !== undefined && !page.everyRoomOpen ? (
-            <p className="text-[12px] text-ink-faint">{everyRoomHeld}</p>
-          ) : null}
+          {everyRoomOpen ? null : <p className="text-[12px] text-ink-faint">{everyRoomHeld}</p>}
           {everyRoom ? null : offered.length === 0 ? (
             <p className="text-[12px] text-ink-faint">{keyWords.noRoom}</p>
           ) : (
@@ -955,6 +956,7 @@ export function LockingSystemScreen() {
         <KeyDialog
           systemId={system.id}
           propertyId={system.propertyId}
+          everyRoomOpen={page.data.everyRoomOpen}
           onClose={() => {
             setMaking(false)
           }}
@@ -1285,6 +1287,7 @@ export function KeyScreen() {
           systemId={data.system.id}
           propertyId={key.propertyId}
           page={data}
+          everyRoomOpen={data.everyRoomOpen}
           onClose={() => {
             setEditing(false)
           }}

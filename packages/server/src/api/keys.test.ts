@@ -129,6 +129,7 @@ interface KeyPageAnswer {
   readonly key: { readonly id: string; readonly number: string; readonly locksEveryRoom: boolean }
   readonly rooms: readonly { readonly id: string; readonly name: string }[]
   readonly hiddenRooms: number
+  readonly everyRoomOpen: boolean
   readonly copies: readonly {
     readonly id: string
     readonly number: number
@@ -636,6 +637,30 @@ describe('a key (#655)', () => {
       everyRoomOpen: false,
       hiddenRooms: 1,
     })
+
+    // A new key for every room alike, and the system says so; a key with own rooms goes in.
+    const anew = await keyMade(
+      made.system,
+      { number: 'G-1', name: 'General', locksEveryRoom: true, roomIds: [], copies: 1 },
+      by('u-own'),
+    ).expect(422)
+
+    expect(anew.body.message).toBe(everyRoomHeld)
+    expect(
+      (
+        (
+          await http()
+            .get(`/locking-systems/${made.system}`)
+            .set(testIdentityHeader, by('u-own'))
+            .expect(200)
+        ).body as { everyRoomOpen: boolean }
+      ).everyRoomOpen,
+    ).toBe(false)
+    await keyMade(
+      made.system,
+      { number: 'T-04', name: 'Elektro', locksEveryRoom: false, roomIds: [made.room], copies: 1 },
+      by('u-own'),
+    ).expect(201)
     expect((await keyPage(made.key, by('u-site'))).everyRoomOpen).toBe(true)
 
     // Whoever sees every room switches it, and the name still changes for the north.

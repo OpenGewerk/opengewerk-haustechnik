@@ -299,6 +299,8 @@ export interface LockingSystemPage {
   readonly system: HandedOut<LockingSystem>
   readonly property: string
   readonly keys: readonly KeyEntry[]
+  /** Whether the person sees every room of the property, which a new key for every room needs (#707). */
+  readonly everyRoomOpen: boolean
 }
 
 /** A copy as the page of its key lists it. */
