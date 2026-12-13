@@ -129,6 +129,7 @@ function details(entry: WorkOrderEntry, further: Partial<WorkOrderDetails> = {})
     closingReason: null,
     warrantyEndsOn: null,
     contractorAmountCents: null,
+    byContractor: false,
     contractorId: null,
     origin: {
       kind: 'defect',
@@ -1070,6 +1071,7 @@ describe('the list "Aufträge" as a table (#236)', () => {
         '/work-orders/ac-remedy': details(remedy, {
           contractorId: 'c-heat' as WorkOrderDetails['contractorId'],
           contractorAmountCents: 124_000,
+          byContractor: true,
         }),
         '/contractors': [{ id: 'c-heat', name: 'Heizungsbau Beispiel GmbH' }],
         '/costs': { enabled: true },
@@ -1102,6 +1104,7 @@ describe('the list "Aufträge" as a table (#236)', () => {
       '/work-orders/ac-remedy': details(remedy, {
         contractorId: 'c-heat' as WorkOrderDetails['contractorId'],
         contractorAmountCents: 124_000,
+        byContractor: true,
       }),
       '/contractors': [{ id: 'c-heat', name: 'Heizungsbau Beispiel GmbH' }],
     }

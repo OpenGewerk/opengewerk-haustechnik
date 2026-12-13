@@ -782,7 +782,7 @@ export function WorkOrderScreen() {
                     ),
                 },
                 // The amount of the work of the contractor (#660), with the view of costs switched on.
-                ...(costs && shown.contractorId !== null
+                ...(costs && shown.byContractor
                   ? [
                       {
                         label: contractorAmountWords.label,

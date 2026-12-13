@@ -636,6 +636,7 @@ export class WorkOrdersController {
       durationMinutes: read.order.durationMinutes,
       warrantyEndsOn: read.order.warrantyEndsOn,
       contractorAmountCents: read.order.contractorAmountCents,
+      byContractor: read.activity.performer === 'contractor',
       contractorId: read.activity.contractorId,
       notes: read.notes.map((note) => ({
         id: note.id,
