@@ -788,6 +788,8 @@ export function WorkOrderScreen() {
                         label: contractorAmountWords.label,
                         value: (
                           <ContractorAmount
+                            // A draft belongs to its work order: another one starts without it.
+                            key={shown.id}
                             orderId={shown.id}
                             cents={shown.contractorAmountCents}
                             plans={plans}

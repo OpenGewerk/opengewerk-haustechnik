@@ -45,6 +45,8 @@ const settingsKey = ['settings', 'costs'] as const
  * or per person: the hours count per work order and place.
  */
 export function CostSettingsScreen() {
+  // Kept here: saving changes the settings, and the form starts anew with them.
+  const [saved, setSaved] = useState(false)
   const settings = useQuery({
     queryKey: settingsKey,
     queryFn: () => request<CostSettings>('/settings/costs'),
@@ -58,7 +60,12 @@ export function CostSettingsScreen() {
           {settings.isError ? costSettingWords.failed : costSettingWords.loading}
         </SettingsText>
       ) : (
-        <CostForm key={JSON.stringify(settings.data)} held={settings.data} />
+        <CostForm
+          key={JSON.stringify(settings.data)}
+          held={settings.data}
+          saved={saved}
+          setSaved={setSaved}
+        />
       )}
     </SettingsPage>
   )
@@ -69,7 +76,15 @@ function asInput(cents: number | null | undefined): string {
   return cents === null || cents === undefined ? '' : centsAsInput(cents)
 }
 
-function CostForm({ held }: { readonly held: CostSettings }) {
+function CostForm({
+  held,
+  saved,
+  setSaved,
+}: {
+  readonly held: CostSettings
+  readonly saved: boolean
+  readonly setSaved: (saved: boolean) => void
+}) {
   const client = useSync()
   const queries = useQueryClient()
   const catalogue = useCatalogue()
@@ -84,7 +99,6 @@ function CostForm({ held }: { readonly held: CostSettings }) {
   )
   const [problems, setProblems] = useState<Readonly<Record<string, string>>>({})
   const [trouble, setTrouble] = useState<string | null>(null)
-  const [saved, setSaved] = useState(false)
   const [working, setWorking] = useState(false)
   const kinds = useMemo(() => catalogue?.assetKinds(today()) ?? [], [catalogue])
 
