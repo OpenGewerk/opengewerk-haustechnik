@@ -254,7 +254,11 @@ function AssignDialog({
       ),
     enabled: beyond,
   })
-  const shownFor = beyond ? otherWeek.data : board
+  // What the board knows counts in any case, what the other week brings on top.
+  const isAway =
+    userId !== '' &&
+    (away(board, userId, day) ||
+      (beyond && otherWeek.data !== undefined && away(otherWeek.data, userId, day)))
   const [from, setFrom] = useState(item.plannedFrom ?? '')
   const [until, setUntil] = useState(item.plannedUntil ?? '')
   const [problem, setProblem] = useState<string | null>(null)
@@ -342,9 +346,13 @@ function AssignDialog({
               chosen={[userId]}
               nameOf={(id) => board.people.find((person) => person.userId === id)?.name ?? ''}
             />
-            {userId !== '' && shownFor !== undefined && away(shownFor, userId, day) ? (
+            {isAway ? (
               <p className="text-[12px] text-waiting">
                 An diesem Tag ist die Person nicht verfügbar. Zugeteilt wird trotzdem.
+              </p>
+            ) : userId !== '' && beyond && otherWeek.isError ? (
+              <p className="text-[12px] text-ink-muted">
+                Ob die Person an diesem Tag verfügbar ist, ließ sich gerade nicht laden.
               </p>
             ) : null}
             <div className="flex flex-wrap gap-3">

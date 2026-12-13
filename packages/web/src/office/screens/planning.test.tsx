@@ -188,6 +188,23 @@ describe('the board of the planning (#658)', () => {
     expect(await dialog.findByText(/An diesem Tag ist die Person nicht verfügbar/)).toBeTruthy()
   })
 
+  it('says so where the week of another day does not load, instead of saying nothing', async () => {
+    const user = userEvent.setup()
+    const { done } = mounted('site_management', false)
+
+    await done
+    await untilTheRightsAreKnown()
+    await user.click(await screen.findByRole('button', { name: /Wasserhahn Lehrerzimmer tropft/ }))
+
+    const dialog = within(await screen.findByRole('dialog', { name: 'Zuteilen' }))
+
+    await user.selectOptions(dialog.getByLabelText(/^Person/), 'u-tech')
+    await user.clear(dialog.getByLabelText(/^Tag/))
+    await user.type(dialog.getByLabelText(/^Tag/), addDays(today(), 21))
+
+    expect(await dialog.findByText(/ließ sich gerade nicht laden/)).toBeTruthy()
+  })
+
   it('enters a person as not available, without a reason', async () => {
     const user = userEvent.setup()
     const { written, done } = mounted('site_management', false)
