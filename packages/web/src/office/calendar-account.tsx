@@ -45,11 +45,15 @@ export function CalendarCard() {
     // And when the network comes back, which a fresh answer would skip.
     staleTime: 0,
   })
-  const [address, setAddress] = useState<string | null>(null)
+  // The address made here, with the day it stands from: another window that
+  // renews or ends the subscription leaves it behind, and it goes.
+  const [made, setMade] = useState<MadeCalendar | null>(null)
   const [renewed, setRenewed] = useState(false)
   const [asking, setAsking] = useState<Question>(null)
   const [trouble, setTrouble] = useState<string | null>(null)
   const since = own.data?.since ?? null
+  const address =
+    made !== null && (own.data === undefined || own.data.since === made.since) ? made.address : null
   const setUp = since !== null || address !== null
   // Made without asking only where this screen has just read that there is
   // none: after a failed or not yet finished reading, or from what an earlier
@@ -70,11 +74,12 @@ export function CalendarCard() {
         body: JSON.stringify({ renew }),
       }),
     onMutate: settle,
-    onSuccess: (made) => {
+    onSuccess: async (answer) => {
       setRenewed(setUp)
-      setAddress(made.address)
+      setMade(answer)
       setAsking(null)
-      queries.setQueryData(ownCalendarKey, { since: made.since })
+      await queries.cancelQueries({ queryKey: ownCalendarKey })
+      queries.setQueryData(ownCalendarKey, { since: answer.since })
     },
     onError: (error) => {
       setAsking(null)
@@ -86,10 +91,12 @@ export function CalendarCard() {
   const end = useMutation({
     mutationFn: () => request('/calendar/feed', { method: 'DELETE' }),
     onMutate: settle,
-    onSuccess: () => {
-      setAddress(null)
+    onSuccess: async () => {
+      setMade(null)
       setRenewed(false)
       setAsking(null)
+      // A reading begun while the request ran would put the old state back.
+      await queries.cancelQueries({ queryKey: ownCalendarKey })
       queries.setQueryData(ownCalendarKey, { since: null })
     },
     onError: (error) => {

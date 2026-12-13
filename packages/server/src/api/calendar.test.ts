@@ -328,6 +328,36 @@ describe('the own calendar (#659)', () => {
       dueOn: tomorrow,
       performer: 'u-gone',
     })
+    // Led by the person, and one they take part in, as the office plans them.
+    const led = await activity('north', 'work_order', {
+      title: 'Geführter Auftrag',
+      dueOn: tomorrow,
+      performer: 'u-gone',
+    })
+    const shared = await activity('north', 'work_order', {
+      title: 'Auftrag mit Beteiligung',
+      dueOn: tomorrow,
+      performer: 'u-gone',
+    })
+
+    await admin.query(
+      `update activities set performer_user_id = null, responsible_user_id = 'u-north' where id = $1`,
+      [led],
+    )
+    await admin.query(
+      `insert into work_order_participants (tenant_id, property_id, area_id, activity_id, user_id)
+       values ($1, $2, $3, $4, 'u-north')`,
+      [small, place.north.property, area.north, shared],
+    )
+    // On the day the clocks go forward, from within the hour that is skipped.
+    await activity('north', 'work_order', {
+      title: 'Auftrag in der Umstellung',
+      dueOn: '2027-03-28',
+      performer: 'u-north',
+      from: '02:30',
+      until: '03:00',
+      number: 'AU-2027-0001',
+    })
     // Given to the person in an area they do not see.
     await activity('south', 'work_order', {
       title: 'Heizung Bürgerhaus',
@@ -353,6 +383,9 @@ describe('the own calendar (#659)', () => {
     expect(summaries.sort()).toEqual(
       [
         'SUMMARY:Auftrag AU-2026-0041: Notleuchte tauschen',
+        'SUMMARY:Auftrag AU-2027-0001: Auftrag in der Umstellung',
+        'SUMMARY:Auftrag: Auftrag mit Beteiligung',
+        'SUMMARY:Auftrag: Geführter Auftrag',
         'SUMMARY:Aufgabe: Schlüssel nachbestellen',
         'SUMMARY:Rundgang: Wöchentlicher Rundgang',
       ].sort(),
@@ -367,16 +400,42 @@ describe('the own calendar (#659)', () => {
     expect(answer.text).not.toContain('Süd')
     expect(lines.filter((line) => line.startsWith('DESCRIPTION'))).toEqual([])
 
-    // A role without the right to see tasks: the tasks go, the own work stays.
-    await admin.query(`update memberships set roles = '{reporter}' where user_id = 'u-north'`)
+    // The hour skipped in spring: the appointment keeps its half hour and never ends before it begins.
+    const skipped = lines.indexOf('SUMMARY:Auftrag AU-2027-0001: Auftrag in der Umstellung')
+    const stamps = lines
+      .slice(0, skipped)
+      .filter((line) => line.startsWith('DTSTART;TZID') || line.startsWith('DTEND;TZID'))
+      .slice(-2)
 
-    const later = linesOf((await fetched(token).expect(200)).text).filter((line) =>
-      line.startsWith('SUMMARY:'),
+    expect(stamps).toEqual([
+      'DTSTART;TZID=Europe/Berlin:20270328T033000',
+      'DTEND;TZID=Europe/Berlin:20270328T040000',
+    ])
+
+    // A role that sees work but no tasks: the tasks go, the own work stays.
+    await admin.query(
+      `insert into tenant_roles (tenant_id, key, label, rights, leads, second_factor)
+       values ($1, 'nur-arbeit', 'Nur Arbeit', '{activity.read}', false, false)`,
+      [small],
     )
 
-    await admin.query(`update memberships set roles = '{technician}' where user_id = 'u-north'`)
-    expect(later.filter((line) => line.startsWith('SUMMARY:Aufgabe'))).toEqual([])
-    expect(later).toContain('SUMMARY:Rundgang: Wöchentlicher Rundgang')
+    const summariesAs = async (roles: string) => {
+      await admin.query(`update memberships set roles = $1 where user_id = 'u-north'`, [roles])
+
+      try {
+        return linesOf((await fetched(token).expect(200)).text).filter((line) =>
+          line.startsWith('SUMMARY:'),
+        )
+      } finally {
+        await admin.query(`update memberships set roles = '{technician}' where user_id = 'u-north'`)
+      }
+    }
+    const workOnly = await summariesAs('{nur-arbeit}')
+
+    expect(workOnly.filter((line) => line.startsWith('SUMMARY:Aufgabe'))).toEqual([])
+    expect(workOnly).toContain('SUMMARY:Rundgang: Wöchentlicher Rundgang')
+    // A role that sees neither: nothing at all.
+    expect(await summariesAs('{reporter}')).toEqual([])
   })
 })
 

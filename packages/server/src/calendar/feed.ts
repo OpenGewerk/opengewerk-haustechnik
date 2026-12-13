@@ -17,7 +17,7 @@ import {
   type TenantTransaction,
 } from '@opengewerk/platform-server'
 import { memberships } from '@opengewerk/platform-server/schema'
-import { and, eq, gte, inArray, isNull, sql } from 'drizzle-orm'
+import { and, eq, gte, inArray, isNull, or, sql, type SQL } from 'drizzle-orm'
 
 import { asTheDeadlineRun } from '../database/every-area.js'
 import {
@@ -76,6 +76,14 @@ function minuteOf(time: string): number {
   return (hours ?? 0) * 60 + (minutes ?? 0)
 }
 
+/** Whether a role of the member of the row holds a right. */
+function holds(right: SQL) {
+  return sql<boolean>`exists (select 1 from tenant_roles r
+                               where r.tenant_id = ${memberships.tenantId}
+                                 and r.key = any(${memberships.roles})
+                                 and ${right} = any(r.rights))`
+}
+
 async function entriesOf(
   tx: TenantTransaction,
   userId: string,
@@ -86,11 +94,9 @@ async function entriesOf(
     .select({
       blockedAt: memberships.blockedAt,
       lastDay: memberships.lastDay,
-      // Tasks only while a role of the person may see them, as in the application.
-      seesTasks: sql<boolean>`exists (select 1 from tenant_roles r
-                                       where r.tenant_id = ${memberships.tenantId}
-                                         and r.key = any(${memberships.roles})
-                                         and 'task.read' = any(r.rights))`,
+      // Work and tasks only while a role of the person may see them, as in the application.
+      seesWork: holds(sql`'activity.read'`),
+      seesTasks: holds(sql`'task.read'`),
     })
     .from(memberships)
     .where(eq(memberships.userId, userId))
@@ -98,6 +104,20 @@ async function entriesOf(
   if (!member || !stillWorks(member, now)) {
     return []
   }
+
+  // A round is the person's who walks it; a work order also the one who leads it and each who takes part.
+  const theirs = or(
+    eq(activities.performerUserId, userId),
+    and(
+      eq(activities.kind, 'work_order'),
+      or(
+        eq(activities.responsibleUserId, userId),
+        sql`exists (select 1 from work_order_participants p
+                     where p.activity_id = ${activities.id} and p.user_id = ${userId}
+                       and p.deleted_at is null)`,
+      ),
+    ),
+  )
 
   const from = addDays(dayInGermany(now), -calendarDaysBack)
   // The slashes at the end go one by one, without a pattern that backtracks.
@@ -109,35 +129,37 @@ async function entriesOf(
 
   const site = origin.slice(0, end)
   const link = (path: string) => (site === '' ? null : `${site}/m${path}`)
-  const work = await tx
-    .select({
-      id: activities.id,
-      kind: activities.kind,
-      title: activities.title,
-      dueOn: activities.dueOn,
-      plannedFrom: activities.plannedFrom,
-      plannedUntil: activities.plannedUntil,
-      version: activities.version,
-      createdAt: activities.createdAt,
-      updatedAt: activities.updatedAt,
-      number: workOrders.number,
-      property: properties.name,
-      building: buildings.name,
-    })
-    .from(activities)
-    .innerJoin(properties, eq(properties.id, activities.propertyId))
-    .leftJoin(buildings, eq(buildings.id, activities.buildingId))
-    .leftJoin(workOrders, eq(workOrders.activityId, activities.id))
-    .where(
-      and(
-        eq(activities.performerUserId, userId),
-        isNull(activities.deletedAt),
-        isNull(activities.collectiveId),
-        inArray(activities.kind, ['round', 'work_order']),
-        inArray(activities.status, ['open', 'started']),
-        gte(activities.dueOn, from),
-      ),
-    )
+  const work = !member.seesWork
+    ? []
+    : await tx
+        .select({
+          id: activities.id,
+          kind: activities.kind,
+          title: activities.title,
+          dueOn: activities.dueOn,
+          plannedFrom: activities.plannedFrom,
+          plannedUntil: activities.plannedUntil,
+          version: activities.version,
+          createdAt: activities.createdAt,
+          updatedAt: activities.updatedAt,
+          number: workOrders.number,
+          property: properties.name,
+          building: buildings.name,
+        })
+        .from(activities)
+        .innerJoin(properties, eq(properties.id, activities.propertyId))
+        .leftJoin(buildings, eq(buildings.id, activities.buildingId))
+        .leftJoin(workOrders, eq(workOrders.activityId, activities.id))
+        .where(
+          and(
+            theirs,
+            isNull(activities.deletedAt),
+            isNull(activities.collectiveId),
+            inArray(activities.kind, ['round', 'work_order']),
+            inArray(activities.status, ['open', 'started']),
+            gte(activities.dueOn, from),
+          ),
+        )
   const own = !member.seesTasks
     ? []
     : await tx
@@ -191,7 +213,12 @@ async function entriesOf(
           ? {
               ...event,
               startsAt: berlinInstant(row.dueOn as IsoDate, minuteOf(row.plannedFrom)),
-              endsAt: berlinInstant(row.dueOn as IsoDate, minuteOf(row.plannedUntil)),
+              // The end from the length, so that a start in the hour skipped in
+              // spring never ends before it begins.
+              endsAt: new Date(
+                berlinInstant(row.dueOn as IsoDate, minuteOf(row.plannedFrom)).getTime() +
+                  (minuteOf(row.plannedUntil) - minuteOf(row.plannedFrom)) * 60_000,
+              ),
               rrule: null,
               exdates: [],
             }

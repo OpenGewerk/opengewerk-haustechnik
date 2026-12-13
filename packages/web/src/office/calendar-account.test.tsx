@@ -191,4 +191,44 @@ describe('the own calendar under "Konto"', () => {
     expect(await card.findByText('Abo seit 01.12.2026')).toBeTruthy()
     expect(card.getByRole('button', { name: 'Neue Adresse erzeugen' })).toBeTruthy()
   })
+
+  it('lets go of the address it made once the subscription stands from another day', async () => {
+    // Another window renews the subscription after this card made its address.
+    let renewedElsewhere = false
+
+    signedInOffice('technician', [nord], {}, () => ({
+      status: 201,
+      body: { address, since: '2026-12-14T07:00:00.000Z' },
+    }))
+
+    const inner = globalThis.fetch
+
+    vi.stubGlobal('fetch', (path: string, init?: RequestInit) =>
+      (init?.method ?? 'GET') === 'GET' && path === '/calendar/feed'
+        ? Promise.resolve(
+            new Response(
+              JSON.stringify({ since: renewedElsewhere ? '2026-12-15T09:00:00.000Z' : null }),
+              { status: 200, headers: { 'content-type': 'application/json' } },
+            ),
+          )
+        : inner(path, init),
+    )
+
+    const user = userEvent.setup()
+    const queries = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+
+    await mountOffice('/konto', new TestServer(), [], queries)
+    await untilTheRightsAreKnown()
+
+    const card = within(await theCard())
+
+    await user.click(await card.findByRole('button', { name: 'Adresse erzeugen' }))
+    expect(await card.findByText(address)).toBeTruthy()
+
+    renewedElsewhere = true
+    await queries.invalidateQueries({ queryKey: ['calendar', 'feed'] })
+
+    expect(await card.findByText('Abo seit 15.12.2026')).toBeTruthy()
+    expect(card.queryByText(address)).toBeNull()
+  })
 })
