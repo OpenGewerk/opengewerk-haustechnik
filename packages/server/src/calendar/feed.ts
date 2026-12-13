@@ -83,7 +83,15 @@ async function entriesOf(
   now: Date,
 ): Promise<(CalendarEntry | CalendarDayEntry)[]> {
   const [member] = await tx
-    .select({ blockedAt: memberships.blockedAt, lastDay: memberships.lastDay })
+    .select({
+      blockedAt: memberships.blockedAt,
+      lastDay: memberships.lastDay,
+      // Tasks only while a role of the person may see them, as in the application.
+      seesTasks: sql<boolean>`exists (select 1 from tenant_roles r
+                                       where r.tenant_id = ${memberships.tenantId}
+                                         and r.key = any(${memberships.roles})
+                                         and 'task.read' = any(r.rights))`,
+    })
     .from(memberships)
     .where(eq(memberships.userId, userId))
 
@@ -130,28 +138,30 @@ async function entriesOf(
         gte(activities.dueOn, from),
       ),
     )
-  const own = await tx
-    .select({
-      id: tasks.id,
-      title: tasks.title,
-      dueOn: tasks.dueOn,
-      version: tasks.version,
-      createdAt: tasks.createdAt,
-      updatedAt: tasks.updatedAt,
-      property: properties.name,
-      building: buildings.name,
-    })
-    .from(tasks)
-    .innerJoin(properties, eq(properties.id, tasks.propertyId))
-    .leftJoin(buildings, eq(buildings.id, tasks.buildingId))
-    .where(
-      and(
-        eq(tasks.assigneeUserId, userId),
-        isNull(tasks.deletedAt),
-        eq(tasks.status, 'open'),
-        gte(tasks.dueOn, from),
-      ),
-    )
+  const own = !member.seesTasks
+    ? []
+    : await tx
+        .select({
+          id: tasks.id,
+          title: tasks.title,
+          dueOn: tasks.dueOn,
+          version: tasks.version,
+          createdAt: tasks.createdAt,
+          updatedAt: tasks.updatedAt,
+          property: properties.name,
+          building: buildings.name,
+        })
+        .from(tasks)
+        .innerJoin(properties, eq(properties.id, tasks.propertyId))
+        .leftJoin(buildings, eq(buildings.id, tasks.buildingId))
+        .where(
+          and(
+            eq(tasks.assigneeUserId, userId),
+            isNull(tasks.deletedAt),
+            eq(tasks.status, 'open'),
+            gte(tasks.dueOn, from),
+          ),
+        )
   const placeOf = (row: { readonly property: string; readonly building: string | null }) =>
     [row.property, row.building].filter((part) => part !== null).join(', ')
 

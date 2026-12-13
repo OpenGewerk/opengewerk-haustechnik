@@ -384,7 +384,7 @@ Anhang B nennt jedes Feld der Datenbank, das auf eine Person zeigt. Dieser Absch
 ### 3.26 Kalender-Abo
 
 - Jede Person kann unter „Konto“ eine Adresse für ihren eigenen Kalender erzeugen, für sich selbst und für niemanden sonst. Die Instanz hält von der Adresse nur eine Prüfsumme; die Adresse selbst steht nur in der Antwort, die sie erzeugt. Eine neue Adresse beendet die vorige sofort, ebenso „Abo beenden“. [K6, B517]
-- Der Kalender liefert die Rundgänge und Aufträge, die der Person zugeteilt und noch offen oder begonnen sind, und ihre offenen Aufgaben, ab 90 Tage zurück. Gelesen wird im Namen der Person und nur aus den Bereichen, die sie sieht. Ein Termin nennt Art, Ort und Titel und verweist auf den Vorgang; er nennt keine Antworten und keine anderen Personen. [K6, B518]
+- Der Kalender liefert die Rundgänge und Aufträge, die der Person zugeteilt und noch offen oder begonnen sind, und, solange sie Aufgaben ansehen darf, ihre offenen Aufgaben, ab 90 Tage zurück. Gelesen wird im Namen der Person und nur aus den Bereichen, die sie sieht. Ein Termin nennt Art, Ort und Titel und verweist auf den Vorgang; er nennt keine Antworten und keine anderen Personen. [K6, B518]
 - Eine beendete Adresse liefert einen leeren Kalender, damit sich ein abonnierter Kalender leert, und geht 90 Tage nach ihrem Ende von selbst. Einen leeren Kalender bekommt auch, wessen Zugang gesperrt oder nach seinem letzten Tag ist, und alle Adressen einer Person gehen mit den Daten ihres Zugangs. [K6, B519, B520]
 - **Zusage:** Der Kalender nennt nichts, was die Person in der Anwendung nicht sieht. [K6, B518]
 
@@ -442,7 +442,7 @@ Für die Daten über Beschäftigte heißt das:
 
 Leitung und Technische Leitung sehen als Vorgabe alle Bereiche.
 
-- **Zusage:** Jede Adresse des Servers sagt, welches Recht sie verlangt. Ohne Anmeldung antworten nur die Gesundheitsprüfung, die Ersteinrichtung, das Einlösen einer Einladung, die Rechtstexte der Instanz (Impressum und Datenschutzhinweise, wie die Verwaltung der Instanz sie hinterlegt) und, wo die Leitung sie eingeschaltet hat, die Seite eines Etiketts für eine Störmeldung ohne Konto, die außer dem Namen des Raums nichts nennt, mit dem Link, der die Adresse für die Rückmeldung bestätigt, und sonst nichts. [K3, K7, B15, B71]
+- **Zusage:** Jede Adresse des Servers sagt, welches Recht sie verlangt. Ohne Anmeldung antworten nur die Gesundheitsprüfung, die Ersteinrichtung, das Einlösen einer Einladung, die Rechtstexte der Instanz (Impressum und Datenschutzhinweise, wie die Verwaltung der Instanz sie hinterlegt) und, wo die Leitung sie eingeschaltet hat, die Seite eines Etiketts für eine Störmeldung ohne Konto, die außer dem Namen des Raums nichts nennt, mit dem Link, der die Adresse für die Rückmeldung bestätigt, und der eigene Kalender einer Person hinter seiner Adresse, nur mit dem Geheimnis darin und nur mit ihren eigenen Terminen, und sonst nichts. [K3, K6, K7, B15, B71]
 - Impressum und Datenschutzhinweise schreibt die Verwaltung der Instanz selbst. Was darin steht, auch der Name einer Person wie unter „Vertreten durch“, liest jeder ohne Anmeldung; die Anwendung setzt dort nichts von selbst ein. [K3]
 - **Zusage:** Die Tabelle der Rechte in Abschnitt 7 des Planungskonzepts und der Katalog im Quelltext sind dieselbe Liste: was dort für eine Rolle steht, darf sie, und nichts anderes. [K7, B17]
 - **Zusage:** Die Zugänge, also wer bei einem Betreiber arbeitet, mit Rollen, Sperre, Anmeldungen und Geräten, sieht und entscheidet nur die Leitung. Technische Leitung, Objektleitung und Haustechnik werden an diesen Adressen abgelehnt. Die Stellen daneben sind die Auswahl der verantwortlichen Person im Pflichtenverzeichnis, die Auswahl, wer eine Prüfung oder Wartung verantwortet und ausführt, die Auswahl, wer einen Auftrag führt und an ihm beteiligt ist, und für alle, die das Lager führen, die Auswahl, wem ein Fahrzeug gegeben wird; alle vier nennen Namen und sonst nichts (Abschnitt 3.4, 3.16). [K7, B1, B2, B12]
@@ -664,7 +664,7 @@ Pfade ohne Vorsatz liegen im Repository `opengewerk/opengewerk-haustechnik`. Pfa
 | B68 | Stelle | `upstream/opengewerk/packages/platform/web/src/session/remembered.ts` | `opengewerk.account` |
 | B69 | Stelle | `packages/domain/src/model/signature.ts` | `deviceInfo: 500` |
 | B70 | Test | `packages/server/src/authentication/roles.test.ts` | `are not for "%s" to put right` |
-| B71 | Test | `packages/server/src/api/route-coverage.test.ts` | `that answers without an identity is the health check, the first run, a one time link, the legal texts, the page of a label or the link of its address` |
+| B71 | Test | `packages/server/src/api/route-coverage.test.ts` | `that answers without an identity is the health check, the first run, a one time link, the legal texts, the page of a label, the link of its address or the own calendar` |
 | B72 | Recht | `document.record` | Dokumente ablegen: Leitung, Technische Leitung, Objektleitung, Haustechnik |
 | B73 | Test | `packages/server/src/api/files.test.ts` | `stands in the change log of the tenant with who sent it` |
 | B74 | Test | `packages/server/src/api/files.test.ts` | `is handed out by no route under its hash, not even to "Leitung"` |

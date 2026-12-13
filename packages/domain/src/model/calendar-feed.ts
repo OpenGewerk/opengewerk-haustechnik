@@ -16,7 +16,7 @@ export const haustechnikCalendar: CalendarProduct = {
   uidDomain: 'opengewerk-haustechnik',
 }
 
-/** How far back the calendar holds what is done; everything still open is in it. */
+/** How far back the calendar reaches: what is open or begun and due from that day on. */
 export const calendarDaysBack = 90
 
 /** How long an ended address stays, answering with an empty calendar, before it goes. */

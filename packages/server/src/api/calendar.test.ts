@@ -325,6 +325,17 @@ describe('the own calendar (#659)', () => {
     expect(answer.text).not.toContain('Bürgerhaus')
     expect(answer.text).not.toContain('Süd')
     expect(lines.filter((line) => line.startsWith('DESCRIPTION'))).toEqual([])
+
+    // A role without the right to see tasks: the tasks go, the own work stays.
+    await admin.query(`update memberships set roles = '{reporter}' where user_id = 'u-north'`)
+
+    const later = linesOf((await fetched(token).expect(200)).text).filter((line) =>
+      line.startsWith('SUMMARY:'),
+    )
+
+    await admin.query(`update memberships set roles = '{technician}' where user_id = 'u-north'`)
+    expect(later.filter((line) => line.startsWith('SUMMARY:Aufgabe'))).toEqual([])
+    expect(later).toContain('SUMMARY:Rundgang: Wöchentlicher Rundgang')
   })
 })
 
