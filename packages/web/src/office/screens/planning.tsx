@@ -140,10 +140,14 @@ function WeekGrid({
     <div
       role="table"
       aria-label={`Woche ${weekLabel(board.days)}`}
+      // The week scrolls sideways on a phone: the keyboard reaches it too.
+      tabIndex={0}
       className="grid overflow-x-auto rounded-md border border-line bg-surface"
     >
       <div role="row" className={`grid ${columns(board.days.length)} border-b border-line`}>
-        <span role="columnheader" className="p-2" />
+        <span role="columnheader" className="p-2">
+          <span className="sr-only">Person</span>
+        </span>
         {board.days.map((day) => (
           <span
             key={day}
