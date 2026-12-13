@@ -154,4 +154,41 @@ describe('the own calendar under "Konto"', () => {
       (card.getByRole('button', { name: 'Adresse erzeugen' }) as HTMLButtonElement).disabled,
     ).toBe(true)
   })
+
+  it('offers a new address after a refusal of a state the screen had not read', async () => {
+    // An address made elsewhere after the card read "none": the server refuses
+    // the first one, and the reading after it knows the subscription.
+    let madeElsewhere = false
+
+    signedInOffice('technician', [nord], {}, () => {
+      madeElsewhere = true
+
+      return { status: 409, body: { message: 'Sie haben schon ein Abo.' } }
+    })
+
+    const inner = globalThis.fetch
+
+    vi.stubGlobal('fetch', (path: string, init?: RequestInit) =>
+      (init?.method ?? 'GET') === 'GET' && path === '/calendar/feed'
+        ? Promise.resolve(
+            new Response(
+              JSON.stringify({ since: madeElsewhere ? '2026-12-01T08:00:00.000Z' : null }),
+              { status: 200, headers: { 'content-type': 'application/json' } },
+            ),
+          )
+        : inner(path, init),
+    )
+
+    const user = userEvent.setup()
+
+    await mountOffice('/konto', new TestServer(), [])
+    await untilTheRightsAreKnown()
+
+    const card = within(await theCard())
+
+    await user.click(await card.findByRole('button', { name: 'Adresse erzeugen' }))
+
+    expect(await card.findByText('Abo seit 01.12.2026')).toBeTruthy()
+    expect(card.getByRole('button', { name: 'Neue Adresse erzeugen' })).toBeTruthy()
+  })
 })
