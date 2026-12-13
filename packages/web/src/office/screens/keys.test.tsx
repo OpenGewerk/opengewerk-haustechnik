@@ -347,6 +347,28 @@ describe('a locking system with its keys (#655)', () => {
     })
   })
 
+  it('offers no new key for every room where a room of the property is out of sight (#707)', async () => {
+    const { done } = mounted('site_management', '/schluessel/anlagen/ls-1', {
+      ...answers,
+      '/locking-systems/ls-1': {
+        ...(answers['/locking-systems/ls-1'] as object),
+        everyRoomOpen: false,
+      },
+    })
+
+    await done
+    await untilTheRightsAreKnown()
+    await userEvent.click(await screen.findByRole('button', { name: 'Schlüssel anlegen' }))
+
+    const dialog = within(await screen.findByRole('dialog', { name: 'Schlüssel anlegen' }))
+
+    expect(
+      (dialog.getByRole('checkbox', { name: 'Alle Räume der Liegenschaft' }) as HTMLInputElement)
+        .disabled,
+    ).toBe(true)
+    expect(dialog.getByText(/ändert nur, wer alle Räume der Liegenschaft sieht/)).toBeTruthy()
+  })
+
   it('sends no room beside every room, and no key with a slash in its number', async () => {
     const { written, done } = mounted('site_management', '/schluessel/anlagen/ls-1')
 
