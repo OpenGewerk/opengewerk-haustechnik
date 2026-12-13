@@ -417,7 +417,7 @@ Anhang B nennt jedes Feld der Datenbank, das auf eine Person zeigt. Dieser Absch
 
 ### 3.26 Kalender-Abo
 
-- Jede Person kann unter „Konto“ eine Adresse für ihren eigenen Kalender erzeugen, für sich selbst und für niemanden sonst. Die Instanz hält von der Adresse nur eine Prüfsumme; die Adresse selbst steht nur in der Antwort, die sie erzeugt. Eine neue Adresse beendet die vorige sofort, ebenso „Abo beenden“. [K6, B517]
+- Jede Person kann unter „Konto“ eine Adresse für ihren eigenen Kalender erzeugen, für sich selbst und für niemanden sonst. Die Instanz hält von der Adresse nur eine Prüfsumme; die Adresse selbst steht nur in der Antwort, die sie erzeugt. Eine neue Adresse beendet die vorige sofort, aber nur, wenn die Person sie ausdrücklich als neue Adresse verlangt; ebenso beendet „Abo beenden“ sie. [K6, B517]
 - Der Kalender liefert die Rundgänge und Aufträge, die der Person zugeteilt und noch offen oder begonnen sind, und, solange sie Aufgaben ansehen darf, ihre offenen Aufgaben, ab 90 Tage zurück. Gelesen wird im Namen der Person und nur aus den Bereichen, die sie sieht. Ein Termin nennt Art, Ort und Titel und verweist auf den Vorgang; er nennt keine Antworten und keine anderen Personen. [K6, B518]
 - Eine beendete Adresse liefert einen leeren Kalender, damit sich ein abonnierter Kalender leert, und geht 90 Tage nach ihrem Ende von selbst. Einen leeren Kalender bekommt auch, wessen Zugang gesperrt oder nach seinem letzten Tag ist, und alle Adressen einer Person gehen mit den Daten ihres Zugangs. [K6, B519, B520]
 - **Zusage:** Der Kalender nennt nichts, was die Person in der Anwendung nicht sieht. [K6, B518]

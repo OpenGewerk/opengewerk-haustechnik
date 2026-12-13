@@ -1,4 +1,6 @@
 import {
+  Body,
+  ConflictException,
   Controller,
   Delete,
   Get,
@@ -53,21 +55,34 @@ export class CalendarController {
     )
   }
 
-  /** A new address, shown in this answer and never again; the one before it ends. */
+  /**
+   * A new address, shown in this answer and never again. One there is ends
+   * with it only where the request says `renew`, which the screen sends after
+   * asking: a screen that read an older state makes no address that ends
+   * a subscription without the question.
+   */
   @Post('feed')
   @RequiresMembership()
-  make(@CurrentIdentity() identity: Asking): Promise<MadeCalendar> {
+  make(@CurrentIdentity() identity: Asking, @Body() body: unknown): Promise<MadeCalendar> {
     const origin = this.origin()
+    const renew =
+      typeof body === 'object' && body !== null && (body as { renew?: unknown }).renew === true
 
-    return this.database.forTenant(identity, (tx) =>
-      makeCalendar(
+    return this.database.forTenant(identity, async (tx) => {
+      if (!renew && (await ownCalendar(tx, calendarFeeds, identity.userId)).since !== null) {
+        throw new ConflictException(
+          'Sie haben schon ein Abo. Eine neue Adresse beendet es; erzeugen Sie sie über „Neue Adresse erzeugen“.',
+        )
+      }
+
+      return makeCalendar(
         tx,
         calendarFeeds,
         { tenantId: identity.tenantId, userId: identity.userId },
         origin,
         new Date(),
-      ),
-    )
+      )
+    })
   }
 
   @Delete('feed')

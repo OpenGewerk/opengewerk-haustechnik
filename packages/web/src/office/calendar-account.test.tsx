@@ -61,7 +61,7 @@ describe('the own calendar under "Konto"', () => {
 
     expect(await card.findByText(address)).toBeTruthy()
     expect(card.getByText(calendarWords.once)).toBeTruthy()
-    expect(written).toEqual([{ method: 'POST', path: '/calendar/feed', body: {} }])
+    expect(written).toEqual([{ method: 'POST', path: '/calendar/feed', body: { renew: false } }])
   })
 
   it('says since when there is one, and ends it only once asked', async () => {
@@ -125,7 +125,33 @@ describe('the own calendar under "Konto"', () => {
     expect(await card.findByText('Abo seit 01.12.2026')).toBeTruthy()
     expect(card.queryByRole('button', { name: 'Adresse erzeugen' })).toBeNull()
     await user.click(card.getByRole('button', { name: 'Neue Adresse erzeugen' }))
-    expect(await screen.findByRole('alertdialog', { name: calendarWords.renewTitle })).toBeTruthy()
+    const asked = within(await screen.findByRole('alertdialog', { name: calendarWords.renewTitle }))
+
     expect(written).toEqual([])
+    // Asked, the new address says so: only then does the server end the one there is.
+    await user.click(asked.getByRole('button', { name: 'Neue Adresse erzeugen' }))
+    await waitFor(() => {
+      expect(written).toEqual([{ method: 'POST', path: '/calendar/feed', body: { renew: true } }])
+    })
+  })
+
+  it('says why it makes no address where the reading failed after an earlier one', async () => {
+    const queries = new QueryClient({
+      defaultOptions: { queries: { retry: false, staleTime: 30_000 } },
+    })
+
+    queries.setQueryData(['calendar', 'feed'], { since: null })
+
+    const { done } = mounted('no answer', queries)
+
+    await done
+    await untilTheRightsAreKnown()
+
+    const card = within(await theCard())
+
+    expect(await card.findByText(calendarWords.unknown)).toBeTruthy()
+    expect(
+      (card.getByRole('button', { name: 'Adresse erzeugen' }) as HTMLButtonElement).disabled,
+    ).toBe(true)
   })
 })

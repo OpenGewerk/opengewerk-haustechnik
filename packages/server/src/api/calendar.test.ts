@@ -64,8 +64,13 @@ function by(userId: keyof typeof people & string): string {
 /** A new address for a person, and the token in it. */
 async function made(
   userId: keyof typeof people & string,
+  renew = false,
 ): Promise<{ address: string; token: string }> {
-  const answer = await http().post('/calendar/feed').set(testIdentityHeader, by(userId)).expect(201)
+  const answer = await http()
+    .post('/calendar/feed')
+    .set(testIdentityHeader, by(userId))
+    .send({ renew })
+    .expect(201)
   const address = (answer.body as { address: string }).address
 
   return { address, token: /\/calendar\/(.+)\.ics$/.exec(address)?.[1] ?? '' }
@@ -239,7 +244,10 @@ describe('the address of the own calendar (#659)', () => {
       ).since,
     ).toBeNull()
 
-    const second = await made('u-lead')
+    // One there is ends only where the request says so, as the screen does after asking.
+    await http().post('/calendar/feed').set(testIdentityHeader, by('u-lead')).send({}).expect(409)
+
+    const second = await made('u-lead', true)
 
     expect(second.token).not.toBe(first.token)
     expect(

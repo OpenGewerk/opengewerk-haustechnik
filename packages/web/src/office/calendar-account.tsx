@@ -42,6 +42,8 @@ export function CalendarCard() {
     // application keeps an answer: what the cache holds may be from before an
     // address was made elsewhere.
     refetchOnMount: 'always',
+    // And when the network comes back, which a fresh answer would skip.
+    staleTime: 0,
   })
   const [address, setAddress] = useState<string | null>(null)
   const [renewed, setRenewed] = useState(false)
@@ -61,7 +63,12 @@ export function CalendarCard() {
   // A reading still under way would put back what was before the change.
   const settle = () => queries.cancelQueries({ queryKey: ownCalendarKey })
   const make = useMutation({
-    mutationFn: () => request<MadeCalendar>('/calendar/feed', { method: 'POST', body: '{}' }),
+    // Ending an address there is takes the word of the question that asked for it.
+    mutationFn: (renew: boolean) =>
+      request<MadeCalendar>('/calendar/feed', {
+        method: 'POST',
+        body: JSON.stringify({ renew }),
+      }),
     onMutate: settle,
     onSuccess: (made) => {
       setRenewed(setUp)
@@ -154,7 +161,7 @@ export function CalendarCard() {
               disabled={!online || busy || !known}
               onClick={() => {
                 setTrouble(null)
-                make.mutate()
+                make.mutate(false)
               }}
             >
               Adresse erzeugen
@@ -163,7 +170,7 @@ export function CalendarCard() {
         </div>
         {address === null ? <p className="m-0 text-[12px] text-ink-muted">{words.hint}</p> : null}
         {online ? null : <SettingsText muted>{words.offline}</SettingsText>}
-        {online && own.isError && own.data === undefined ? (
+        {online && own.isError && !setUp ? (
           <p role="alert" className="m-0 text-[13px] font-semibold text-conflict">
             {words.unknown}
           </p>
@@ -181,7 +188,7 @@ export function CalendarCard() {
         tone="primary"
         busy={busy}
         onConfirm={() => {
-          make.mutate()
+          make.mutate(true)
         }}
         onCancel={() => {
           setAsking(null)
