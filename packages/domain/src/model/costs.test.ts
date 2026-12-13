@@ -55,6 +55,7 @@ describe('the settings of the view of costs', () => {
     expect(rateOf(settings, '440')).toBe(6500)
     expect(rateOf(settings, null)).toBe(6500)
     expect(tradeOf('421')).toBe('420')
+    expect(tradeOf('420')).toBe('420')
     expect(tradeOf(null)).toBeNull()
   })
 })

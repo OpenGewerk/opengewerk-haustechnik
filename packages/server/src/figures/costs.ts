@@ -177,7 +177,6 @@ export async function costSharesOf(
       noticeUnit: contracts.noticeUnit,
       cancelledTo: contracts.cancelledTo,
       annualFlatCents: contracts.annualFlatCents,
-      covered: sql<number>`contract_items_counted(${contracts.id})`,
     })
     .from(contracts)
     .where(and(isNotNull(contracts.annualFlatCents), isNull(contracts.deletedAt)))
@@ -185,7 +184,7 @@ export async function costSharesOf(
   for (const contract of flatRates) {
     const months = contractMonths(contract, from, until)
 
-    if (months === 0 || contract.annualFlatCents === null || contract.covered === 0) {
+    if (months === 0 || contract.annualFlatCents === null) {
       continue
     }
 
@@ -194,6 +193,9 @@ export async function costSharesOf(
         buildingId: sql<string | null>`coalesce(${contractItems.buildingId}, ${assets.buildingId})`,
         assetId: contractItems.assetId,
         assetKind: assets.kind,
+        // Counted in the same statement as the places, so that both see the
+        // same contract (a stable function shares the snapshot of its query).
+        covered: sql<number>`contract_items_counted(${contractItems.contractId})`,
       })
       .from(contractItems)
       .leftJoin(assets, eq(assets.id, contractItems.assetId))
@@ -214,7 +216,7 @@ export async function costSharesOf(
     const all = contractShares(
       contract.annualFlatCents,
       months,
-      Array.from({ length: Number(contract.covered) }, () => ({
+      Array.from({ length: Number(items[0]?.covered ?? 0) }, () => ({
         buildingId: null,
         assetId: null,
         trade: null,
@@ -304,9 +306,13 @@ export async function costView(
     }
   })
   // The cost centre a share counts under: its asset's own, else its building's.
-  const centerOf = (share: CostShare) =>
-    (share.assetId === null ? null : (names.assets.get(share.assetId)?.costCenter ?? null)) ??
-    (share.buildingId === null ? null : (names.buildings.get(share.buildingId)?.costCenter ?? null))
+  const centerOf = (share: CostShare): string | null => {
+    const own = share.assetId === null ? undefined : names.assets.get(share.assetId)?.costCenter
+    const building =
+      share.buildingId === null ? undefined : names.buildings.get(share.buildingId)?.costCenter
+
+    return own ?? building ?? null
+  }
   const perCenter = [...costsBy(shares, centerOf)]
     .map(([center, sums]) => ({
       id: center,
