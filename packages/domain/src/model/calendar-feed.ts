@@ -39,4 +39,6 @@ export const calendarWords = {
   end: 'Die Adresse liefert sofort nichts mehr. Ein Kalender, der sie abonniert hat, leert sich beim nächsten Abruf.',
   madeFailed: 'Die Adresse ließ sich nicht erzeugen. Ist der Server erreichbar?',
   endFailed: 'Das Abo ließ sich nicht beenden. Ist der Server erreichbar?',
+  unknown:
+    'Ob Sie schon ein Abo haben, ließ sich gerade nicht lesen. Laden Sie die Seite neu, bevor Sie eine Adresse erzeugen.',
 } as const

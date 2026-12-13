@@ -23,11 +23,12 @@ import {
 const nord: NamedArea = { id: 'a-nord', name: 'Nord' }
 const address = 'https://haustechnik.example/calendar/h3Kp9wQ7mLx2.ics'
 
-function mounted(since: string | null) {
+/** The card with an address since a day, with none, or with no answer to the reading at all. */
+function mounted(since: string | null | 'no answer') {
   const written = signedInOffice(
     'technician',
     [nord],
-    { '/calendar/feed': { since } },
+    since === 'no answer' ? {} : { '/calendar/feed': { since } },
     (write: Written) =>
       write.method === 'POST'
         ? { status: 201, body: { address, since: '2026-12-14T07:00:00.000Z' } }
@@ -86,5 +87,20 @@ describe('the own calendar under "Konto"', () => {
         { method: 'DELETE', path: '/calendar/feed' },
       ])
     })
+  })
+
+  it('makes no address where it could not read whether there is one', async () => {
+    const { written, done } = mounted('no answer')
+
+    await done
+    await untilTheRightsAreKnown()
+
+    const card = within(await theCard())
+
+    expect(await card.findByText(calendarWords.unknown)).toBeTruthy()
+    expect(
+      (card.getByRole('button', { name: 'Adresse erzeugen' }) as HTMLButtonElement).disabled,
+    ).toBe(true)
+    expect(written).toEqual([])
   })
 })

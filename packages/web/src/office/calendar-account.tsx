@@ -45,13 +45,20 @@ export function CalendarCard() {
   const [trouble, setTrouble] = useState<string | null>(null)
   const since = own.data?.since ?? null
   const setUp = since !== null || address !== null
+  // Made without asking only where this screen has just read that there is
+  // none: after a failed or not yet finished reading, or from what an earlier
+  // screen left in the cache, a new address would end one without a question.
+  const known = own.isSuccess && !own.isFetching
 
   const refused = (error: unknown, otherwise: string) => {
     setTrouble(error instanceof RequestRefused ? error.message : otherwise)
   }
 
+  // A reading still under way would put back what was before the change.
+  const settle = () => queries.cancelQueries({ queryKey: ownCalendarKey })
   const make = useMutation({
     mutationFn: () => request<MadeCalendar>('/calendar/feed', { method: 'POST', body: '{}' }),
+    onMutate: settle,
     onSuccess: (made) => {
       setRenewed(setUp)
       setAddress(made.address)
@@ -65,6 +72,7 @@ export function CalendarCard() {
   })
   const end = useMutation({
     mutationFn: () => request('/calendar/feed', { method: 'DELETE' }),
+    onMutate: settle,
     onSuccess: () => {
       setAddress(null)
       setRenewed(false)
@@ -139,7 +147,7 @@ export function CalendarCard() {
             <Button
               tone="primary"
               icon={Calendar}
-              disabled={!online || busy || (online && own.isPending)}
+              disabled={!online || busy || !known}
               onClick={() => {
                 setTrouble(null)
                 make.mutate()
@@ -151,6 +159,11 @@ export function CalendarCard() {
         </div>
         {address === null ? <p className="m-0 text-[12px] text-ink-muted">{words.hint}</p> : null}
         {online ? null : <SettingsText muted>{words.offline}</SettingsText>}
+        {online && own.isError ? (
+          <p role="alert" className="m-0 text-[13px] font-semibold text-conflict">
+            {words.unknown}
+          </p>
+        ) : null}
         {trouble !== null ? (
           <p role="alert" className="m-0 text-[13px] font-semibold text-conflict">
             {trouble}
