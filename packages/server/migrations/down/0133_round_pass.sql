@@ -1,18 +1,23 @@
 -- Takes back 0133_round_pass: the pass of a round goes, one round per due day
 -- of its plan again, and a time of a work order needs no longer both halves.
+-- It stops where two rounds of a plan lie on one day, see below.
 -- Two rounds of a plan on one day, one of them moved there, would break the
 -- index of before: the taking back stops and says so, before it changes
 -- anything. As owner under FORCE the count would see no row.
 ALTER TABLE "activities" NO FORCE ROW LEVEL SECURITY;--> statement-breakpoint
 DO $$
+DECLARE
+	twice record;
 BEGIN
-	IF EXISTS (
-		SELECT 1 FROM "activities"
-		 WHERE "round_plan_id" IS NOT NULL AND "deleted_at" IS NULL
-		 GROUP BY "tenant_id", "round_plan_id", "due_on"
-		HAVING count(*) > 1
-	) THEN
-		RAISE EXCEPTION 'Zwei Rundgänge eines Plans liegen auf demselben Tag. Vor der Rücknahme einen davon auf einen anderen Tag legen.';
+	SELECT "round_plan_id", "due_on" INTO twice FROM "activities"
+	 WHERE "round_plan_id" IS NOT NULL AND "deleted_at" IS NULL
+	 GROUP BY "tenant_id", "round_plan_id", "due_on"
+	HAVING count(*) > 1
+	 LIMIT 1;
+
+	IF FOUND THEN
+		RAISE EXCEPTION 'Zwei Rundgänge des Plans % liegen am %. Vor der Rücknahme einen davon auf einen anderen Tag legen oder entfernen.',
+			twice.round_plan_id, twice.due_on;
 	END IF;
 END;
 $$;--> statement-breakpoint

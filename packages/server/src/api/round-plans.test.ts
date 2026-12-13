@@ -521,6 +521,20 @@ describe('the plan of a round', () => {
     expect(after).not.toContain(plus(3))
     expect(after.filter((day) => day === plus(5))).toHaveLength(2)
     expect(after).toHaveLength(days(today, plus(reach)).length)
+
+    // Weekly on the day of its pass: the moved round stays, though the day it
+    // lies on is no pass any more, and the plan makes no second one.
+    await changed('u-site', plan.body['id'], {
+      rhythm: 'weekly',
+      weekdays: [weekdayOf(plus(3))],
+    }).then((sent) => {
+      expect(sent.status).toBe(200)
+    })
+
+    const replanned = await roundsOf(plan.body['id'])
+
+    expect(replanned.map((round) => round.id)).toContain(moved?.id)
+    expect(replanned.map((round) => round.due_on)).not.toContain(plus(3))
   })
 
   it('leaves out the statutory public holidays of its state where it is asked to, and counts them like any day otherwise (#200)', async () => {

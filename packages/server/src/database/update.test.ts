@@ -5669,26 +5669,33 @@ describe('the rounds from before they know their pass, from before 0133', () => 
        values ($1, $2, $3, $4, $5, 'weekly', '{1}', '2027-03-01') returning id`,
       [tenant.id, property?.id, property?.area_id, houses[0]?.id, templates[0]?.id],
     )
-    const { rows: rounds } = await admin.query<{ id: string; kind: string }>(
+    const { rows: rounds } = await admin.query<{ id: string; kind: string; due_on: string }>(
       `insert into activities (tenant_id, property_id, area_id, building_id, kind, title, status, due_on,
                                round_plan_id)
        values ($1, $2, $3, $4, 'round', 'Rundgang', 'open', '2027-03-08', $5),
+              ($1, $2, $3, $4, 'round', 'Rundgang', 'done', '2027-03-01', $5),
               ($1, $2, $3, $4, 'work_order', 'Notleuchte tauschen', 'open', '2027-03-09', null)
-       returning id, kind`,
+       returning id, kind, due_on::text`,
       [tenant.id, property?.id, property?.area_id, houses[0]?.id, plans[0]?.id],
     )
+    // One emptied after its retention, which its triggers keep from every change.
+    const emptied = rounds.find((row) => row.due_on === '2027-03-01')?.id
+
+    await admin.query(`set session_replication_role = replica`)
+    await admin.query(`update activities set emptied_at = now() where id = $1`, [emptied])
+    await admin.query(`set session_replication_role = origin`)
     const stamped = async () =>
       (
         await admin.query<{ kind: string; pass: string | null; sequence: string }>(
           `select kind, change_sequence::text as sequence, round_pass_on::text as pass
-             from activities where id = any($1::uuid[]) order by kind`,
+             from activities where id = any($1::uuid[]) order by kind, due_on`,
           [rounds.map((row) => row.id)],
         )
       ).rows
     const sequences = (
       await admin.query<{ kind: string; sequence: string }>(
         `select kind, change_sequence::text as sequence from activities
-          where id = any($1::uuid[]) order by kind`,
+          where id = any($1::uuid[]) order by kind, due_on`,
         [rounds.map((row) => row.id)],
       )
     ).rows
@@ -5696,14 +5703,15 @@ describe('the rounds from before they know their pass, from before 0133', () => 
     await applyMigrations()
 
     expect(await stamped()).toEqual([
-      { kind: 'round', pass: '2027-03-08', sequence: sequences[0]?.sequence },
-      { kind: 'work_order', pass: null, sequence: sequences[1]?.sequence },
+      { kind: 'round', pass: '2027-03-01', sequence: sequences[0]?.sequence },
+      { kind: 'round', pass: '2027-03-08', sequence: sequences[1]?.sequence },
+      { kind: 'work_order', pass: null, sequence: sequences[2]?.sequence },
     ])
 
     // From now on the pass stays where the round moves.
     await admin.query(`update activities set due_on = '2027-03-10' where id = $1`, [
-      rounds.find((row) => row.kind === 'round')?.id,
+      rounds.find((row) => row.due_on === '2027-03-08')?.id,
     ])
-    expect((await stamped())[0]?.pass).toBe('2027-03-08')
+    expect((await stamped())[1]?.pass).toBe('2027-03-08')
   })
 })
