@@ -1200,8 +1200,14 @@ export class KeyLabelsController extends LabelPrinting {
       await this.database.forTenant(identity, async (tx) => {
         const now = await this.keyLabels(tx, keyId, picked, format, start, draw, drawnFirst.fresh)
 
-        // Another print made labels meanwhile, or the key changed: either way nothing is written.
-        if (now.fresh.size !== drawnFirst.fresh.size) {
+        // Another print labelled a copy that had no label when this one began;
+        // anything else that differs is a change of the key. Either way
+        // nothing is written.
+        const labelledMeanwhile = [...drawnFirst.fresh.keys()].some(
+          (copyId) => now.copies.some((copy) => copy.id === copyId) && !now.fresh.has(copyId),
+        )
+
+        if (labelledMeanwhile) {
           throw new ConflictException(madeMeanwhile)
         }
 

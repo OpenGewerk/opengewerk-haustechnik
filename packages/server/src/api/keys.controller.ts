@@ -384,14 +384,11 @@ async function copiesOfKeys(
  * property the person sees.
  */
 async function roomsOutOfSight(tx: TenantTransaction, propertyId: PropertyId): Promise<number> {
-  const { rows } = await tx.execute<{ counted: number; seen: number }>(
-    sql`select property_rooms_counted(${propertyId}::uuid) as counted,
-               (select count(*)::int from rooms r
-                 where r.property_id = ${propertyId}::uuid and r.deleted_at is null) as seen`,
+  const { rows } = await tx.execute<{ hidden: number }>(
+    sql`select property_rooms_out_of_sight(${propertyId}::uuid) as hidden`,
   )
-  const row = rows[0]
 
-  return row === undefined ? 0 : Math.max(0, Number(row.counted) - Number(row.seen))
+  return Number(rows[0]?.hidden ?? 0)
 }
 
 async function keysOf(tx: TenantTransaction, systemId: LockingSystemId): Promise<KeyEntry[]> {
