@@ -462,6 +462,21 @@ describe('a person not available (#658)', () => {
       .expect(204)
   })
 
+  it('comes with the board for a day of the weekend too', async () => {
+    const saturday = addDays(monday, 5)
+    const { rows } = await admin.query<{ id: string }>(
+      `insert into unavailabilities (tenant_id, user_id, starts_on, ends_on)
+       values ($1, 'u-north', $2, $2) returning id`,
+      [small, saturday],
+    )
+    const shown = (await board(by('u-site'), `week=${monday}&areaId=${area.north}`)).body as {
+      unavailable: { id: string }[]
+    }
+
+    expect(shown.unavailable.map((entry) => entry.id)).toContain(rows[0]?.id)
+    await admin.query('delete from unavailabilities where id = $1', [rows[0]?.id])
+  })
+
   it('goes on the ninetieth day after its last day', async () => {
     const today = dayInGermany()
     const { rows } = await admin.query<{ id: string; ends_on: string }>(

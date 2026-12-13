@@ -11,6 +11,7 @@ import {
   Query,
 } from '@nestjs/common'
 import {
+  addDays,
   type AreaId,
   byNameIn,
   isAllowed,
@@ -148,7 +149,8 @@ async function unavailableOf(
     .where(
       and(
         inArray(unavailabilities.userId, [...userIds]),
-        lte(unavailabilities.startsOn, days[days.length - 1] as string),
+        // Up to the Sunday: a day of the weekend can be chosen when giving out.
+        lte(unavailabilities.startsOn, addDays(days[0] as IsoDate, 6)),
         gte(unavailabilities.endsOn, days[0] as string),
       ),
     )
