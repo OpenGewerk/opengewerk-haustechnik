@@ -89,7 +89,7 @@ async function keyIn(areaId: string, copies = 2) {
     copies: { id: string; name: string }[]
   }
 
-  return { property, key: key.id, copies: page.copies }
+  return { property, system: system.id, key: key.id, copies: page.copies }
 }
 
 function issued(key: string, copy: string, body: object = {}, header = by('u-site')) {
@@ -950,17 +950,43 @@ describe('the copies out, overdue and lost (#657)', () => {
 
     expect(table.text).toContain('Überfällig')
 
-    // The table holds what the screen narrows to: overdue of this property only.
-    const narrowed = await http()
-      .get(`/key-issues/table?format=csv&state=overdue&propertyId=${made.property}`)
-      .set(testIdentityHeader, by('u-lead'))
-      .expect(200)
-    const lines = narrowed.text.trim().split(/\r?\n/).slice(1)
+    // The table holds what the screen narrows to. A second property with a
+    // system of its own and an overdue copy, which no narrowing to the first
+    // lets in.
+    const other = await keyIn(area.north, 1)
 
-    expect(lines).toHaveLength(1)
-    expect(lines[0]).toContain('Überfällig')
+    await out(other.key, other.copies[0]?.id ?? '', 'u-tech', true)
 
-    for (const wrong of ['state=out', 'propertyId=nope', 'systemId=1']) {
+    const rowsOf = async (query: string) =>
+      (
+        await http()
+          .get(`/key-issues/table?format=csv&state=overdue${query}`)
+          .set(testIdentityHeader, by('u-lead'))
+          .expect(200)
+      ).text
+        .trim()
+        .split(/\r?\n/)
+        .slice(1)
+        .filter(
+          (line) =>
+            line.includes(made.property.slice(-6)) || line.includes(other.property.slice(-6)),
+        )
+
+    expect(await rowsOf('')).toHaveLength(2)
+
+    for (const query of [`&propertyId=${made.property}`, `&systemId=${made.system}`]) {
+      const lines = await rowsOf(query)
+
+      expect(lines).toHaveLength(1)
+      expect(lines[0]).toContain(made.property.slice(-6))
+    }
+
+    for (const wrong of [
+      'state=out',
+      'propertyId=nope',
+      'systemId=1',
+      'state=overdue&state=lost',
+    ]) {
       await http()
         .get(`/key-issues/table?format=csv&${wrong}`)
         .set(testIdentityHeader, by('u-lead'))

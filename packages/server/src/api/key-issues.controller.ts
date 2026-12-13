@@ -340,9 +340,18 @@ export class KeyIssuesController {
     const format = tableFormatOf(query)
     const today = dayInGermany()
     // The narrowing of the screen (#657): a state, a property, a system; none, and all of it.
-    const state = typeof query['state'] === 'string' ? query['state'] : ''
-    const propertyId = typeof query['propertyId'] === 'string' ? query['propertyId'] : ''
-    const systemId = typeof query['systemId'] === 'string' ? query['systemId'] : ''
+    const said = (name: string): string => {
+      const value = query[name]
+
+      if (value !== undefined && typeof value !== 'string') {
+        throw new BadRequestException('Jede Eingrenzung steht einmal in der Anfrage.')
+      }
+
+      return value ?? ''
+    }
+    const state = said('state')
+    const propertyId = said('propertyId')
+    const systemId = said('systemId')
 
     if (state !== '' && state !== 'overdue' && state !== 'lost') {
       throw new BadRequestException('Eingegrenzt wird auf überfällige oder verlorene Exemplare.')
