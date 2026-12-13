@@ -13,6 +13,7 @@ import {
   untilTheRightsAreKnown,
   type Written,
 } from '../test-office.js'
+import { keyOverviewTableAddress } from './key-overview.js'
 
 /**
  * "Schlüssel" (#655, 4.13 of the concept, the boards "Schließanlagen je
@@ -777,6 +778,15 @@ describe('the copies handed out (#657)', () => {
     await user.click(screen.getByRole('button', { name: 'Überfällig 1' }))
 
     expect(rowsOf(overviewTable).map((row) => row[1])).toEqual(['Marco PetriElektro Beispiel GmbH'])
+  })
+
+  it('exports what it narrows to, and everything when nothing is narrowed', () => {
+    expect(keyOverviewTableAddress({ state: 'all', propertyId: '', systemId: '' })).toBe(
+      '/key-issues/table',
+    )
+    expect(keyOverviewTableAddress({ state: 'overdue', propertyId: 'p-1', systemId: 's-1' })).toBe(
+      '/key-issues/table?state=overdue&propertyId=p-1&systemId=s-1',
+    )
   })
 
   it('offers the copies handed out only to who may see them all', async () => {

@@ -235,7 +235,12 @@ export async function assignedTo(
 
   // The copies of keys the person still has (#657), by the names the receipts give them.
   const keysHeld = await tx
-    .select({ copy: sql<string>`${keyIssues.state}->>'copy'` })
+    .select({
+      copy: sql<string>`${keyIssues.state}->>'copy'`,
+      key: sql<string>`${keyIssues.state}->'key'->>'name'`,
+      system: sql<string>`${keyIssues.state}->>'system'`,
+      property: sql<string>`${keyIssues.state}->>'property'`,
+    })
     .from(keyIssues)
     .leftJoin(keyReturns, eq(keyReturns.issueId, keyIssues.id))
     .where(
@@ -255,7 +260,14 @@ export async function assignedTo(
     duties: answered?.all ?? 0,
     delegations,
     vehicles: vehicles?.all ?? 0,
-    keys: keysHeld.map((row) => row.copy ?? '').filter((copy) => copy !== ''),
+    // By copy and key, system and property: two systems may each have a "T-03/1".
+    keys: keysHeld
+      .filter((row) => (row.copy ?? '') !== '')
+      .map((row) =>
+        [`${row.copy} ${row.key ?? ''}`.trim(), row.system, row.property]
+          .filter((part) => (part ?? '') !== '')
+          .join(', '),
+      ),
   }
 }
 

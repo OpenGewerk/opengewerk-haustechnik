@@ -63,12 +63,38 @@ function StateOf({ entry }: { readonly entry: KeyOverviewEntry }) {
   }
 }
 
+/** The address of the table of the overview, with the narrowing of the screen (#657). */
+export function keyOverviewTableAddress(narrowing: {
+  readonly state: Narrowed
+  readonly propertyId: string
+  readonly systemId: string
+}): string {
+  const query = new URLSearchParams()
+
+  if (narrowing.state !== 'all') {
+    query.set('state', narrowing.state)
+  }
+
+  if (narrowing.propertyId !== '') {
+    query.set('propertyId', narrowing.propertyId)
+  }
+
+  if (narrowing.systemId !== '') {
+    query.set('systemId', narrowing.systemId)
+  }
+
+  const said = query.toString()
+
+  return said === '' ? '/key-issues/table' : `/key-issues/table?${said}`
+}
+
 export function KeyOverviewScreen() {
   const entries = useQuery({ ...keyOverviewQuery, retry: refusedOnce })
-  const table = useTableExport('/key-issues/table')
   const [narrowed, setNarrowed] = useState<Narrowed>('all')
   const [propertyId, setPropertyId] = useState('')
   const [systemId, setSystemId] = useState('')
+  // The table holds what the screen shows: the narrowing goes with it.
+  const table = useTableExport(keyOverviewTableAddress({ state: narrowed, propertyId, systemId }))
   const all = useMemo(() => entries.data ?? [], [entries.data])
   const properties = useMemo(
     () =>

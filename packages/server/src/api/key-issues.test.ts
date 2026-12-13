@@ -949,6 +949,23 @@ describe('the copies out, overdue and lost (#657)', () => {
       .expect(200)
 
     expect(table.text).toContain('Überfällig')
+
+    // The table holds what the screen narrows to: overdue of this property only.
+    const narrowed = await http()
+      .get(`/key-issues/table?format=csv&state=overdue&propertyId=${made.property}`)
+      .set(testIdentityHeader, by('u-lead'))
+      .expect(200)
+    const lines = narrowed.text.trim().split(/\r?\n/).slice(1)
+
+    expect(lines).toHaveLength(1)
+    expect(lines[0]).toContain('Überfällig')
+
+    for (const wrong of ['state=out', 'propertyId=nope', 'systemId=1']) {
+      await http()
+        .get(`/key-issues/table?format=csv&${wrong}`)
+        .set(testIdentityHeader, by('u-lead'))
+        .expect(400)
+    }
   })
 
   it('shows a person the copies they hold, also where they see no area', async () => {

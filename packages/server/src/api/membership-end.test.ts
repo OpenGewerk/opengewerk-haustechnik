@@ -364,7 +364,8 @@ describe('what still hangs on a person (#356)', () => {
       roundPlans: 1,
       tasks: 1,
       duties: 1,
-      keys: [expect.stringContaining('T-03')],
+      // With key, system and property: two systems may each have a "T-03/1".
+      keys: ['T-03/1 Technikräume, Schließanlage Schulzentrum, Schulzentrum Am Neckar'],
       delegations: 0,
       vehicles: 1,
     })

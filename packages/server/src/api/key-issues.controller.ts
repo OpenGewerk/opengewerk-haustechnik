@@ -339,6 +339,25 @@ export class KeyIssuesController {
   ): Promise<StreamableFile> {
     const format = tableFormatOf(query)
     const today = dayInGermany()
+    // The narrowing of the screen (#657): a state, a property, a system; none, and all of it.
+    const state = typeof query['state'] === 'string' ? query['state'] : ''
+    const propertyId = typeof query['propertyId'] === 'string' ? query['propertyId'] : ''
+    const systemId = typeof query['systemId'] === 'string' ? query['systemId'] : ''
+
+    if (state !== '' && state !== 'overdue' && state !== 'lost') {
+      throw new BadRequestException('Eingegrenzt wird auf überfällige oder verlorene Exemplare.')
+    }
+
+    if ((propertyId !== '' && !isUuid(propertyId)) || (systemId !== '' && !isUuid(systemId))) {
+      throw new BadRequestException(
+        'Liegenschaft und Schließanlage werden mit ihrer Kennung genannt.',
+      )
+    }
+
+    const shown = (entry: KeyOverviewEntry) =>
+      (state === '' || entry.state === state) &&
+      (propertyId === '' || entry.property.id === propertyId) &&
+      (systemId === '' || entry.system.id === systemId)
 
     return this.database.readingTenant(identity, async (tx) =>
       tableAnswer(
@@ -354,16 +373,18 @@ export class KeyIssuesController {
             'Zurück bis',
             'Zustand',
           ],
-          rows: (await overviewOf(tx, today)).map((entry) => [
-            entry.copy,
-            entry.key.name,
-            entry.system.name,
-            entry.property.name,
-            entry.recipient,
-            entry.since.slice(0, 10),
-            entry.dueOn ?? '',
-            keyOverviewLabels[entry.state],
-          ]),
+          rows: (await overviewOf(tx, today))
+            .filter(shown)
+            .map((entry) => [
+              entry.copy,
+              entry.key.name,
+              entry.system.name,
+              entry.property.name,
+              entry.recipient,
+              dayInGermany(new Date(entry.since)),
+              entry.dueOn ?? '',
+              keyOverviewLabels[entry.state],
+            ]),
         },
         format,
         today,
