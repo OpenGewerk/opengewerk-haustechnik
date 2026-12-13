@@ -188,6 +188,53 @@ describe('the board of the planning (#658)', () => {
     expect(await dialog.findByText(/An diesem Tag ist die Person nicht verfügbar/)).toBeTruthy()
   })
 
+  it('says a person is not available on a day of the week on the board', async () => {
+    const user = userEvent.setup()
+    const { done } = mounted('site_management', false)
+
+    await done
+    await untilTheRightsAreKnown()
+    await user.click(await screen.findByRole('button', { name: /Wasserhahn Lehrerzimmer tropft/ }))
+
+    const dialog = within(await screen.findByRole('dialog', { name: 'Zuteilen' }))
+
+    await user.selectOptions(dialog.getByLabelText(/^Person/), 'u-tech')
+    await user.clear(dialog.getByLabelText(/^Tag/))
+    await user.type(dialog.getByLabelText(/^Tag/), addDays(today(), 1))
+
+    expect(await dialog.findByText(/An diesem Tag ist die Person nicht verfügbar/)).toBeTruthy()
+  })
+
+  it('keeps what the board knows about a later day while that week does not load', async () => {
+    const user = userEvent.setup()
+    const { done } = mounted('site_management', false, {
+      [`/planning?week=${today()}`]: {
+        ...boardOf(false),
+        unavailable: [
+          {
+            id: 'u-3' as PlanningBoard['unavailable'][number]['id'],
+            userId: 'u-tech',
+            startsOn: addDays(today(), 1),
+            endsOn: addDays(today(), 21),
+          },
+        ],
+      },
+    })
+
+    await done
+    await untilTheRightsAreKnown()
+    await user.click(await screen.findByRole('button', { name: /Wasserhahn Lehrerzimmer tropft/ }))
+
+    const dialog = within(await screen.findByRole('dialog', { name: 'Zuteilen' }))
+
+    await user.selectOptions(dialog.getByLabelText(/^Person/), 'u-tech')
+    await user.clear(dialog.getByLabelText(/^Tag/))
+    await user.type(dialog.getByLabelText(/^Tag/), addDays(today(), 21))
+
+    expect(await dialog.findByText(/An diesem Tag ist die Person nicht verfügbar/)).toBeTruthy()
+    expect(dialog.queryByText(/ließ sich gerade nicht laden/)).toBeNull()
+  })
+
   it('says so where the week of another day does not load, instead of saying nothing', async () => {
     const user = userEvent.setup()
     const { done } = mounted('site_management', false)
