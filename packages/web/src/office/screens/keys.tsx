@@ -6,6 +6,7 @@ import {
   keyLimits,
   keyLocksWords,
   type KeyPage,
+  everyRoomHeld,
   keyProblem,
   labelBatchMost,
   type LabelFormat,
@@ -453,6 +454,7 @@ function KeyDialog({
               type="checkbox"
               className="mt-[1px] size-[15px] shrink-0 accent-copper-solid max-lg:size-5"
               checked={everyRoom}
+              disabled={page !== undefined && !page.everyRoomOpen}
               onChange={(event) => {
                 setTouched(true)
                 setEveryRoom(event.target.checked)
@@ -460,6 +462,9 @@ function KeyDialog({
             />
             <span>{keyWords.everyRoom}</span>
           </label>
+          {page !== undefined && !page.everyRoomOpen ? (
+            <p className="text-[12px] text-ink-faint">{everyRoomHeld}</p>
+          ) : null}
           {everyRoom ? null : offered.length === 0 ? (
             <p className="text-[12px] text-ink-faint">{keyWords.noRoom}</p>
           ) : (

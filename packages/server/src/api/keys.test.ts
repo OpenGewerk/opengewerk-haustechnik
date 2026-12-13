@@ -4,6 +4,7 @@ import { probeCatalogueBundle } from '@opengewerk/haustechnik-catalogue/testing'
 import {
   type AuditPage,
   catalogueOf,
+  everyRoomHeld,
   type RoleKey,
   shippedRoles,
   type TenantId,
@@ -604,6 +605,50 @@ describe('a key (#655)', () => {
     expect(system.keys[0]?.hiddenRooms).toBe(1)
     // Whoever sees every area sees no room out of sight.
     expect((await keyPage(made.key, by('u-site'))).hiddenRooms).toBe(0)
+  })
+
+  it('leaves whether it locks every room to whoever sees every room of the property (#705)', async () => {
+    const made = await systemWithKey(area.north, 1, area.south)
+
+    // Some rooms to every room, and back: refused to the person who sees the north only.
+    for (const body of [
+      { locksEveryRoom: true, roomIds: [] },
+      { locksEveryRoom: false, roomIds: [made.room] },
+    ]) {
+      if (!body.locksEveryRoom) {
+        await http()
+          .patch(`/keys/${made.key}`)
+          .set(testIdentityHeader, by('u-site'))
+          .send({ locksEveryRoom: true, roomIds: [] })
+          .expect(200)
+      }
+
+      const refused = await http()
+        .patch(`/keys/${made.key}`)
+        .set(testIdentityHeader, by('u-own'))
+        .send(body)
+        .expect(422)
+
+      expect(refused.body.message).toBe(everyRoomHeld)
+    }
+
+    expect(await keyPage(made.key, by('u-own'))).toMatchObject({
+      everyRoomOpen: false,
+      hiddenRooms: 1,
+    })
+    expect((await keyPage(made.key, by('u-site'))).everyRoomOpen).toBe(true)
+
+    // Whoever sees every room switches it, and the name still changes for the north.
+    await http()
+      .patch(`/keys/${made.key}`)
+      .set(testIdentityHeader, by('u-site'))
+      .send({ locksEveryRoom: false, roomIds: [made.room, made.farRoom] })
+      .expect(200)
+    await http()
+      .patch(`/keys/${made.key}`)
+      .set(testIdentityHeader, by('u-own'))
+      .send({ name: 'Technik' })
+      .expect(200)
   })
 
   it('keeps the rooms in an area the person does not hold when the rooms change', async () => {

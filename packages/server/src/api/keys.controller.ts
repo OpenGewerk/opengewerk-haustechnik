@@ -28,6 +28,7 @@ import {
   type KeyEntry,
   type KeyId,
   type KeyPage,
+  everyRoomHeld,
   keyProblem,
   type KeyRoomName,
   type LockingSystem,
@@ -913,14 +914,15 @@ export class KeysController {
         }
       }
 
+      const outOfSight = await roomsOutOfSight(tx, key.propertyId)
+
       return {
         key: handedOut(key as Key),
         system: { id: system.id, name: system.name },
         property: await propertyName(tx, key.propertyId),
         rooms: locks?.rooms ?? [],
-        hiddenRooms: key.locksEveryRoom
-          ? await roomsOutOfSight(tx, key.propertyId)
-          : (locks?.hidden ?? 0),
+        hiddenRooms: key.locksEveryRoom ? outOfSight : (locks?.hidden ?? 0),
+        everyRoomOpen: outOfSight === 0,
         copies: copies
           .sort((left, right) => left.number - right.number)
           .map((copy): KeyCopyEntry => ({
@@ -963,6 +965,15 @@ export class KeysController {
         }
 
         refuseProblem(keyProblem(values))
+
+        // Every room or some: switching says something about the rooms in an
+        // area the person does not hold, which they leave as they are (#705).
+        if (
+          values.locksEveryRoom !== key.locksEveryRoom &&
+          (await roomsOutOfSight(tx, key.propertyId)) > 0
+        ) {
+          refuseProblem(everyRoomHeld)
+        }
 
         // The number names the copies on their labels: once a label of a
         // copy is printed, removed copies and blocked labels included, the

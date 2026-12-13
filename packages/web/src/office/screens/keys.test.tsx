@@ -145,6 +145,7 @@ const answers = {
     property: school.name,
     rooms: [{ id: boilerRoom.id, name: 'E.14 Heizraum' }],
     hiddenRooms: 1,
+    everyRoomOpen: false,
     copies: [
       {
         id: 'c-1',
@@ -419,6 +420,12 @@ describe('a key with its copies (#655)', () => {
     const dialog = within(await screen.findByRole('dialog', { name: 'T-03 ändern' }))
 
     expect(dialog.getByText(/1 Raum in einem Bereich, den Sie nicht sehen/)).toBeTruthy()
+    // A room of the property out of sight: "every room" stays as it is (#705).
+    expect(
+      (dialog.getByRole('checkbox', { name: 'Alle Räume der Liegenschaft' }) as HTMLInputElement)
+        .disabled,
+    ).toBe(true)
+    expect(dialog.getByText(/ändert nur, wer alle Räume der Liegenschaft sieht/)).toBeTruthy()
     await userEvent.click(dialog.getByRole('checkbox', { name: 'E.10 Hausmeister' }))
     await userEvent.click(dialog.getByRole('button', { name: 'Speichern' }))
 

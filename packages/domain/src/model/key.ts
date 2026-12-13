@@ -331,8 +331,18 @@ export interface KeyPage {
   readonly property: string
   readonly rooms: readonly KeyRoomName[]
   readonly hiddenRooms: number
+  /**
+   * Whether the person sees every room of the property (#705): only then may
+   * they change whether the key locks every room, which would otherwise say
+   * something new about rooms in an area they do not hold.
+   */
+  readonly everyRoomOpen: boolean
   readonly copies: readonly KeyCopyEntry[]
 }
+
+/** Why "every room" stays as it is for a person who does not see all rooms of the property (#705). */
+export const everyRoomHeld =
+  'Ob der Schlüssel alle Räume schließt, ändert nur, wer alle Räume der Liegenschaft sieht. Ein Teil davon liegt in einem Bereich, den Sie nicht sehen.'
 
 /** "alle Räume", "U.03 Elektroraum, E.14 Heizraum", with the rooms not shown counted. */
 export function keyLocksWords(key: {
