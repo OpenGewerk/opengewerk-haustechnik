@@ -139,6 +139,7 @@ export * from './model/material.js'
 // the way: activities with the duties they meet, the answers to their forms
 // and their work orders, and defects.
 export * from './model/activity.js'
+export * from './model/planning.js'
 export * from './model/answer.js'
 // The templates of the rounds an operator keeps in the office, with their
 // versions, and the point that fulfils a duty.

@@ -389,6 +389,16 @@ export const auditVocabulary: AuditVocabulary = {
         state: 'Quittung',
       },
     },
+    // A person not available on the planning of the work (#658).
+    unavailabilities: {
+      label: 'Nicht verfügbar',
+      fields: {
+        user_id: 'Person',
+        starts_on: 'Von',
+        ends_on: 'Bis',
+        created_by: 'Eingetragen von',
+      },
+    },
     key_returns: {
       label: 'Rückgabe eines Schlüssels',
       fields: {
@@ -888,6 +898,9 @@ export const auditVocabulary: AuditVocabulary = {
         performer_user_id: 'Ausgeführt von',
         contractor_note: 'Fremdfirma',
         contractor_id: 'Fremdfirma aus der Liste',
+        // The time of a work order on its day (#658).
+        planned_from: 'Von',
+        planned_until: 'Bis',
         closing_reason: 'Grund',
         performed_on: 'Durchgeführt am',
         countersignature_required: 'Gegenzeichnung verlangt',
@@ -1448,6 +1461,7 @@ export const auditVocabulary: AuditVocabulary = {
     key_copy_labels: ['code'],
     key_issues: ['person_name'],
     key_returns: ['kind'],
+    unavailabilities: ['starts_on'],
     // A contractor by its name (#328).
     contractors: ['name'],
     // A contract by its title, and what it covers by the building or the asset (#329).

@@ -23,6 +23,9 @@ const allowed = [
   // What goes after its own retention without a confirmation, after each
   // pass (opengewerk-haustechnik#412): it works for nobody, in every area.
   'retention/removal.ts',
+  // The days not available that ended ninety days ago (opengewerk-haustechnik#658),
+  // after each pass: it works for nobody, in every area.
+  'planning/removal.ts',
   // The notifications (opengewerk-haustechnik#126): what the jobs of mail and
   // push raise, and what a writer asks before it writes a message, whether
   // there is still something to tell and to whom. Both work for nobody. A
@@ -105,7 +108,10 @@ describe('the pass of the deadlines in one transaction', () => {
 
     expect(naming).toContain('database/every-area.ts')
     expect(
-      naming.filter((file) => !['database/every-area.ts', 'retention/removal.ts'].includes(file)),
+      naming.filter(
+        (file) =>
+          !['database/every-area.ts', 'retention/removal.ts', 'planning/removal.ts'].includes(file),
+      ),
     ).toEqual([])
   })
 })

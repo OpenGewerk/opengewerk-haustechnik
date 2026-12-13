@@ -231,6 +231,12 @@ export interface Activity extends Synced, PlaceTarget {
   readonly contractorNote: string | null
   /** The firm out of the list that carries it out (#328), taken over from its duty. */
   readonly contractorId: ContractorId | null
+  /**
+   * The time of day a work order is planned for on its day, from and until
+   * (#658), "09:00" and "10:30"; both none for the whole day.
+   */
+  readonly plannedFrom: string | null
+  readonly plannedUntil: string | null
   /** Why it was not performed; only an activity that was not. */
   readonly closingReason: string | null
   /** The day it was performed on, which every evidence of it carries. */
@@ -783,5 +789,22 @@ export function activityPlanProblems(plan: Readonly<Record<string, unknown>>): R
     problems['dueOn'] = 'Die Fälligkeit ist ein Tag, geschrieben 2026-10-03.'
   }
 
+  // The time of a work order on its day (#658): both or none, the end after the start.
+  const from = plan['plannedFrom']
+  const until = plan['plannedUntil']
+
+  if (given('plannedFrom') || given('plannedUntil')) {
+    if (!timeOfDay(from) || !timeOfDay(until)) {
+      problems['plannedFrom'] = 'Von und bis sind Uhrzeiten, geschrieben 09:00, oder beide leer.'
+    } else if (from >= until) {
+      problems['plannedUntil'] = 'Bis liegt nach von.'
+    }
+  }
+
   return problems
+}
+
+/** "09:00" to "23:59", in steps of a minute. */
+export function timeOfDay(value: unknown): value is string {
+  return typeof value === 'string' && /^([01]\d|2[0-3]):[0-5]\d$/.test(value)
 }

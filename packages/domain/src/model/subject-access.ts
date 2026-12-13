@@ -359,6 +359,17 @@ export const subjectAccessParts = {
     sources: ['key_issues.recipient_user_id', 'key_issues.issued_by', 'key_returns.recorded_by'],
     printed: true,
   },
+  unavailable: {
+    title: 'Nicht verfügbar',
+    note: 'An welchen Tagen die Person in der Einsatzplanung nicht verfügbar ist oder war, und welche Einträge sie für andere gemacht hat, ohne deren Namen.',
+    columns: [
+      column('what', 'Was'),
+      column('startsOn', 'Von', 'day'),
+      column('endsOn', 'Bis', 'day'),
+    ],
+    sources: ['unavailabilities.user_id', 'unavailabilities.created_by'],
+    printed: true,
+  },
   faults: {
     title: 'Störmeldungen',
     note: null,

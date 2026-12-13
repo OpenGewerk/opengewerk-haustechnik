@@ -27,6 +27,7 @@ import { upgradeOpenRounds } from '../rounds/plans.js'
 import { settleDeadlineTasks, taskFromDeadline } from '../tasks/from-deadline.js'
 import { handBackEndedAccesses, removeEndedAccounts } from '../memberships/end.js'
 import { recordMeterOutliers } from '../database/meter-outliers.js'
+import { removePastUnavailabilities } from '../planning/removal.js'
 import { removeAfterRetention } from '../retention/removal.js'
 import {
   activityRetentionSource,
@@ -165,6 +166,7 @@ export function runDeadlinesOf(
   return runFoundationDeadlinesOf(bound(job), tenantId, now).then(async (report) => {
     await removeEndedAccounts(job.database, tenantId, dayInGermany(now))
     await removeAfterRetention(job.database, tenantId)
+    await removePastUnavailabilities(job.database, tenantId, dayInGermany(now))
 
     return report
   })
@@ -192,6 +194,17 @@ export async function runDeadlineCycle(job: DeadlineJob): Promise<DeadlineReport
     // a task done, the person at a reading and at a booking.
     try {
       await removeAfterRetention(job.database, tenantId)
+    } catch (error) {
+      console.error(sentences.retentionFailed(tenantId), error)
+    }
+
+    // The days not available that ended ninety days ago (#658).
+    try {
+      await removePastUnavailabilities(
+        job.database,
+        tenantId,
+        dayInGermany(job.now?.() ?? new Date()),
+      )
     } catch (error) {
       console.error(sentences.retentionFailed(tenantId), error)
     }

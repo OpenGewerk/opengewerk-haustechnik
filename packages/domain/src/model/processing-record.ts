@@ -28,6 +28,7 @@ export type DeletionRuleKey =
   | 'code-trace'
   | 'code'
   | 'key-receipt'
+  | 'unavailability'
   | 'access-data'
   | 'sessions'
   | 'password-link'
@@ -199,6 +200,16 @@ export const processingActivities = [
       'Nachweisen, wer einen Schlüssel hat und wer ihn ausgegeben hat, und ihn zurückfordern, wenn er überfällig ist',
     legalBasis: 'Art. 6 Abs. 1 lit. f DSGVO',
     deletion: ['key-receipt'],
+  },
+  {
+    key: 'planning',
+    title: 'Einsatzplanung',
+    sections: ['3.25'],
+    subjects: 'Beschäftigte',
+    data: 'Wem welcher Rundgang und welcher Auftrag an welchem Tag zugeteilt ist, bei einem Auftrag auf Wunsch mit Uhrzeit, und an welchen Tagen eine Person nicht verfügbar ist, ohne Grund',
+    purpose: 'Die Arbeit einer Woche so verteilen, dass sie jemand macht, der da ist',
+    legalBasis: 'Art. 6 Abs. 1 lit. b DSGVO',
+    deletion: ['unavailability'],
   },
   {
     key: 'privacy',

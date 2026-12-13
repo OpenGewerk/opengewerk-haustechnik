@@ -374,6 +374,13 @@ Anhang B nennt jedes Feld der Datenbank, das auf eine Person zeigt. Dieser Absch
 - An Schließanlage und Exemplar steht, ob es ausgegeben ist und an wen. Das ist keine Auswertung je Person: es gibt keine Zahl, wie viele Schlüssel eine Person hat, und keine Rangliste. [K4.13, K4.16]
 - Wer das Recht „Alle ausgegebenen Schlüssel sehen“ hat, ab der Technischen Leitung, sieht in den eigenen Bereichen alle ausgegebenen und verlorenen Exemplare mit der Person, die sie hat oder hatte, darunter ihrer Firma oder ihren Rollen bei diesem Betreiber, seit wann und bis wann, auch als Tabelle. Ist der Tag der Rückgabe vorbei, steht das Exemplar im Lagebild der Gebäude seiner Liegenschaft für alle, die das Lagebild sehen und Schlüssel ansehen dürfen, und als Frist; erinnert wird, wer es ausgegeben hat, nicht die Person, die es hat. In der Liste der Fristen nennt eine solche Frist Exemplar und Person nur dem, der Schlüssel ansehen darf. Jede Person sieht unter „Konto“ die Exemplare, die sie selbst hat, auch in einem Bereich, den sie sonst nicht sieht, und das Ende eines Zugangs nennt der Leitung die Exemplare, die die Person noch hat. [K4.13, K7]
 
+### 3.25 Einsatzplanung
+
+- Wer Vorgänge plant und verteilt, ab der Objektleitung, sieht je Bereich eine Tafel mit den Personen, die dort Vorgänge ausführen, und den Tagen einer Woche; darauf stehen die Rundgänge und Aufträge, die ihnen zugeteilt sind, und daneben, was noch niemand macht. Jede andere Person sieht nur ihre eigene Woche. [K4.14, B514]
+- Zuteilen und Verschieben auf der Tafel ändern dieselbe Zuteilung wie der Vorgang selbst. Ein Auftrag kann zu seinem Tag eine Uhrzeit von bis haben, ohne gilt der ganze Tag; ein Rundgang behält die Regeln seines Plans und kommt auf keinen Tag, an dem sein Gebäude geschlossen ist. [K4.14]
+- Die Tafel kann für eine Person Tage als „nicht verfügbar“ zeigen, ohne Grund. Festgehalten werden die Person, von welchem bis zu welchem Tag und welches Konto es eingetragen hat; das Konto setzt die Datenbank aus der Anfrage ein. Eintragen und entfernen darf, wer der Person in einem seiner Bereiche Arbeit zuteilen kann, und die Person sieht ihre eigenen Einträge in ihrer Woche. Ein Eintrag geht 90 Tage nach seinem letzten Tag von selbst. [K4.14, B515]
+- **Zusage:** Die Tafel zeigt, was wem zugeteilt ist, und sonst nichts: keine Summen je Person, keine Auslastung, keine Rangliste. [K4.16, B516]
+
 ## 4. Wer was sieht
 
 Phase 1 kennt vier Rollen, Phase 2 bringt den Melder dazu: er sieht seine eigenen Störmeldungen und die Namen der Gebäude und Räume seiner Bereiche und sonst nichts (Abschnitt 3.17); und den Prüfer, der Pflichten und Nachweise in den Grenzen seines Zugangs liest (Abschnitt 3.20). Was jede Rolle darf, steht Recht für Recht in Abschnitt 7 des Planungskonzepts.
@@ -1093,6 +1100,9 @@ Pfade ohne Vorsatz liegen im Repository `opengewerk/opengewerk-haustechnik`. Pfa
 | B511 | Test | `packages/server/src/api/key-issues.test.ts` | `is handed out from the Objektleitung on and in the own areas` |
 | B512 | Test | `packages/server/src/api/key-issues.test.ts` | `travels with the sync, is written by the person sending, and is frozen there` |
 | B513 | Test | `packages/server/src/api/key-issues.test.ts` | `reaches the devices of whoever hands out, with the copies and their labels` |
+| B514 | Test | `packages/server/src/api/planning.test.ts` | `shows the board of an area to whoever gives out work, and the own week to everybody else` |
+| B515 | Test | `packages/server/src/api/planning.test.ts` | `goes ninety days after its last day` |
+| B516 | Test | `packages/server/src/api/planning.test.ts` | `carries no sum, no load and no ranking per person` |
 
 ---
 
@@ -1172,6 +1182,8 @@ Jede Zeile ist ein Feld der Datenbank, das die Kennung eines Kontos hält. Der S
 | `tasks` | `assignee_user_id` | wer für eine Aufgabe verantwortlich ist |
 | `tasks` | `created_by` | wer eine Aufgabe angelegt hat |
 | `tenant_sessions` | `user_id` | wer sich bei diesem Betreiber an- und abgemeldet hat |
+| `unavailabilities` | `user_id` | wer an Tagen nicht verfügbar ist, ohne Grund; geht 90 Tage nach dem letzten Tag |
+| `unavailabilities` | `created_by` | wer einen Eintrag „nicht verfügbar“ gemacht hat; geht mit ihm |
 | `work_order_decisions` | `decided_by` | wer einen Auftrag abgenommen oder zurückgewiesen hat |
 | `work_order_materials` | `taken_by` | wer Material am Auftrag entnommen hat |
 | `work_order_notes` | `written_by` | wer eine Notiz zu einem Auftrag geschrieben hat |
@@ -1223,6 +1235,7 @@ Jede Zeile der Tabelle ist der erste Abschnitt einer Adresse, unter der der Serv
 | `locking-systems` | Schließanlagen: die Liste, die Seite einer Anlage mit ihren Schlüsseln, der Schließplan als Tabelle, eine neue Anlage, ihre Änderung, dass sie entfernt wird, und ein neuer Schlüssel; ohne Person |
 | `meters` | Zähler: die Liste zum Stichtag, auch als Tabelle, die Seite einer Messstelle mit Ständen, Verbrauch und Verlauf, ein Stand von Hand und seine Berichtigung, der Zählertausch, die Stilllegung, die Sperre, die Notiz und was nur die Messstelle trägt |
 | `pdf-checks` | prüft ein vorgelegtes PDF gegen die aufbewahrten Drucke und auf die Signatur der Instanz, für wen Nachweise sieht; nennt einen Druck nur in den Bereichen der Person und speichert die Datei nicht |
+| `planning` | die Tafel der Einsatzplanung je Bereich für wen Vorgänge plant und verteilt, sonst die eigene Woche, und die Tage „nicht verfügbar“; Zuteilen läuft über den Plan des Vorgangs |
 | `properties` | Liegenschaften, ihre Liste auch als Tabelle, und ihre Zugänge mit dem Aufdecken eines Codes |
 | `push` | Push auf den eigenen Geräten: ob die Instanz Push verschickt, die eigenen Geräte, ein Gerät an- und abmelden, die Anlässe ein- und ausschalten und eine Probenachricht |
 | `qualifications` | Qualifikationen der Personen: die Liste, die eigenen unter „Konto“, die Arten und eine eigene Art, eine Qualifikation eintragen, ändern und herausnehmen, ihr Nachweis hochladen und lesen |
@@ -1284,6 +1297,7 @@ Jede Adresse mit ihrer Methode, nach dem ersten Abschnitt geordnet; `:id` und ä
 - `overview`: `GET /overview`, `GET /overview/buildings/:id`, `GET /overview/places`, `GET /overview/timeline`
 - `own-kinds`: `GET /own-kinds`, `POST /own-kinds`, `DELETE /own-kinds/:id`, `PATCH /own-kinds/:id`, `POST /own-kinds/fields`, `DELETE /own-kinds/fields/:id`, `PATCH /own-kinds/fields/:id`
 - `pdf-checks`: `POST /pdf-checks`
+- `planning`: `GET /planning`, `POST /planning/unavailable`, `DELETE /planning/unavailable/:id`
 - `properties`: `GET /properties`, `POST /properties`, `DELETE /properties/:id`, `GET /properties/:id`, `PATCH /properties/:id`, `GET /properties/:id/buildings`, `POST /properties/:id/buildings`, `GET /properties/:propertyId/accesses`, `POST /properties/:propertyId/accesses`, `DELETE /properties/:propertyId/accesses/:id`, `PATCH /properties/:propertyId/accesses/:id`, `POST /properties/:propertyId/accesses/:id/reveal`, `GET /properties/:propertyId/free-labels`, `POST /properties/:propertyId/free-labels/:id/block`, `POST /properties/:propertyId/free-labels/prints/:printId/block`, `GET /properties/table`
 - `push`: `GET /push`, `PUT /push/occasions/:occasion`, `PUT /push/subscription`, `DELETE /push/subscriptions/:id`, `POST /push/test`
 - `qualifications`: `GET /qualifications`, `POST /qualifications`, `DELETE /qualifications/:id`, `PATCH /qualifications/:id`, `GET /qualifications/:id/certificate`, `PUT /qualifications/certificates/:sha256`, `GET /qualifications/kinds`, `POST /qualifications/kinds`, `DELETE /qualifications/kinds/:id`, `GET /qualifications/mine`

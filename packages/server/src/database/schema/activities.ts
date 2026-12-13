@@ -97,6 +97,9 @@ export const activities = pgTable(
     performerUserId: text('performer_user_id'),
     contractorNote: text('contractor_note'),
     contractorId: reference<'contractor'>('contractor_id'),
+    // The time of day a work order is planned for on its day (#658), "09:00".
+    plannedFrom: text('planned_from'),
+    plannedUntil: text('planned_until'),
     closingReason: text('closing_reason'),
     performedOn: date('performed_on', { mode: 'string' }),
     countersignatureRequired: boolean('countersignature_required').notNull().default(false),
@@ -240,6 +243,15 @@ export const activities = pgTable(
     check(
       'activities_contractor_named_for_a_contractor',
       sql`${table.contractorNote} is null or ${table.performer} = 'contractor'`,
+    ),
+    // Both or none, the end after the start, and only on a work order (#658).
+    check(
+      'activities_planned_time_shaped',
+      sql`(${table.plannedFrom} is null and ${table.plannedUntil} is null)
+        or (${table.kind} = 'work_order'
+          and ${table.plannedFrom} ~ '^([01][0-9]|2[0-3]):[0-5][0-9]$'
+          and ${table.plannedUntil} ~ '^([01][0-9]|2[0-3]):[0-5][0-9]$'
+          and ${table.plannedFrom} < ${table.plannedUntil})`,
     ),
     // The firm out of the list of the operator (#328), which lies in no area.
     foreignKey({

@@ -242,6 +242,7 @@ describe('every route', () => {
       'GET /delegations/:id/pdf',
       'GET /delegations/mine',
       'GET /key-issues/mine',
+      'GET /planning',
       'GET /qualifications/:id/certificate',
       'GET /qualifications/mine',
     ])

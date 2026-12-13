@@ -15,6 +15,7 @@ import {
 } from '@nestjs/common'
 import {
   type ContractorId,
+  closureOn,
   type Activity,
   type ActivityCandidates,
   type ActivityDetails,
@@ -71,10 +72,12 @@ import {
   memberAreas,
   memberships,
   properties,
+  roundPlans,
   tenantRoles,
   workOrders,
 } from '../database/schema/index.js'
 import { qualificationHints } from '../qualifications/hints.js'
+import { daysOffOf } from '../rounds/plans.js'
 import { dayInGermany } from '../today.js'
 import { RequiresPermission } from './authorization.js'
 import { checkContractor } from './contractor-checks.js'
@@ -229,6 +232,8 @@ const planFields = [
   'contractorNote',
   'contractorId',
   'dueOn',
+  'plannedFrom',
+  'plannedUntil',
 ] as const
 
 const emptiable = [
@@ -236,6 +241,8 @@ const emptiable = [
   'performerUserId',
   'contractorNote',
   'contractorId',
+  'plannedFrom',
+  'plannedUntil',
 ] as const
 
 /**
@@ -530,6 +537,9 @@ export class ActivitiesController {
       contractorNote: values.contractorNote ?? null,
       contractorId: values.contractorId ?? null,
       dueOn: values.dueOn ?? null,
+      // The time of a work order (#658): left out, it stays as it is.
+      plannedFrom: values.plannedFrom,
+      plannedUntil: values.plannedUntil,
     }
 
     refuse(activityPlanProblems(plan))
@@ -546,6 +556,46 @@ export class ActivitiesController {
       const { responsible, performers } = await candidatesIn(tx, activity.areaId)
       const anew = (value: unknown, before: string | null) =>
         typeof value === 'string' && value !== before
+      const plannedFrom =
+        plan.plannedFrom === undefined ? activity.plannedFrom : (plan.plannedFrom as string | null)
+      const plannedUntil =
+        plan.plannedUntil === undefined
+          ? activity.plannedUntil
+          : (plan.plannedUntil as string | null)
+
+      if (plannedFrom !== null && activity.kind !== 'work_order') {
+        throw new BadRequestException('Eine Uhrzeit hat nur ein Arbeitsauftrag.')
+      }
+
+      // A round moved to another day keeps the rules of its plan (#658):
+      // no day its building is closed, no public holiday it leaves out.
+      if (
+        activity.kind === 'round' &&
+        activity.roundPlanId !== null &&
+        plan.dueOn !== activity.dueOn &&
+        typeof plan.dueOn === 'string'
+      ) {
+        const [roundPlan] = await tx
+          .select({
+            buildingId: roundPlans.buildingId,
+            propertyId: roundPlans.propertyId,
+            skipHolidays: roundPlans.skipHolidays,
+          })
+          .from(roundPlans)
+          .where(eq(roundPlans.id, activity.roundPlanId))
+
+        if (
+          roundPlan !== undefined &&
+          closureOn(
+            await daysOffOf(tx, roundPlan, this.catalogue, plan.dueOn, plan.dueOn),
+            plan.dueOn,
+          ) !== null
+        ) {
+          throw new BadRequestException(
+            'An diesem Tag ist das Gebäude geschlossen oder es ist ein Feiertag, den der Plan des Rundgangs auslässt.',
+          )
+        }
+      }
 
       // A firm named anew is one of the list that is not removed (#328); one named before stays named.
       if (anew(plan.contractorId, activity.contractorId)) {
@@ -579,6 +629,8 @@ export class ActivitiesController {
           contractorNote: plan.contractorNote as string | null,
           contractorId: plan.contractorId as ContractorId | null,
           dueOn: plan.dueOn as string,
+          plannedFrom,
+          plannedUntil,
           updatedAt: new Date(),
         })
         .where(and(eq(activities.id, activity.id), eq(activities.status, 'open')))

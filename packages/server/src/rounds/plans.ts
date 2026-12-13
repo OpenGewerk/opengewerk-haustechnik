@@ -380,7 +380,7 @@ export type HolidayRules = Pick<Catalogue, 'ruleSet'>
  * the statutory public holidays of the state of its property (#200). A pass
  * on either is left out and not moved.
  */
-async function daysOffOf(
+export async function daysOffOf(
   tx: TenantTransaction,
   plan: Pick<PlanRow, 'buildingId' | 'propertyId' | 'skipHolidays'>,
   rules: HolidayRules,

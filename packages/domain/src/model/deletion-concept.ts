@@ -201,6 +201,13 @@ export function deletionRules(facts: DeletionFacts): readonly DeletionRule[] {
       setting: 'nein',
       proofs: ['B508', 'B509'],
     },
+    {
+      key: 'unavailability',
+      data: 'Ein Eintrag „nicht verfügbar“ der Einsatzplanung: die Person, von welchem bis zu welchem Tag, wer ihn eingetragen hat',
+      when: '90 Tage nach seinem letzten Tag, von selbst',
+      setting: 'nein',
+      proofs: ['B515'],
+    },
   ]
 }
 
