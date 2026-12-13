@@ -981,6 +981,26 @@ describe('the copies out, overdue and lost (#657)', () => {
     await runDeadlinesOf(job, small, new Date())
     expect(await deadlines()).toHaveLength(1)
 
+    // Who holds the copy, only to whoever may see keys: the deadline alone does not say.
+    const listed = async (header: string) =>
+      (
+        (
+          await http()
+            .get('/deadlines?kind=key_issue.due&status=open')
+            .set(testIdentityHeader, header)
+            .expect(200)
+        ).body as { rows: { keyIssue?: { id: string; recipient: string; copy: string } }[] }
+      ).rows.find((row) => row.keyIssue?.id === issue)?.keyIssue
+    const deadlinesOnly = JSON.stringify({
+      userId: 'u-lead',
+      tenantId: small,
+      roles: ['management'],
+      rights: ['deadline.read'],
+    })
+
+    expect(await listed(by('u-lead'))).toMatchObject({ recipient: 'Tobias Wendt', copy: 'T-03/1' })
+    expect(await listed(deadlinesOnly)).toMatchObject({ recipient: '', copy: '' })
+
     await ended(issue, { kind: 'returned', endedOn: today(), path: drawing }).expect(201)
     await runDeadlinesOf(job, small, new Date())
     expect(await deadlines()).toEqual([])

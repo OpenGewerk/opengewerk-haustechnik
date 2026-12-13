@@ -262,7 +262,10 @@ export function deadlineSubject(facts: DeadlineFacts): string {
         : `${membershipDeadlineSubject} von ${facts.membership.personName}`
     // A copy of a key to come back, with who has it (#657).
     case 'key_issue':
-      return `${keyIssueDeadlineSubject} ${facts.keyIssue.copy}, ${facts.keyIssue.recipient}`
+      // Without the right to see keys, copy and person stay empty: "Schlüssel" alone.
+      return [`${keyIssueDeadlineSubject} ${facts.keyIssue.copy}`.trim(), facts.keyIssue.recipient]
+        .filter((part) => part !== '')
+        .join(', ')
   }
 }
 

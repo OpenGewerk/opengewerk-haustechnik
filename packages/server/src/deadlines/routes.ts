@@ -201,12 +201,15 @@ export function deadlineRulesFor(
         foundContracts.map((contract) => [contract.id, contract]),
       )
       // The handings out of a copy of a key (#657), by the copy and whom it
-      // went to as the receipt says, read in the areas of whoever asks.
+      // went to as the receipt says, read in the areas of whoever asks, and
+      // only for whoever looks at keys: the deadline is read with the right to
+      // read deadlines, who holds which copy is not.
+      const readsKeys = isAllowed(identity as Asking, 'key.read')
       const keyIssueIds = [
         ...new Set(rows.flatMap((row) => (row.keyIssueId === null ? [] : [row.keyIssueId]))),
       ]
       const foundKeyIssues =
-        keyIssueIds.length === 0
+        keyIssueIds.length === 0 || !readsKeys
           ? []
           : await tx
               .select({ id: keyIssues.id, keyId: keyIssues.keyId, state: keyIssues.state })
