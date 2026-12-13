@@ -435,4 +435,34 @@ describe('the view of costs (#660)', () => {
       (await admin.query('select cost_center from buildings where id = $1', [building.id])).rows[0],
     ).toEqual({ cost_center: null })
   })
+
+  it('hands the cost centre of an asset on to the one that takes its place (#660)', async () => {
+    const lead = by('u-lead')
+    const { rows } = await admin.query<{ id: string }>(
+      `insert into assets (tenant_id, property_id, area_id, building_id, kind, name, cost_center)
+       values ($1, $2, $3, $4, 'probe.elevator', 'Aufzug alt', 'KST 4300') returning id`,
+      [small, north.property, area.north, north.building],
+    )
+    const made = (
+      await http()
+        .post(`/assets/${rows[0]?.id ?? ''}/exchange`)
+        .set(testIdentityHeader, lead)
+        .send({ on: today, asset: { kind: 'probe.elevator', name: 'Aufzug neu' } })
+        .expect(201)
+    ).body as { costCenter: string | null }
+
+    expect(made.costCenter).toBe('KST 4300')
+  })
+
+  it('names nothing for a place that is no id, as the other figures (#660)', async () => {
+    const answer = (
+      await http()
+        .get(`/reports/costs?from=${from}&to=${to}&buildingId=nonsense`)
+        .set(testIdentityHeader, by('u-lead'))
+        .expect(200)
+    ).body as CostView
+
+    expect(answer.buildings).toEqual([])
+    expect(answer.total.total).toBe(0)
+  })
 })

@@ -15,7 +15,7 @@ import {
   shippedCostSettings,
   tradeOf,
 } from '@opengewerk/haustechnik-domain'
-import type { TenantTransaction } from '@opengewerk/platform-server'
+import { isUuid, type TenantTransaction } from '@opengewerk/platform-server'
 import { and, between, eq, inArray, isNotNull, isNull, sql } from 'drizzle-orm'
 
 import {
@@ -57,6 +57,9 @@ export async function costSettingsOf(tx: TenantTransaction): Promise<CostSetting
 
 /** How many of the dearest assets the view names. */
 const dearestAssets = 10
+
+/** How many work orders one statement asks for their material. */
+const materialPart = 5000
 
 /** The work orders that ended as done in a period, own or of a contractor, with their place. */
 /** The places the view is narrowed to, each or none. */
@@ -106,6 +109,12 @@ export async function costSharesOf(
   until: IsoDate,
   at: CostPlace,
 ): Promise<CostShare[]> {
+  // A place named by something that is no id names nothing the reader could
+  // see, as with the other figures.
+  if ([at.propertyId, at.areaId, at.buildingId].some((id) => id !== undefined && !isUuid(id))) {
+    return []
+  }
+
   const catalogue = await tenantCatalogue(tx, base)
   const tradeOfKind = (kind: string | null) =>
     kind === null ? null : tradeOf(catalogue.assetKind(kind, until)?.definition.costGroup ?? null)
@@ -136,24 +145,35 @@ export async function costSharesOf(
   // contractor carries out.
   if (orders.length > 0) {
     const byActivity = new Map(orders.map((order) => [order.activityId, order]))
-    const taken = await tx
-      .select({
-        activityId: workOrderMaterials.activityId,
-        quantityMilli: workOrderMaterials.quantityMilli,
-        priceCents: articles.priceCents,
-      })
-      .from(workOrderMaterials)
-      .innerJoin(articles, eq(articles.id, workOrderMaterials.articleId))
-      .where(
-        and(
-          inArray(workOrderMaterials.activityId, [...byActivity.keys()]),
-          isNull(workOrderMaterials.deletedAt),
-          isNotNull(articles.priceCents),
-        ),
+    // In parts: a long period may hold more orders than one statement takes parameters.
+    const ids = [...byActivity.keys()]
+    const taken: { activityId: string; quantityMilli: number; priceCents: number | null }[] = []
+
+    for (let start = 0; start < ids.length; start += materialPart) {
+      taken.push(
+        ...(await tx
+          .select({
+            activityId: workOrderMaterials.activityId,
+            quantityMilli: workOrderMaterials.quantityMilli,
+            priceCents: articles.priceCents,
+          })
+          .from(workOrderMaterials)
+          .innerJoin(articles, eq(articles.id, workOrderMaterials.articleId))
+          .where(
+            and(
+              inArray(
+                workOrderMaterials.activityId,
+                ids.slice(start, start + materialPart) as never[],
+              ),
+              isNull(workOrderMaterials.deletedAt),
+              isNotNull(articles.priceCents),
+            ),
+          )),
       )
+    }
 
     for (const row of taken) {
-      const order = byActivity.get(row.activityId)
+      const order = byActivity.get(row.activityId as never)
 
       if (order !== undefined && row.priceCents !== null) {
         shares.push({

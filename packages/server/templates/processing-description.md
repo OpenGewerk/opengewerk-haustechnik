@@ -391,7 +391,7 @@ Anhang B nennt jedes Feld der Datenbank, das auf eine Person zeigt. Dieser Absch
 ### 3.27 Kostensicht
 
 - Die Kostensicht ist ausgeliefert aus; eingeschaltet wird sie unter „Einstellungen“, mit einem Stundensatz für alle Gewerke und auf Wunsch einem je Gewerk. Einen Satz je Rolle oder je Person gibt es nicht. [K4.16, B521]
-- Eingeschaltet zeigt sie Kosten je Gebäude, je Gewerk und für die teuersten Anlagen über einen Zeitraum, aus den Bereichen der lesenden Person. Die Dauer eines Auftrags geht als eigene Leistung mal dem Satz seines Gewerks ein, dazu Material zum Preis des Artikels, der Betrag am Auftrag einer Fremdfirma und die Pauschale eines Vertrags, verteilt auf seine Monate und alles, was er erfasst. [K4.16, B522]
+- Eingeschaltet zeigt sie Kosten je Gebäude, je Kostenstelle, je Gewerk und für die teuersten Anlagen über einen Zeitraum, aus den Bereichen der lesenden Person. Die Dauer eines Auftrags geht als eigene Leistung mal dem Satz seines Gewerks ein, dazu Material zum Preis des Artikels, der Betrag am Auftrag einer Fremdfirma und die Pauschale eines Vertrags, verteilt auf seine Monate und alles, was er erfasst. [K4.16, B522]
 - **Zusage:** Die Dauer eines Auftrags ist eine Zahl für den ganzen Auftrag; die Kostensicht rechnet mit ihr je Auftrag und Ort und nennt keine Person, weder in der Ansicht noch in ihrer Tabelle. [K4.16, K9, B523]
 
 ## 4. Wer was sieht

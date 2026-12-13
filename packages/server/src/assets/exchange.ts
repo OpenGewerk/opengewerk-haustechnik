@@ -172,7 +172,7 @@ export async function exchangeAsset(
   }
 
   const place = { tenantId: identity.tenantId, propertyId: old.propertyId, areaId: old.areaId }
-  const made = await make({
+  const entered = await make({
     propertyId: old.propertyId,
     areaId: old.areaId,
     buildingId: old.buildingId,
@@ -180,6 +180,18 @@ export async function exchangeAsset(
     parentAssetId: old.parentAssetId,
     replacesAssetId: old.id,
   })
+  // A cost centre of its own goes over to the asset that takes its place,
+  // unless the exchange names another (#660).
+  const made =
+    old.costCenter !== null && entered.costCenter === null
+      ? ((
+          await tx
+            .update(assets)
+            .set({ costCenter: old.costCenter })
+            .where(eq(assets.id, entered.id))
+            .returning()
+        )[0] ?? entered)
+      : entered
   const reason = exchangeReason(made.number ?? made.name)
 
   await tx.insert(assetLifecycle).values([
