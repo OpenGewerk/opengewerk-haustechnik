@@ -212,6 +212,7 @@ function costTableOf(view: CostView): OutgoingTable {
     ],
     rows: [
       ...view.buildings.map((row) => line('Gebäude', row)),
+      ...view.centers.map((row) => line('Kostenstelle', row)),
       ...view.trades.map((row) => line('Gewerk', row)),
       ...view.assets.map((row) => line('Anlage', row)),
     ],
@@ -423,11 +424,16 @@ export class FiguresController {
   @Header('Cache-Control', 'no-store')
   costsTable(@CurrentIdentity() identity: Asking, @Query() query: Question) {
     return this.table(identity, query, async (tx, today) =>
-      costTableOf(await this.costsOf(tx, filterOf(query, today))),
+      // The table names every asset, the view the dearest.
+      costTableOf(await this.costsOf(tx, filterOf(query, today), null)),
     )
   }
 
-  private async costsOf(tx: TenantTransaction, filter: FiguresFilter): Promise<CostView> {
+  private async costsOf(
+    tx: TenantTransaction,
+    filter: FiguresFilter,
+    dearest?: number | null,
+  ): Promise<CostView> {
     const settings = await costSettingsOf(tx)
 
     if (!settings.enabled) {
@@ -453,6 +459,7 @@ export class FiguresController {
       until,
       at,
       (trade) => costGroupName(trade, kinds) ?? `KG ${trade}`,
+      ...(dearest === undefined ? [] : [dearest]),
     )
   }
 

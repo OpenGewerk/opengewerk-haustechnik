@@ -497,6 +497,24 @@ describe('the costs', () => {
           sums: sums(224_000, 0, 0, 0),
         },
       ],
+      centers: [
+        {
+          id: 'KST 4100',
+          label: 'KST 4100',
+          number: null,
+          place: null,
+          costCenter: 'KST 4100',
+          sums: sums(387_400, 121_200, 248_000, 195_000),
+        },
+        {
+          id: null,
+          label: 'Ohne Kostenstelle',
+          number: null,
+          place: null,
+          costCenter: null,
+          sums: sums(224_000, 0, 0, 0),
+        },
+      ],
       trades: [
         {
           id: '420',
@@ -545,6 +563,14 @@ describe('the costs', () => {
         ['Sporthalleohne Kostenstelle', '2.240,00 €', '', '', '', '2.240,00 €'],
       ])
     })
+    expect(
+      plain(
+        'Kosten je Kostenstelle: eigene Leistung, Material, Fremdleistung aus Aufträgen und aus Verträgen',
+      ),
+    ).toEqual([
+      ['KST 4100', '3.874,00 €', '1.212,00 €', '2.480,00 €', '1.950,00 €', '9.516,00 €'],
+      ['Ohne Kostenstelle', '2.240,00 €', '', '', '', '2.240,00 €'],
+    ])
     expect(plain('Kosten je Gewerk nach der Kostengruppe der DIN 276')).toEqual([
       ['420', 'Wärmeversorgungsanlage', '2.016,00 €', '780,00 €', '', '1.950,00 €'],
     ])

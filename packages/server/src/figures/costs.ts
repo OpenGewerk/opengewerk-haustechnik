@@ -132,10 +132,10 @@ export async function costSharesOf(
     }
   }
 
-  const own = orders.filter((order) => order.performer !== 'contractor')
-
-  if (own.length > 0) {
-    const byActivity = new Map(own.map((order) => [order.activityId, order]))
+  // Material taken from a store counts at every work order, also at one a
+  // contractor carries out.
+  if (orders.length > 0) {
+    const byActivity = new Map(orders.map((order) => [order.activityId, order]))
     const taken = await tx
       .select({
         activityId: workOrderMaterials.activityId,
@@ -281,6 +281,8 @@ export async function costView(
   until: IsoDate,
   at: CostPlace,
   tradeName: (trade: string) => string,
+  /** How many of the dearest assets it names; every one for the table. */
+  dearest: number | null = dearestAssets,
 ): Promise<CostView> {
   const shares = await costSharesOf(tx, base, settings, from, until, at)
   const names = await namesOf(tx, shares)
@@ -301,6 +303,22 @@ export async function costView(
       sums,
     }
   })
+  // The cost centre a share counts under: its asset's own, else its building's.
+  const centerOf = (share: CostShare) =>
+    (share.assetId === null ? null : (names.assets.get(share.assetId)?.costCenter ?? null)) ??
+    (share.buildingId === null ? null : (names.buildings.get(share.buildingId)?.costCenter ?? null))
+  const perCenter = [...costsBy(shares, centerOf)]
+    .map(([center, sums]) => ({
+      id: center,
+      label: center ?? 'Ohne Kostenstelle',
+      number: null,
+      place: null,
+      costCenter: center,
+      sums,
+    }))
+    .sort((left, right) =>
+      left.id === null ? 1 : right.id === null ? -1 : byNameIn(left.label, right.label),
+    )
   const perTrade = [...costsBy(shares, (share) => share.trade)].map(([trade, sums]) => ({
     id: trade,
     label: trade === null ? 'Ohne Gewerk' : tradeName(trade),
@@ -324,12 +342,13 @@ export async function costView(
       }
     })
     .sort((left, right) => right.sums.total - left.sums.total)
-    .slice(0, dearestAssets)
+    .slice(0, dearest ?? undefined)
 
   return {
     from,
     until,
     buildings: perBuilding.sort(byName),
+    centers: perCenter,
     trades: perTrade.sort(byGroup),
     assets: perAsset,
     total: costsBy(shares, () => 'all').get('all') ?? {

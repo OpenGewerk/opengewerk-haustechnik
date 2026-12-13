@@ -265,14 +265,21 @@ describe('the view of costs (#660)', () => {
       `update activities set status = 'not_performed', closing_reason = 'Anlage stillgelegt' where id = $1`,
       [closed],
     )
-    await order({ assetId: north.meter, contractorAmount: 25_000 })
-    await admin.query(
-      `insert into work_order_materials (tenant_id, property_id, area_id, activity_id, activity_kind, store_id,
-                                         article_id, quantity_milli, taken_at, taken_by)
-       select $1, $2, $3, $4, 'work_order', s.id, r.id, 2000, now(), 'u-tech'
-         from stores s, articles r where s.tenant_id = $1 and r.tenant_id = $1`,
-      [small, north.property, area.north, elevatorOrder],
-    )
+    const meterOrder = await order({ assetId: north.meter, contractorAmount: 25_000 })
+    const take = (activityId: string, milli: number) =>
+      admin.query(
+        `insert into work_order_materials (tenant_id, property_id, area_id, activity_id, activity_kind, store_id,
+                                           article_id, quantity_milli, taken_at, taken_by)
+         select $1, $2, $3, $4, 'work_order', s.id, r.id, $5, now(), 'u-tech'
+           from stores s, articles r where s.tenant_id = $1 and r.tenant_id = $1`,
+        [small, north.property, area.north, activityId, milli],
+      )
+
+    await take(elevatorOrder, 2000)
+    // Material from a store counts also at the order of a contractor.
+    await take(meterOrder, 1000)
+    // The elevator counts under a cost centre of its own.
+    await admin.query(`update assets set cost_center = 'KST 4210' where id = $1`, [north.elevator])
 
     const { rows: contracts } = await admin.query<{ id: string }>(
       `insert into contracts (tenant_id, contractor_id, title, starts_on, annual_flat_cents)
@@ -303,23 +310,30 @@ describe('the view of costs (#660)', () => {
     // 90 minutes at 72 € for KG 460, 60 minutes at the standard of 60 €.
     expect(house?.sums).toEqual({
       own: 10_800 + 6000,
-      material: 3998,
+      material: 3998 + 1999,
       orders: 25_000,
       // 1.200 € a year for six months over three places, two of them in Haus A.
       contracts: 40_000,
-      total: 16_800 + 3998 + 25_000 + 40_000,
+      total: 16_800 + 5997 + 25_000 + 40_000,
     })
+    // The elevator under its own cost centre, the rest of Haus A under the
+    // building's, the hall in the south under none.
+    expect(all.centers.map((row) => [row.id, row.sums.total])).toEqual([
+      ['KST 4100', 6000 + 20_000 + 25_000 + 1999],
+      ['KST 4210', 10_800 + 3998 + 20_000],
+      [null, 20_000],
+    ])
     expect(house?.costCenter).toBe('KST 4100')
     expect(all.buildings.find((row) => row.label === 'Saal')?.sums.contracts).toBe(20_000)
     expect(all.trades.map((row) => [row.id, row.sums.total])).toEqual(
       expect.arrayContaining([
-        ['410', 25_000],
+        ['410', 25_000 + 1999],
         ['460', 10_800 + 3998 + 20_000],
         [null, 6000 + 20_000 + 20_000],
       ]),
     )
     expect(all.assets[0]).toMatchObject({ label: 'Aufzug Haus A', place: 'Haus A' })
-    expect(all.total.total).toBe(16_800 + 3998 + 25_000 + 60_000)
+    expect(all.total.total).toBe(16_800 + 5997 + 25_000 + 60_000)
 
     // In the areas of the reader: the share of the south is not theirs, the
     // others stay as large as they are.

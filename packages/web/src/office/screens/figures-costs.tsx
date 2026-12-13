@@ -10,6 +10,8 @@ export const costWords = {
   buildings: 'Ein Gebäude ohne Kostenstelle steht mit seinem Namen da und zählt in der Summe mit.',
   assets:
     'Eigene Leistung sind die Stunden der Aufträge mal dem Satz ihres Gewerks, gezählt je Auftrag und Ort und nie je Person.',
+  centers:
+    'Eine Anlage mit eigener Kostenstelle zählt unter dieser, jede andere unter der ihres Gebäudes.',
   none: 'In diesem Zeitraum ist an diesem Standort nichts angefallen, das Kosten trägt.',
   noCenter: 'ohne Kostenstelle',
 }
@@ -78,6 +80,51 @@ function BuildingCosts({ rows }: { readonly rows: readonly CostRow[] }) {
                 </div>
               </div>
             </Cell>
+            {sumColumns.map((column) => (
+              <Cell key={column.key} numeric>
+                <Money cents={row.sums[column.key]} />
+              </Cell>
+            ))}
+            <Cell numeric>
+              <Money cents={row.sums.total} strong />
+            </Cell>
+          </tr>
+        ))}
+      </tbody>
+    </TablePanel>
+  )
+}
+
+function CenterCosts({ rows }: { readonly rows: readonly CostRow[] }) {
+  return (
+    <TablePanel
+      title="Je Kostenstelle"
+      caption="Kosten je Kostenstelle: eigene Leistung, Material, Fremdleistung aus Aufträgen und aus Verträgen"
+      note={costWords.centers}
+      cards={rows.map((row) => ({
+        key: row.id ?? 'none',
+        title: row.label,
+        sub: partsOf(row.sums),
+        right: euros(row.sums.total),
+      }))}
+    >
+      <thead>
+        <tr>
+          <Column className="min-w-[180px]">Kostenstelle</Column>
+          {sumColumns.map((column) => (
+            <Column key={column.key} numeric className={column.width}>
+              {column.label}
+            </Column>
+          ))}
+          <Column numeric className="w-[120px] min-w-[100px]">
+            Summe
+          </Column>
+        </tr>
+      </thead>
+      <tbody>
+        {rows.map((row) => (
+          <tr key={row.id ?? 'none'}>
+            <Cell>{row.label}</Cell>
             {sumColumns.map((column) => (
               <Cell key={column.key} numeric>
                 <Money cents={row.sums[column.key]} />
@@ -197,7 +244,7 @@ function AssetCosts({ rows }: { readonly rows: readonly CostRow[] }) {
 
 /**
  * The view of costs (#660), the board "Auswertungen: Kosten": per building,
- * per trade and the dearest assets of the period. Never a figure per person:
+ * per cost centre, per trade and the dearest assets of the period. Never a figure per person:
  * no column and no filter of one.
  */
 export function CostTables({ view }: { readonly view: CostView }) {
@@ -212,6 +259,7 @@ export function CostTables({ view }: { readonly view: CostView }) {
   return (
     <>
       <BuildingCosts rows={view.buildings} />
+      <CenterCosts rows={view.centers} />
       <TradeCosts rows={view.trades} />
       {view.assets.length === 0 ? null : <AssetCosts rows={view.assets} />}
     </>

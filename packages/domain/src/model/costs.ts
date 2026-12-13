@@ -294,6 +294,11 @@ export interface CostView {
   readonly from: IsoDate
   readonly until: IsoDate
   readonly buildings: readonly CostRow[]
+  /**
+   * Per cost centre: an asset with one of its own counts under it, anything
+   * else under the one of its building, and without one under none.
+   */
+  readonly centers: readonly CostRow[]
   readonly trades: readonly CostRow[]
   readonly assets: readonly CostRow[]
   readonly total: CostSums
