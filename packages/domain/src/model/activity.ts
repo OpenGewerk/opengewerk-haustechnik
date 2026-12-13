@@ -265,6 +265,12 @@ export interface Activity extends Synced, PlaceTarget {
    */
   readonly roundPlanId: RoundPlanId | null
   /**
+   * The day of the pass a round of a plan was made for (#658): its first due
+   * day, which stays when the round moves to another one. Written by the
+   * database; null for every activity without a plan.
+   */
+  readonly roundPassOn: IsoDate | null
+  /**
    * When it became an empty shell with its last evidence after the end of the
    * retention (#409): written by the database and nobody else, null until then.
    */
@@ -793,7 +799,9 @@ export function activityPlanProblems(plan: Readonly<Record<string, unknown>>): R
   const from = plan['plannedFrom']
   const until = plan['plannedUntil']
 
-  if (given('plannedFrom') || given('plannedUntil')) {
+  if ((from === undefined) !== (until === undefined)) {
+    problems['plannedFrom'] = 'Von und bis kommen zusammen, beide als Uhrzeit oder beide leer.'
+  } else if (given('plannedFrom') || given('plannedUntil')) {
     if (!timeOfDay(from) || !timeOfDay(until)) {
       problems['plannedFrom'] = 'Von und bis sind Uhrzeiten, geschrieben 09:00, oder beide leer.'
     } else if (from >= until) {

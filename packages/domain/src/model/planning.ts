@@ -72,8 +72,6 @@ export interface PlanningItem {
   readonly plannedFrom: string | null
   readonly plannedUntil: string | null
   readonly performerUserId: string | null
-  /** Who answers for it, which giving out on the board leaves as it is. */
-  readonly responsibleUserId: string | null
   readonly status: ActivityStatus
 }
 
@@ -123,3 +121,23 @@ export const planningWords = {
     'Ohne Grund: die Tafel sagt nur, dass an diesen Tagen nichts zugeteilt werden soll. Zugeteiltes an diesen Tagen bleibt stehen und ist markiert.',
   wholeDay: 'Ohne Uhrzeit gilt der ganze Tag.',
 } as const
+
+/** The calendar week after ISO 8601: the one its Thursday lies in, counted in its year. */
+export function isoWeekOf(day: IsoDate): number {
+  const at = new Date(`${day}T00:00:00Z`)
+  const thursday = new Date(at.getTime() + (3 - ((at.getUTCDay() + 6) % 7)) * 86_400_000)
+  const yearStart = Date.UTC(thursday.getUTCFullYear(), 0, 1)
+
+  return Math.floor((thursday.getTime() - yearStart) / (7 * 86_400_000)) + 1
+}
+
+/** The working day before or after a day, over the weekend. */
+export function nextWorkingDay(day: IsoDate, step: 1 | -1): IsoDate {
+  let next = addDays(day, step)
+
+  while ([0, 6].includes(new Date(`${next}T12:00:00Z`).getUTCDay())) {
+    next = addDays(next, step)
+  }
+
+  return next
+}

@@ -489,6 +489,40 @@ describe('the plan of a round', () => {
     expect(back.find((round) => round.due_on === plus(3))?.performer_user_id).toBe('u-tech')
   })
 
+  it('makes no second round for a pass whose round was moved to another day, also onto the day of another pass (#658)', async () => {
+    const plan = await planned('u-site', { performerUserId: 'u-tech' })
+    const moved = (await roundsOf(plan.body['id'])).find((round) => round.due_on === plus(3))
+
+    await answered(
+      http()
+        .put(`/activities/${String(moved?.id)}/plan`)
+        .set(testIdentityHeader, by('u-site'))
+        .send({ performer: 'own_staff', performerUserId: 'u-tech', dueOn: plus(5) }),
+    ).then((sent) => {
+      expect(sent.status).toBe(200)
+    })
+
+    // A closure entered and taken back far ahead makes the plan fill its rounds again.
+    const closure = await answered(
+      http()
+        .post(`/buildings/${northBuilding}/closures`)
+        .set(testIdentityHeader, by('u-site'))
+        .send({ startsOn: plus(reach), endsOn: plus(reach), reason: 'Sanierung' }),
+    )
+
+    await answered(
+      http()
+        .delete(`/buildings/${northBuilding}/closures/${String(closure.body['id'])}`)
+        .set(testIdentityHeader, by('u-site')),
+    )
+
+    const after = (await roundsOf(plan.body['id'])).map((round) => round.due_on)
+
+    expect(after).not.toContain(plus(3))
+    expect(after.filter((day) => day === plus(5))).toHaveLength(2)
+    expect(after).toHaveLength(days(today, plus(reach)).length)
+  })
+
   it('leaves out the statutory public holidays of its state where it is asked to, and counts them like any day otherwise (#200)', async () => {
     const leaves = await planned('u-site', { skipHolidays: true })
     const counts = await planned('u-site')

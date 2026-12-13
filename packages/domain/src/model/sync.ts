@@ -115,6 +115,7 @@ export const syncPolicies: Readonly<Record<string, SyncPolicy>> = {
       'formVersion',
       'templateOn',
       'roundPlanId',
+      'roundPassOn',
       // The time of day of a work order (#658): planned in the office, never on a device.
       'plannedFrom',
       'plannedUntil',

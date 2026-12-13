@@ -189,6 +189,10 @@ describe('the board of the planning (#658)', () => {
     const open = await activity('work_order', addDays(monday, 1), null)
     // Given to somebody who performs in no area of the board: open to give out again.
     const stray = await activity('work_order', addDays(monday, 4), 'u-house')
+    // Begun and then left by nobody, as when the access of its person ended: handed on at the activity.
+    const begun = await activity('work_order', addDays(monday, 3), null)
+
+    await admin.query(`update activities set status = 'started' where id = $1`, [begun])
 
     await admin.query('update activities set responsible_user_id = $1 where id = $2', [
       'u-site',
@@ -202,7 +206,7 @@ describe('the board of the planning (#658)', () => {
       days: string[]
       people: { userId: string; name: string }[]
       items: { activityId: string; number: string | null; performerUserId: string }[]
-      unassigned: { activityId: string; responsibleUserId: string | null }[]
+      unassigned: { activityId: string; status: string }[]
     }
 
     expect(shown.own).toBe(false)
@@ -212,11 +216,10 @@ describe('the board of the planning (#658)', () => {
     )
     expect(shown.items.map((item) => item.activityId).sort()).toEqual([order, round].sort())
     expect(shown.items.find((item) => item.activityId === order)?.number).toBe('AU-2027-0001')
-    expect(shown.unassigned.map((item) => item.activityId).sort()).toEqual([open, stray].sort())
-    // Who answers for it comes with the card, for the dialog to leave it as it is.
-    expect(shown.unassigned.find((item) => item.activityId === open)?.responsibleUserId).toBe(
-      'u-site',
+    expect(shown.unassigned.map((item) => item.activityId).sort()).toEqual(
+      [open, stray, begun].sort(),
     )
+    expect(shown.unassigned.find((item) => item.activityId === begun)?.status).toBe('started')
 
     // Whoever gives out no work: the own week, nothing of the others.
     const own = (await board(by('u-north'))).body as {
@@ -290,6 +293,60 @@ describe('giving out on the board (#658)', () => {
     ).toEqual({ planned_from: '09:00' })
     await plan(order, { plannedFrom: '11:00', plannedUntil: '10:00' }).expect(400)
     await plan(round, { plannedFrom: '09:00', plannedUntil: '10:00' }).expect(400)
+    // One half alone is refused, also an emptied one: both come together.
+    await plan(order, { plannedFrom: '' }).expect(400)
+    await plan(order, { plannedUntil: '11:00' }).expect(400)
+    await admin.query(`update activities set planned_from = null where id = $1`, [order]).then(
+      () => {
+        throw new Error('half a time was kept')
+      },
+      (error: unknown) => {
+        expect(String(error)).toContain('activities_planned_time_shaped')
+      },
+    )
+    await plan(order, { plannedFrom: null, plannedUntil: null }).expect(200)
+    expect(
+      (
+        await admin.query('select planned_from, planned_until from activities where id = $1', [
+          order,
+        ])
+      ).rows[0],
+    ).toEqual({ planned_from: null, planned_until: null })
+  })
+
+  it('leaves who answers for an activity as it is where the plan does not name it', async () => {
+    const order = await activity('work_order', addDays(monday, 9), null)
+
+    await admin.query('update activities set responsible_user_id = $1 where id = $2', [
+      'u-site',
+      order,
+    ])
+    await http()
+      .put(`/activities/${order}/plan`)
+      .set(testIdentityHeader, by('u-site'))
+      .send({ performer: 'own_staff', performerUserId: 'u-tech', dueOn: addDays(monday, 9) })
+      .expect(200)
+
+    expect(
+      (await admin.query('select responsible_user_id from activities where id = $1', [order]))
+        .rows[0],
+    ).toEqual({ responsible_user_id: 'u-site' })
+
+    // Named as nobody, it is emptied.
+    await http()
+      .put(`/activities/${order}/plan`)
+      .set(testIdentityHeader, by('u-site'))
+      .send({
+        responsibleUserId: null,
+        performer: 'own_staff',
+        performerUserId: 'u-tech',
+        dueOn: addDays(monday, 9),
+      })
+      .expect(200)
+    expect(
+      (await admin.query('select responsible_user_id from activities where id = $1', [order]))
+        .rows[0],
+    ).toEqual({ responsible_user_id: null })
   })
 
   it('keeps a round off a day its building is closed, as its plan does', async () => {
@@ -405,12 +462,13 @@ describe('a person not available (#658)', () => {
       .expect(204)
   })
 
-  it('goes ninety days after its last day', async () => {
+  it('goes on the ninetieth day after its last day', async () => {
     const today = dayInGermany()
     const { rows } = await admin.query<{ id: string; ends_on: string }>(
       `insert into unavailabilities (tenant_id, user_id, starts_on, ends_on)
-       values ($1, 'u-north', $2, $2), ($1, 'u-north', $3, $3) returning id, ends_on::text`,
-      [small, addDays(today, -91), addDays(today, -89)],
+       values ($1, 'u-north', $2, $2), ($1, 'u-north', $3, $3), ($1, 'u-north', $4, $4)
+       returning id, ends_on::text`,
+      [small, addDays(today, -91), addDays(today, -90), addDays(today, -89)],
     )
 
     await runDeadlinesOf(

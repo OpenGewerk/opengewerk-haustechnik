@@ -531,7 +531,9 @@ export class ActivitiesController {
   ): Promise<ActivityDetails> {
     const values = fieldsOf(body, planFields, emptiable)
     const plan = {
-      responsibleUserId: values.responsibleUserId ?? null,
+      // Who answers for it (#658): left out, it stays as it is, also against
+      // a change made meanwhile.
+      responsibleUserId: values.responsibleUserId,
       performer: values.performer ?? null,
       performerUserId: values.performerUserId ?? null,
       contractorNote: values.contractorNote ?? null,
@@ -556,14 +558,22 @@ export class ActivitiesController {
       const { responsible, performers } = await candidatesIn(tx, activity.areaId)
       const anew = (value: unknown, before: string | null) =>
         typeof value === 'string' && value !== before
-      const plannedFrom =
-        plan.plannedFrom === undefined ? activity.plannedFrom : (plan.plannedFrom as string | null)
-      const plannedUntil =
-        plan.plannedUntil === undefined
-          ? activity.plannedUntil
-          : (plan.plannedUntil as string | null)
+      // Both halves of the time come together or not at all (activityPlanProblems).
+      const timed = plan.plannedFrom !== undefined
+      const plannedFrom = timed ? (plan.plannedFrom as string | null) : activity.plannedFrom
+      const plannedUntil = timed ? (plan.plannedUntil as string | null) : activity.plannedUntil
+      const responsibleUserId =
+        plan.responsibleUserId === undefined
+          ? activity.responsibleUserId
+          : (plan.responsibleUserId as string | null)
+      // Only what the request names is written: what it leaves out stays as
+      // the database holds it, also where somebody changed it meanwhile.
+      const named = {
+        ...(plan.responsibleUserId === undefined ? {} : { responsibleUserId }),
+        ...(timed ? { plannedFrom, plannedUntil } : {}),
+      }
 
-      if (plannedFrom !== null && activity.kind !== 'work_order') {
+      if (timed && plannedFrom !== null && activity.kind !== 'work_order') {
         throw new BadRequestException('Eine Uhrzeit hat nur ein Arbeitsauftrag.')
       }
 
@@ -623,14 +633,12 @@ export class ActivitiesController {
       const [planned] = await tx
         .update(activities)
         .set({
-          responsibleUserId: plan.responsibleUserId as string | null,
+          ...named,
           performer: plan.performer as Activity['performer'],
           performerUserId: plan.performerUserId as string | null,
           contractorNote: plan.contractorNote as string | null,
           contractorId: plan.contractorId as ContractorId | null,
           dueOn: plan.dueOn as string,
-          plannedFrom,
-          plannedUntil,
           updatedAt: new Date(),
         })
         .where(and(eq(activities.id, activity.id), eq(activities.status, 'open')))
@@ -649,7 +657,7 @@ export class ActivitiesController {
         await tx
           .update(activities)
           .set({
-            responsibleUserId: plan.responsibleUserId as string | null,
+            ...(plan.responsibleUserId === undefined ? {} : { responsibleUserId }),
             performer: plan.performer as Activity['performer'],
             performerUserId: plan.performerUserId as string | null,
             contractorNote: plan.contractorNote as string | null,

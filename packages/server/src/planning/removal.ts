@@ -6,7 +6,7 @@ import { asTheDeadlineRun } from '../database/every-area.js'
 import { unavailabilities } from '../database/schema/index.js'
 
 /**
- * Entries of "nicht verfügbar" whose last day is more than ninety days past
+ * Entries of "nicht verfügbar" whose last day is ninety days past or more
  * go (#658): the board needs no history of absences. On the pass of the
  * deadlines, which works for nobody.
  */
@@ -18,7 +18,7 @@ export function removePastUnavailabilities(
   return asTheDeadlineRun(database, { tenantId, reason: 'retention.removal' }, async (tx) => {
     const gone = await tx
       .delete(unavailabilities)
-      .where(sql`${unavailabilities.endsOn} < ${today}::date - 90`)
+      .where(sql`${unavailabilities.endsOn} <= ${today}::date - 90`)
       .returning({ id: unavailabilities.id })
 
     return gone.length

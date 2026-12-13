@@ -908,6 +908,7 @@ export const auditVocabulary: AuditVocabulary = {
         form_version: 'Fassung des Formulars',
         template_on: 'Vorlage vom',
         round_plan_id: 'Plan',
+        round_pass_on: 'Tag des Durchgangs',
         emptied_at: 'Gelöscht nach Ablauf der Aufbewahrung am',
         ended_on: 'Beendet am',
         reopened_at: 'Wieder geöffnet am',

@@ -2,6 +2,8 @@ import {
   type ActivityCandidates,
   activityPlanProblems,
   addDays,
+  isoWeekOf,
+  nextWorkingDay,
   type PlanningBoard,
   type PlanningItem,
   planningWords,
@@ -51,10 +53,7 @@ function Trouble({ children }: { readonly children: ReactNode }) {
 function weekLabel(days: readonly string[]): string {
   const first = days[0] ?? today()
   const last = days[days.length - 1] ?? first
-  const at = new Date(`${first}T12:00:00Z`)
-  const thursday = new Date(at.getTime() + 3 * 86_400_000)
-  const yearStart = Date.UTC(thursday.getUTCFullYear(), 0, 1)
-  const week = Math.ceil(((thursday.getTime() - yearStart) / 86_400_000 + 1) / 7)
+  const week = isoWeekOf(first)
 
   return `KW ${String(week)}, ${String(Number(first.slice(8, 10)))}. bis ${date(last)}`
 }
@@ -250,10 +249,9 @@ function AssignDialog({
   const started = item.status !== 'open'
 
   async function send() {
+    // Who answers for it is left out: it stays as the server holds it, also
+    // where somebody changed it while the dialog was open.
     const values = {
-      // Who answers for it stays as the server holds it, also where the
-      // device does not hold the activity.
-      responsibleUserId: item.responsibleUserId,
       performer: 'own_staff',
       performerUserId: userId === '' ? null : userId,
       contractorNote: null,
@@ -639,7 +637,9 @@ export function PlanningScreen() {
             tone="secondary"
             label={view === 'day' ? 'Tag davor' : 'Woche davor'}
             onClick={() => {
-              setWeek(view === 'day' ? addDays(shownDay, -1) : addDays(data?.days[0] ?? week, -7))
+              setWeek(
+                view === 'day' ? nextWorkingDay(shownDay, -1) : addDays(data?.days[0] ?? week, -7),
+              )
             }}
           >
             <ChevronLeft size={16} aria-hidden />
@@ -651,7 +651,9 @@ export function PlanningScreen() {
             tone="secondary"
             label={view === 'day' ? 'Tag danach' : 'Woche danach'}
             onClick={() => {
-              setWeek(view === 'day' ? addDays(shownDay, 1) : addDays(data?.days[0] ?? week, 7))
+              setWeek(
+                view === 'day' ? nextWorkingDay(shownDay, 1) : addDays(data?.days[0] ?? week, 7),
+              )
             }}
           >
             <ChevronRight size={16} aria-hidden />

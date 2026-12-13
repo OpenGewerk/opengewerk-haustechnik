@@ -50,7 +50,6 @@ function boardOf(own: boolean): PlanningBoard {
         plannedFrom: null,
         plannedUntil: null,
         performerUserId: 'u-tech',
-        responsibleUserId: null,
         status: 'open',
       },
     ],
@@ -67,7 +66,6 @@ function boardOf(own: boolean): PlanningBoard {
             plannedFrom: null,
             plannedUntil: null,
             performerUserId: null,
-            responsibleUserId: 'u-lead',
             status: 'open',
           },
         ],
@@ -141,7 +139,6 @@ describe('the board of the planning (#658)', () => {
           method: 'PUT',
           path: '/activities/a-order/plan',
           body: expect.objectContaining({
-            responsibleUserId: 'u-lead',
             performer: 'own_staff',
             performerUserId: 'u-tech',
             plannedFrom: '09:00',
@@ -150,6 +147,8 @@ describe('the board of the planning (#658)', () => {
         },
       ])
     })
+    // Who answers for it is not sent: it stays as the server holds it.
+    expect(Object.keys(written[0]?.body as object)).not.toContain('responsibleUserId')
   })
 
   it('enters a person as not available, without a reason', async () => {

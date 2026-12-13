@@ -147,20 +147,21 @@ export async function fillRounds(
     return 0
   }
 
+  // A pass is taken by its round, also one moved to another day (#658).
   const taken = new Set(
     (
       await tx
-        .select({ dueOn: activities.dueOn })
+        .select({ passOn: activities.roundPassOn })
         .from(activities)
         .where(
           and(
             eq(activities.roundPlanId, plan.id),
             isNull(activities.deletedAt),
-            gte(activities.dueOn, from),
-            lte(activities.dueOn, furthest),
+            gte(activities.roundPassOn, from),
+            lte(activities.roundPassOn, furthest),
           ),
         )
-    ).map((row) => row.dueOn),
+    ).map((row) => row.passOn),
   )
   const fulfilled = await dutiesOf(tx, version.definition, plan.propertyId)
   const fixed = await roundAssetsOf(tx, version.definition, plan)
@@ -187,6 +188,7 @@ export async function fillRounds(
         formKey: templateFormKey(plan.templateId),
         formVersion: version.formVersion,
         roundPlanId: plan.id,
+        roundPassOn: pass,
         pointAssets: fixed.on(pass),
       })
       .onConflictDoNothing()

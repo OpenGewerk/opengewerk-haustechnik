@@ -110,6 +110,10 @@ export const activities = pgTable(
     templateOn: date('template_on', { mode: 'string' }),
     // The plan a round was made by, for its day (#113): the server's to write.
     roundPlanId: reference<'round_plan'>('round_plan_id'),
+    // The day of the pass the round was made for (#658), which stays when the
+    // round moves to another day: the database's to write, from the due day
+    // it was made with.
+    roundPassOn: date('round_pass_on', { mode: 'string' }),
     // When it was emptied with its last evidence after the end of the
     // retention (#409): the database's to write, and only then.
     emptiedAt: timestamp('emptied_at', { withTimezone: true }),
@@ -217,10 +221,16 @@ export const activities = pgTable(
       .where(sql`${table.deletedAt} is null`),
     // One round for each pass of a plan (section 4.5): two runs of the
     // deadline engine, or the engine and the office at the same moment, make
-    // it once. A round that was removed makes room for a new one.
+    // it once. A round that was removed makes room for a new one, and one
+    // moved to another day still holds its pass (#658).
     uniqueIndex('activities_once_per_pass')
-      .on(table.tenantId, table.roundPlanId, table.dueOn)
+      .on(table.tenantId, table.roundPlanId, table.roundPassOn)
       .where(sql`${table.roundPlanId} is not null and ${table.deletedAt} is null`),
+    // A round of a plan knows its pass (#658).
+    check(
+      'activities_round_pass_known',
+      sql`${table.roundPlanId} is null or ${table.roundPassOn} is not null`,
+    ),
     // At most one of building, room and asset; none is the property itself.
     check(
       'activities_one_target',
@@ -249,6 +259,8 @@ export const activities = pgTable(
       'activities_planned_time_shaped',
       sql`(${table.plannedFrom} is null and ${table.plannedUntil} is null)
         or (${table.kind} = 'work_order'
+          and ${table.plannedFrom} is not null
+          and ${table.plannedUntil} is not null
           and ${table.plannedFrom} ~ '^([01][0-9]|2[0-3]):[0-5][0-9]$'
           and ${table.plannedUntil} ~ '^([01][0-9]|2[0-3]):[0-5][0-9]$'
           and ${table.plannedFrom} < ${table.plannedUntil})`,
