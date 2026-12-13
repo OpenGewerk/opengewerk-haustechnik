@@ -410,7 +410,7 @@ Anhang B nennt jedes Feld der Datenbank, das auf eine Person zeigt. Dieser Absch
 
 ### 3.25 Einsatzplanung
 
-- Wer Vorgänge plant und verteilt, ab der Objektleitung, sieht je Bereich eine Tafel mit den Personen, die dort Vorgänge ausführen, und den Tagen einer Woche; darauf stehen die Rundgänge und Aufträge, die ihnen zugeteilt sind, und daneben, was noch niemand macht. Jede andere Person sieht nur ihre eigene Woche. [K4.14, B514]
+- Wer Vorgänge plant und verteilt, ab der Objektleitung, sieht je Bereich eine Tafel mit den Personen, die dort Vorgänge ausführen, und den Tagen einer Woche; darauf stehen die Rundgänge und Aufträge, die ihnen zugeteilt sind, und daneben, was noch niemand macht oder bei jemandem liegt, der dort keine Vorgänge mehr ausführt. Jede andere Person sieht nur ihre eigene Woche. [K4.14, B514]
 - Zuteilen und Verschieben auf der Tafel ändern dieselbe Zuteilung wie der Vorgang selbst. Ein Auftrag kann zu seinem Tag eine Uhrzeit von bis haben, ohne gilt der ganze Tag; ein Rundgang behält die Regeln seines Plans und kommt auf keinen Tag, an dem sein Gebäude geschlossen ist. [K4.14]
 - Die Tafel kann für eine Person Tage als „nicht verfügbar“ zeigen, ohne Grund. Festgehalten werden die Person, von welchem bis zu welchem Tag und welches Konto es eingetragen hat; das Konto setzt die Datenbank aus der Anfrage ein. Eintragen und entfernen darf, wer der Person in einem seiner Bereiche Arbeit zuteilen kann, und die Person sieht ihre eigenen Einträge in ihrer Woche. Ein Eintrag geht 90 Tage nach seinem letzten Tag von selbst. [K4.14, B515]
 - **Zusage:** Die Tafel zeigt, was wem zugeteilt ist, und sonst nichts: keine Summen je Person, keine Auslastung, keine Rangliste. [K4.16, B516]

@@ -577,9 +577,13 @@ export function PlanningScreen() {
     fetched === undefined || view === 'week'
       ? fetched
       : { ...fetched, days: fetched.days.filter((day) => day === shownDay) }
+  // Somebody not on the board is offered as nobody: the card is to be given out again.
   const open = (item: PlanningItem, userId = item.performerUserId ?? '', day = item.dueOn) => {
-    setAssigning({ item, userId, day })
+    const onBoard = data?.people.some((person) => person.userId === userId) === true
+
+    setAssigning({ item, userId: onBoard ? userId : '', day })
   }
+
   const dropped = (activityId: string, userId: string, day: string) => {
     const item = [...(data?.items ?? []), ...(data?.unassigned ?? [])].find(
       (each) => each.activityId === activityId,
