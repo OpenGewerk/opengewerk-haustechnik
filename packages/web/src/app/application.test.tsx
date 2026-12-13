@@ -251,6 +251,7 @@ describe('what each entry hands to the foundation', () => {
       'maengelklassen',
       'stoerungen',
       'meters',
+      'costs',
       'work-orders',
       'nummernkreise',
       'fristen',
