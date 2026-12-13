@@ -41,6 +41,7 @@ import {
   termEnd,
   validReadings,
   type WorkOrderId,
+  keyIssueDeadlineSubject,
 } from '@opengewerk/haustechnik-domain'
 import type { ExpectedDeadline, SourceQuery } from '@opengewerk/platform-server'
 import { memberships } from '@opengewerk/platform-server/schema'
@@ -1035,7 +1036,9 @@ export function keyIssueSource(): SourceQuery<DeadlineValues> {
 
     return rows.map((row): ExpectedDeadline<DeadlineValues> => ({
       sourceId: row.id,
-      sourceLabel: `Schlüssel ${row.state?.copy ?? ''}`.trim(),
+      // "Schlüssel" alone: every reader of the deadlines gets and searches the
+      // label, which copy it is only whoever may see keys (#657).
+      sourceLabel: keyIssueDeadlineSubject,
       anchorOn: row.dueOn as IsoDate,
       namedDueOn: row.dueOn as IsoDate,
       naturalUserId: row.issuedBy,

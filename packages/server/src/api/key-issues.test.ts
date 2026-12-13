@@ -1001,6 +1001,20 @@ describe('the copies out, overdue and lost (#657)', () => {
     expect(await listed(by('u-lead'))).toMatchObject({ recipient: 'Tobias Wendt', copy: 'T-03/1' })
     expect(await listed(deadlinesOnly)).toMatchObject({ recipient: '', copy: '' })
 
+    // Nor in the label every reader gets and searches.
+    const found = async (query: string) =>
+      (
+        (
+          await http()
+            .get(`/deadlines?kind=key_issue.due&status=open${query}`)
+            .set(testIdentityHeader, deadlinesOnly)
+            .expect(200)
+        ).body as { rows: { keyIssue?: { id: string }; source?: { label: string } }[] }
+      ).rows.filter((row) => row.keyIssue?.id === issue)
+
+    expect((await found('')).map((row) => row.source?.label)).toEqual(['Schlüssel'])
+    expect(await found('&search=T-03%2F1')).toEqual([])
+
     await ended(issue, { kind: 'returned', endedOn: today(), path: drawing }).expect(201)
     await runDeadlinesOf(job, small, new Date())
     expect(await deadlines()).toEqual([])
