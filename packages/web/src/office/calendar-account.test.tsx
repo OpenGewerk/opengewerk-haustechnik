@@ -1,0 +1,90 @@
+import { calendarWords } from '@opengewerk/haustechnik-domain'
+import { TestServer } from '@opengewerk/platform-web/testing'
+import { onlineManager } from '@tanstack/react-query'
+import { screen, waitFor, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+
+import {
+  mountOffice,
+  type NamedArea,
+  signedInOffice,
+  untilTheRightsAreKnown,
+  type Written,
+} from './test-office.js'
+
+/**
+ * "Konto" with the card "Kalender" (#659, the boards "Konto: eigene Schlüssel
+ * und Kalender-Abo" and "… neue Adresse des Kalenders"): an address made is
+ * shown this once, one set up says since when, and a new one or the end of
+ * the subscription are asked for first.
+ */
+
+const nord: NamedArea = { id: 'a-nord', name: 'Nord' }
+const address = 'https://haustechnik.example/calendar/h3Kp9wQ7mLx2.ics'
+
+function mounted(since: string | null) {
+  const written = signedInOffice(
+    'technician',
+    [nord],
+    { '/calendar/feed': { since } },
+    (write: Written) =>
+      write.method === 'POST'
+        ? { status: 201, body: { address, since: '2026-12-14T07:00:00.000Z' } }
+        : { status: 204, body: null },
+  )
+
+  return { written, done: mountOffice('/konto', new TestServer(), []) }
+}
+
+async function theCard(): Promise<HTMLElement> {
+  return (await screen.findByText(calendarWords.lead)).closest('section') as HTMLElement
+}
+
+afterEach(() => {
+  vi.unstubAllGlobals()
+  onlineManager.setOnline(true)
+})
+
+describe('the own calendar under "Konto"', () => {
+  it('makes an address and shows it this once', async () => {
+    const user = userEvent.setup()
+    const { written, done } = mounted(null)
+
+    await done
+    await untilTheRightsAreKnown()
+
+    const card = within(await theCard())
+
+    await user.click(await card.findByRole('button', { name: 'Adresse erzeugen' }))
+
+    expect(await card.findByText(address)).toBeTruthy()
+    expect(card.getByText(calendarWords.once)).toBeTruthy()
+    expect(written).toEqual([{ method: 'POST', path: '/calendar/feed', body: {} }])
+  })
+
+  it('says since when there is one, and ends it only once asked', async () => {
+    const user = userEvent.setup()
+    const { written, done } = mounted('2026-11-02T08:00:00.000Z')
+
+    await done
+    await untilTheRightsAreKnown()
+
+    const card = within(await theCard())
+
+    expect(await card.findByText('Abo seit 02.11.2026')).toBeTruthy()
+    expect(card.queryByText(address)).toBeNull()
+
+    await user.click(card.getByRole('button', { name: 'Abo beenden' }))
+
+    const asked = within(await screen.findByRole('alertdialog', { name: calendarWords.endTitle }))
+
+    expect(written).toEqual([])
+    await user.click(asked.getByRole('button', { name: 'Abo beenden' }))
+    await waitFor(() => {
+      expect(written.map(({ method, path }) => ({ method, path }))).toEqual([
+        { method: 'DELETE', path: '/calendar/feed' },
+      ])
+    })
+  })
+})

@@ -1,0 +1,191 @@
+import { calendarWords as words } from '@opengewerk/haustechnik-domain'
+import { Button, Confirm, Panel, Status } from '@opengewerk/platform-web'
+import { date } from '@opengewerk/platform-web/format'
+import { NoteBox, SettingsText } from '@opengewerk/platform-web/office'
+import { RequestRefused, request, useSyncStatus } from '@opengewerk/platform-web/sync'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { Calendar, Check, Copy, RefreshCw } from 'lucide-react'
+import { useState } from 'react'
+
+/**
+ * "Konto": the own calendar (#659, the boards "Konto: eigene Schlüssel und
+ * Kalender-Abo" and "… neue Adresse des Kalenders"). With a network only; the
+ * calendar itself is fetched by the calendar of the person, not by this
+ * application.
+ *
+ * The address is in this card only right after it was made, as the link of an
+ * invitation is: the server keeps its hash. Leaving the screen loses it, and
+ * whoever needs it again makes a new one, which ends the one before.
+ */
+
+interface OwnCalendar {
+  readonly since: string | null
+}
+
+interface MadeCalendar {
+  readonly address: string
+  readonly since: string
+}
+
+const ownCalendarKey = ['calendar', 'feed'] as const
+
+type Question = 'renew' | 'end' | null
+
+export function CalendarCard() {
+  const queries = useQueryClient()
+  const { online } = useSyncStatus()
+  const own = useQuery({
+    queryKey: ownCalendarKey,
+    queryFn: () => request<OwnCalendar>('/calendar/feed'),
+    enabled: online,
+  })
+  const [address, setAddress] = useState<string | null>(null)
+  const [renewed, setRenewed] = useState(false)
+  const [asking, setAsking] = useState<Question>(null)
+  const [trouble, setTrouble] = useState<string | null>(null)
+  const since = own.data?.since ?? null
+  const setUp = since !== null || address !== null
+
+  const refused = (error: unknown, otherwise: string) => {
+    setTrouble(error instanceof RequestRefused ? error.message : otherwise)
+  }
+
+  const make = useMutation({
+    mutationFn: () => request<MadeCalendar>('/calendar/feed', { method: 'POST', body: '{}' }),
+    onSuccess: (made) => {
+      setRenewed(setUp)
+      setAddress(made.address)
+      setAsking(null)
+      queries.setQueryData(ownCalendarKey, { since: made.since })
+    },
+    onError: (error) => {
+      setAsking(null)
+      refused(error, words.madeFailed)
+    },
+  })
+  const end = useMutation({
+    mutationFn: () => request('/calendar/feed', { method: 'DELETE' }),
+    onSuccess: () => {
+      setAddress(null)
+      setRenewed(false)
+      setAsking(null)
+      queries.setQueryData(ownCalendarKey, { since: null })
+    },
+    onError: (error) => {
+      setAsking(null)
+      refused(error, words.endFailed)
+    },
+  })
+  const busy = make.isPending || end.isPending
+
+  return (
+    <Panel title={words.title} roomy>
+      <div className="flex flex-col gap-3">
+        <SettingsText>{words.lead}</SettingsText>
+        {address !== null ? (
+          <>
+            <output
+              aria-label="Adresse des Kalenders"
+              className="rounded-[5px] border border-line-strong bg-surface-sunken px-[11px] py-[9px] font-mono text-[13px] leading-[1.45] select-all [overflow-wrap:anywhere]"
+            >
+              {address}
+            </output>
+            <div>
+              <Button
+                icon={Copy}
+                onClick={() => {
+                  void navigator.clipboard?.writeText(address)
+                }}
+              >
+                Kopieren
+              </Button>
+            </div>
+            <NoteBox tone="waiting">{renewed ? words.renewed : words.once}</NoteBox>
+          </>
+        ) : since !== null ? (
+          <>
+            <div>
+              <Status tone="done" icon={Check}>
+                {`Abo seit ${date(since)}`}
+              </Status>
+            </div>
+            <SettingsText muted>{words.gone}</SettingsText>
+          </>
+        ) : null}
+        <div className="flex flex-wrap gap-2">
+          {setUp ? (
+            <>
+              <Button
+                icon={RefreshCw}
+                disabled={!online || busy}
+                onClick={() => {
+                  setTrouble(null)
+                  setAsking('renew')
+                }}
+              >
+                Neue Adresse erzeugen
+              </Button>
+              <Button
+                disabled={!online || busy}
+                onClick={() => {
+                  setTrouble(null)
+                  setAsking('end')
+                }}
+              >
+                Abo beenden
+              </Button>
+            </>
+          ) : (
+            <Button
+              tone="primary"
+              icon={Calendar}
+              disabled={!online || busy || (online && own.isPending)}
+              onClick={() => {
+                setTrouble(null)
+                make.mutate()
+              }}
+            >
+              Adresse erzeugen
+            </Button>
+          )}
+        </div>
+        {address === null ? <p className="m-0 text-[12px] text-ink-muted">{words.hint}</p> : null}
+        {online ? null : <SettingsText muted>{words.offline}</SettingsText>}
+        {trouble !== null ? (
+          <p role="alert" className="m-0 text-[13px] font-semibold text-conflict">
+            {trouble}
+          </p>
+        ) : null}
+      </div>
+      <Confirm
+        open={asking === 'renew'}
+        title={words.renewTitle}
+        confirm="Neue Adresse erzeugen"
+        tone="primary"
+        busy={busy}
+        onConfirm={() => {
+          make.mutate()
+        }}
+        onCancel={() => {
+          setAsking(null)
+        }}
+      >
+        {words.renew}
+      </Confirm>
+      <Confirm
+        open={asking === 'end'}
+        title={words.endTitle}
+        confirm="Abo beenden"
+        busy={busy}
+        onConfirm={() => {
+          end.mutate()
+        }}
+        onCancel={() => {
+          setAsking(null)
+        }}
+      >
+        {words.end}
+      </Confirm>
+    </Panel>
+  )
+}

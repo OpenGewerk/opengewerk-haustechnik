@@ -91,6 +91,8 @@ export const serverPaths: readonly string[] = [
   // Handing the copies out and taking them back, and the receipts (#656).
   'key-issues',
   'planning',
+  // The address of the own calendar, and the calendar it delivers (#659).
+  'calendar',
   // The contracts with them (#329).
   'contracts',
   // The fault reports: reporting one with its photo, the own reports, the

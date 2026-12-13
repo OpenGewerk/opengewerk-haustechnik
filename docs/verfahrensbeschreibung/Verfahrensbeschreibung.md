@@ -415,6 +415,13 @@ Anhang B nennt jedes Feld der Datenbank, das auf eine Person zeigt. Dieser Absch
 - Die Tafel kann für eine Person Tage als „nicht verfügbar“ zeigen, ohne Grund. Festgehalten werden die Person, von welchem bis zu welchem Tag und welches Konto es eingetragen hat; das Konto setzt die Datenbank aus der Anfrage ein. Eintragen und entfernen darf, wer der Person in einem seiner Bereiche Arbeit zuteilen kann, und die Person sieht ihre eigenen Einträge in ihrer Woche. Ein Eintrag geht 90 Tage nach seinem letzten Tag von selbst. [K4.14, B515]
 - **Zusage:** Die Tafel zeigt, was wem zugeteilt ist, und sonst nichts: keine Summen je Person, keine Auslastung, keine Rangliste. [K4.16, B516]
 
+### 3.26 Kalender-Abo
+
+- Jede Person kann unter „Konto“ eine Adresse für ihren eigenen Kalender erzeugen, für sich selbst und für niemanden sonst. Die Instanz hält von der Adresse nur eine Prüfsumme; die Adresse selbst steht nur in der Antwort, die sie erzeugt. Eine neue Adresse beendet die vorige sofort, ebenso „Abo beenden“. [K6, B517]
+- Der Kalender liefert die Rundgänge und Aufträge, die der Person zugeteilt und noch offen oder begonnen sind, und ihre offenen Aufgaben, ab 90 Tage zurück. Gelesen wird im Namen der Person und nur aus den Bereichen, die sie sieht. Ein Termin nennt Art, Ort und Titel und verweist auf den Vorgang; er nennt keine Antworten und keine anderen Personen. [K6, B518]
+- Eine beendete Adresse liefert einen leeren Kalender, damit sich ein abonnierter Kalender leert, und geht 90 Tage nach ihrem Ende von selbst. Einen leeren Kalender bekommt auch, wessen Zugang gesperrt oder nach seinem letzten Tag ist, und alle Adressen einer Person gehen mit den Daten ihres Zugangs. [K6, B519, B520]
+- **Zusage:** Der Kalender nennt nichts, was die Person in der Anwendung nicht sieht. [K6, B518]
+
 ## 4. Wer was sieht
 
 Phase 1 kennt vier Rollen, Phase 2 bringt den Melder dazu: er sieht seine eigenen Störmeldungen und die Namen der Gebäude und Räume seiner Bereiche und sonst nichts (Abschnitt 3.17); und den Prüfer, der Pflichten und Nachweise in den Grenzen seines Zugangs liest (Abschnitt 3.20). Was jede Rolle darf, steht Recht für Recht in Abschnitt 7 des Planungskonzepts.
@@ -1137,6 +1144,10 @@ Pfade ohne Vorsatz liegen im Repository `opengewerk/opengewerk-haustechnik`. Pfa
 | B514 | Test | `packages/server/src/api/planning.test.ts` | `shows the board of an area to whoever gives out work, and the own week to everybody else` |
 | B515 | Test | `packages/server/src/api/planning.test.ts` | `goes on the ninetieth day after its last day` |
 | B516 | Test | `packages/server/src/api/planning.test.ts` | `carries no sum, no load and no ranking per person` |
+| B517 | Test | `packages/server/src/api/calendar.test.ts` | `shows an address once, keeps only its hash, and a new one ends the one before` |
+| B518 | Test | `packages/server/src/api/calendar.test.ts` | `delivers the own rounds, work orders and tasks, and nothing of an area the person does not see` |
+| B519 | Test | `packages/server/src/api/calendar.test.ts` | `answers an ended address with an empty calendar, and lets it go ninety days after its end` |
+| B520 | Test | `packages/server/src/api/calendar.test.ts` | `takes every address of a person along with the data of the access` |
 
 ---
 
@@ -1162,6 +1173,7 @@ Jede Zeile ist ein Feld der Datenbank, das die Kennung eines Kontos hält. Der S
 | `auth_sessions` | `user_id` | das Konto einer Sitzung |
 | `auth_two_factors` | `user_id` | das Konto, zu dem ein zweiter Faktor gehört |
 | `briefings` | `signed_by` | auf wessen Gerät eine Person einer Fremdfirma eingewiesen wurde |
+| `calendar_feeds` | `user_id` | wessen Adresse für den eigenen Kalender es ist; beendet geht sie 90 Tage nach ihrem Ende, alle mit den Daten des Zugangs |
 | `deadline_settings` | `responsible_user_id` | wen eine Art von Frist erinnert, wenn der Betreiber es festlegt |
 | `deadlines` | `closed_by` | wer eine Frist geschlossen hat |
 | `deadlines` | `member_user_id` | wessen Zugang endet oder wessen Angaben nach dem Ende entfernt werden |
@@ -1242,6 +1254,7 @@ Jede Zeile der Tabelle ist der erste Abschnitt einer Adresse, unter der der Serv
 | `auditor-reads` | das Protokoll der Zugriffe der Prüfer, für die Leitung |
 | `auth` | das eigene Konto: Betreiber wählen, eigene Angaben, eigene Geräte, eigene Passkeys, abmelden; eine neue E-Mail-Adresse, die auf ihren Link wartet, und der Link selbst, der ohne Anmeldung antwortet und nur die Adresse und den Namen des Kontos nennt |
 | `buildings` | Gebäude mit ihren Schließzeiten |
+| `calendar` | die Adresse des eigenen Kalenders und der Kalender, den sie liefert, ohne Anmeldung, nur mit dem Geheimnis in der Adresse |
 | `catalogue` | Katalog der Pakete, für jeden Betreiber derselbe, dazu die eigenen Anlagenarten und Felder des Betreibers; ohne Daten über Personen |
 | `collectives` | Sammelvorgänge: die Pflichten einer Pflichtart an einem Ort mit den Personen für den Plan, einen zusammenstellen und den Bericht einer Fremdfirma für alle seine Anlagen eintragen |
 | `contacts` | Ansprechpartner einer Liegenschaft oder einer Fremdfirma |
@@ -1304,6 +1317,7 @@ Jede Adresse mit ihrer Methode, nach dem ersten Abschnitt geordnet; `:id` und ä
 - `auditor-reads`: `GET /auditor-reads`
 - `auth`: `PATCH /auth/account`, `GET /auth/account/address`, `POST /auth/account/address`, `DELETE /auth/account/address`, `GET /auth/address/:token`, `POST /auth/address/:token`, `GET /auth/devices`, `DELETE /auth/devices/:sessionId`, `GET /auth/passkeys`, `DELETE /auth/passkeys/:passkeyId`, `PATCH /auth/passkeys/:passkeyId`, `GET /auth/recovery-codes`, `POST /auth/sign-out`, `POST /auth/tenant`, `GET /auth/tenants`
 - `buildings`: `DELETE /buildings/:id`, `GET /buildings/:id`, `PATCH /buildings/:id`, `GET /buildings/:id/assets`, `POST /buildings/:id/assets`, `GET /buildings/:id/closures`, `POST /buildings/:id/closures`, `DELETE /buildings/:id/closures/:closureId`, `GET /buildings/:id/floors`, `POST /buildings/:id/floors`, `PUT /buildings/:id/property`
+- `calendar`: `GET /calendar/feed`, `POST /calendar/feed`, `DELETE /calendar/feed`, `GET /calendar/:file`
 - `catalogue`: `GET /catalogue`, `GET /catalogue/checksum`
 - `collectives`: `POST /collectives`, `POST /collectives/:id/report`, `GET /collectives/candidates`
 - `contacts`: `GET /contacts`, `POST /contacts`, `DELETE /contacts/:id`, `PATCH /contacts/:id`
