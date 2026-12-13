@@ -373,4 +373,52 @@ describe('the view of costs (#660)', () => {
 
     await amount(closed, 'u-lead', 98_000).expect(200)
   })
+
+  it('keeps the cost centre of a building and an asset and the flat rate of a contract from the start (#660)', async () => {
+    const lead = (method: 'post' | 'patch', path: string, body: object) =>
+      http()[method](path).set(testIdentityHeader, by('u-lead')).send(body)
+    const building = (
+      await lead('post', `/properties/${north.property}/buildings`, {
+        name: 'Haus B',
+        kinds: ['school'],
+        costCenter: 'KST 4200',
+      }).expect(201)
+    ).body as { id: string; costCenter: string | null }
+
+    expect(building.costCenter).toBe('KST 4200')
+
+    const asset = (
+      await lead('post', `/buildings/${building.id}/assets`, {
+        kind: 'probe.elevator',
+        name: 'Aufzug Haus B',
+        costCenter: 'KST 4210',
+      }).expect(201)
+    ).body as { id: string; costCenter: string | null }
+
+    expect(asset.costCenter).toBe('KST 4210')
+
+    const contract = (
+      await http()
+        .post('/contracts')
+        .set(testIdentityHeader, by('u-lead'))
+        .send({
+          contractorId: (
+            await admin.query<{ id: string }>(
+              'select id from contractors where tenant_id = $1 limit 1',
+              [small],
+            )
+          ).rows[0]?.id,
+          title: 'Wartung Haus B',
+          startsOn: '2026-01-01',
+          annualFlatCents: 360_000,
+        })
+        .expect(201)
+    ).body as { id: string; annualFlatCents: number | null }
+
+    expect(contract.annualFlatCents).toBe(360_000)
+    await lead('patch', `/buildings/${building.id}`, { costCenter: null }).expect(200)
+    expect(
+      (await admin.query('select cost_center from buildings where id = $1', [building.id])).rows[0],
+    ).toEqual({ cost_center: null })
+  })
 })

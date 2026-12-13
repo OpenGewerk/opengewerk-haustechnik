@@ -276,6 +276,7 @@ export class PropertiesController {
           yearBuilt: (values.yearBuilt ?? null) as number | null,
           grossAreaCenti: (values.grossAreaCenti ?? null) as number | null,
           netAreaCenti: (values.netAreaCenti ?? null) as number | null,
+          costCenter: (values.costCenter ?? null) as string | null,
         })
         .returning()
 

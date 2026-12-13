@@ -206,6 +206,7 @@ async function insertAsset(
       values: (values.values ?? {}) as Readonly<Record<string, AssetValue>>,
       meterNumber: (values.meterNumber ?? null) as string | null,
       meterUnit: (values.meterUnit ?? null) as Asset['meterUnit'],
+      costCenter: (values.costCenter ?? null) as string | null,
       distinctFrom: values.distinctFrom,
     })
     .returning()
