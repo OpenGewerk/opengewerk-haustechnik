@@ -10,6 +10,7 @@ import {
   Building2,
   Calendar,
   CalendarClock,
+  CalendarRange,
   ChartColumn,
   ClipboardCheck,
   FileText,
@@ -125,6 +126,13 @@ export const officeNavigation: readonly OfficePlaces[] = [
   {
     title: 'Arbeit',
     entries: [
+      // The board of the planning of the work (#658): the area for whoever gives out work, else the own week.
+      {
+        to: '/einsatzplanung',
+        label: 'Einsatzplanung',
+        icon: CalendarRange,
+        right: 'activity.read',
+      },
       { to: '/rundgaenge', label: 'Rundgänge', icon: Route, right: 'activity.read' },
       // The inbox of the faults reported in the own areas (#331).
       {

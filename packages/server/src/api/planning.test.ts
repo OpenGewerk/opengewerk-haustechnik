@@ -365,12 +365,24 @@ describe('a person not available (#658)', () => {
         ).body as { parts: { key: string; rows: Record<string, unknown>[] }[] }
       ).parts.find((part) => part.key === 'unavailable')?.rows ?? []
 
+    // A second entry for the same person, made by the Leitung: not in the information of u-site.
+    const later = { startsOn: addDays(monday, 28), endsOn: addDays(monday, 28) }
+    const second = (await entered(by('u-lead'), { userId: 'u-north', ...later }).expect(201))
+      .body as {
+      id: string
+    }
+
     expect(await accessOf('u-north')).toEqual([
       { what: 'nicht verfügbar', startsOn: days.startsOn, endsOn: days.endsOn },
+      { what: 'nicht verfügbar', startsOn: later.startsOn, endsOn: later.endsOn },
     ])
     expect(await accessOf('u-site')).toEqual([
       { what: 'für eine andere Person eingetragen', startsOn: days.startsOn, endsOn: days.endsOn },
     ])
+    await http()
+      .delete(`/planning/unavailable/${second.id}`)
+      .set(testIdentityHeader, by('u-lead'))
+      .expect(204)
 
     await http()
       .delete(`/planning/unavailable/${made.id}`)
