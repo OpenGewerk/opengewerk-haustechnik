@@ -349,6 +349,15 @@ describe('the own calendar (#659)', () => {
        values ($1, $2, $3, $4, 'u-north')`,
       [small, place.north.property, area.north, shared],
     )
+    // Across the change of time in spring: the end is the clock time planned.
+    await activity('north', 'work_order', {
+      title: 'Auftrag über die Umstellung',
+      dueOn: '2027-03-28',
+      performer: 'u-north',
+      from: '01:30',
+      until: '03:30',
+      number: 'AU-2027-0002',
+    })
     // On the day the clocks go forward, from within the hour that is skipped.
     await activity('north', 'work_order', {
       title: 'Auftrag in der Umstellung',
@@ -384,6 +393,7 @@ describe('the own calendar (#659)', () => {
       [
         'SUMMARY:Auftrag AU-2026-0041: Notleuchte tauschen',
         'SUMMARY:Auftrag AU-2027-0001: Auftrag in der Umstellung',
+        'SUMMARY:Auftrag AU-2027-0002: Auftrag über die Umstellung',
         'SUMMARY:Auftrag: Auftrag mit Beteiligung',
         'SUMMARY:Auftrag: Geführter Auftrag',
         'SUMMARY:Aufgabe: Schlüssel nachbestellen',
@@ -410,6 +420,18 @@ describe('the own calendar (#659)', () => {
     expect(stamps).toEqual([
       'DTSTART;TZID=Europe/Berlin:20270328T033000',
       'DTEND;TZID=Europe/Berlin:20270328T040000',
+    ])
+
+    const across = lines.indexOf('SUMMARY:Auftrag AU-2027-0002: Auftrag über die Umstellung')
+
+    expect(
+      lines
+        .slice(0, across)
+        .filter((line) => line.startsWith('DTSTART;TZID') || line.startsWith('DTEND;TZID'))
+        .slice(-2),
+    ).toEqual([
+      'DTSTART;TZID=Europe/Berlin:20270328T013000',
+      'DTEND;TZID=Europe/Berlin:20270328T033000',
     ])
 
     // A role that sees work but no tasks: the tasks go, the own work stays.

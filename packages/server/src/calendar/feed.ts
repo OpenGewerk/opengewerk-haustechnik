@@ -207,22 +207,31 @@ async function entriesOf(
         url: link(`/vorgaenge/${row.id}`),
       }
 
+      if (row.plannedFrom === null || row.plannedUntil === null) {
+        return [{ ...event, onDay: row.dueOn as IsoDate }]
+      }
+
       // A work order with a time of day is an appointment; everything else is the whole day.
+      const startsAt = berlinInstant(row.dueOn as IsoDate, minuteOf(row.plannedFrom))
+      const until = berlinInstant(row.dueOn as IsoDate, minuteOf(row.plannedUntil))
+
       return [
-        row.plannedFrom !== null && row.plannedUntil !== null
-          ? {
-              ...event,
-              startsAt: berlinInstant(row.dueOn as IsoDate, minuteOf(row.plannedFrom)),
-              // The end from the length, so that a start in the hour skipped in
-              // spring never ends before it begins.
-              endsAt: new Date(
-                berlinInstant(row.dueOn as IsoDate, minuteOf(row.plannedFrom)).getTime() +
-                  (minuteOf(row.plannedUntil) - minuteOf(row.plannedFrom)) * 60_000,
-              ),
-              rrule: null,
-              exdates: [],
-            }
-          : { ...event, onDay: row.dueOn as IsoDate },
+        {
+          ...event,
+          startsAt,
+          // The end the clock shows, across a change of time as well; only a
+          // start in the hour skipped in spring, which lies after that end,
+          // keeps the planned length instead.
+          endsAt:
+            until > startsAt
+              ? until
+              : new Date(
+                  startsAt.getTime() +
+                    (minuteOf(row.plannedUntil) - minuteOf(row.plannedFrom)) * 60_000,
+                ),
+          rrule: null,
+          exdates: [],
+        },
       ]
     }),
     ...own.map((row): CalendarDayEntry => ({
