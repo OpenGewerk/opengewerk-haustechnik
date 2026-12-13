@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 
-import { distinctRoomTitles } from './key.js'
+import { distinctRoomTitles, keyLocksWords } from './key.js'
+import type { RoomId } from './location.js'
 
 /** The rooms of a key as a person tells them apart (#704). */
 describe('the titles of the rooms of a key', () => {
@@ -84,6 +85,22 @@ describe('the titles of the rooms of a key', () => {
         ['r-1', 'E.14 Heizraum'],
         ['r-2', 'E.14 Heizraum (Schulhaus)'],
       ]),
+    )
+  })
+})
+
+describe('what a key locks, in words (#705)', () => {
+  it('counts the rooms out of sight, also of a key for every room', () => {
+    const room = { id: 'r-1' as RoomId, name: 'E.14 Heizraum' }
+
+    expect(keyLocksWords({ locksEveryRoom: true, rooms: [], hiddenRooms: 0 })).toBe(
+      'alle Räume der Liegenschaft',
+    )
+    expect(keyLocksWords({ locksEveryRoom: true, rooms: [], hiddenRooms: 1 })).toBe(
+      'alle Räume der Liegenschaft, davon 1 Raum in einem anderen Bereich',
+    )
+    expect(keyLocksWords({ locksEveryRoom: false, rooms: [room], hiddenRooms: 2 })).toBe(
+      'E.14 Heizraum, 2 Räume in anderen Bereichen',
     )
   })
 })

@@ -911,6 +911,13 @@
       "when": 1797086541988,
       "tag": "0129_key_issues",
       "breakpoints": true
+    },
+    {
+      "idx": 130,
+      "version": "7",
+      "when": 1797107583776,
+      "tag": "0130_property_rooms_counted",
+      "breakpoints": true
     }
   ]
 }

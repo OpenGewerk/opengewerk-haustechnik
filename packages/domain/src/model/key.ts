@@ -299,6 +299,8 @@ export interface LockingSystemPage {
   readonly system: HandedOut<LockingSystem>
   readonly property: string
   readonly keys: readonly KeyEntry[]
+  /** Whether the person sees every room of the property, which a new key for every room needs (#707). */
+  readonly everyRoomOpen: boolean
 }
 
 /** A copy as the page of its key lists it. */
@@ -331,8 +333,18 @@ export interface KeyPage {
   readonly property: string
   readonly rooms: readonly KeyRoomName[]
   readonly hiddenRooms: number
+  /**
+   * Whether the person sees every room of the property (#705): only then may
+   * they change whether the key locks every room, which would otherwise say
+   * something new about rooms in an area they do not hold.
+   */
+  readonly everyRoomOpen: boolean
   readonly copies: readonly KeyCopyEntry[]
 }
+
+/** Why "every room" stays as it is for a person who does not see all rooms of the property (#705). */
+export const everyRoomHeld =
+  'Ob der Schlüssel alle Räume schließt, ändert nur, wer alle Räume der Liegenschaft sieht. Ein Teil davon liegt in einem Bereich, den Sie nicht sehen.'
 
 /** "alle Räume", "U.03 Elektroraum, E.14 Heizraum", with the rooms not shown counted. */
 export function keyLocksWords(key: {
@@ -340,10 +352,6 @@ export function keyLocksWords(key: {
   readonly rooms: readonly KeyRoomName[]
   readonly hiddenRooms: number
 }): string {
-  if (key.locksEveryRoom) {
-    return 'alle Räume der Liegenschaft'
-  }
-
   const hidden =
     key.hiddenRooms === 0
       ? []
@@ -352,6 +360,12 @@ export function keyLocksWords(key: {
             ? '1 Raum in einem anderen Bereich'
             : `${String(key.hiddenRooms)} Räume in anderen Bereichen`,
         ]
+
+  // A key for every room counts the rooms the person does not see as well (#705).
+  if (key.locksEveryRoom) {
+    return ['alle Räume der Liegenschaft', ...hidden.map((each) => `davon ${each}`)].join(', ')
+  }
+
   const parts = [...key.rooms.map((room) => room.name), ...hidden]
 
   return parts.length === 0 ? 'keinen Raum' : parts.join(', ')

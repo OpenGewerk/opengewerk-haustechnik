@@ -28,6 +28,7 @@ import {
   type KeyEntry,
   type KeyId,
   type KeyPage,
+  everyRoomHeld,
   keyProblem,
   type KeyRoomName,
   type LockingSystem,
@@ -50,7 +51,7 @@ import {
   tableFormatOf,
   type TenantTransaction,
 } from '@opengewerk/platform-server'
-import { and, count, desc, eq, inArray, isNull, max, type SQL } from 'drizzle-orm'
+import { and, count, desc, eq, inArray, isNull, max, sql, type SQL } from 'drizzle-orm'
 
 import {
   buildings,
@@ -376,6 +377,20 @@ async function copiesOfKeys(
 }
 
 /** The keys of a locking system as its page lists them, by number. */
+/**
+ * How many rooms of a property lie in areas the person does not see (#705):
+ * a key that locks every room locks them as well, and a page says how many
+ * without naming one. Counted by the database in every area, and only for a
+ * property the person sees.
+ */
+async function roomsOutOfSight(tx: TenantTransaction, propertyId: PropertyId): Promise<number> {
+  const { rows } = await tx.execute<{ hidden: number }>(
+    sql`select property_rooms_out_of_sight(${propertyId}::uuid) as hidden`,
+  )
+
+  return Number(rows[0]?.hidden ?? 0)
+}
+
 async function keysOf(tx: TenantTransaction, systemId: LockingSystemId): Promise<KeyEntry[]> {
   const found = await tx
     .select()
@@ -389,6 +404,10 @@ async function keysOf(tx: TenantTransaction, systemId: LockingSystemId): Promise
     tx,
     found.map((key) => key.id),
   )
+  // A key that locks every room has no rows of its rooms: those out of sight
+  // are counted over the property, once for the system.
+  const master = found.find((key) => key.locksEveryRoom)
+  const outOfSight = master === undefined ? 0 : await roomsOutOfSight(tx, master.propertyId)
 
   return found
     .map((key) => ({
@@ -397,7 +416,7 @@ async function keysOf(tx: TenantTransaction, systemId: LockingSystemId): Promise
       name: key.name,
       locksEveryRoom: key.locksEveryRoom,
       rooms: locks.get(key.id)?.rooms ?? [],
-      hiddenRooms: locks.get(key.id)?.hidden ?? 0,
+      hiddenRooms: key.locksEveryRoom ? outOfSight : (locks.get(key.id)?.hidden ?? 0),
       copies: copies.get(key.id) ?? 0,
     }))
     .sort((left, right) => byNumberIn(left, right))
@@ -621,6 +640,7 @@ export class LockingSystemsController {
         system: handedOut(system as LockingSystem),
         property: await propertyName(tx, system.propertyId),
         keys: await keysOf(tx, system.id),
+        everyRoomOpen: (await roomsOutOfSight(tx, system.propertyId)) === 0,
       }
     })
   }
@@ -776,6 +796,12 @@ export class LockingSystemsController {
     try {
       return await this.database.forTenant(identity, async (tx) => {
         const system = await heldSystem(tx, id, 'share')
+
+        // A new key for every room says as much about rooms out of sight as a switch to it (#707).
+        if (values.locksEveryRoom && (await roomsOutOfSight(tx, system.propertyId)) > 0) {
+          refuseProblem(everyRoomHeld)
+        }
+
         const locked = await roomsAt(tx, system.propertyId, values.roomIds)
         const [created] = await tx
           .insert(keys)
@@ -892,12 +918,15 @@ export class KeysController {
         }
       }
 
+      const outOfSight = await roomsOutOfSight(tx, key.propertyId)
+
       return {
         key: handedOut(key as Key),
         system: { id: system.id, name: system.name },
         property: await propertyName(tx, key.propertyId),
         rooms: locks?.rooms ?? [],
-        hiddenRooms: locks?.hidden ?? 0,
+        hiddenRooms: key.locksEveryRoom ? outOfSight : (locks?.hidden ?? 0),
+        everyRoomOpen: outOfSight === 0,
         copies: copies
           .sort((left, right) => left.number - right.number)
           .map((copy): KeyCopyEntry => ({
@@ -940,6 +969,15 @@ export class KeysController {
         }
 
         refuseProblem(keyProblem(values))
+
+        // Every room or some: switching says something about the rooms in an
+        // area the person does not hold, which they leave as they are (#705).
+        if (
+          values.locksEveryRoom !== key.locksEveryRoom &&
+          (await roomsOutOfSight(tx, key.propertyId)) > 0
+        ) {
+          refuseProblem(everyRoomHeld)
+        }
 
         // The number names the copies on their labels: once a label of a
         // copy is printed, removed copies and blocked labels included, the

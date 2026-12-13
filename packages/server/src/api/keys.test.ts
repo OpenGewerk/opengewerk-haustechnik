@@ -2,7 +2,9 @@ import type { INestApplication } from '@nestjs/common'
 import { Test } from '@nestjs/testing'
 import { probeCatalogueBundle } from '@opengewerk/haustechnik-catalogue/testing'
 import {
+  type AuditPage,
   catalogueOf,
+  everyRoomHeld,
   type RoleKey,
   shippedRoles,
   type TenantId,
@@ -127,6 +129,7 @@ interface KeyPageAnswer {
   readonly key: { readonly id: string; readonly number: string; readonly locksEveryRoom: boolean }
   readonly rooms: readonly { readonly id: string; readonly name: string }[]
   readonly hiddenRooms: number
+  readonly everyRoomOpen: boolean
   readonly copies: readonly {
     readonly id: string
     readonly number: number
@@ -577,6 +580,102 @@ describe('a key (#655)', () => {
       .expect(422)
   })
 
+  it('counts for a key that locks every room the rooms in areas the person does not see (#705)', async () => {
+    // The second room in a building of the south, beside the first in the north.
+    const made = await systemWithKey(area.north, 1, area.south)
+
+    await http()
+      .patch(`/keys/${made.key}`)
+      .set(testIdentityHeader, by('u-site'))
+      .send({ locksEveryRoom: true, roomIds: [] })
+      .expect(200)
+
+    // On the page of the key and in the system, the room of the south counted, never named.
+    const seenByOwn = await keyPage(made.key, by('u-own'))
+
+    expect(seenByOwn.hiddenRooms).toBe(1)
+    expect(JSON.stringify(seenByOwn)).not.toContain('Heizraum')
+
+    const system = (
+      await http()
+        .get(`/locking-systems/${made.system}`)
+        .set(testIdentityHeader, by('u-own'))
+        .expect(200)
+    ).body as { keys: { hiddenRooms: number }[] }
+
+    expect(system.keys[0]?.hiddenRooms).toBe(1)
+    // Whoever sees every area sees no room out of sight.
+    expect((await keyPage(made.key, by('u-site'))).hiddenRooms).toBe(0)
+  })
+
+  it('leaves whether it locks every room to whoever sees every room of the property (#705)', async () => {
+    const made = await systemWithKey(area.north, 1, area.south)
+
+    // Some rooms to every room, and back: refused to the person who sees the north only.
+    for (const body of [
+      { locksEveryRoom: true, roomIds: [] },
+      { locksEveryRoom: false, roomIds: [made.room] },
+    ]) {
+      if (!body.locksEveryRoom) {
+        await http()
+          .patch(`/keys/${made.key}`)
+          .set(testIdentityHeader, by('u-site'))
+          .send({ locksEveryRoom: true, roomIds: [] })
+          .expect(200)
+      }
+
+      const refused = await http()
+        .patch(`/keys/${made.key}`)
+        .set(testIdentityHeader, by('u-own'))
+        .send(body)
+        .expect(422)
+
+      expect(refused.body.message).toBe(everyRoomHeld)
+    }
+
+    expect(await keyPage(made.key, by('u-own'))).toMatchObject({
+      everyRoomOpen: false,
+      hiddenRooms: 1,
+    })
+
+    // A new key for every room alike, and the system says so; a key with own rooms goes in.
+    const anew = await keyMade(
+      made.system,
+      { number: 'G-1', name: 'General', locksEveryRoom: true, roomIds: [], copies: 1 },
+      by('u-own'),
+    ).expect(422)
+
+    expect(anew.body.message).toBe(everyRoomHeld)
+    expect(
+      (
+        (
+          await http()
+            .get(`/locking-systems/${made.system}`)
+            .set(testIdentityHeader, by('u-own'))
+            .expect(200)
+        ).body as { everyRoomOpen: boolean }
+      ).everyRoomOpen,
+    ).toBe(false)
+    await keyMade(
+      made.system,
+      { number: 'T-04', name: 'Elektro', locksEveryRoom: false, roomIds: [made.room], copies: 1 },
+      by('u-own'),
+    ).expect(201)
+    expect((await keyPage(made.key, by('u-site'))).everyRoomOpen).toBe(true)
+
+    // Whoever sees every room switches it, and the name still changes for the north.
+    await http()
+      .patch(`/keys/${made.key}`)
+      .set(testIdentityHeader, by('u-site'))
+      .send({ locksEveryRoom: false, roomIds: [made.room, made.farRoom] })
+      .expect(200)
+    await http()
+      .patch(`/keys/${made.key}`)
+      .set(testIdentityHeader, by('u-own'))
+      .send({ name: 'Technik' })
+      .expect(200)
+  })
+
   it('keeps the rooms in an area the person does not hold when the rooms change', async () => {
     // The second room in a building of the south, beside the first in the north.
     const made = await systemWithKey(area.north, 1, area.south)
@@ -759,6 +858,9 @@ describe('the labels of the copies (#655)', () => {
     expect(once).toHaveLength(2)
     expect(printed.at(-1)?.html).toContain('T-03/2')
     expect(printed.at(-1)?.html).not.toContain('T-03/3')
+    // The copy in the line that may take two, the system on its own (#705).
+    expect(printed.at(-1)?.html).toContain('class="name">T-03/1 Technikräume<')
+    expect(printed.at(-1)?.html).toContain('class="place">Schließanlage Schulzentrum<')
 
     await http()
       .post(`/keys/${made.key}/labels/print`)
@@ -856,7 +958,13 @@ describe('the labels of the copies (#655)', () => {
       open()
     }
 
-    expect((await printing).status).toBe(409)
+    const refused = await printing
+
+    expect(refused.status).toBe(409)
+    // It says what happened: the key changed, nobody made a label (#705).
+    expect((refused.body as { message: string }).message).toContain(
+      'Der Schlüssel hat sich während des Drucks geändert',
+    )
     expect(await labelsOf(made.key)).toEqual([])
     // The queue of the renderer is told the tenant (#704).
     expect(renderedFor).toEqual([expect.objectContaining({ tenantId: small })])
@@ -890,6 +998,17 @@ describe('the labels of the copies (#655)', () => {
     expect(labels).toHaveLength(2)
     expect(labels[0]?.blocked_at).not.toBeNull()
     expect(labels[1]?.blocked_at).toBeNull()
+
+    // The block stands in the log of the key, through its copy (#705).
+    const log = await http()
+      .get(`/audit/changes?table=keys&record=${made.key}`)
+      .set(testIdentityHeader, by('u-lead'))
+      .expect(200)
+    const blocks = (log.body as AuditPage).changes.filter(
+      (change) => change.table === 'key_copy_labels',
+    )
+
+    expect(blocks.length).toBeGreaterThanOrEqual(3)
 
     // A label of another key is not reached from this one.
     const other = await systemWithKey(area.north, 1)

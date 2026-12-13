@@ -102,6 +102,8 @@ const missingLabel = 'Dieses Etikett gibt es nicht oder nicht mehr.'
 const blockedIsNotPrinted = 'Ein gesperrtes Etikett wird nicht mehr gedruckt.'
 const madeMeanwhile =
   'Währenddessen hat jemand anderes ein Etikett angelegt. Bitte noch einmal drucken.'
+const keyChangedMeanwhile =
+  'Der Schlüssel hat sich während des Drucks geändert. Bitte noch einmal drucken.'
 
 /** What a label hangs on, as the routes of an asset and of a room share them. */
 interface Holder {
@@ -1198,11 +1200,19 @@ export class KeyLabelsController extends LabelPrinting {
       await this.database.forTenant(identity, async (tx) => {
         const now = await this.keyLabels(tx, keyId, picked, format, start, draw, drawnFirst.fresh)
 
-        if (
-          JSON.stringify(now.faces) !== JSON.stringify(drawnFirst.faces) ||
-          now.fresh.size !== drawnFirst.fresh.size
-        ) {
+        // Another print labelled a copy that had no label when this one began;
+        // anything else that differs is a change of the key. Either way
+        // nothing is written.
+        const labelledMeanwhile = [...drawnFirst.fresh.keys()].some(
+          (copyId) => now.copies.some((copy) => copy.id === copyId) && !now.fresh.has(copyId),
+        )
+
+        if (labelledMeanwhile) {
           throw new ConflictException(madeMeanwhile)
+        }
+
+        if (JSON.stringify(now.faces) !== JSON.stringify(drawnFirst.faces)) {
+          throw new ConflictException(keyChangedMeanwhile)
         }
 
         for (const [copyId, code] of now.fresh) {
@@ -1313,8 +1323,11 @@ export class KeyLabelsController extends LabelPrinting {
         (copy) =>
           ({
             keeper: property?.name ?? '',
-            name: key.name,
-            place: `${keyCopyName(key.number, copy.number)}, ${system?.name ?? ''}`,
+            // The copy first, in the line that may take two: a key number is
+            // one only within its system, and the line of the system below
+            // is cut at its end when it is long (#705).
+            name: `${keyCopyName(key.number, copy.number)} ${key.name}`,
+            place: system?.name ?? '',
             code: codes.get(copy.id),
           }) as LabelFace,
       ),
