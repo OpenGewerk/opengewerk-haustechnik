@@ -2,6 +2,7 @@ import {
   type Catalogue,
   contractMonths,
   contractShares,
+  byNameIn,
   type CostSettings,
   type CostRow,
   type CostShare,
@@ -58,19 +59,21 @@ export async function costSettingsOf(tx: TenantTransaction): Promise<CostSetting
 const dearestAssets = 10
 
 /** The work orders that ended as done in a period, own or of a contractor, with their place. */
-async function doneOrders(
-  tx: TenantTransaction,
-  from: IsoDate,
-  until: IsoDate,
-  propertyId: string | null,
-) {
+/** The places the view is narrowed to, each or none. */
+export interface CostPlace {
+  readonly propertyId?: string
+  readonly areaId?: string
+  readonly buildingId?: string
+}
+
+async function doneOrders(tx: TenantTransaction, from: IsoDate, until: IsoDate, at: CostPlace) {
+  const building = sql`coalesce(${activities.buildingId}, ${assets.buildingId}, ${rooms.buildingId})`
+
   return tx
     .select({
       activityId: activities.id,
       performer: activities.performer,
-      buildingId: sql<
-        string | null
-      >`coalesce(${activities.buildingId}, ${assets.buildingId}, ${rooms.buildingId})`,
+      buildingId: sql<string | null>`${building}`,
       assetId: activities.assetId,
       assetKind: assets.kind,
       durationMinutes: workOrders.durationMinutes,
@@ -87,7 +90,9 @@ async function doneOrders(
         isNull(activities.deletedAt),
         isNull(activities.collectiveId),
         between(activities.endedOn, from, until),
-        propertyId === null ? undefined : eq(activities.propertyId, propertyId as never),
+        at.propertyId === undefined ? undefined : eq(activities.propertyId, at.propertyId as never),
+        at.areaId === undefined ? undefined : eq(activities.areaId, at.areaId as never),
+        at.buildingId === undefined ? undefined : sql`${building} = ${at.buildingId}`,
       ),
     )
 }
@@ -99,12 +104,12 @@ export async function costSharesOf(
   settings: CostSettings,
   from: IsoDate,
   until: IsoDate,
-  propertyId: string | null,
+  at: CostPlace,
 ): Promise<CostShare[]> {
   const catalogue = await tenantCatalogue(tx, base)
   const tradeOfKind = (kind: string | null) =>
     kind === null ? null : tradeOf(catalogue.assetKind(kind, until)?.definition.costGroup ?? null)
-  const orders = await doneOrders(tx, from, until, propertyId)
+  const orders = await doneOrders(tx, from, until, at)
   const shares: CostShare[] = []
 
   for (const order of orders) {
@@ -195,7 +200,13 @@ export async function costSharesOf(
       .where(
         and(
           eq(contractItems.contractId, contract.id),
-          propertyId === null ? undefined : eq(contractItems.propertyId, propertyId as never),
+          at.propertyId === undefined
+            ? undefined
+            : eq(contractItems.propertyId, at.propertyId as never),
+          at.areaId === undefined ? undefined : eq(contractItems.areaId, at.areaId as never),
+          at.buildingId === undefined
+            ? undefined
+            : sql`coalesce(${contractItems.buildingId}, ${assets.buildingId}) = ${at.buildingId}`,
         ),
       )
     // Spread over all it covers, in every area; the shares of the places this
@@ -268,12 +279,15 @@ export async function costView(
   settings: CostSettings,
   from: IsoDate,
   until: IsoDate,
-  propertyId: string | null,
+  at: CostPlace,
   tradeName: (trade: string) => string,
 ): Promise<CostView> {
-  const shares = await costSharesOf(tx, base, settings, from, until, propertyId)
+  const shares = await costSharesOf(tx, base, settings, from, until, at)
   const names = await namesOf(tx, shares)
-  const byName = (left: CostRow, right: CostRow) => left.label.localeCompare(right.label, 'de')
+  const byName = (left: CostRow, right: CostRow) => byNameIn(left.label, right.label)
+  // A trade by its cost group, the ones without one last.
+  const byGroup = (left: CostRow, right: CostRow) =>
+    Number(left.id ?? 999) - Number(right.id ?? 999)
 
   const perBuilding = [...costsBy(shares, (share) => share.buildingId)].map(([id, sums]) => {
     const house = id === null ? undefined : names.buildings.get(id)
@@ -281,6 +295,7 @@ export async function costView(
     return {
       id,
       label: house?.name ?? 'Ohne Gebäude',
+      number: null,
       place: null,
       costCenter: house?.costCenter ?? null,
       sums,
@@ -289,6 +304,7 @@ export async function costView(
   const perTrade = [...costsBy(shares, (share) => share.trade)].map(([trade, sums]) => ({
     id: trade,
     label: trade === null ? 'Ohne Gewerk' : tradeName(trade),
+    number: null,
     place: null,
     costCenter: null,
     sums,
@@ -300,9 +316,8 @@ export async function costView(
 
       return {
         id,
-        label: [thing?.number, thing?.name]
-          .filter((part) => part !== null && part !== undefined)
-          .join(' '),
+        label: thing?.name ?? '',
+        number: thing?.number ?? null,
         place: thing?.building ?? null,
         costCenter: thing?.costCenter ?? thing?.buildingCostCenter ?? null,
         sums,
@@ -315,7 +330,7 @@ export async function costView(
     from,
     until,
     buildings: perBuilding.sort(byName),
-    trades: perTrade.sort(byName),
+    trades: perTrade.sort(byGroup),
     assets: perAsset,
     total: costsBy(shares, () => 'all').get('all') ?? {
       own: 0,

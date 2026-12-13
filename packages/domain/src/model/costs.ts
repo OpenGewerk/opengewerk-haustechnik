@@ -280,6 +280,8 @@ export function contractShares(
 export interface CostRow {
   readonly id: string | null
   readonly label: string
+  /** The number of an asset, null for a building or a trade. */
+  readonly number: string | null
   /** The building an asset stands in. */
   readonly place: string | null
   /** The cost centre: a building's, an asset's own or else its building's. */

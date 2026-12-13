@@ -13,7 +13,7 @@ import {
   addMonths,
   type Catalogue,
   type ConsumptionFigures,
-  costGroupWords,
+  costGroupName,
   type CostRow,
   type CostView,
   defectAgeBandLabel,
@@ -185,6 +185,7 @@ function costTableOf(view: CostView): OutgoingTable {
   const euro = (cents: number) => cents / 100
   const line = (kind: string, row: CostRow) => [
     kind,
+    row.number ?? '',
     row.label,
     row.place ?? '',
     row.costCenter ?? '',
@@ -199,6 +200,7 @@ function costTableOf(view: CostView): OutgoingTable {
     name: 'Auswertung Kosten',
     columns: [
       'Nach',
+      'Nummer',
       'Name',
       'Gebäude',
       'Kostenstelle',
@@ -437,8 +439,20 @@ export class FiguresController {
     const until = addDays(addMonths(`${filter.to}-01`, 1), -1)
     const kinds = this.catalogue.assetKinds(until)
 
-    return costView(tx, this.catalogue, settings, from, until, filter.propertyId ?? null, (trade) =>
-      costGroupWords(trade, kinds),
+    const at = {
+      ...(filter.propertyId === undefined ? {} : { propertyId: filter.propertyId }),
+      ...(filter.areaId === undefined ? {} : { areaId: filter.areaId }),
+      ...(filter.buildingId === undefined ? {} : { buildingId: filter.buildingId }),
+    }
+
+    return costView(
+      tx,
+      this.catalogue,
+      settings,
+      from,
+      until,
+      at,
+      (trade) => costGroupName(trade, kinds) ?? `KG ${trade}`,
     )
   }
 

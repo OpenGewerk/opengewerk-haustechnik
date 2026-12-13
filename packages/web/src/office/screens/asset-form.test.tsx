@@ -873,6 +873,35 @@ describe('the form of an asset that is there', () => {
     ])
   })
 
+  it('takes a cost centre of its own with the view of costs switched on, and none without (#660)', async () => {
+    const router = await mount(at, {
+      '/assets/a-lift': file(),
+      [itself]: theseDuplicates(),
+      '/costs': { enabled: true },
+    })
+
+    await untilTheKindsAreThere()
+    answerToWrite = answering({ id: 'a-lift' })
+    await screen.findByRole('textbox', { name: /Kostenstelle/ })
+    type('Kostenstelle', 'KST 4110')
+    press('Speichern')
+
+    await waitFor(() => {
+      expect(router.state.location.pathname).toBe('/anlagen/a-lift')
+    })
+    expect(written).toEqual([
+      { method: 'PATCH', path: '/assets/a-lift', body: { costCenter: 'KST 4110' } },
+    ])
+  })
+
+  it('offers no cost centre while the view of costs is off (#660)', async () => {
+    await mount(at, { '/assets/a-lift': file(), [itself]: theseDuplicates() })
+
+    await untilTheKindsAreThere()
+    expect(screen.getByRole('textbox', { name: 'Seriennummer' })).toBeDefined()
+    expect(screen.queryByRole('textbox', { name: /Kostenstelle/ })).toBeNull()
+  })
+
   it('sends only the field changed here, so that what was changed elsewhere meanwhile stays (#633)', async () => {
     const router = await mount(at, { '/assets/a-lift': file(), [itself]: theseDuplicates() })
 

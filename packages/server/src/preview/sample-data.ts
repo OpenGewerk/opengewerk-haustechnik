@@ -220,6 +220,8 @@ interface SampleBuilding {
   /** Its areas after DIN 277 in hundredths of a square metre (#649); a building without stays without. */
   readonly grossAreaCenti?: number
   readonly netAreaCenti?: number
+  /** Its cost centre for the view of costs (#660). */
+  readonly costCenter?: string
   /** An area of its own, where it is not the one of its property (#306). */
   readonly ownArea?: PreviewArea
   readonly closures?: readonly SampleClosure[]
@@ -340,6 +342,7 @@ export const sampleProperties: readonly SampleProperty[] = [
         shortCode: 'A',
         kinds: ['office'],
         yearBuilt: 1998,
+        costCenter: 'KST 4100',
         grossAreaCenti: 184_000,
         netAreaCenti: 152_050,
         floors: [
@@ -1045,6 +1048,8 @@ async function plantSampleContracts(address: string): Promise<void> {
     noticeUnit: 'months',
     responseTime: '4 Stunden bei Personeneinschluss, sonst 24 Stunden',
     price: '4.800 € netto im Jahr',
+    // Spread over the months and what it covers in the view of costs (#660).
+    annualFlatCents: 480_000,
     note: 'Notdienst rund um die Uhr über die Leitstelle.',
   })
   const register = await read<{
@@ -1601,6 +1606,14 @@ export async function plantSampleData(
     await send(address, `/settings/defect-classes/${key}`, { dueDays }, 'PUT')
   }
 
+  // The view of costs switched on (#660), with a rate of its own for two trades.
+  await send(
+    address,
+    '/settings/costs',
+    { enabled: true, standardRateCents: 6500, tradeRatesCents: { '420': 7200, '440': 7800 } },
+    'PUT',
+  )
+
   // The stores of the operator (#325).
   await plantSampleStores(address)
 
@@ -2100,6 +2113,13 @@ async function plantOrder(
 
   if (order.firm !== undefined) {
     standings.visits.push({ activityId: made.id, leads: order.leads })
+    // What the firm charges, for the view of costs (#660).
+    await send(
+      address,
+      `/work-orders/${made.id}/contractor-amount`,
+      { contractorAmountCents: 124_000 },
+      'PUT',
+    )
   }
 
   if (order.goes !== undefined) {

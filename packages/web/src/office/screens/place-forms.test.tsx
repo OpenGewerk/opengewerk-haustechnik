@@ -656,6 +656,37 @@ describe('the form of a building there is', () => {
     ])
   })
 
+  it('offers no cost centre while the view of costs is off (#660)', async () => {
+    await mount(address)
+
+    expect(await screen.findByRole('textbox', { name: 'Baujahr' })).toBeTruthy()
+    expect(screen.queryByRole('textbox', { name: /Kostenstelle/ })).toBeNull()
+  })
+
+  it('takes a cost centre with the view of costs switched on (#660)', async () => {
+    const user = userEvent.setup()
+    const asked = takingChanges()
+
+    written = signedInOffice(
+      'technical_management',
+      [nord, sued],
+      { '/costs': { enabled: true } },
+      (write) => answerToWrite(write),
+    )
+
+    const router = await mount(address)
+
+    await user.type(await screen.findByRole('textbox', { name: /Kostenstelle/ }), 'KST 4100')
+    await user.click(screen.getByRole('button', { name: 'Speichern' }))
+
+    await waitFor(() => {
+      expect(router.state.location.pathname).toBe('/gebaeude/b-house')
+    })
+    expect(asked).toEqual([
+      { what: 'change', entity: 'buildings', id: 'b-house', values: { costCenter: 'KST 4100' } },
+    ])
+  })
+
   it('sends nothing when nothing was changed, whatever order the kinds stand in', async () => {
     const user = userEvent.setup()
     const asked = takingChanges()

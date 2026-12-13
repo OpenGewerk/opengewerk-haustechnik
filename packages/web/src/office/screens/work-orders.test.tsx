@@ -12,7 +12,7 @@ import type {
 } from '@opengewerk/haustechnik-domain'
 import { TestServer } from '@opengewerk/platform-web/testing'
 import { onlineManager } from '@tanstack/react-query'
-import { fireEvent, screen, waitFor, within } from '@testing-library/react'
+import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { servingCatalogue } from '../../app/test-catalogue.js'
@@ -1061,5 +1061,66 @@ describe('the list "Aufträge" as a table (#236)', () => {
     await waitFor(() => {
       expect(tables.asked).toEqual(['/work-orders/table?state=waiting&kind=other&format=csv'])
     })
+  })
+
+  it('takes the amount of a firm with the view of costs switched on, from whoever plans (#660)', async () => {
+    const { mounted, written } = mount(
+      '/auftraege/ac-remedy',
+      {
+        '/work-orders/ac-remedy': details(remedy, {
+          contractorId: 'c-heat' as WorkOrderDetails['contractorId'],
+          contractorAmountCents: 124_000,
+        }),
+        '/contractors': [{ id: 'c-heat', name: 'Heizungsbau Beispiel GmbH' }],
+        '/costs': { enabled: true },
+      },
+      'site_management',
+      () => ({ status: 200, body: {} }),
+    )
+
+    await mounted
+    expect(await screen.findByText('1.240,00 € netto, für die Kostensicht')).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: 'Betrag ändern' }))
+    fireEvent.change(screen.getByLabelText('Betrag der Fremdfirma'), {
+      target: { value: '1.300,50' },
+    })
+    fireEvent.click(screen.getByRole('button', { name: 'Speichern' }))
+
+    await waitFor(() => {
+      expect(written).toEqual([
+        {
+          method: 'PUT',
+          path: '/work-orders/ac-remedy/contractor-amount',
+          body: { contractorAmountCents: 130_050 },
+        },
+      ])
+    })
+  })
+
+  it('names no amount while the view of costs is off, and offers no change to whoever only performs (#660)', async () => {
+    const firm = {
+      '/work-orders/ac-remedy': details(remedy, {
+        contractorId: 'c-heat' as WorkOrderDetails['contractorId'],
+        contractorAmountCents: 124_000,
+      }),
+      '/contractors': [{ id: 'c-heat', name: 'Heizungsbau Beispiel GmbH' }],
+    }
+    const off = mount('/auftraege/ac-remedy', firm)
+
+    await off.mounted
+    expect(await screen.findByRole('link', { name: 'Heizungsbau Beispiel GmbH' })).toBeTruthy()
+    expect(screen.queryByText(/für die Kostensicht/)).toBeNull()
+    cleanup()
+    vi.unstubAllGlobals()
+
+    const performs = mount(
+      '/auftraege/ac-remedy',
+      { ...firm, '/costs': { enabled: true } },
+      'technician',
+    )
+
+    await performs.mounted
+    expect(await screen.findByText('1.240,00 € netto, für die Kostensicht')).toBeTruthy()
+    expect(screen.queryByRole('button', { name: 'Betrag ändern' })).toBeNull()
   })
 })

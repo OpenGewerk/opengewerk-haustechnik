@@ -367,5 +367,10 @@ describe('the view of costs (#660)', () => {
     await amount(theirs, 'u-lead', -1).expect(400)
     await amount(theirs, 'u-tech', 1).expect(403)
     await amount(theirs, 'u-lead', null).expect(200)
+
+    // The bill of a firm often comes after the work order is closed.
+    const closed = await order({ assetId: north.meter, contractorAmount: 0 })
+
+    await amount(closed, 'u-lead', 98_000).expect(200)
   })
 })

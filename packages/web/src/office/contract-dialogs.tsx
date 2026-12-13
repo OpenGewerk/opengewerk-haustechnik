@@ -1,6 +1,7 @@
 import {
   byNameIn,
   type Contract,
+  centsFrom,
   contractLimits,
   contractProblems,
   contractTermProblems,
@@ -17,6 +18,7 @@ import {
   SelectField,
   TextArea,
 } from '@opengewerk/platform-web'
+import { centsAsInput } from '@opengewerk/platform-web/format'
 import {
   type EditResult,
   maybeText,
@@ -32,6 +34,7 @@ import { type ReactNode, useMemo, useState } from 'react'
 import { changedFields } from '../app/changed-fields.js'
 import { askAt, makeAt } from '../sync/made-at.js'
 import { contractKey, firmContractsQuery } from './contract-addresses.js'
+import { useCostsEnabled } from './costs.js'
 import { ContractorField } from './contractor-field.js'
 
 /**
@@ -48,6 +51,11 @@ export const contractDialogWords = {
   renewalHint: 'Monate, wenn nicht gekündigt. Leer: endet.',
   cancelledHint: 'Der Vertrag endet an diesem Tag und verlängert sich nicht mehr.',
   priceHint: 'Als Angabe, die Anwendung rechnet nicht damit.',
+  // The flat rate of a year, for the view of costs (#660).
+  annualFlat: 'Pauschale je Jahr',
+  annualFlatUnit: '€ netto',
+  annualFlatHint:
+    'Für die Kostensicht: verteilt auf die Monate der Laufzeit und die Anlagen des Vertrags.',
   coverHint: 'Ein Gebäude oder eine Anlage. Ein Gebäude erfasst alle seine Anlagen.',
   coverDuties: 'Welche Pflichten der Vertrag erfüllt, wählen Sie an der Pflicht.',
   choose: 'Bitte wählen',
@@ -148,6 +156,10 @@ export function ContractDialog({
   const [cancelledTo, setCancelledTo] = useState(contract?.cancelledTo ?? '')
   const [responseTime, setResponseTime] = useState(contract?.responseTime ?? '')
   const [price, setPrice] = useState(contract?.price ?? '')
+  const costs = useCostsEnabled()
+  const [annualFlat, setAnnualFlat] = useState(
+    typeof contract?.annualFlatCents === 'number' ? centsAsInput(contract.annualFlatCents) : '',
+  )
   const [note, setNote] = useState(contract?.note ?? '')
   const [problems, setProblems] = useState<Readonly<Record<string, string>>>({})
   // The contract as the dialog opened with it: what it sends is what differs (#683).
@@ -165,6 +177,7 @@ export function ContractDialog({
           cancelledTo: contract.cancelledTo?.trim() || null,
           responseTime: contract.responseTime?.trim() || null,
           price: contract.price?.trim() || null,
+          annualFlatCents: contract.annualFlatCents ?? null,
           note: contract.note?.trim() || null,
         },
   )
@@ -185,6 +198,8 @@ export function ContractDialog({
       cancelledTo: orNull(cancelledTo),
       responseTime: orNull(responseTime),
       price: orNull(price),
+      // Switched off, the field is not there and the flat rate stays as it is.
+      ...(costs ? { annualFlatCents: centsFrom(annualFlat) } : {}),
       note: orNull(note),
     }
     const found: Record<string, string> = {
@@ -351,6 +366,22 @@ export function ContractDialog({
             }}
           />
         </div>
+        {costs ? (
+          <div className="grid gap-3 sm:grid-cols-2">
+            <Field
+              label={contractDialogWords.annualFlat}
+              value={annualFlat}
+              numeric
+              inputMode="decimal"
+              unit={contractDialogWords.annualFlatUnit}
+              hint={contractDialogWords.annualFlatHint}
+              {...problemOf('annualFlatCents')}
+              onChange={(event) => {
+                setAnnualFlat(event.target.value)
+              }}
+            />
+          </div>
+        ) : null}
         <TextArea
           label="Notiz"
           rows={2}

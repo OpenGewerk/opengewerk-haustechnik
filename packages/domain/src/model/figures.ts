@@ -19,7 +19,14 @@ import type { Problems } from './fields.js'
  */
 
 /** The views of the screen, in the order of its tabs; the consumption of the meters since #335. */
-export const reportViews = ['duties', 'defects', 'faults', 'activities', 'consumption'] as const
+export const reportViews = [
+  'duties',
+  'defects',
+  'faults',
+  'activities',
+  'consumption',
+  'costs',
+] as const
 
 export type ReportView = (typeof reportViews)[number]
 
@@ -29,6 +36,8 @@ export const reportViewLabel: Readonly<Record<ReportView, string>> = {
   faults: 'Störungen',
   activities: 'Vorgänge',
   consumption: 'Verbrauch',
+  // Only where the view of costs is switched on (#660).
+  costs: 'Kosten',
 }
 
 /** The grid a period is counted in. */
