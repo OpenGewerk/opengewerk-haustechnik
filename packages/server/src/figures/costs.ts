@@ -231,7 +231,7 @@ export async function costSharesOf(
             : sql`coalesce(${contractItems.buildingId}, ${assets.buildingId}) = ${at.buildingId}`,
         ),
       )
-      // In a fixed order, so that the rest of the rounding falls on the same place each time.
+      // In a fixed order, so that the same view shows the same cents each time.
       .orderBy(contractItems.id)
     // Spread over all it covers, in every area; the shares of the places this
     // reader sees are theirs to see.
