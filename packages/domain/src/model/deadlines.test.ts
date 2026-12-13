@@ -18,6 +18,7 @@ import {
   contractEnd,
   contractNotice,
   delegationEnds,
+  keyIssueDue,
   membershipDataRemoval,
   membershipEnds,
   qualificationExpires,
@@ -48,6 +49,7 @@ describe('the kinds of deadline of this application', () => {
       defectRetentionEnds,
       membershipEnds,
       membershipDataRemoval,
+      keyIssueDue,
     ])
     expect(registry.kind('duty.due')).toBe(dutyDue)
     expect(registry.kind('defect.due')).toBe(defectDue)

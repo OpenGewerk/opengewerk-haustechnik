@@ -13,6 +13,7 @@ import { dutyDelegations } from './delegations.js'
 import { evidence } from './evidence.js'
 import { qualifications } from './qualifications.js'
 import { duties } from './duties.js'
+import { keyIssues } from './keys.js'
 import { properties } from './locations.js'
 import { roundPlans } from './round-plans.js'
 import { tasks } from './tasks.js'
@@ -53,6 +54,12 @@ const deadlineColumns = {
   activityId: reference<'activity'>('activity_id'),
   /** The person whose access ends or whose data goes after it, the sources `membership` and `membership_removal` (#356). */
   memberUserId: text('member_user_id'),
+  /**
+   * The handing out of a copy of a key whose return it follows, the source
+   * `key_issue` (#657). No key to it, like the activity: a receipt goes when
+   * the Leitung confirms, and with it the deadline is long done.
+   */
+  keyIssueId: reference<'key-issue'>('key_issue_id'),
   /** The task the engine made of this deadline, the action `task` (#242). */
   taskId: reference<'task'>('task_id'),
   // None for the document of a contractor (#328) and for a contract (#329), which lie in no area.
@@ -116,6 +123,15 @@ export const { deadlineStatus, deadlines } = deadlinesSchema({
       foreignColumns: [properties.tenantId, properties.id, properties.areaId],
       name: 'deadlines_of_meters_follow_their_property',
     }).onUpdate('cascade'),
+    // The return of a copy of a key (#657) moves with the handing out, and
+    // goes with it once its receipt is removed after its retention.
+    foreignKey({
+      columns: [table.tenantId, table.keyIssueId, table.areaId],
+      foreignColumns: [keyIssues.tenantId, keyIssues.id, keyIssues.areaId],
+      name: 'deadlines_follow_their_key_issue',
+    })
+      .onUpdate('cascade')
+      .onDelete('cascade'),
     foreignKey({
       columns: [table.tenantId, table.attachmentId, table.areaId],
       foreignColumns: [attachments.tenantId, attachments.id, attachments.areaId],
@@ -198,6 +214,7 @@ export const { deadlineStatus, deadlines } = deadlinesSchema({
     index('deadlines_qualification_idx').on(table.tenantId, table.qualificationId),
     index('deadlines_evidence_idx').on(table.tenantId, table.evidenceId),
     index('deadlines_activity_idx').on(table.tenantId, table.activityId),
+    index('deadlines_key_issue_idx').on(table.tenantId, table.keyIssueId),
     index('deadlines_member_idx').on(table.tenantId, table.memberUserId),
     index('deadlines_warranty_asset_idx').on(table.tenantId, table.warrantyAssetId),
     index('deadlines_warranty_order_idx').on(table.tenantId, table.warrantyOrderId),
@@ -218,7 +235,7 @@ export const { deadlineStatus, deadlines } = deadlinesSchema({
     ),
     check(
       'deadlines_follow_one_source',
-      sql`num_nonnulls(${table.dutyId}, ${table.defectId}, ${table.roundPlanId}, ${table.meterPropertyId}, ${table.attachmentId}, ${table.contractId}, ${table.warrantyAssetId}, ${table.warrantyOrderId}, ${table.delegationId}, ${table.qualificationId}, ${table.evidenceId}, ${table.activityId}, ${table.memberUserId}) = 1`,
+      sql`num_nonnulls(${table.dutyId}, ${table.defectId}, ${table.roundPlanId}, ${table.meterPropertyId}, ${table.attachmentId}, ${table.contractId}, ${table.warrantyAssetId}, ${table.warrantyOrderId}, ${table.delegationId}, ${table.qualificationId}, ${table.evidenceId}, ${table.activityId}, ${table.memberUserId}, ${table.keyIssueId}) = 1`,
     ),
   ],
 })

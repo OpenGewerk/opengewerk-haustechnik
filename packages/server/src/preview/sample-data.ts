@@ -1810,12 +1810,13 @@ export async function plantSampleData(
         })
       }
 
+      // The second is out until next week, which the overview of the keys shows (#657).
       if (second !== undefined && firm !== undefined) {
         await send(address, `/keys/${technical.id}/copies/${second.id}/issues`, {
           recipientKind: 'contractor',
           contractorId: firm,
           personName: 'Marco Petri',
-          dueOn: null,
+          dueOn: daysAhead(7),
           path: 'M20,90L60,40L100,80L140,30L180,70L220,50',
           signedAt: new Date().toISOString(),
         })

@@ -875,6 +875,7 @@ describe('the end of an access (#356)', () => {
         duties: 5,
         delegations: 0,
         vehicles: 1,
+        keys: ['T-03/1 Technikräume'],
       },
     })
     await mount()
@@ -902,5 +903,8 @@ describe('the end of an access (#356)', () => {
     // A vehicle given to the person stands without one afterwards (#653).
     expect(within(hanging).getByText(membershipEndWords.vehicles(1))).toBeTruthy()
     expect(within(hanging).getByText(membershipEndWords.vehiclesThen(1))).toBeTruthy()
+    // A copy of a key the person still holds, by its name (#657).
+    expect(within(hanging).getByText(membershipEndWords.keys(['T-03/1 Technikräume']))).toBeTruthy()
+    expect(within(hanging).getByText(membershipEndWords.keysThen(1))).toBeTruthy()
   })
 })

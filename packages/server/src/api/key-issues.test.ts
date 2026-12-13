@@ -4,6 +4,7 @@ import { probeCatalogueBundle } from '@opengewerk/haustechnik-catalogue/testing'
 import {
   catalogueOf,
   drawingInThePrint,
+  missingRight,
   type RoleKey,
   shippedRoles,
   type TenantId,
@@ -21,6 +22,7 @@ import {
   testIdentityHeader,
 } from '../database/test-database.js'
 import { deviceScope, pullScope } from '../sync/device-scope.js'
+import { runDeadlinesOf } from '../deadlines/engine.js'
 import { ApiModule } from './api.module.js'
 import { as, onDevice, testIdentities } from './test-identity.js'
 
@@ -87,7 +89,7 @@ async function keyIn(areaId: string, copies = 2) {
     copies: { id: string; name: string }[]
   }
 
-  return { property, key: key.id, copies: page.copies }
+  return { property, system: system.id, key: key.id, copies: page.copies }
 }
 
 function issued(key: string, copy: string, body: object = {}, header = by('u-site')) {
@@ -885,3 +887,232 @@ async function namedReceipts(userId: string): Promise<string | undefined> {
 function today(): string {
   return new Intl.DateTimeFormat('sv-SE', { timeZone: 'Europe/Berlin' }).format(new Date())
 }
+
+describe('the copies out, overdue and lost (#657)', () => {
+  /** Hands a copy out to a person of the operator, past the application if it is to be overdue. */
+  async function out(key: string, copy: string, recipient: string, overdue = false) {
+    const issue = (
+      await issued(key, copy, {
+        recipientKind: 'staff',
+        recipientUserId: recipient,
+        contractorId: null,
+        personName: recipient,
+        dueOn: '2099-12-31',
+      }).expect(201)
+    ).body as { id: string }
+
+    if (overdue) {
+      await pastTheLocks('update key_issues set due_on = current_date - 1 where id = $1', [
+        issue.id,
+      ])
+    }
+
+    return issue.id
+  }
+
+  it('lists every copy out to who may see them all, with its state, and to nobody else', async () => {
+    const made = await keyIn(area.north, 4)
+    const [onTime, late, back, lost] = made.copies.map((copy) => copy.id)
+    const onTimeIssue = await out(made.key, onTime ?? '', 'u-tech')
+    const lateIssue = await out(made.key, late ?? '', 'u-tech', true)
+    const backIssue = await out(made.key, back ?? '', 'u-tech')
+    const lostIssue = await out(made.key, lost ?? '', 'u-tech')
+
+    await ended(backIssue, { kind: 'returned', endedOn: today(), path: drawing }).expect(201)
+    await ended(lostIssue, { kind: 'lost', endedOn: today(), lostReason: 'Verloren' }).expect(201)
+
+    const listed = (
+      await http().get('/key-issues').set(testIdentityHeader, by('u-lead')).expect(200)
+    ).body as { issueId: string; state: string; person: string; detail: string | null }[]
+    const stateOf = new Map(listed.map((entry) => [entry.issueId, entry.state]))
+
+    // Under the person of the operator, their role, as the board draws it.
+    expect(listed.find((entry) => entry.issueId === onTimeIssue)).toMatchObject({
+      person: 'Tobias Wendt',
+      detail: 'Haustechnik',
+    })
+
+    expect(stateOf.get(onTimeIssue)).toBe('out')
+    expect(stateOf.get(lateIssue)).toBe('overdue')
+    expect(stateOf.get(lostIssue)).toBe('lost')
+    expect(stateOf.has(backIssue)).toBe(false)
+
+    for (const path of ['/key-issues', '/key-issues/table?format=csv']) {
+      const refused = await http().get(path).set(testIdentityHeader, by('u-site')).expect(403)
+
+      expect(refused.body.message).toBe(missingRight('key.overview'))
+    }
+
+    const table = await http()
+      .get('/key-issues/table?format=csv')
+      .set(testIdentityHeader, by('u-lead'))
+      .expect(200)
+
+    expect(table.text).toContain('Überfällig')
+
+    // The table holds what the screen narrows to. A second property with a
+    // system of its own and an overdue copy, which no narrowing to the first
+    // lets in.
+    const other = await keyIn(area.north, 1)
+
+    await out(other.key, other.copies[0]?.id ?? '', 'u-tech', true)
+
+    const rowsOf = async (query: string) =>
+      (
+        await http()
+          .get(`/key-issues/table?format=csv&state=overdue${query}`)
+          .set(testIdentityHeader, by('u-lead'))
+          .expect(200)
+      ).text
+        .trim()
+        .split(/\r?\n/)
+        .slice(1)
+        .filter(
+          (line) =>
+            line.includes(made.property.slice(-6)) || line.includes(other.property.slice(-6)),
+        )
+
+    expect(await rowsOf('')).toHaveLength(2)
+
+    for (const query of [
+      `&propertyId=${made.property}`,
+      `&systemId=${made.system}`,
+      `&propertyId=${made.property.toUpperCase()}`,
+    ]) {
+      const lines = await rowsOf(query)
+
+      expect(lines).toHaveLength(1)
+      expect(lines[0]).toContain(made.property.slice(-6))
+    }
+
+    for (const wrong of [
+      'state=out',
+      'propertyId=nope',
+      'systemId=1',
+      'state=overdue&state=lost',
+    ]) {
+      await http()
+        .get(`/key-issues/table?format=csv&${wrong}`)
+        .set(testIdentityHeader, by('u-lead'))
+        .expect(400)
+    }
+  })
+
+  it('shows a person the copies they hold, also where they see no area', async () => {
+    // u-house sees the south only, and holds a copy of a key in the north.
+    const made = await keyIn(area.north, 2)
+    const [held, other] = made.copies.map((copy) => copy.id)
+    const heldIssue = await out(made.key, held ?? '', 'u-house')
+
+    await out(made.key, other ?? '', 'u-tech')
+
+    const mine = (
+      await http().get('/key-issues/mine').set(testIdentityHeader, by('u-house')).expect(200)
+    ).body as { issueId: string }[]
+
+    expect(mine.map((entry) => entry.issueId)).toEqual([heldIssue])
+  })
+
+  it('has a deadline on the day it is due back, until it is back', async () => {
+    const made = await keyIn(area.north, 1)
+    const issue = await out(made.key, made.copies[0]?.id ?? '', 'u-tech')
+    const job = { database, catalogue: catalogueOf(probeCatalogueBundle), now: () => new Date() }
+    const deadlines = async () =>
+      (
+        await admin.query<{ status: string }>(
+          "select status from deadlines where key_issue_id = $1 and status <> 'dropped'",
+          [issue],
+        )
+      ).rows
+
+    await runDeadlinesOf(job, small, new Date())
+    expect(await deadlines()).toHaveLength(1)
+
+    // Who holds the copy, only to whoever may see keys: the deadline alone does not say.
+    const listed = async (header: string) =>
+      (
+        (
+          await http()
+            .get('/deadlines?kind=key_issue.due&status=open')
+            .set(testIdentityHeader, header)
+            .expect(200)
+        ).body as { rows: { keyIssue?: { id: string; recipient: string; copy: string } }[] }
+      ).rows.find((row) => row.keyIssue?.id === issue)?.keyIssue
+    const deadlinesOnly = JSON.stringify({
+      userId: 'u-lead',
+      tenantId: small,
+      roles: ['management'],
+      rights: ['deadline.read'],
+    })
+
+    expect(await listed(by('u-lead'))).toMatchObject({ recipient: 'Tobias Wendt', copy: 'T-03/1' })
+    expect(await listed(deadlinesOnly)).toMatchObject({ recipient: '', copy: '' })
+
+    // Nor in the label every reader gets and searches.
+    const found = async (query: string) =>
+      (
+        (
+          await http()
+            .get(`/deadlines?kind=key_issue.due&status=open${query}`)
+            .set(testIdentityHeader, deadlinesOnly)
+            .expect(200)
+        ).body as { rows: { keyIssue?: { id: string }; source?: { label: string } }[] }
+      ).rows.filter((row) => row.keyIssue?.id === issue)
+
+    expect((await found('')).map((row) => row.source?.label)).toEqual(['Schlüssel'])
+    expect(await found('&search=T-03%2F1')).toEqual([])
+
+    // The deadline moves with the handing out when its property changes its area.
+    await admin.query('update properties set area_id = $1 where id = $2', [
+      area.south,
+      made.property,
+    ])
+
+    const { rows: moved } = await admin.query<{ area_id: string }>(
+      'select area_id from deadlines where key_issue_id = $1',
+      [issue],
+    )
+
+    expect(moved.map((row) => row.area_id)).toEqual([area.south])
+
+    await ended(issue, { kind: 'returned', endedOn: today(), path: drawing }).expect(201)
+    await runDeadlinesOf(job, small, new Date())
+    expect(await deadlines()).toEqual([])
+
+    // And goes with it once the receipt is removed, as it is after its retention.
+    await admin.query('delete from key_returns where issue_id = $1', [issue])
+    await admin.query('delete from key_issues where id = $1', [issue])
+
+    const { rows: left } = await admin.query('select 1 from deadlines where key_issue_id = $1', [
+      issue,
+    ])
+
+    expect(left).toEqual([])
+  })
+
+  it('names the overdue copies of its property in the situation of a building, to who sees keys', async () => {
+    const made = await keyIn(area.north, 2)
+    const [late, onTime] = made.copies.map((copy) => copy.id)
+
+    await out(made.key, late ?? '', 'u-tech', true)
+    await out(made.key, onTime ?? '', 'u-tech')
+
+    const { rows } = await admin.query<{ id: string }>(
+      `insert into buildings (tenant_id, property_id, area_id, name, kinds)
+       select tenant_id, property_id, area_id, 'Haus A', '{school}' from keys where id = $1
+       returning id`,
+      [made.key],
+    )
+    const building = rows[0]?.id ?? ''
+    const situation = async (header: string) =>
+      (
+        await http()
+          .get(`/overview/buildings/${building}`)
+          .set(testIdentityHeader, header)
+          .expect(200)
+      ).body as { overdueKeys: unknown[] | null }
+
+    expect((await situation(by('u-site'))).overdueKeys).toHaveLength(1)
+    expect((await situation(by('u-tech'))).overdueKeys).toBeNull()
+  })
+})

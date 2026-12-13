@@ -27,6 +27,7 @@ import {
   defects,
   duties,
   evidence,
+  keyIssues,
   properties,
   qualifications,
   rooms,
@@ -199,6 +200,22 @@ export function deadlineRulesFor(
       const byContract = new Map<string, (typeof foundContracts)[number]>(
         foundContracts.map((contract) => [contract.id, contract]),
       )
+      // The handings out of a copy of a key (#657), by the copy and whom it
+      // went to as the receipt says, read in the areas of whoever asks, and
+      // only for whoever looks at keys: the deadline is read with the right to
+      // read deadlines, who holds which copy is not.
+      const readsKeys = isAllowed(identity as Asking, 'key.read')
+      const keyIssueIds = [
+        ...new Set(rows.flatMap((row) => (row.keyIssueId === null ? [] : [row.keyIssueId]))),
+      ]
+      const foundKeyIssues =
+        keyIssueIds.length === 0 || !readsKeys
+          ? []
+          : await tx
+              .select({ id: keyIssues.id, keyId: keyIssues.keyId, state: keyIssues.state })
+              .from(keyIssues)
+              .where(inArray(keyIssues.id, keyIssueIds))
+      const byKeyIssue = new Map(foundKeyIssues.map((each) => [each.id, each]))
       // The people whose qualification runs out (#337), by the names of their
       // accounts, and only for whoever looks at qualifications: the deadline
       // is read with the right to read deadlines, the person is not.
@@ -383,6 +400,26 @@ export function deadlineRulesFor(
                 : held === undefined
                   ? 'Unbekanntes Konto'
                   : (names.get(held) ?? 'Unbekanntes Konto'),
+            },
+          }
+
+          return { ...facts }
+        }
+
+        // The return of a copy of a key (#657), at the property of the copy.
+        if (row.keyIssueId !== null) {
+          const held = byKeyIssue.get(row.keyIssueId)
+          const facts: DeadlineFacts = {
+            follows: 'key_issue',
+            propertyId: row.propertyId ?? '',
+            buildingId: null,
+            roomId: null,
+            asset: null,
+            keyIssue: {
+              id: row.keyIssueId,
+              keyId: held?.keyId ?? '',
+              copy: held?.state?.copy ?? '',
+              recipient: held?.state?.recipient ?? '',
             },
           }
 

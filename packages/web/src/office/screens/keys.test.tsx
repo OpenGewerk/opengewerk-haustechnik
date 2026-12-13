@@ -13,6 +13,7 @@ import {
   untilTheRightsAreKnown,
   type Written,
 } from '../test-office.js'
+import { keyOverviewTableAddress } from './key-overview.js'
 
 /**
  * "Schlüssel" (#655, 4.13 of the concept, the boards "Schließanlagen je
@@ -728,5 +729,85 @@ describe('handing a copy out and taking it back (#656)', () => {
         },
       ])
     })
+  })
+})
+
+describe('the copies handed out (#657)', () => {
+  const entry = (
+    issueId: string,
+    state: 'out' | 'overdue' | 'lost',
+    person: string,
+    detail: string | null,
+  ) => ({
+    issueId,
+    copyId: `c-${issueId}`,
+    copy: `T-03/${issueId.slice(-1)}`,
+    key: { id: 'k-1', number: 'T-03', name: 'Technikräume' },
+    system: { id: 's-1', name: 'Schließanlage Schulzentrum' },
+    property: { id: school.id, name: school.name },
+    recipient: detail === null ? person : `${person}, ${detail}`,
+    person,
+    detail,
+    since: '2026-12-01T08:00:00.000Z',
+    dueOn: state === 'overdue' ? '2026-12-05' : null,
+    state,
+  })
+  const overview = [
+    entry('i-1', 'out', 'Tobias Wendt', 'Haustechnik'),
+    entry('i-2', 'overdue', 'Marco Petri', 'Elektro Beispiel GmbH'),
+    entry('i-3', 'lost', 'Dennis Roth', null),
+  ]
+  const overviewTable = 'Ausgegebene und verlorene Exemplare mit Liegenschaft und Schließanlage'
+
+  it('lists every copy out with its state, and narrows to the overdue ones', async () => {
+    const user = userEvent.setup()
+    const { done } = mounted('management', '/schluessel/ausgegeben', {
+      ...answers,
+      '/key-issues': overview,
+    })
+
+    await done
+    await screen.findByRole('table', { name: overviewTable })
+
+    expect(rowsOf(overviewTable).map((row) => [row[1], row[4]])).toEqual([
+      ['Tobias WendtHaustechnik', 'Ausgegeben'],
+      ['Marco PetriElektro Beispiel GmbH', 'Überfällig'],
+      ['Dennis Roth', 'Verloren'],
+    ])
+
+    await user.click(screen.getByRole('button', { name: 'Überfällig 1' }))
+
+    expect(rowsOf(overviewTable).map((row) => row[1])).toEqual(['Marco PetriElektro Beispiel GmbH'])
+  })
+
+  it('exports what it narrows to, and everything when nothing is narrowed', () => {
+    expect(keyOverviewTableAddress({ state: 'all', propertyId: '', systemId: '' })).toBe(
+      '/key-issues/table',
+    )
+    expect(keyOverviewTableAddress({ state: 'overdue', propertyId: 'p-1', systemId: 's-1' })).toBe(
+      '/key-issues/table?state=overdue&propertyId=p-1&systemId=s-1',
+    )
+  })
+
+  it('offers the copies handed out only to who may see them all', async () => {
+    const { done } = mounted('management')
+
+    await done
+    await untilTheRightsAreKnown()
+    await screen.findByRole('table', { name: listTable })
+
+    const tabs = screen.getByRole('navigation', { name: 'Schlüssel' })
+
+    expect(within(tabs).getByRole('link', { name: 'Ausgegeben' })).toBeTruthy()
+  })
+
+  it('shows the Objektleitung the systems without the tabs', async () => {
+    const { done } = mounted('site_management')
+
+    await done
+    await untilTheRightsAreKnown()
+    await screen.findByRole('table', { name: listTable })
+
+    expect(screen.queryByRole('navigation', { name: 'Schlüssel' })).toBeNull()
   })
 })

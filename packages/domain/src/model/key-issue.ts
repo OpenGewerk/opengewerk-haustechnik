@@ -267,3 +267,46 @@ export function keyIssueOverdue(
 ): boolean {
   return !ended && issue.dueOn !== null && issue.dueOn < today
 }
+
+/** How a copy stands in the overview of the keys (#657). */
+export type KeyOverviewState = 'out' | 'overdue' | 'lost'
+
+/**
+ * A copy in the overview of the keys (#657): handed out and not back, or
+ * lost, with who has it or had it as the receipt says, since when and until
+ * when, and where it belongs. Read with the right to the overview.
+ */
+export interface KeyOverviewEntry {
+  readonly issueId: string
+  readonly copyId: string
+  readonly copy: string
+  readonly key: { readonly id: string; readonly number: string; readonly name: string }
+  readonly system: { readonly id: string; readonly name: string }
+  readonly property: { readonly id: string; readonly name: string }
+  readonly recipient: string
+  /** The person who took it, as the receipt names them. */
+  readonly person: string
+  /** Under the person: the firm, or the roles of a person of the operator. */
+  readonly detail: string | null
+  readonly since: string
+  readonly dueOn: string | null
+  readonly state: KeyOverviewState
+}
+
+/** A copy of the person themselves (#657), as "Konto" lists it. */
+export interface OwnKeyEntry {
+  readonly issueId: string
+  readonly copy: string
+  readonly keyName: string
+  readonly property: string
+  readonly since: string
+  readonly dueOn: string | null
+  readonly overdue: boolean
+}
+
+/** The words of the overview of the keys (#657). */
+export const keyOverviewLabels: Readonly<Record<KeyOverviewState, string>> = {
+  out: 'Ausgegeben',
+  overdue: 'Überfällig',
+  lost: 'Verloren',
+}

@@ -40,6 +40,7 @@ import {
   documentSource,
   dutySource,
   membershipRemovalSource,
+  keyIssueSource,
   membershipSource,
   meterSource,
   roundPlanSource,
@@ -128,6 +129,7 @@ function bound(
       // The end of an access and the day its data goes (#356).
       membership: membershipSource({ today: () => dayInGermany(job.now?.() ?? new Date()) }),
       membership_removal: membershipRemovalSource(),
+      key_issue: keyIssueSource(),
     },
     actions: { activity: activityFromDeadline(job.catalogue), task: taskFromDeadline() },
     // A round nobody has begun walks the newest version of its template, and

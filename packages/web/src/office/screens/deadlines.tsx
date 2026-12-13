@@ -34,6 +34,7 @@ import { workOrderPlaces } from '../work-order-addresses.js'
 import { planPlaces } from '../round-template-addresses.js'
 import { qualificationListPlace } from '../qualification-addresses.js'
 import { dutyColleaguesQuery } from './duty.js'
+import { keyPlaces } from '../key-addresses.js'
 
 /** A deadline of this application as the list reads it: what every one says, and its duty or its defect. */
 export type DutyDeadlineView = DeadlineView & DeadlineFacts
@@ -86,7 +87,10 @@ const retentionPlace = '/einstellungen/aufbewahrung'
 const accessesPlace = '/einstellungen/zugaenge'
 
 /** What a deadline is called in the list, as its table names it (#236), and where its name leads. */
-function sourceOf(deadline: DutyDeadlineView): { readonly href: string; readonly name: string } {
+function sourceOf(deadline: DutyDeadlineView): {
+  readonly href: string | null
+  readonly name: string
+} {
   const name = deadlineSubject(deadline)
 
   switch (deadline.follows) {
@@ -123,6 +127,12 @@ function sourceOf(deadline: DutyDeadlineView): { readonly href: string; readonly
     case 'membership':
       // An access that ends or whose data goes (#356), under "Zugänge".
       return { href: accessesPlace, name }
+    case 'key_issue':
+      // The key whose copy is to come back (#657); without the right to see keys, no key to go to.
+      return {
+        href: deadline.keyIssue.keyId === '' ? null : keyPlaces.key(deadline.keyIssue.keyId),
+        name,
+      }
     case 'warranty':
       // The accepted work order or the asset whose warranty ends (#329).
       return {

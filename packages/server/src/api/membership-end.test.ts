@@ -146,6 +146,56 @@ async function aDuty(responsible: string): Promise<string> {
   return rows[0]?.id ?? ''
 }
 
+/** A copy of a key handed out to a person and not back yet (#657). */
+async function aKey(recipient: string): Promise<void> {
+  const system = (
+    await http()
+      .post('/locking-systems')
+      .set(testIdentityHeader, by('u-duties'))
+      .send({ propertyId: property, name: 'Schließanlage Schulzentrum' })
+      .expect(201)
+  ).body as { id: string }
+  const key = (
+    await http()
+      .post(`/locking-systems/${system.id}/keys`)
+      .set(testIdentityHeader, by('u-duties'))
+      .send({ number: 'T-03', name: 'Technikräume', locksEveryRoom: true, copies: 2 })
+      .expect(201)
+  ).body as { id: string }
+  const { rows: copies } = await admin.query<{ id: string }>(
+    'select id from key_copies where key_id = $1 order by number',
+    [key.id],
+  )
+  const [held, back] = copies
+
+  for (const copy of [held, back]) {
+    await http()
+      .post(`/keys/${key.id}/copies/${copy?.id ?? ''}/issues`)
+      .set(testIdentityHeader, by('u-duties'))
+      .send({
+        recipientKind: 'staff',
+        recipientUserId: recipient,
+        personName: 'Lena Vogt',
+        dueOn: null,
+        path: 'M10,10L20,20',
+        signedAt: new Date().toISOString(),
+      })
+      .expect(201)
+  }
+
+  // The second copy came back: it hangs on nobody any more.
+  const { rows } = await admin.query<{ id: string }>(
+    'select id from key_issues where copy_id = $1',
+    [back?.id],
+  )
+
+  await http()
+    .post(`/key-issues/${rows[0]?.id ?? ''}/return`)
+    .set(testIdentityHeader, by('u-duties'))
+    .send({ kind: 'returned', endedOn: today, path: 'M10,10L20,20' })
+    .expect(201)
+}
+
 async function aVehicle(userId: string): Promise<string> {
   return (
     (
@@ -299,6 +349,7 @@ describe('what still hangs on a person (#356)', () => {
     await aTask('u-third', 'u-site')
     await aDuty('u-third')
     await aVehicle('u-third')
+    await aKey('u-third')
 
     const counted = (
       await http()
@@ -313,6 +364,8 @@ describe('what still hangs on a person (#356)', () => {
       roundPlans: 1,
       tasks: 1,
       duties: 1,
+      // With key, system and property: two systems may each have a "T-03/1".
+      keys: ['T-03/1 Technikräume, Schließanlage Schulzentrum, Schulzentrum Am Neckar'],
       delegations: 0,
       vehicles: 1,
     })

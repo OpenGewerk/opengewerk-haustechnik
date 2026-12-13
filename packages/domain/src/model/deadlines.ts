@@ -27,6 +27,7 @@ export const deadlineSources = [
   'defect_retention',
   'membership',
   'membership_removal',
+  'key_issue',
 ] as const
 
 export type DeadlineSource = (typeof deadlineSources)[number]
@@ -377,6 +378,25 @@ export const deadlineTaskTitles: Readonly<Partial<Record<DeadlineSource, string>
 }
 
 /** Every kind this application knows. */
+/**
+ * The day a copy of a key handed out is to come back (sections 2.4 and 4.13,
+ * #657): "Zurück bis" of a handing out that has not ended. Whoever handed it
+ * out answers for it and is reminded (decided on 11.12.2026), not the person
+ * who has it, who may have no access; with the return or the loss it drops.
+ */
+export const keyIssueDue: ApplicationDeadlineKind = {
+  key: 'key_issue.due',
+  title: 'Rückgabe eines Schlüssels',
+  about:
+    'Folgt aus „Zurück bis“ einer Ausgabe. Erinnert wird, wer das Exemplar ausgegeben hat; mit der Rückgabe oder dem Verlust fällt sie weg.',
+  source: 'key_issue',
+  intervalDays: null,
+  intervalMonths: null,
+  leadDays: 1,
+  responsible: 'source',
+  actions: ['reminder'],
+}
+
 export const deadlineKinds: readonly ApplicationDeadlineKind[] = [
   dutyDue,
   defectDue,
@@ -394,6 +414,7 @@ export const deadlineKinds: readonly ApplicationDeadlineKind[] = [
   defectRetentionEnds,
   membershipEnds,
   membershipDataRemoval,
+  keyIssueDue,
 ]
 
 /**
@@ -415,6 +436,7 @@ export type DeadlineFacts =
   | EvidenceDeadlineFacts
   | RetentionDeadlineFacts
   | MembershipDeadlineFacts
+  | KeyIssueDeadlineFacts
 
 /** The end of the retention of an evidence: the evidence by its number, with its duty (#340). */
 export interface EvidenceDeadlineFacts extends DeadlinePlaceFacts {
@@ -515,6 +537,17 @@ export interface QualificationDeadlineFacts {
 }
 
 /** The end of an access or the day its data goes (#356): the person, without a place. */
+/** The return of a copy of a key (#657): the copy by its name, its key, and who has it. */
+export interface KeyIssueDeadlineFacts extends DeadlinePlaceFacts {
+  readonly follows: 'key_issue'
+  readonly keyIssue: {
+    readonly id: string
+    readonly keyId: string
+    readonly copy: string
+    readonly recipient: string
+  }
+}
+
 export interface MembershipDeadlineFacts {
   readonly follows: 'membership'
   readonly propertyId: null

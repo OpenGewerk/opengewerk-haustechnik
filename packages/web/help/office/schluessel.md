@@ -8,6 +8,8 @@ Von jedem Schlüssel gibt es Exemplare mit eigener Kennung, etwa T-03/2. Die Num
 
 Ein Exemplar geben Sie mit „Ausgeben“ an eine Person des Betreibers oder an eine Fremdfirma; bei einer Firma tragen Sie den Namen der Person ein, die es entgegennimmt. Ein Tag der Rückgabe ist freiwillig, die Unterschrift nicht. Vor Ort geht das nach dem Scan des Etiketts auch ohne Netz. Mit der Unterschrift entsteht die Quittung, die sich nicht mehr ändert; „Quittung“ lädt sie als PDF. Kommt das Exemplar zurück, tragen Sie das mit „Zurücknehmen“ und der Unterschrift dessen ein, der es zurücknimmt. Ist es verloren, mit dem Grund: das Exemplar bleibt dann als verloren stehen, und sein Etikett öffnet nichts mehr. Ausgeben und zurücknehmen dürfen Leitung, Technische Leitung und Objektleitung.
 
+Unter „Ausgegeben“ sehen Leitung und Technische Leitung alle Exemplare, die gerade draußen oder verloren sind: bei wem, seit wann und bis wann, eingrenzbar nach Liegenschaft, Schließanlage und Zustand, auch als Tabelle. Ist der Tag der Rückgabe vorbei, erscheint das Exemplar im Lagebild der Gebäude und als Frist, und wer es ausgegeben hat, wird daran erinnert. Ihre eigenen Schlüssel sehen Sie unter „Konto“.
+
 Den Schließplan, also welcher Schlüssel welchen Raum schließt, gibt es an der Schließanlage über „Als Tabelle“. Ansehen und pflegen dürfen die Leitung, die Technische Leitung und die Objektleitung, jeweils in ihren Bereichen.
 
 ## Kurzanleitung

@@ -259,7 +259,11 @@ function atThisOperator(made: ProcessingMade | null): string {
     ...facts.reminders.map((reminder) =>
       row([
         plainInMarkdown(reminder.kind),
-        reminder.leadDays === 0 ? 'am Tag selbst' : `${String(reminder.leadDays)} Tage`,
+        reminder.leadDays === 0
+          ? 'am Tag selbst'
+          : reminder.leadDays === 1
+            ? '1 Tag'
+            : `${String(reminder.leadDays)} Tage`,
         deadlineReminderLabel[reminder.reminder],
       ]),
     ),

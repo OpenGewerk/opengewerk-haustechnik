@@ -260,8 +260,17 @@ export function deadlineSubject(facts: DeadlineFacts): string {
       return facts.membership.personName === null
         ? membershipDeadlineSubject
         : `${membershipDeadlineSubject} von ${facts.membership.personName}`
+    // A copy of a key to come back, with who has it (#657).
+    case 'key_issue':
+      // Without the right to see keys, copy and person stay empty: "Schlüssel" alone.
+      return [`${keyIssueDeadlineSubject} ${facts.keyIssue.copy}`.trim(), facts.keyIssue.recipient]
+        .filter((part) => part !== '')
+        .join(', ')
   }
 }
+
+/** What the return of a copy of a key is about in the list (#657), with the copy and who has it. */
+export const keyIssueDeadlineSubject = 'Schlüssel'
 
 /** What the end of the retention of what hangs on no evidence is about in the list (#412). */
 export const retentionDeadlineSubject: Readonly<Record<'activity' | 'defect', string>> = {

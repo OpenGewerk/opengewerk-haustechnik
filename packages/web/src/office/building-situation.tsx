@@ -44,6 +44,7 @@ import { officePlaces } from './place-addresses.js'
 import { roundPlaces } from './round-template-addresses.js'
 import { TimelineLink } from './timeline.js'
 import { workOrderPlaces } from './work-order-addresses.js'
+import { keyPlaces } from './key-addresses.js'
 
 export const situationWords = {
   // An outlier at a meter of the building (#651).
@@ -52,6 +53,10 @@ export const situationWords = {
     times === null
       ? `: bis zum ${date(keyDate)} ${perDay} je Tag, vorher kein Verbrauch.`
       : `: bis zum ${date(keyDate)} ${perDay} je Tag, das ${times}-Fache des Üblichen.`,
+  // A copy of a key of the property that is overdue (#657).
+  keyBefore: 'Schlüssel ',
+  keyAfter: (recipient: string, dueOn: string) =>
+    ` ist überfällig: bei ${recipient}, zurück bis ${date(dueOn)}.`,
   toDo: 'Zu tun',
   noConnection: 'Was zu tun ist, kommt vom Server. Gerade ist keine Verbindung da.',
   loading: 'Was zu tun ist, wird geladen.',
@@ -224,6 +229,14 @@ export function BuildingToDo({ buildingId }: { readonly buildingId: string }) {
                 meterFigure(each.outlier.perDayMilli, each.unit, true),
                 outlierTimes(each.outlier),
               )}
+            </NoteBox>
+          ))}
+          {/* A copy of a key of the property that is overdue (#657), leading to its key. */}
+          {(read.overdueKeys ?? []).map((each) => (
+            <NoteBox key={`${each.keyId}-${each.copy}`} tone="conflict" icon={TriangleAlert}>
+              {situationWords.keyBefore}
+              <Link to={keyPlaces.key(each.keyId)}>{each.copy}</Link>
+              {situationWords.keyAfter(each.recipient, each.dueOn)}
             </NoteBox>
           ))}
         </>
