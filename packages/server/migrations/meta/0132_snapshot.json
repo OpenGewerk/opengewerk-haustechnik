@@ -27945,6 +27945,23 @@
           ],
           "onDelete": "no action",
           "onUpdate": "cascade"
+        },
+        "deadlines_follow_their_key_issue": {
+          "name": "deadlines_follow_their_key_issue",
+          "tableFrom": "deadlines",
+          "tableTo": "key_issues",
+          "columnsFrom": [
+            "tenant_id",
+            "key_issue_id",
+            "area_id"
+          ],
+          "columnsTo": [
+            "tenant_id",
+            "id",
+            "area_id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "cascade"
         }
       },
       "compositePrimaryKeys": {},
