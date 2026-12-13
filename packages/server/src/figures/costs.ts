@@ -1,0 +1,328 @@
+import {
+  type Catalogue,
+  contractMonths,
+  contractShares,
+  type CostSettings,
+  type CostRow,
+  type CostShare,
+  costsBy,
+  type CostView,
+  type IsoDate,
+  materialCents,
+  ownWorkCents,
+  rateOf,
+  shippedCostSettings,
+  tradeOf,
+} from '@opengewerk/haustechnik-domain'
+import type { TenantTransaction } from '@opengewerk/platform-server'
+import { and, between, eq, inArray, isNotNull, isNull, sql } from 'drizzle-orm'
+
+import {
+  activities,
+  articles,
+  assets,
+  buildings,
+  contractItems,
+  contracts,
+  costSettings,
+  rooms,
+  workOrderMaterials,
+  workOrders,
+} from '../database/schema/index.js'
+import { tenantCatalogue } from '../own-kinds/catalogue.js'
+
+/**
+ * The view of costs over a period (#660, section 4.16 of the concept), in the
+ * areas of whoever asks: the transaction is theirs, and a contract shows the
+ * shares of what it covers there, while its flat rate is spread over all it
+ * covers. Work orders count on the day they ended as done.
+ *
+ * No query here names a person: the hours are those of the work order, one
+ * figure for all who worked on it, and nothing groups by who did the work.
+ */
+
+/** What the operator set, or the view switched off as shipped. */
+export async function costSettingsOf(tx: TenantTransaction): Promise<CostSettings> {
+  const [row] = await tx
+    .select({
+      enabled: costSettings.enabled,
+      standardRateCents: costSettings.standardRateCents,
+      tradeRatesCents: costSettings.tradeRatesCents,
+    })
+    .from(costSettings)
+
+  return row ?? shippedCostSettings
+}
+
+/** How many of the dearest assets the view names. */
+const dearestAssets = 10
+
+/** The work orders that ended as done in a period, own or of a contractor, with their place. */
+async function doneOrders(
+  tx: TenantTransaction,
+  from: IsoDate,
+  until: IsoDate,
+  propertyId: string | null,
+) {
+  return tx
+    .select({
+      activityId: activities.id,
+      performer: activities.performer,
+      buildingId: sql<
+        string | null
+      >`coalesce(${activities.buildingId}, ${assets.buildingId}, ${rooms.buildingId})`,
+      assetId: activities.assetId,
+      assetKind: assets.kind,
+      durationMinutes: workOrders.durationMinutes,
+      contractorAmountCents: workOrders.contractorAmountCents,
+    })
+    .from(activities)
+    .innerJoin(workOrders, eq(workOrders.activityId, activities.id))
+    .leftJoin(assets, eq(assets.id, activities.assetId))
+    .leftJoin(rooms, eq(rooms.id, activities.roomId))
+    .where(
+      and(
+        eq(activities.kind, 'work_order'),
+        eq(activities.status, 'done'),
+        isNull(activities.deletedAt),
+        isNull(activities.collectiveId),
+        between(activities.endedOn, from, until),
+        propertyId === null ? undefined : eq(activities.propertyId, propertyId as never),
+      ),
+    )
+}
+
+/** Every share of the costs of a period, where it lies. */
+export async function costSharesOf(
+  tx: TenantTransaction,
+  base: Catalogue,
+  settings: CostSettings,
+  from: IsoDate,
+  until: IsoDate,
+  propertyId: string | null,
+): Promise<CostShare[]> {
+  const catalogue = await tenantCatalogue(tx, base)
+  const tradeOfKind = (kind: string | null) =>
+    kind === null ? null : tradeOf(catalogue.assetKind(kind, until)?.definition.costGroup ?? null)
+  const orders = await doneOrders(tx, from, until, propertyId)
+  const shares: CostShare[] = []
+
+  for (const order of orders) {
+    const place = {
+      buildingId: order.buildingId,
+      assetId: order.assetId,
+      trade: tradeOfKind(order.assetKind),
+    }
+
+    if (order.performer === 'contractor') {
+      if (order.contractorAmountCents !== null) {
+        shares.push({ ...place, kind: 'orders', cents: order.contractorAmountCents })
+      }
+    } else if (order.durationMinutes !== null) {
+      shares.push({
+        ...place,
+        kind: 'own',
+        cents: ownWorkCents(order.durationMinutes, rateOf(settings, place.trade)),
+      })
+    }
+  }
+
+  const own = orders.filter((order) => order.performer !== 'contractor')
+
+  if (own.length > 0) {
+    const byActivity = new Map(own.map((order) => [order.activityId, order]))
+    const taken = await tx
+      .select({
+        activityId: workOrderMaterials.activityId,
+        quantityMilli: workOrderMaterials.quantityMilli,
+        priceCents: articles.priceCents,
+      })
+      .from(workOrderMaterials)
+      .innerJoin(articles, eq(articles.id, workOrderMaterials.articleId))
+      .where(
+        and(
+          inArray(workOrderMaterials.activityId, [...byActivity.keys()]),
+          isNull(workOrderMaterials.deletedAt),
+          isNotNull(articles.priceCents),
+        ),
+      )
+
+    for (const row of taken) {
+      const order = byActivity.get(row.activityId)
+
+      if (order !== undefined && row.priceCents !== null) {
+        shares.push({
+          buildingId: order.buildingId,
+          assetId: order.assetId,
+          trade: tradeOfKind(order.assetKind),
+          kind: 'material',
+          cents: materialCents(row.quantityMilli, row.priceCents),
+        })
+      }
+    }
+  }
+
+  const flatRates = await tx
+    .select({
+      id: contracts.id,
+      startsOn: contracts.startsOn,
+      endsOn: contracts.endsOn,
+      renewalMonths: contracts.renewalMonths,
+      noticeAmount: contracts.noticeAmount,
+      noticeUnit: contracts.noticeUnit,
+      cancelledTo: contracts.cancelledTo,
+      annualFlatCents: contracts.annualFlatCents,
+      covered: sql<number>`contract_items_counted(${contracts.id})`,
+    })
+    .from(contracts)
+    .where(and(isNotNull(contracts.annualFlatCents), isNull(contracts.deletedAt)))
+
+  for (const contract of flatRates) {
+    const months = contractMonths(contract, from, until)
+
+    if (months === 0 || contract.annualFlatCents === null || contract.covered === 0) {
+      continue
+    }
+
+    const items = await tx
+      .select({
+        buildingId: sql<string | null>`coalesce(${contractItems.buildingId}, ${assets.buildingId})`,
+        assetId: contractItems.assetId,
+        assetKind: assets.kind,
+      })
+      .from(contractItems)
+      .leftJoin(assets, eq(assets.id, contractItems.assetId))
+      .where(
+        and(
+          eq(contractItems.contractId, contract.id),
+          propertyId === null ? undefined : eq(contractItems.propertyId, propertyId as never),
+        ),
+      )
+    // Spread over all it covers, in every area; the shares of the places this
+    // reader sees are theirs to see.
+    const all = contractShares(
+      contract.annualFlatCents,
+      months,
+      Array.from({ length: Number(contract.covered) }, () => ({
+        buildingId: null,
+        assetId: null,
+        trade: null,
+      })),
+    )
+
+    items.forEach((item, index) => {
+      shares.push({
+        buildingId: item.buildingId,
+        assetId: item.assetId,
+        trade: tradeOfKind(item.assetKind),
+        kind: 'contracts',
+        cents: all[index]?.cents ?? 0,
+      })
+    })
+  }
+
+  return shares
+}
+
+/** The names behind the buildings and assets of the shares. */
+async function namesOf(tx: TenantTransaction, shares: readonly CostShare[]) {
+  const buildingIds = [...new Set(shares.map((share) => share.buildingId))].filter(
+    (id): id is string => id !== null,
+  )
+  const assetIds = [...new Set(shares.map((share) => share.assetId))].filter(
+    (id): id is string => id !== null,
+  )
+  const houses =
+    buildingIds.length === 0
+      ? []
+      : await tx
+          .select({ id: buildings.id, name: buildings.name, costCenter: buildings.costCenter })
+          .from(buildings)
+          .where(inArray(buildings.id, buildingIds as never[]))
+  const things =
+    assetIds.length === 0
+      ? []
+      : await tx
+          .select({
+            id: assets.id,
+            number: assets.number,
+            name: assets.name,
+            costCenter: assets.costCenter,
+            building: buildings.name,
+            buildingCostCenter: buildings.costCenter,
+          })
+          .from(assets)
+          .innerJoin(buildings, eq(buildings.id, assets.buildingId))
+          .where(inArray(assets.id, assetIds as never[]))
+
+  return {
+    buildings: new Map(houses.map((house) => [house.id as string, house])),
+    assets: new Map(things.map((thing) => [thing.id as string, thing])),
+  }
+}
+
+/** The view of a period, per building, per trade and the dearest assets. */
+export async function costView(
+  tx: TenantTransaction,
+  base: Catalogue,
+  settings: CostSettings,
+  from: IsoDate,
+  until: IsoDate,
+  propertyId: string | null,
+  tradeName: (trade: string) => string,
+): Promise<CostView> {
+  const shares = await costSharesOf(tx, base, settings, from, until, propertyId)
+  const names = await namesOf(tx, shares)
+  const byName = (left: CostRow, right: CostRow) => left.label.localeCompare(right.label, 'de')
+
+  const perBuilding = [...costsBy(shares, (share) => share.buildingId)].map(([id, sums]) => {
+    const house = id === null ? undefined : names.buildings.get(id)
+
+    return {
+      id,
+      label: house?.name ?? 'Ohne Gebäude',
+      place: null,
+      costCenter: house?.costCenter ?? null,
+      sums,
+    }
+  })
+  const perTrade = [...costsBy(shares, (share) => share.trade)].map(([trade, sums]) => ({
+    id: trade,
+    label: trade === null ? 'Ohne Gewerk' : tradeName(trade),
+    place: null,
+    costCenter: null,
+    sums,
+  }))
+  const perAsset = [...costsBy(shares, (share) => share.assetId)]
+    .filter(([id]) => id !== null)
+    .map(([id, sums]) => {
+      const thing = names.assets.get(id as string)
+
+      return {
+        id,
+        label: [thing?.number, thing?.name]
+          .filter((part) => part !== null && part !== undefined)
+          .join(' '),
+        place: thing?.building ?? null,
+        costCenter: thing?.costCenter ?? thing?.buildingCostCenter ?? null,
+        sums,
+      }
+    })
+    .sort((left, right) => right.sums.total - left.sums.total)
+    .slice(0, dearestAssets)
+
+  return {
+    from,
+    until,
+    buildings: perBuilding.sort(byName),
+    trades: perTrade.sort(byName),
+    assets: perAsset,
+    total: costsBy(shares, () => 'all').get('all') ?? {
+      own: 0,
+      material: 0,
+      orders: 0,
+      contracts: 0,
+      total: 0,
+    },
+  }
+}

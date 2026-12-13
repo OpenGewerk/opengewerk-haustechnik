@@ -191,6 +191,7 @@ export const auditVocabulary: AuditVocabulary = {
         // Its areas after DIN 277 (#649).
         gross_area_centi: 'Brutto-Grundfläche in Hundertstel m²',
         net_area_centi: 'Nettoraumfläche in Hundertstel m²',
+        cost_center: 'Kostenstelle',
       },
     },
     floors: { label: 'Geschoss', fields: { level: 'Ebene' } },
@@ -261,6 +262,7 @@ export const auditVocabulary: AuditVocabulary = {
         year_built: 'Baujahr',
         commissioned_on: 'Inbetriebnahme',
         warranty_ends_on: 'Ende der Gewährleistung',
+        cost_center: 'Kostenstelle',
         values: 'Angaben der Anlagenart',
         meter_number: 'Zählernummer',
         meter_unit: 'Einheit des Zählers',
@@ -397,6 +399,15 @@ export const auditVocabulary: AuditVocabulary = {
         starts_on: 'Von',
         ends_on: 'Bis',
         created_by: 'Eingetragen von',
+      },
+    },
+    // What the operator set for the view of costs (#660).
+    cost_settings: {
+      label: 'Einstellungen der Kostensicht',
+      fields: {
+        enabled: 'Eingeschaltet',
+        standard_rate_cents: 'Standardsatz in Cent je Stunde',
+        trade_rates_cents: 'Sätze je Gewerk in Cent je Stunde',
       },
     },
     // The address of the own calendar of a person, as the hash of its token (#659).
@@ -547,6 +558,7 @@ export const auditVocabulary: AuditVocabulary = {
         cancelled_to: 'Gekündigt zum',
         response_time: 'Reaktionszeit',
         price: 'Preis',
+        annual_flat_cents: 'Pauschale je Jahr in Cent',
         note: 'Notiz',
       },
     },
@@ -1003,6 +1015,7 @@ export const auditVocabulary: AuditVocabulary = {
         origin_defect_id: 'Aus dem Mangel',
         duration_minutes: 'Dauer in Minuten',
         warranty_ends_on: 'Gewährleistung bis',
+        contractor_amount_cents: 'Betrag der Fremdfirma in Cent',
       },
     },
     // A note on a work order (#118).
@@ -1449,6 +1462,7 @@ export const auditVocabulary: AuditVocabulary = {
     meter_pauses: ['starts_on'],
     meter_outliers: ['key_date'],
     meter_settings: ['key_day'],
+    cost_settings: ['enabled'],
     work_order_settings: ['names_and_times'],
     fault_report_settings: ['open_by_label'],
     // An article by its number and its name, a supplier and a store by their

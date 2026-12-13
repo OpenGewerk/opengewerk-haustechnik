@@ -2,6 +2,7 @@ import {
   type AssetId,
   assetLimits,
   type AssetValue,
+  costLimits,
   lifecycleStates,
   meterUnits,
 } from '@opengewerk/haustechnik-domain'
@@ -78,6 +79,8 @@ export const assets = pgTable(
     yearBuilt: integer('year_built'),
     commissionedOn: date('commissioned_on', { mode: 'string' }),
     warrantyEndsOn: date('warranty_ends_on', { mode: 'string' }),
+    // The cost centre for the view of costs (#660); none takes the building's.
+    costCenter: text('cost_center'),
     values: jsonb('values')
       .$type<Readonly<Record<string, AssetValue>>>()
       .notNull()
@@ -167,6 +170,7 @@ export const assets = pgTable(
       .on(table.tenantId, table.replacesAssetId)
       .where(sql`${table.replacesAssetId} is not null and ${table.deletedAt} is null`),
     check('assets_kind_shaped', trimmed(table.kind, assetLimits.kind)),
+    check('assets_cost_center_shaped', optionalTrimmed(table.costCenter, costLimits.costCenter)),
     check('assets_name_shaped', trimmed(table.name, assetLimits.name)),
     check('assets_number_shaped', optionalTrimmed(table.number, 40)),
     check('assets_mark_shaped', optionalTrimmed(table.mark, assetLimits.mark)),

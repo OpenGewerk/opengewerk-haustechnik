@@ -5,6 +5,7 @@ import type { AssetKind } from './catalogue.js'
 import { calendarDay, optional, type Problems, required, wholeFromTo } from './fields.js'
 import type { BuildingId, PropertyId, RoomId } from './location.js'
 import { type MeterUnit, meterUnits, meterUnitSymbol } from './meter.js'
+import { costCenterProblem } from './costs.js'
 
 /**
  * The technology, the other half of the data model (section 2.2 of the
@@ -71,6 +72,8 @@ export interface Asset extends Synced {
   readonly yearBuilt: number | null
   readonly commissionedOn: IsoDate | null
   readonly warrantyEndsOn: IsoDate | null
+  /** The cost centre of the asset for the view of costs (#660); none takes the one of its building. */
+  readonly costCenter: string | null
   readonly values: Readonly<Record<string, AssetValue>>
   readonly meterNumber: string | null
   readonly meterUnit: MeterUnit | null
@@ -196,6 +199,13 @@ export function assetProblems(asset: Readonly<Record<string, unknown>>): Readonl
 
   required(problems, asset, 'kind', assetLimits.kind, 'Die Anlagenart')
   required(problems, asset, 'name', assetLimits.name, 'Die Bezeichnung')
+
+  const center = costCenterProblem(asset['costCenter'])
+
+  if (center !== null) {
+    problems['costCenter'] = center
+  }
+
   optional(
     problems,
     asset,

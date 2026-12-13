@@ -140,6 +140,7 @@ export * from './model/material.js'
 // and their work orders, and defects.
 export * from './model/activity.js'
 export * from './model/calendar-feed.js'
+export * from './model/costs.js'
 export * from './model/planning.js'
 export * from './model/answer.js'
 // The templates of the rounds an operator keeps in the office, with their

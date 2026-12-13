@@ -964,6 +964,10 @@ export const syncFieldNames: Readonly<Record<string, string>> = {
   // The areas of a building and a room (#649).
   grossAreaCenti: 'Brutto-Grundfläche',
   netAreaCenti: 'Nettoraumfläche',
+  // The view of costs (#660).
+  costCenter: 'Kostenstelle',
+  contractorAmountCents: 'Betrag der Fremdfirma',
+  annualFlatCents: 'Pauschale je Jahr',
   areaCenti: 'Fläche',
   level: 'Ebene',
   number: 'Nummer',

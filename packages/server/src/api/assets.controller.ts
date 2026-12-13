@@ -96,6 +96,8 @@ const assetFields = [
   'values',
   'meterNumber',
   'meterUnit',
+  // The cost centre for the view of costs (#660).
+  'costCenter',
 ] as const
 
 /** The fields that may be emptied: an empty text is stored as null. */
@@ -108,6 +110,7 @@ const emptiable = [
   'warrantyEndsOn',
   'meterNumber',
   'meterUnit',
+  'costCenter',
 ] as const
 
 /** The asset kind of a key, as the catalogue knows it today, or a refusal. */

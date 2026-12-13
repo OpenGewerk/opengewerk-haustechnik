@@ -2,9 +2,10 @@ import {
   activityKinds,
   activityLimits,
   activityStatuses,
-  workOrderKinds,
   basicMeasures,
+  costLimits,
   type PointAssets,
+  workOrderKinds,
   workOrderLimits,
   workOrderUrgencies,
 } from '@opengewerk/haustechnik-domain'
@@ -441,6 +442,8 @@ export const workOrders = pgTable(
     durationMinutes: integer('duration_minutes'),
     // The end of the warranty of the work, entered once the order is accepted (#329).
     warrantyEndsOn: date('warranty_ends_on', { mode: 'string' }),
+    // What the work of a contractor cost, for the view of costs (#660), in cents.
+    contractorAmountCents: integer('contractor_amount_cents'),
     ...timestamps,
     ...syncColumns,
   },
@@ -485,6 +488,10 @@ export const workOrders = pgTable(
     check(
       'work_orders_duration_shaped',
       sql`${table.durationMinutes} is null or ${table.durationMinutes} between 1 and ${sql.raw(String(workOrderLimits.durationMinutes))}`,
+    ),
+    check(
+      'work_orders_contractor_amount_shaped',
+      sql`${table.contractorAmountCents} is null or ${table.contractorAmountCents} between 0 and ${sql.raw(String(costLimits.amountCents))}`,
     ),
   ],
 )

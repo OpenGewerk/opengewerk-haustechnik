@@ -128,6 +128,7 @@ function details(entry: WorkOrderEntry, further: Partial<WorkOrderDetails> = {})
     performedOn: null,
     closingReason: null,
     warrantyEndsOn: null,
+    contractorAmountCents: null,
     contractorId: null,
     origin: {
       kind: 'defect',

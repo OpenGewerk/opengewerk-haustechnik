@@ -1,6 +1,7 @@
 import {
   type BuildingKind,
   buildingKinds,
+  costLimits,
   federalStates,
   locationLimits,
 } from '@opengewerk/haustechnik-domain'
@@ -137,6 +138,8 @@ export const buildings = pgTable(
     /** The gross floor area and the net room area after DIN 277, in hundredths of a square metre (#649). */
     grossAreaCenti: integer('gross_area_centi'),
     netAreaCenti: integer('net_area_centi'),
+    // The cost centre for the view of costs (#660).
+    costCenter: text('cost_center'),
     ...timestamps,
     ...syncColumns,
   },
@@ -189,6 +192,7 @@ export const buildings = pgTable(
     ),
     check('buildings_gross_area_shaped', areaShaped(table.grossAreaCenti)),
     check('buildings_net_area_shaped', areaShaped(table.netAreaCenti)),
+    check('buildings_cost_center_shaped', optionalTrimmed(table.costCenter, costLimits.costCenter)),
   ],
 )
 

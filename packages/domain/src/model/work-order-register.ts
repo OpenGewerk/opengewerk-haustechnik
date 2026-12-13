@@ -186,6 +186,8 @@ export interface WorkOrderDetails extends WorkOrderEntry {
   readonly durationMinutes: number | null
   /** The end of the warranty of the work, entered once it is accepted (#329). */
   readonly warrantyEndsOn: IsoDate | null
+  /** What the work of a contractor cost, in cents, for the view of costs (#660). */
+  readonly contractorAmountCents: number | null
   /** The firm of the list that carries it out (#328, #330), or null for the own people. */
   readonly contractorId: ContractorId | null
   /** The notes from the site, the first written first. */

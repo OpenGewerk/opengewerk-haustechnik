@@ -234,8 +234,9 @@ describe('every route', () => {
    * qualifications with their certificates and the delegations to them. Each
    * handler keeps to the person or to whoever holds the right, and only reads,
    * except for the address of the own calendar (#659), which every person
-   * makes and ends for themselves and for nobody else. A new one turns this
-   * red, which makes it a decision.
+   * makes and ends for themselves and for nobody else, and whether the view of
+   * costs is switched on (#660), which every screen with a field of it asks.
+   * A new one turns this red, which makes it a decision.
    */
   it('that needs a membership and no right reads what is the person own', () => {
     const membershipOnly = routesOf(controllers).filter((route) => route.needsMembershipOnly)
@@ -244,6 +245,7 @@ describe('every route', () => {
     expect(membershipOnly.map((route) => route.name).sort()).toEqual([
       'DELETE /calendar/feed',
       'GET /calendar/feed',
+      'GET /costs',
       'GET /delegations/:id',
       'GET /delegations/:id/pdf',
       'GET /delegations/mine',

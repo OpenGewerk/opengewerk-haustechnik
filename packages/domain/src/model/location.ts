@@ -2,6 +2,7 @@ import { type FederalState, federalStates, type Id, type Synced } from '@opengew
 
 import type { AreaId } from './area.js'
 import { optional, type Problems, required, wholeFromTo } from './fields.js'
+import { costCenterProblem } from './costs.js'
 
 /**
  * The place, the one half of the data model (section 2.2 of the concept,
@@ -52,6 +53,8 @@ export interface Building extends Synced {
    * certificate of a building that is no dwelling.
    */
   readonly netAreaCenti: number | null
+  /** The cost centre of the building for the view of costs (#660), as the operator names it. */
+  readonly costCenter: string | null
 }
 
 /** A floor of a building, ordered by its level: nought is the ground floor. */
@@ -333,6 +336,12 @@ export function buildingProblems(building: Readonly<Record<string, unknown>>): R
 
   areaProblem(problems, building, 'grossAreaCenti')
   areaProblem(problems, building, 'netAreaCenti')
+
+  const center = costCenterProblem(building['costCenter'])
+
+  if (center !== null) {
+    problems['costCenter'] = center
+  }
 
   return problems
 }

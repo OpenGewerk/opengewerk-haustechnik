@@ -1,6 +1,7 @@
-import { contractLimits, noticeUnits } from '@opengewerk/haustechnik-domain'
+import { contractLimits, costLimits, noticeUnits } from '@opengewerk/haustechnik-domain'
 import {
   primaryId,
+  readableByTheOwner,
   reference,
   syncColumns,
   tenantIsolation,
@@ -52,6 +53,8 @@ export const contracts = pgTable(
     cancelledTo: date('cancelled_to', { mode: 'string' }),
     responseTime: text('response_time'),
     price: text('price'),
+    // A flat rate per year for the view of costs (#660), in cents.
+    annualFlatCents: integer('annual_flat_cents'),
     note: text('note'),
     ...timestamps,
     ...syncColumns,
@@ -73,6 +76,10 @@ export const contracts = pgTable(
       optionalTrimmed(table.responseTime, contractLimits.responseTime),
     ),
     check('contracts_price_shaped', optionalTrimmed(table.price, contractLimits.price)),
+    check(
+      'contracts_annual_flat_shaped',
+      sql`${table.annualFlatCents} is null or ${table.annualFlatCents} between 0 and ${sql.raw(String(costLimits.amountCents))}`,
+    ),
     check('contracts_note_shaped', optionalTrimmed(table.note, contractLimits.note)),
     check(
       'contracts_renewal_shaped',
@@ -115,6 +122,9 @@ export const contractItems = pgTable(
     tenantIsolation(table.tenantId),
     withinAreas(),
     withinLimits(table.propertyId, kindOfItsAsset(table.assetId)),
+    // For `contract_items_counted`, which counts what a contract covers in
+    // every area, to spread its flat rate (#660), and runs as the owner.
+    readableByTheOwner(),
     foreignKey({
       columns: [table.tenantId, table.contractId],
       foreignColumns: [contracts.tenantId, contracts.id],
