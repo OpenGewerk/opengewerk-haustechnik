@@ -350,8 +350,9 @@ export class KeyIssuesController {
       return value ?? ''
     }
     const state = said('state')
-    const propertyId = said('propertyId')
-    const systemId = said('systemId')
+    // A uuid may come in capitals; the database writes it small.
+    const propertyId = said('propertyId').toLowerCase()
+    const systemId = said('systemId').toLowerCase()
 
     if (state !== '' && state !== 'overdue' && state !== 'lost') {
       throw new BadRequestException('Eingegrenzt wird auf überfällige oder verlorene Exemplare.')

@@ -172,6 +172,7 @@ describe('the foundation in this database', () => {
           'deadlines.deadlines_of_a_qualification',
           'deadlines.deadlines_follow_their_evidence',
           'deadlines.deadlines_follow_their_activity',
+          'deadlines.deadlines_follow_their_key_issue',
           'deadlines.deadlines_of_an_access',
           'attachments.attachments_area_key',
           'contacts.contacts_follow_their_property',

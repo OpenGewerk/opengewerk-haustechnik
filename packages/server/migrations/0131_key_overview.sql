@@ -46,4 +46,13 @@ UPDATE "tenant_roles"
  WHERE "key" IN ('management', 'technical_management')
    AND NOT ('key.overview' = ANY ("rights"));--> statement-breakpoint
 SELECT set_config('app.reason', '', true);--> statement-breakpoint
-ALTER TABLE "tenant_roles" FORCE ROW LEVEL SECURITY;
+ALTER TABLE "tenant_roles" FORCE ROW LEVEL SECURITY;--> statement-breakpoint
+-- The deadline of a return moves with its handing out and goes with it once
+-- the receipt is removed after its retention. Both tables open for the key
+-- and close again: as owner under FORCE, PostgreSQL checks it only against
+-- what the policies show.
+ALTER TABLE "deadlines" NO FORCE ROW LEVEL SECURITY;--> statement-breakpoint
+ALTER TABLE "key_issues" NO FORCE ROW LEVEL SECURITY;--> statement-breakpoint
+ALTER TABLE "deadlines" ADD CONSTRAINT "deadlines_follow_their_key_issue" FOREIGN KEY ("tenant_id","key_issue_id","area_id") REFERENCES "public"."key_issues"("tenant_id","id","area_id") ON DELETE cascade ON UPDATE cascade;--> statement-breakpoint
+ALTER TABLE "deadlines" FORCE ROW LEVEL SECURITY;--> statement-breakpoint
+ALTER TABLE "key_issues" FORCE ROW LEVEL SECURITY;

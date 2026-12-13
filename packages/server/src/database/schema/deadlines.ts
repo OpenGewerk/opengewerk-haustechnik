@@ -13,6 +13,7 @@ import { dutyDelegations } from './delegations.js'
 import { evidence } from './evidence.js'
 import { qualifications } from './qualifications.js'
 import { duties } from './duties.js'
+import { keyIssues } from './keys.js'
 import { properties } from './locations.js'
 import { roundPlans } from './round-plans.js'
 import { tasks } from './tasks.js'
@@ -122,6 +123,15 @@ export const { deadlineStatus, deadlines } = deadlinesSchema({
       foreignColumns: [properties.tenantId, properties.id, properties.areaId],
       name: 'deadlines_of_meters_follow_their_property',
     }).onUpdate('cascade'),
+    // The return of a copy of a key (#657) moves with the handing out, and
+    // goes with it once its receipt is removed after its retention.
+    foreignKey({
+      columns: [table.tenantId, table.keyIssueId, table.areaId],
+      foreignColumns: [keyIssues.tenantId, keyIssues.id, keyIssues.areaId],
+      name: 'deadlines_follow_their_key_issue',
+    })
+      .onUpdate('cascade')
+      .onDelete('cascade'),
     foreignKey({
       columns: [table.tenantId, table.attachmentId, table.areaId],
       foreignColumns: [attachments.tenantId, attachments.id, attachments.areaId],

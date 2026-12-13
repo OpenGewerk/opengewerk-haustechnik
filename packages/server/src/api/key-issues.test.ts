@@ -974,7 +974,11 @@ describe('the copies out, overdue and lost (#657)', () => {
 
     expect(await rowsOf('')).toHaveLength(2)
 
-    for (const query of [`&propertyId=${made.property}`, `&systemId=${made.system}`]) {
+    for (const query of [
+      `&propertyId=${made.property}`,
+      `&systemId=${made.system}`,
+      `&propertyId=${made.property.toUpperCase()}`,
+    ]) {
       const lines = await rowsOf(query)
 
       expect(lines).toHaveLength(1)
@@ -1058,9 +1062,32 @@ describe('the copies out, overdue and lost (#657)', () => {
     expect((await found('')).map((row) => row.source?.label)).toEqual(['Schlüssel'])
     expect(await found('&search=T-03%2F1')).toEqual([])
 
+    // The deadline moves with the handing out when its property changes its area.
+    await admin.query('update properties set area_id = $1 where id = $2', [
+      area.south,
+      made.property,
+    ])
+
+    const { rows: moved } = await admin.query<{ area_id: string }>(
+      'select area_id from deadlines where key_issue_id = $1',
+      [issue],
+    )
+
+    expect(moved.map((row) => row.area_id)).toEqual([area.south])
+
     await ended(issue, { kind: 'returned', endedOn: today(), path: drawing }).expect(201)
     await runDeadlinesOf(job, small, new Date())
     expect(await deadlines()).toEqual([])
+
+    // And goes with it once the receipt is removed, as it is after its retention.
+    await admin.query('delete from key_returns where issue_id = $1', [issue])
+    await admin.query('delete from key_issues where id = $1', [issue])
+
+    const { rows: left } = await admin.query('select 1 from deadlines where key_issue_id = $1', [
+      issue,
+    ])
+
+    expect(left).toEqual([])
   })
 
   it('names the overdue copies of its property in the situation of a building, to who sees keys', async () => {
