@@ -79,6 +79,8 @@ export function CalendarCard() {
     onError: (error) => {
       setAsking(null)
       refused(error, words.madeFailed)
+      // A refusal may come of a state this screen has not read: read it anew.
+      void queries.invalidateQueries({ queryKey: ownCalendarKey })
     },
   })
   const end = useMutation({

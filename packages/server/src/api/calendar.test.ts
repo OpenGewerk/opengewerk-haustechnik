@@ -265,6 +265,39 @@ describe('the address of the own calendar (#659)', () => {
     // An address nobody made is not there.
     await fetched('a'.repeat(43)).expect(404)
   })
+
+  it('makes one address of two requests at the same time and ends none', async () => {
+    try {
+      await twoAtOnce()
+    } finally {
+      await admin.query(`delete from calendar_feeds where user_id = 'u-north'`)
+    }
+  })
+
+  /** Two first requests of one person at once, three times over. */
+  async function twoAtOnce() {
+    for (const round of [1, 2, 3]) {
+      await admin.query(`delete from calendar_feeds where user_id = 'u-north'`)
+
+      const answers = await Promise.all(
+        [1, 2].map(() =>
+          http().post('/calendar/feed').set(testIdentityHeader, by('u-north')).send({}),
+        ),
+      )
+
+      expect({ round, statuses: answers.map((answer) => answer.status).sort() }).toEqual({
+        round,
+        statuses: [201, 409],
+      })
+      expect(
+        (
+          await admin.query<{ ended: boolean }>(
+            `select ended_at is not null as ended from calendar_feeds where user_id = 'u-north'`,
+          )
+        ).rows,
+      ).toEqual([{ ended: false }])
+    }
+  }
 })
 
 describe('the own calendar (#659)', () => {

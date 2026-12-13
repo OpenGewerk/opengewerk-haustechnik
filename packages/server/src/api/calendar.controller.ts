@@ -25,6 +25,7 @@ import {
   RequiresMembership,
   TRUSTED_ORIGINS,
 } from '@opengewerk/platform-server'
+import { sql } from 'drizzle-orm'
 
 import { calendarFor } from '../calendar/feed.js'
 import { calendarFeeds } from '../database/schema/index.js'
@@ -69,6 +70,12 @@ export class CalendarController {
       typeof body === 'object' && body !== null && (body as { renew?: unknown }).renew === true
 
     return this.database.forTenant(identity, async (tx) => {
+      // One request of a person at a time: a second one waits until the first
+      // has written its address, and its question then sees that address.
+      await tx.execute(
+        sql`select pg_advisory_xact_lock(hashtextextended(${`calendar-feed:${identity.tenantId}:${identity.userId}`}, 0))`,
+      )
+
       if (!renew && (await ownCalendar(tx, calendarFeeds, identity.userId)).since !== null) {
         throw new ConflictException(
           'Sie haben schon ein Abo. Eine neue Adresse beendet es; erzeugen Sie sie über „Neue Adresse erzeugen“.',
