@@ -10,6 +10,7 @@ describe('the days of the board', () => {
     expect(isoWeekOf('2027-01-01')).toBe(53)
     expect(isoWeekOf('2027-01-04')).toBe(1)
     expect(isoWeekOf('2027-01-08')).toBe(1)
+    expect(isoWeekOf('0001-01-01')).toBe(1)
   })
 
   it('goes from a day to the next working day and back, over the weekend', () => {

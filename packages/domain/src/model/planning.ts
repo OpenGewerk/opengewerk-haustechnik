@@ -126,9 +126,12 @@ export const planningWords = {
 export function isoWeekOf(day: IsoDate): number {
   const at = new Date(`${day}T00:00:00Z`)
   const thursday = new Date(at.getTime() + (3 - ((at.getUTCDay() + 6) % 7)) * 86_400_000)
-  const yearStart = Date.UTC(thursday.getUTCFullYear(), 0, 1)
+  // setUTCFullYear, since Date.UTC reads the years 0 to 99 as 1900 to 1999.
+  const yearStart = new Date(0)
 
-  return Math.floor((thursday.getTime() - yearStart) / (7 * 86_400_000)) + 1
+  yearStart.setUTCFullYear(thursday.getUTCFullYear(), 0, 1)
+
+  return Math.floor((thursday.getTime() - yearStart.getTime()) / (7 * 86_400_000)) + 1
 }
 
 /** The working day before or after a day, over the weekend. */

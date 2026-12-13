@@ -1,4 +1,4 @@
-import type { PlanningBoard } from '@opengewerk/haustechnik-domain'
+import { addDays, type PlanningBoard } from '@opengewerk/haustechnik-domain'
 import { today } from '@opengewerk/platform-web/format'
 import { TestServer } from '@opengewerk/platform-web/testing'
 import { onlineManager } from '@tanstack/react-query'
@@ -80,7 +80,11 @@ function boardOf(own: boolean): PlanningBoard {
   }
 }
 
-function mounted(role: 'site_management' | 'technician', own: boolean) {
+function mounted(
+  role: 'site_management' | 'technician',
+  own: boolean,
+  more: Readonly<Record<string, unknown>> = {},
+) {
   // The device holds none of the activities: who answers for one comes with the board.
   const server = new TestServer()
 
@@ -90,6 +94,7 @@ function mounted(role: 'site_management' | 'technician', own: boolean) {
     {
       [`/planning?week=${today()}`]: boardOf(own),
       '/activities/a-order/candidates': { responsible: [], performers: [] },
+      ...more,
     },
     (write: Written) => ({ status: write.method === 'POST' ? 201 : 200, body: { id: 'made' } }),
   )
@@ -149,6 +154,38 @@ describe('the board of the planning (#658)', () => {
     })
     // Who answers for it is not sent: it stays as the server holds it.
     expect(Object.keys(written[0]?.body as object)).not.toContain('responsibleUserId')
+  })
+
+  it('says a person is not available on a day of another week, from the board of that week', async () => {
+    const later = addDays(today(), 14)
+    const user = userEvent.setup()
+    const { done } = mounted('site_management', false, {
+      [`/planning?week=${later}&areaId=${nord.id}`]: {
+        ...boardOf(false),
+        days: [later],
+        unavailable: [
+          {
+            id: 'u-2' as PlanningBoard['unavailable'][number]['id'],
+            userId: 'u-tech',
+            startsOn: later,
+            endsOn: later,
+          },
+        ],
+      },
+    })
+
+    await done
+    await untilTheRightsAreKnown()
+    await user.click(await screen.findByRole('button', { name: /Wasserhahn Lehrerzimmer tropft/ }))
+
+    const dialog = within(await screen.findByRole('dialog', { name: 'Zuteilen' }))
+
+    await user.selectOptions(dialog.getByLabelText(/^Person/), 'u-tech')
+    expect(dialog.queryByText(/nicht verfügbar/)).toBeNull()
+    await user.clear(dialog.getByLabelText(/^Tag/))
+    await user.type(dialog.getByLabelText(/^Tag/), later)
+
+    expect(await dialog.findByText(/An diesem Tag ist die Person nicht verfügbar/)).toBeTruthy()
   })
 
   it('enters a person as not available, without a reason', async () => {

@@ -2,6 +2,7 @@ import {
   type ActivityCandidates,
   activityPlanProblems,
   addDays,
+  isCalendarDay,
   isoWeekOf,
   nextWorkingDay,
   type PlanningBoard,
@@ -242,6 +243,18 @@ function AssignDialog({
   })
   const [userId, setUserId] = useState(start.userId)
   const [day, setDay] = useState(start.day)
+  // A day outside the week on the board: its entries "nicht verfügbar" come
+  // with the board of its own week.
+  const beyond = isCalendarDay(day) && !board.days.includes(day) && board.areaId !== null
+  const otherWeek = useQuery({
+    queryKey: [...planningKey, day, board.areaId ?? ''],
+    queryFn: () =>
+      request<PlanningBoard>(
+        `/planning?${new URLSearchParams({ week: day, areaId: board.areaId ?? '' }).toString()}`,
+      ),
+    enabled: beyond,
+  })
+  const shownFor = beyond ? otherWeek.data : board
   const [from, setFrom] = useState(item.plannedFrom ?? '')
   const [until, setUntil] = useState(item.plannedUntil ?? '')
   const [problem, setProblem] = useState<string | null>(null)
@@ -329,7 +342,7 @@ function AssignDialog({
               chosen={[userId]}
               nameOf={(id) => board.people.find((person) => person.userId === id)?.name ?? ''}
             />
-            {userId !== '' && away(board, userId, day) ? (
+            {userId !== '' && shownFor !== undefined && away(shownFor, userId, day) ? (
               <p className="text-[12px] text-waiting">
                 An diesem Tag ist die Person nicht verfügbar. Zugeteilt wird trotzdem.
               </p>
