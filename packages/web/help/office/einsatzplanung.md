@@ -1,6 +1,6 @@
 # Einsatzplanung
 
-Die Einsatzplanung zeigt je Bereich eine Tafel für eine Woche: links die Personen, die dort Vorgänge ausführen, oben die Tage von Montag bis Freitag. Darauf stehen die Rundgänge und Aufträge, die ihnen zugeteilt sind. Rechts daneben steht, was in dieser Woche fällig ist und noch niemand macht.
+Die Einsatzplanung zeigt je Bereich eine Tafel für eine Woche: links die Personen, die dort Vorgänge ausführen, oben die Tage von Montag bis Freitag. Darauf stehen die Rundgänge und Aufträge, die ihnen zugeteilt sind. Rechts daneben steht, was von Montag bis Freitag fällig ist und noch niemand macht, auch was bei jemandem liegt, der im Bereich keine Vorgänge mehr ausführt.
 
 Ein Klick auf eine Karte öffnet „Zuteilen“: Person und Tag, bei einem Auftrag auf Wunsch auch eine Uhrzeit von bis. Ohne Uhrzeit gilt der ganze Tag. Sie können eine Karte auch auf eine Person und einen Tag ziehen, dann öffnet sich derselbe Dialog schon ausgefüllt. Zuteilen ändert dieselbe Zuteilung wie der Vorgang selbst, es gibt keine zweite Planung daneben. Ein Rundgang kommt nicht auf einen Tag, an dem sein Gebäude geschlossen ist. Fehlt der Person eine Qualifikation, die die Pflicht verlangt, steht das als Hinweis da; zugeteilt wird trotzdem. Ein begonnener Vorgang wird am Vorgang selbst umverteilt.
 

@@ -72,6 +72,8 @@ export interface PlanningItem {
   readonly plannedFrom: string | null
   readonly plannedUntil: string | null
   readonly performerUserId: string | null
+  /** Who answers for it, which giving out on the board leaves as it is. */
+  readonly responsibleUserId: string | null
   readonly status: ActivityStatus
 }
 

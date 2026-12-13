@@ -187,6 +187,13 @@ describe('the board of the planning (#658)', () => {
     const order = await activity('work_order', monday, 'u-tech', { number: 'AU-2027-0001' })
     const round = await activity('round', addDays(monday, 2), 'u-north')
     const open = await activity('work_order', addDays(monday, 1), null)
+    // Given to somebody who performs in no area of the board: open to give out again.
+    const stray = await activity('work_order', addDays(monday, 4), 'u-house')
+
+    await admin.query('update activities set responsible_user_id = $1 where id = $2', [
+      'u-site',
+      open,
+    ])
 
     // Whoever gives out work there: the people of the area, what they do, what is open.
     const shown = (await board(by('u-site'), `week=${addDays(monday, 3)}&areaId=${area.north}`))
@@ -195,7 +202,7 @@ describe('the board of the planning (#658)', () => {
       days: string[]
       people: { userId: string; name: string }[]
       items: { activityId: string; number: string | null; performerUserId: string }[]
-      unassigned: { activityId: string }[]
+      unassigned: { activityId: string; responsibleUserId: string | null }[]
     }
 
     expect(shown.own).toBe(false)
@@ -205,7 +212,11 @@ describe('the board of the planning (#658)', () => {
     )
     expect(shown.items.map((item) => item.activityId).sort()).toEqual([order, round].sort())
     expect(shown.items.find((item) => item.activityId === order)?.number).toBe('AU-2027-0001')
-    expect(shown.unassigned.map((item) => item.activityId)).toEqual([open])
+    expect(shown.unassigned.map((item) => item.activityId).sort()).toEqual([open, stray].sort())
+    // Who answers for it comes with the card, for the dialog to leave it as it is.
+    expect(shown.unassigned.find((item) => item.activityId === open)?.responsibleUserId).toBe(
+      'u-site',
+    )
 
     // Whoever gives out no work: the own week, nothing of the others.
     const own = (await board(by('u-north'))).body as {

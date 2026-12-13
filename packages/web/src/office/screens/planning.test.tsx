@@ -50,6 +50,7 @@ function boardOf(own: boolean): PlanningBoard {
         plannedFrom: null,
         plannedUntil: null,
         performerUserId: 'u-tech',
+        responsibleUserId: null,
         status: 'open',
       },
     ],
@@ -66,6 +67,7 @@ function boardOf(own: boolean): PlanningBoard {
             plannedFrom: null,
             plannedUntil: null,
             performerUserId: null,
+            responsibleUserId: 'u-lead',
             status: 'open',
           },
         ],
@@ -81,15 +83,8 @@ function boardOf(own: boolean): PlanningBoard {
 }
 
 function mounted(role: 'site_management' | 'technician', own: boolean) {
+  // The device holds none of the activities: who answers for one comes with the board.
   const server = new TestServer()
-
-  server.put('activities', {
-    id: 'a-order',
-    kind: 'work_order',
-    title: 'Wasserhahn Lehrerzimmer tropft',
-    responsibleUserId: 'u-lead',
-    status: 'open',
-  })
 
   const written = signedInOffice(
     role,
@@ -101,7 +96,7 @@ function mounted(role: 'site_management' | 'technician', own: boolean) {
     (write: Written) => ({ status: write.method === 'POST' ? 201 : 200, body: { id: 'made' } }),
   )
 
-  return { written, done: mountOffice('/einsatzplanung', server, ['activities']) }
+  return { written, done: mountOffice('/einsatzplanung', server, []) }
 }
 
 afterEach(() => {

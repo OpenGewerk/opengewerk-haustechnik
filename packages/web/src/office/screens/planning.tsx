@@ -18,7 +18,7 @@ import {
 } from '@opengewerk/platform-web'
 import { date, today } from '@opengewerk/platform-web/format'
 import { Chip, Empty, NoteBox, PageHead, Screen } from '@opengewerk/platform-web/office'
-import { refusalFor, request, useRecords, useSync } from '@opengewerk/platform-web/sync'
+import { refusalFor, request, useSync } from '@opengewerk/platform-web/sync'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { Ban, Check, ChevronLeft, ChevronRight, ClipboardList, Route } from 'lucide-react'
 import { type ReactNode, useState } from 'react'
@@ -233,8 +233,6 @@ function AssignDialog({
 }) {
   const client = useSync()
   const queries = useQueryClient()
-  const records = useRecords('activities')
-  const record = records.find((each) => each['id'] === item.activityId)
   const candidates = useQuery({
     queryKey: ['activities', item.activityId, 'candidates'],
     queryFn: () => request<ActivityCandidates>(`/activities/${item.activityId}/candidates`),
@@ -248,14 +246,10 @@ function AssignDialog({
   const started = item.status !== 'open'
 
   async function send() {
-    const field = (name: string) => {
-      const value = record?.[name]
-
-      return typeof value === 'string' && value !== '' ? value : null
-    }
     const values = {
-      // What the plan holds beside the person and the day stays as it is.
-      responsibleUserId: field('responsibleUserId'),
+      // Who answers for it stays as the server holds it, also where the
+      // device does not hold the activity.
+      responsibleUserId: item.responsibleUserId,
       performer: 'own_staff',
       performerUserId: userId === '' ? null : userId,
       contractorNote: null,

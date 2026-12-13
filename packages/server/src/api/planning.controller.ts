@@ -87,6 +87,7 @@ async function itemsOf(
       plannedUntil: activities.plannedUntil,
       performer: activities.performer,
       performerUserId: activities.performerUserId,
+      responsibleUserId: activities.responsibleUserId,
       status: activities.status,
       number: workOrders.number,
       property: properties.name,
@@ -122,6 +123,7 @@ async function itemsOf(
     plannedFrom: row.plannedFrom,
     plannedUntil: row.plannedUntil,
     performerUserId: row.performerUserId,
+    responsibleUserId: row.responsibleUserId,
     status: row.status,
     byFirm: row.performer === 'contractor',
   }))
@@ -258,9 +260,15 @@ export class PlanningController {
         days,
         people,
         items: all.filter((item) => performers.includes(item.performerUserId ?? '')).map(strip),
-        // Open, nobody of the operator performs them yet, and no firm: to give out.
+        // Open and done by nobody on this board, and no firm: to give out.
+        // One given to somebody who no longer performs here stands here too.
         unassigned: all
-          .filter((item) => item.performerUserId === null && item.status === 'open' && !item.byFirm)
+          .filter(
+            (item) =>
+              item.status === 'open' &&
+              !item.byFirm &&
+              !performers.includes(item.performerUserId ?? ''),
+          )
           .map(strip),
         unavailable: await unavailableOf(tx, performers, days),
       }
