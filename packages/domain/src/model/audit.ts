@@ -1297,6 +1297,8 @@ export const auditVocabulary: AuditVocabulary = {
     key_id: 'keys',
     copy_id: 'key_copies',
     issue_id: 'key_issues',
+    // The handing out whose return a deadline follows (#657).
+    key_issue_id: 'key_issues',
     work_order_id: 'work_orders',
     evidence_id: 'evidence',
     replaces_evidence_id: 'evidence',
