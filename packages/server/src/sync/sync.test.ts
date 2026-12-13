@@ -960,6 +960,16 @@ describe('the work on an activity', () => {
       ]),
     ).toEqual([{ outcome: 'conflict', reason: 'changed_elsewhere', fields: ['activityId'] }])
 
+    // The amount of a contractor is the office's (#660): no device sets it.
+    expect(
+      await outcomes('u-site', [
+        operation('work_orders', 'update', order, { contractorAmountCents: 99_900 }),
+      ]),
+    ).toEqual([{ outcome: 'conflict', reason: 'set_by_server', fields: ['contractorAmountCents'] }])
+    expect(await rowOf('u-site', 'work_orders', order)).toMatchObject({
+      contractorAmountCents: null,
+    })
+
     // An activity is made with its name, as the form asks before it saves.
     const untitled = operation('activities', 'create', newId<'activity'>(), {
       kind: 'work_order',

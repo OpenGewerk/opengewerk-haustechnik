@@ -165,7 +165,17 @@ export const syncPolicies: Readonly<Record<string, SyncPolicy>> = {
       field: 'status',
       values: inProgress,
     },
-    reserved: ['number', 'activityKind', 'propertyId', 'areaId', 'urgency', 'originDefectId'],
+    // The amount of a contractor is entered in the office by whoever plans
+    // activities, never with the work on site (#660).
+    reserved: [
+      'number',
+      'activityKind',
+      'propertyId',
+      'areaId',
+      'urgency',
+      'originDefectId',
+      'contractorAmountCents',
+    ],
   },
   // Who works on a work order besides the person who answers for it (#73):
   // handed out in the office, with a connection, and held by the devices of
