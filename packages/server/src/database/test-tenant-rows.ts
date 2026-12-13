@@ -501,6 +501,15 @@ export function rowsOf(tenant: Tenant): readonly Row[] {
         recorded_by: tenant.colleagueId,
       },
     },
+    // The address of the own calendar of a colleague, as the hash of its token (#659).
+    {
+      table: 'calendar_feeds',
+      values: {
+        tenant_id: tenant.id,
+        user_id: tenant.colleagueId,
+        token_hash: tenant.id.replaceAll('-', '').padEnd(64, '0'),
+      },
+    },
     // A colleague not available for two days (#658).
     {
       table: 'unavailabilities',

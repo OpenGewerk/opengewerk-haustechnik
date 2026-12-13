@@ -27,6 +27,7 @@ import { upgradeOpenRounds } from '../rounds/plans.js'
 import { settleDeadlineTasks, taskFromDeadline } from '../tasks/from-deadline.js'
 import { handBackEndedAccesses, removeEndedAccounts } from '../memberships/end.js'
 import { recordMeterOutliers } from '../database/meter-outliers.js'
+import { removeEndedCalendars } from '../calendar/feed.js'
 import { removePastUnavailabilities } from '../planning/removal.js'
 import { removeAfterRetention } from '../retention/removal.js'
 import {
@@ -167,6 +168,7 @@ export function runDeadlinesOf(
     await removeEndedAccounts(job.database, tenantId, dayInGermany(now))
     await removeAfterRetention(job.database, tenantId)
     await removePastUnavailabilities(job.database, tenantId, dayInGermany(now))
+    await removeEndedCalendars(job.database, tenantId, now)
 
     return report
   })
@@ -205,6 +207,13 @@ export async function runDeadlineCycle(job: DeadlineJob): Promise<DeadlineReport
         tenantId,
         dayInGermany(job.now?.() ?? new Date()),
       )
+    } catch (error) {
+      console.error(sentences.retentionFailed(tenantId), error)
+    }
+
+    // The addresses of the own calendar that ended ninety days ago (#659).
+    try {
+      await removeEndedCalendars(job.database, tenantId, job.now?.() ?? new Date())
     } catch (error) {
       console.error(sentences.retentionFailed(tenantId), error)
     }

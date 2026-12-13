@@ -4,6 +4,7 @@ import {
   type PushPanelWords,
 } from '@opengewerk/platform-web/office'
 
+import { CalendarCard } from '../calendar-account.js'
 import { MyDelegationsCard } from '../delegations-account.js'
 import { MyKeysCard } from '../keys-account.js'
 import { MyQualificationsCard } from '../qualifications-account.js'
@@ -32,7 +33,7 @@ export const pushWords: PushPanelWords = {
  * the card of push on this device (#126), which is the foundation's as well
  * and says here what only this application knows, and the delegations of
  * duties to the person, to sign and to keep as a copy (#336), and the copies
- * of keys the person has (#657).
+ * of keys the person has (#657), and the address of the own calendar (#659).
  */
 export function AccountScreen() {
   return (
@@ -40,6 +41,7 @@ export function AccountScreen() {
       <MyDelegationsCard />
       <MyQualificationsCard />
       <MyKeysCard />
+      <CalendarCard />
       <PushPanel entry="office" words={pushWords} />
     </Account>
   )

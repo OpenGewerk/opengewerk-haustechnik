@@ -208,6 +208,13 @@ export function deletionRules(facts: DeletionFacts): readonly DeletionRule[] {
       setting: 'nein',
       proofs: ['B515'],
     },
+    {
+      key: 'calendar-address',
+      data: 'Eine beendete Adresse des eigenen Kalenders, als Prüfsumme',
+      when: '90 Tage nach ihrem Ende, von selbst; bis dahin liefert sie einen leeren Kalender. Alle Adressen einer Person gehen außerdem mit den Daten ihres Zugangs.',
+      setting: 'nein',
+      proofs: ['B519', 'B520'],
+    },
   ]
 }
 

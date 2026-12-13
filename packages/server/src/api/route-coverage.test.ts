@@ -76,7 +76,7 @@ describe('every route', () => {
    * the one worth counting: adding one turns this test red, which makes it a
    * decision instead of a line in a diff nobody looked at twice.
    */
-  it('that answers without an identity is the health check, the first run, a one time link, the legal texts, the page of a label or the link of its address', () => {
+  it('that answers without an identity is the health check, the first run, a one time link, the legal texts, the page of a label, the link of its address or the own calendar', () => {
     const publicRoutes = routesOf(controllers)
       .filter((route) => route.isPublic)
       .map((route) => route.name)
@@ -84,6 +84,7 @@ describe('every route', () => {
 
     expect(publicRoutes).toEqual([
       'GET /auth/address/:token',
+      'GET /calendar/:file',
       'GET /fault-reports/by-label/:code',
       'GET /health',
       'GET /invitation/:token',
@@ -231,13 +232,18 @@ describe('every route', () => {
    * The fifth kind: somebody who works for the tenant, with no right asked
    * (#543, section 7 of the concept). What is the person's own there: their
    * qualifications with their certificates and the delegations to them. Each
-   * handler keeps to the person or to whoever holds the right, and only reads.
-   * A new one turns this red, which makes it a decision.
+   * handler keeps to the person or to whoever holds the right, and only reads,
+   * except for the address of the own calendar (#659), which every person
+   * makes and ends for themselves and for nobody else. A new one turns this
+   * red, which makes it a decision.
    */
   it('that needs a membership and no right reads what is the person own', () => {
     const membershipOnly = routesOf(controllers).filter((route) => route.needsMembershipOnly)
+    const ownCalendar = ['DELETE /calendar/feed', 'POST /calendar/feed']
 
     expect(membershipOnly.map((route) => route.name).sort()).toEqual([
+      'DELETE /calendar/feed',
+      'GET /calendar/feed',
       'GET /delegations/:id',
       'GET /delegations/:id/pdf',
       'GET /delegations/mine',
@@ -245,8 +251,13 @@ describe('every route', () => {
       'GET /planning',
       'GET /qualifications/:id/certificate',
       'GET /qualifications/mine',
+      'POST /calendar/feed',
     ])
-    expect(membershipOnly.filter((route) => route.writes || route.isPublic)).toEqual([])
+    expect(
+      membershipOnly.filter(
+        (route) => (route.writes && !ownCalendar.includes(route.name)) || route.isPublic,
+      ),
+    ).toEqual([])
   })
 
   /**

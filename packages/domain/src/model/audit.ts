@@ -399,6 +399,15 @@ export const auditVocabulary: AuditVocabulary = {
         created_by: 'Eingetragen von',
       },
     },
+    // The address of the own calendar of a person, as the hash of its token (#659).
+    calendar_feeds: {
+      label: 'Kalender-Abo',
+      fields: {
+        user_id: 'Person',
+        token_hash: 'Prüfsumme der Adresse',
+        ended_at: 'Beendet am',
+      },
+    },
     key_returns: {
       label: 'Rückgabe eines Schlüssels',
       fields: {
@@ -1463,6 +1472,7 @@ export const auditVocabulary: AuditVocabulary = {
     key_issues: ['person_name'],
     key_returns: ['kind'],
     unavailabilities: ['starts_on'],
+    calendar_feeds: ['created_at'],
     // A contractor by its name (#328).
     contractors: ['name'],
     // A contract by its title, and what it covers by the building or the asset (#329).

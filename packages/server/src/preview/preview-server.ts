@@ -118,6 +118,9 @@ export async function openPreview(
         'http://localhost:5173',
       ],
       catalogue,
+      // The calendar behind the address made under "Konto" (#659), which a
+      // calendar on this machine fetches as it would from an instance.
+      calendars: true,
       files: options.files ?? previewFileStore(),
       renderer: rendererFor(readRendererConfiguration()),
       mail: previewMail(port),

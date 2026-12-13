@@ -342,6 +342,14 @@ async function tenantRows(tx: TenantTransaction, userId: string) {
           from unavailabilities where created_by = ${u} and user_id <> ${u}
          order by "startsOn"`,
   )
+  // The addresses of the own calendar (#659), by their days; the hash says nothing.
+  const calendar = await rowsOf(
+    tx,
+    sql`select (created_at at time zone 'Europe/Berlin')::date::text as since,
+               (ended_at at time zone 'Europe/Berlin')::date::text as "endedOn"
+          from calendar_feeds where user_id = ${u}
+         order by created_at`,
+  )
 
   const faults = await rowsOf(
     tx,
@@ -502,6 +510,7 @@ async function tenantRows(tx: TenantTransaction, userId: string) {
     codes,
     keys,
     unavailable,
+    calendar,
     faults,
     qualifications,
     documents,
@@ -631,6 +640,7 @@ export async function accountParts(
     part('codes', here.codes),
     part('keys', here.keys),
     part('unavailable', here.unavailable),
+    part('calendar', here.calendar),
     part('faults', here.faults),
     part('qualifications', here.qualifications),
     part('documents', here.documents),

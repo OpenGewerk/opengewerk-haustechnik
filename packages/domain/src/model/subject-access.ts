@@ -370,6 +370,13 @@ export const subjectAccessParts = {
     sources: ['unavailabilities.user_id', 'unavailabilities.created_by'],
     printed: true,
   },
+  calendar: {
+    title: 'Kalender-Abo',
+    note: 'Seit wann die Person eine Adresse für ihren eigenen Kalender hat oder hatte, und wann sie endete. Die Adresse selbst hält die Instanz nicht.',
+    columns: [column('since', 'Seit', 'day'), column('endedOn', 'Beendet am', 'day')],
+    sources: ['calendar_feeds.user_id'],
+    printed: true,
+  },
   faults: {
     title: 'Störmeldungen',
     note: null,

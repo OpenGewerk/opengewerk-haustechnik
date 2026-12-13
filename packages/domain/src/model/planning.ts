@@ -116,7 +116,8 @@ export const planningWords = {
   unavailable: 'nicht verfügbar',
   unassigned: 'Nicht zugeteilt',
   note: 'Zuteilen und Verschieben ändern dieselbe Zuteilung wie der Rundgang und der Auftrag selbst. Keine Summen je Person, keine Auslastung.',
-  ownNote: 'Die Tafel der anderen sieht, wer zuteilt.',
+  ownNote:
+    'Die Tafel der anderen sieht, wer zuteilt. Ihre Termine kommen auch als Abo in Ihren Kalender, unter „Konto“.',
   unavailableHint:
     'Ohne Grund: die Tafel sagt nur, dass an diesen Tagen nichts zugeteilt werden soll. Zugeteiltes an diesen Tagen bleibt stehen und ist markiert.',
   wholeDay: 'Ohne Uhrzeit gilt der ganze Tag.',

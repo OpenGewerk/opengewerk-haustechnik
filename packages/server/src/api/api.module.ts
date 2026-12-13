@@ -102,6 +102,7 @@ import { TasksController } from './tasks.controller.js'
 import { PlaceAccessesController } from './place-accesses.controller.js'
 import { KeysController, LockingSystemsController } from './keys.controller.js'
 import { KeyCopyIssuesController, KeyIssuesController } from './key-issues.controller.js'
+import { CalendarController, CalendarFileController } from './calendar.controller.js'
 import { PlanningController } from './planning.controller.js'
 import { syncRoutesFor } from './sync-routes.js'
 import { MeterSettingsController, MetersController } from './meters.controller.js'
@@ -230,6 +231,12 @@ export interface ApiOptions {
    * closed instance not; a test hands in one with a clock of its own.
    */
   readonly outside?: OutsideReports | null
+  /**
+   * Whether the calendars behind their addresses answer (#659), without a
+   * session. Left out, they stand wherever the authentication is handed in
+   * and on a closed instance not; a test asks for them.
+   */
+  readonly calendars?: boolean
   /**
    * Whether the legal texts of the instance are handed out to anybody (#129).
    * Left out, they are wherever the authentication is handed in, and on a
@@ -531,6 +538,10 @@ export class ApiModule {
         KeyCopyIssuesController,
         KeyIssuesController,
         PlanningController,
+        CalendarController,
+        // After the address of the own calendar, whose `GET /calendar/feed`
+        // would otherwise be taken for the name of a file.
+        ...((options.calendars ?? authentication !== undefined) ? [CalendarFileController] : []),
       ],
       providers: [
         { provide: Database, useValue: database },

@@ -29,6 +29,7 @@ export type DeletionRuleKey =
   | 'code'
   | 'key-receipt'
   | 'unavailability'
+  | 'calendar-address'
   | 'access-data'
   | 'sessions'
   | 'password-link'
@@ -210,6 +211,16 @@ export const processingActivities = [
     purpose: 'Die Arbeit einer Woche so verteilen, dass sie jemand macht, der da ist',
     legalBasis: 'Art. 6 Abs. 1 lit. b DSGVO',
     deletion: ['unavailability'],
+  },
+  {
+    key: 'calendar',
+    title: 'Kalender-Abo',
+    sections: ['3.26'],
+    subjects: 'Beschäftigte',
+    data: 'Die Adresse für den eigenen Kalender als Prüfsumme, seit wann sie gilt und wann sie endete. Die Termine darin kommen aus Einsatzplanung und Aufgaben.',
+    purpose: 'Die eigenen Rundgänge, Aufträge und Aufgaben im eigenen Kalender sehen',
+    legalBasis: 'Art. 6 Abs. 1 lit. b DSGVO',
+    deletion: ['calendar-address', 'access-data'],
   },
   {
     key: 'privacy',

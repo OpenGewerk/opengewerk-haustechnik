@@ -26,6 +26,9 @@ const allowed = [
   // The days not available that ended ninety days ago (opengewerk-haustechnik#658),
   // after each pass: it works for nobody, in every area.
   'planning/removal.ts',
+  // The addresses of the own calendar that ended ninety days ago
+  // (opengewerk-haustechnik#659), after each pass: it works for nobody.
+  'calendar/feed.ts',
   // The notifications (opengewerk-haustechnik#126): what the jobs of mail and
   // push raise, and what a writer asks before it writes a message, whether
   // there is still something to tell and to whom. Both work for nobody. A
@@ -110,7 +113,12 @@ describe('the pass of the deadlines in one transaction', () => {
     expect(
       naming.filter(
         (file) =>
-          !['database/every-area.ts', 'retention/removal.ts', 'planning/removal.ts'].includes(file),
+          ![
+            'database/every-area.ts',
+            'retention/removal.ts',
+            'planning/removal.ts',
+            'calendar/feed.ts',
+          ].includes(file),
       ),
     ).toEqual([])
   })

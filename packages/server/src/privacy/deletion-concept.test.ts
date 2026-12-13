@@ -60,6 +60,7 @@ const places: Readonly<Record<string, readonly Why[]>> = {
     { byHand: 'ein Eintrag „nicht verfügbar“' },
   ],
   'packages/server/src/planning/removal.ts#unavailabilities': ['unavailability'],
+  'packages/server/src/calendar/feed.ts#calendarFeeds': ['calendar-address', 'access-data'],
   'packages/server/src/api/roles.controller.ts#tenantRoles': [{ byHand: 'eine eigene Rolle' }],
   'packages/server/src/areas/areas.ts#areas': [{ byHand: 'ein Bereich' }],
   'packages/server/src/areas/areas.ts#memberAllAreas': [{ byHand: 'die Bereiche einer Person' }],

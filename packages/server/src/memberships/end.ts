@@ -27,6 +27,7 @@ import {
   tasks,
 } from '../database/schema/index.js'
 import { heldDelegations, standingOf } from '../delegations/reading.js'
+import { forgetCalendarsOf } from '../calendar/feed.js'
 import { forgetPushDevicesOf } from '../notifications/push.js'
 
 /**
@@ -339,6 +340,7 @@ export async function removeEndedAccounts(
 
     await database.forTenant(actor, async (tx) => {
       await forgetPushDevicesOf(tx, userId)
+      await forgetCalendarsOf(tx, userId)
       await tx.insert(membershipRemovals).values({ tenantId, userId, accountRemoved: account })
     })
   }
