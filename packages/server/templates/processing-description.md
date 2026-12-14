@@ -296,7 +296,7 @@ Anhang B nennt jedes Feld der Datenbank, das auf eine Person zeigt. Dieser Absch
 - **Zusage:** Der Eingang und die Seite einer Meldung nennen nicht, wer sie gemeldet hat; das steht im Änderungsprotokoll, das nur die Leitung liest. Auch eine Push-Nachricht nennt niemanden (Abschnitt 3.15). [K4.7, K9, B313]
 - **Zusage:** Die Rolle Melder sieht vom Betreiber nur ihre eigenen Meldungen und die Namen der Gebäude und Räume ihrer Bereiche: keine Anlage, keinen Auftrag, keinen Mangel und keinen Eingang. Auf ihr Gerät kommt beim Abgleich nichts vom Betreiber. Ein Etikett an einer Anlage nennt ihr den Raum, in dem die Anlage steht, nicht die Anlage. [K4.7, K7, K2.7, B314, B315, B316]
 - **Zusage:** Den Eingang sehen, annehmen, zusammenführen und ablehnen darf, wer Störungen annimmt: die Leitung, die Technische Leitung und die Objektleitung, jede in ihren Bereichen. Die Haustechnik und der Melder werden abgelehnt, und eine Meldung aus einem anderen Bereich ist für niemanden da, der ihn nicht sieht. [K4.7, K7, K2.8, B307, B308, B317, B318]
-- Eine Meldung wird nicht gelöscht. Das Löschkonzept führt sie unter dem, was bleibt; nur die Adresse eines Melders ohne Konto geht nach ihrer Frist (Abschnitt 7). [K4.7]
+- Eine Meldung wird nicht gelöscht. Das Löschkonzept führt sie unter dem, was bleibt; nur die Adresse für die Antwort an einen Melder ohne Konto geht, nach der Regel, die das Löschkonzept für sie nennt (Abschnitte 3.21 und 7). [K4.7]
 
 ### 3.18 Pflichtenübertragungen
 
