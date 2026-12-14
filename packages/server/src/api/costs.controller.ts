@@ -2,6 +2,7 @@ import { Body, Controller, Get, Put } from '@nestjs/common'
 import {
   type CostSettings,
   costSettingsProblems,
+  shippedCostSettings,
   type CostTrade,
 } from '@opengewerk/haustechnik-domain'
 import { CurrentIdentity, Database, RequiresMembership } from '@opengewerk/platform-server'
@@ -60,9 +61,15 @@ export class CostSettingsController {
     return this.database.forTenant(identity, async (tx) => {
       await changedInEveryArea(tx)
 
-      // Read under a lock, so that two changes at once follow each other.
+      // The row first, as shipped where there is none, then read under a lock:
+      // two changes at once follow each other, also the very first two.
+      await tx
+        .insert(costSettings)
+        .values({ tenantId: identity.tenantId, ...shippedCostSettings })
+        .onConflictDoNothing({ target: [costSettings.tenantId] })
+
       const [held] = await tx.select().from(costSettings).for('update')
-      const before = held === undefined ? await costSettingsOf(tx) : held
+      const before = held ?? shippedCostSettings
       const values = {
         enabled: 'enabled' in said ? said['enabled'] : before.enabled,
         standardRateCents:
