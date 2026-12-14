@@ -4,6 +4,7 @@ import {
   accessValues,
   type FoundIdentity,
   type SyncCheck,
+  type SyncInsert,
   type TenantTransaction,
 } from '@opengewerk/platform-server'
 import { sql } from 'drizzle-orm'
@@ -84,7 +85,12 @@ export async function propertiesWithOpenWork(
  * something that never was.
  */
 export const revealedOnSite: Check = async ({ tx, operation, values, sender }) => {
-  if (operation.entity !== 'place_access_reveals' || operation.kind !== 'create') {
+  // Out of sight, the function of the database asks it (`writtenOutOfSight`).
+  if (
+    operation.entity !== 'place_access_reveals' ||
+    operation.kind !== 'create' ||
+    outOfSight(values)
+  ) {
     return null
   }
 
@@ -96,4 +102,45 @@ export const revealedOnSite: Check = async ({ tx, operation, values, sender }) =
   )
 
   return refusal ? { kind: 'conflict', reason: refusal.reason, fields: refusal.fields } : null
+}
+
+/** Whether the access of a showing is out of the sight of its person now: its place is left open (`revealPlace`). */
+function outOfSight(values: Readonly<Record<string, unknown>>): boolean {
+  return values['propertyId'] === undefined || values['areaId'] === undefined
+}
+
+/**
+ * A showing whose access the person no longer sees (#702), written by the
+ * function of the database that takes person and device from the session and
+ * writes the trace only where a pull handed that very device that very value.
+ * Every other showing, and every other operation, the sync writes as always.
+ */
+export const writtenOutOfSight = async (
+  { tx, operation, values }: Parameters<Check>[0],
+  recordId: string,
+): Promise<SyncInsert> => {
+  if (
+    operation.entity !== 'place_access_reveals' ||
+    operation.kind !== 'create' ||
+    !outOfSight(values)
+  ) {
+    return undefined
+  }
+
+  const shown = values['revealedAt']
+  const valueSet = values['valueSetAt']
+  const asTime = (value: unknown) =>
+    value instanceof Date ? value.toISOString() : typeof value === 'string' ? value : null
+  const { rows } = await tx.execute<{ answer: string }>(sql`
+    select code_shown_out_of_sight(
+      ${recordId}::uuid,
+      ${values['accessId'] as string}::uuid,
+      ${asTime(shown)}::timestamptz,
+      ${asTime(valueSet)}::timestamptz
+    ) as answer`)
+  const answer = rows[0]?.answer
+
+  return answer === 'written' || answer === 'taken'
+    ? answer
+    : { kind: 'conflict', reason: 'record_missing', fields: ['accessId', 'valueSetAt'] }
 }

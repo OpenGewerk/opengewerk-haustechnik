@@ -82,10 +82,13 @@ export const operationRights: Readonly<Record<string, OperationRights>> = {
   // The people to talk to at a property are kept by whoever keeps the
   // properties, with a connection.
   contacts: { otherwise: 'location.write' },
-  // The ways in are kept in the office (#654); a showing of a code is written
-  // on the device by whoever may see the codes.
+  // The ways in are kept in the office (#654). A showing of a code is written
+  // on the device, and arrives even where the right to see the codes was
+  // taken away since (#702, decided on 13.12.2026): what decides is that a
+  // pull handed that very device that very value (`revealedOnSite`,
+  // `code_shown_out_of_sight`), which it did only while the person held it.
   place_accesses: { otherwise: 'code.write' },
-  place_access_reveals: { create: 'code.reveal', otherwise: 'code.write' },
+  place_access_reveals: { create: 'sync.write', otherwise: 'code.write' },
   // The times a building is closed belong to the planning of the rounds.
   building_closures: { otherwise: 'activity.write' },
   // The templates of the rounds and their versions are kept in the office.
