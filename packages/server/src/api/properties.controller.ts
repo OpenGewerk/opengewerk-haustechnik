@@ -63,6 +63,8 @@ const buildingFields = [
   'yearBuilt',
   'grossAreaCenti',
   'netAreaCenti',
+  // The cost centre for the view of costs (#660).
+  'costCenter',
 ] as const
 
 /**
@@ -251,6 +253,7 @@ export class PropertiesController {
       'ownAreaId',
       'grossAreaCenti',
       'netAreaCenti',
+      'costCenter',
     ])
 
     refuse(buildingProblems({ name: null, kinds: null, ...values }))
@@ -273,6 +276,7 @@ export class PropertiesController {
           yearBuilt: (values.yearBuilt ?? null) as number | null,
           grossAreaCenti: (values.grossAreaCenti ?? null) as number | null,
           netAreaCenti: (values.netAreaCenti ?? null) as number | null,
+          costCenter: (values.costCenter ?? null) as string | null,
         })
         .returning()
 

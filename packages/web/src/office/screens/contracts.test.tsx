@@ -47,6 +47,7 @@ const lifts = {
   cancelledTo: null,
   responseTime: '4 Stunden bei Personeneinschluss',
   price: '4.800 € netto im Jahr',
+  annualFlatCents: null,
   note: null,
   contractorName: 'Aufzugsdienst Rhein-Neckar GmbH',
   buildings: 1,
@@ -69,6 +70,7 @@ const water = {
   cancelledTo: null,
   responseTime: null,
   price: null,
+  annualFlatCents: null,
   note: null,
   contractorName: 'Wasserlabor Beispielstadt',
   buildings: 3,
@@ -113,8 +115,12 @@ const answers = {
   },
 }
 
-function mounted(role: RoleKey, at = '/vertraege') {
-  const written = signedInOffice(role, [nord], answers, (write: Written) => ({
+function mounted(
+  role: RoleKey,
+  at = '/vertraege',
+  further: Readonly<Record<string, unknown>> = {},
+) {
+  const written = signedInOffice(role, [nord], { ...answers, ...further }, (write: Written) => ({
     status: write.method === 'POST' ? 201 : 200,
     body: { id: 'made' },
   }))
@@ -299,6 +305,46 @@ describe('the dialog of a contract (#683)', () => {
         },
       ])
     })
+  })
+
+  it('takes the flat rate of a year as an amount, with the view of costs switched on (#660)', async () => {
+    const { written, done } = mounted('technical_management', '/vertraege/k-lifts', {
+      '/costs': { enabled: true },
+    })
+
+    await done
+    await untilTheRightsAreKnown()
+    await screen.findByRole('heading', { name: 'Wartung der Aufzüge' })
+    await userEvent.click(screen.getByRole('button', { name: 'Bearbeiten' }))
+
+    const dialog = within(
+      await screen.findByRole('dialog', { name: 'Wartung der Aufzüge bearbeiten' }),
+    )
+
+    await userEvent.type(dialog.getByLabelText(/^Pauschale je Jahr/), '4.800,00')
+    await userEvent.click(dialog.getByRole('button', { name: 'Speichern' }))
+
+    await waitFor(() => {
+      expect(written).toEqual([
+        { method: 'PATCH', path: '/contracts/k-lifts', body: { annualFlatCents: 480_000 } },
+      ])
+    })
+  })
+
+  it('offers no flat rate while the view of costs is off (#660)', async () => {
+    const { done } = mounted('technical_management', '/vertraege/k-lifts')
+
+    await done
+    await untilTheRightsAreKnown()
+    await screen.findByRole('heading', { name: 'Wartung der Aufzüge' })
+    await userEvent.click(screen.getByRole('button', { name: 'Bearbeiten' }))
+
+    const dialog = within(
+      await screen.findByRole('dialog', { name: 'Wartung der Aufzüge bearbeiten' }),
+    )
+
+    expect(dialog.getByLabelText(/^Preis/)).toBeDefined()
+    expect(dialog.queryByLabelText(/^Pauschale je Jahr/)).toBeNull()
   })
 
   it('asks nothing of the server where nothing was changed', async () => {

@@ -34,6 +34,7 @@ import { askAt, makeAt } from '../../sync/made-at.js'
 import { officePlaces } from '../place-addresses.js'
 import { NotAllowed, RemovePlace } from '../place-forms.js'
 import { PlaceNotFound } from '../place-pages.js'
+import { useCostsEnabled } from '../costs.js'
 
 /**
  * A building to make or to change, `neues_gebaeude()` and
@@ -147,6 +148,14 @@ function areaFields(roomsSum: number | null): readonly FormField[] {
   ]
 }
 
+/** The cost centre (#660), only with the view of the costs switched on. */
+const costCenterField: FormField = {
+  name: 'costCenter',
+  label: 'Kostenstelle',
+  hint: 'Nur mit eingeschalteter Kostensicht.',
+  place: 'lg:col-span-2 lg:col-start-1',
+}
+
 /** The building as the form starts with it: its areas in square metres, as they are typed. */
 function asTyped(building: RecordState | null): RecordState | null {
   if (building === null) {
@@ -234,6 +243,7 @@ function BuildingForm({
   // fields, for `update` to write only what changed here.
   const [openedKinds] = useState<readonly string[]>(() => kindKeysOf(building))
   const asksArea = areas.length > 1
+  const costs = useCostsEnabled()
   const ofTheProperty = property['areaId']
   // The sum of the rooms of the building, beside the net room area as a hint
   // and never in its place (decided 11.12.2026).
@@ -244,24 +254,32 @@ function BuildingForm({
     .filter((area): area is number => typeof area === 'number')
   const roomsSum = editing && roomAreas.length > 0 ? roomAreas.reduce((a, b) => a + b, 0) : null
   // The area of its own stands before the areas of DIN 277, as the board draws it.
-  const fields: readonly FormField[] = asksArea
-    ? [
-        ...placeFields,
-        {
-          name: 'ownAreaId',
-          label: buildingAreaWords.label,
-          options: [
-            { value: '', label: buildingAreaWords.likeTheProperty(areaName(areas, ofTheProperty)) },
-            ...areas
-              .filter((area) => area.id !== ofTheProperty)
-              .map((area) => ({ value: area.id as string, label: area.name })),
-          ],
-          hint: buildingAreaWords.hint,
-          place: 'lg:col-span-2',
-        },
-        ...areaFields(roomsSum),
-      ]
-    : [...placeFields, ...areaFields(roomsSum)]
+  const fields: readonly FormField[] = [
+    ...(asksArea
+      ? [
+          ...placeFields,
+          {
+            name: 'ownAreaId',
+            label: buildingAreaWords.label,
+            options: [
+              {
+                value: '',
+                label: buildingAreaWords.likeTheProperty(areaName(areas, ofTheProperty)),
+              },
+              ...areas
+                .filter((area) => area.id !== ofTheProperty)
+                .map((area) => ({ value: area.id as string, label: area.name })),
+            ],
+            hint: buildingAreaWords.hint,
+            place: 'lg:col-span-2',
+          },
+          ...areaFields(roomsSum),
+        ]
+      : [...placeFields, ...areaFields(roomsSum)]),
+    // Always among the fields, so that the form starts with the cost centre
+    // the building holds, and shown once the view of costs is known to be on.
+    { ...costCenterField, shownWhen: () => costs },
+  ]
 
   const back = () => {
     void navigate({
@@ -279,6 +297,8 @@ function BuildingForm({
     netAreaCenti: areaCentiFrom(values['netArea']),
     // Empty is the area of the property.
     ...(asksArea ? { ownAreaId: asTextOrNull(values['ownAreaId']) } : {}),
+    // Switched off, the field is not there and its cost centre stays as it is.
+    ...(costs ? { costCenter: asTextOrNull(values['costCenter']) } : {}),
   })
 
   // What the form had when it was opened, so that only what changed here is

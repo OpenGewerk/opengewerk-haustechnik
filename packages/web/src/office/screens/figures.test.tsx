@@ -1,5 +1,6 @@
 import {
   type ConsumptionFigures,
+  type CostView,
   type DefectFigures,
   type FaultFigures,
   type FulfilmentRow,
@@ -10,7 +11,7 @@ import {
 import { today } from '@opengewerk/platform-web/format'
 import { TestServer } from '@opengewerk/platform-web/testing'
 import { onlineManager } from '@tanstack/react-query'
-import { fireEvent, screen, waitFor, within } from '@testing-library/react'
+import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { servingCatalogue } from '../../app/test-catalogue.js'
@@ -463,5 +464,121 @@ describe('the consumption of the meters', () => {
     expect(
       screen.getAllByText(/Wärme, Fernwärme und Gas stehen ohne Witterungsbereinigung/).length,
     ).toBeGreaterThan(0)
+  })
+})
+
+describe('the costs', () => {
+  it('show only where the view is switched on, per building, trade and asset (#660)', async () => {
+    const sums = (own: number, material: number, orders: number, contracts: number) => ({
+      own,
+      material,
+      orders,
+      contracts,
+      total: own + material + orders + contracts,
+    })
+    const costs: CostView = {
+      from: '2026-01-01',
+      until: '2026-09-30',
+      buildings: [
+        {
+          id: 'b-house',
+          label: 'Schulhaus',
+          number: null,
+          place: null,
+          costCenter: 'KST 4100',
+          sums: sums(387_400, 121_200, 248_000, 195_000),
+        },
+        {
+          id: 'b-hall',
+          label: 'Sporthalle',
+          number: null,
+          place: null,
+          costCenter: null,
+          sums: sums(224_000, 0, 0, 0),
+        },
+      ],
+      centers: [
+        {
+          id: 'KST 4100',
+          label: 'KST 4100',
+          number: null,
+          place: null,
+          costCenter: 'KST 4100',
+          sums: sums(387_400, 121_200, 248_000, 195_000),
+        },
+        {
+          id: null,
+          label: 'Ohne Kostenstelle',
+          number: null,
+          place: null,
+          costCenter: null,
+          sums: sums(224_000, 0, 0, 0),
+        },
+      ],
+      trades: [
+        {
+          id: '420',
+          label: 'Wärmeversorgungsanlage',
+          number: null,
+          place: null,
+          costCenter: null,
+          sums: sums(201_600, 78_000, 0, 195_000),
+        },
+      ],
+      assets: [
+        {
+          id: 'as-boiler',
+          label: 'Heizkessel',
+          number: 'AN-00058',
+          place: 'Schulhaus',
+          costCenter: 'KST 4100',
+          sums: sums(100_000, 24_000, 0, 195_000),
+        },
+      ],
+      total: sums(611_400, 121_200, 248_000, 195_000),
+    }
+    const at = 'from=2026-01&to=2026-09&grid=month'
+    // An amount is written with a no-break space before its sign.
+    const plain = (caption: string) =>
+      rowsOf(caption).map((cells) => cells.map((cell) => cell.replaceAll('\u00a0', ' ')))
+
+    // Off, there is no tab, also where the address names it.
+    await mount('/auswertungen?ansicht=kosten', {})
+    expect(await screen.findByRole('link', { name: 'Pflichten' })).toBeDefined()
+    expect(screen.queryByRole('link', { name: 'Kosten' })).toBeNull()
+    cleanup()
+    vi.unstubAllGlobals()
+
+    await mount('/auswertungen?ansicht=kosten&von=2026-01&bis=2026-09', {
+      '/costs': { enabled: true },
+      [`/reports/costs?${at}`]: costs,
+    })
+
+    await waitFor(() => {
+      expect(
+        plain(
+          'Kosten je Gebäude: eigene Leistung, Material, Fremdleistung aus Aufträgen und aus Verträgen',
+        ),
+      ).toEqual([
+        ['SchulhausKST 4100', '3.874,00 €', '1.212,00 €', '2.480,00 €', '1.950,00 €', '9.516,00 €'],
+        ['Sporthalleohne Kostenstelle', '2.240,00 €', '', '', '', '2.240,00 €'],
+      ])
+    })
+    expect(
+      plain(
+        'Kosten je Kostenstelle: eigene Leistung, Material, Fremdleistung aus Aufträgen und aus Verträgen',
+      ),
+    ).toEqual([
+      ['KST 4100', '3.874,00 €', '1.212,00 €', '2.480,00 €', '1.950,00 €', '9.516,00 €'],
+      ['Ohne Kostenstelle', '2.240,00 €', '', '', '', '2.240,00 €'],
+    ])
+    expect(plain('Kosten je Gewerk nach der Kostengruppe der DIN 276')).toEqual([
+      ['420', 'Wärmeversorgungsanlage', '2.016,00 €', '780,00 €', '', '1.950,00 €'],
+    ])
+    expect(plain('Die Anlagen mit den höchsten Kosten im Zeitraum')).toEqual([
+      ['AN-00058', 'Heizkessel', 'Schulhaus', '1.240,00 €', '1.950,00 €'],
+    ])
+    expect(screen.getByRole('link', { name: 'Kosten' }).getAttribute('aria-current')).toBe('page')
+    expect(screen.getByText(/nie je Person/)).toBeDefined()
   })
 })

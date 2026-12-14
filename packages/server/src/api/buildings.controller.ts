@@ -44,6 +44,8 @@ const buildingFields = [
   'yearBuilt',
   'grossAreaCenti',
   'netAreaCenti',
+  // The cost centre for the view of costs (#660).
+  'costCenter',
 ] as const
 const floorFields = ['name', 'level'] as const
 
@@ -80,6 +82,7 @@ export class BuildingsController {
       // An area is emptied as well (#649).
       'grossAreaCenti',
       'netAreaCenti',
+      'costCenter',
     ])
     const { ownAreaId: named, ...rest } = values
 

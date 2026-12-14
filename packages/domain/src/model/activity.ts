@@ -361,6 +361,11 @@ export interface WorkOrder extends Synced {
   readonly durationMinutes: number | null
   /** The end of the warranty of the work, entered once the order is accepted (#329). */
   readonly warrantyEndsOn: IsoDate | null
+  /**
+   * What the work of a contractor on the order cost, in cents, for the view of
+   * costs (#660): an amount, not an invoice.
+   */
+  readonly contractorAmountCents: number | null
 }
 
 /**

@@ -15,20 +15,31 @@ import {
   StreamableFile,
 } from '@nestjs/common'
 import {
-  basicMeasureOf,
   type Activity,
   activityClosable,
   type ActivityId,
   activityProblems,
+  amountProblem,
+  type AssetId,
+  basicMeasureOf,
   byNameIn,
   type Catalogue,
+  type ContractorId,
+  type ContractorVisits,
   type Defect,
   type DefectId,
   type Duty,
   dutyHasEnded,
-  evidenceKindLabel,
   type DutyId,
   type DutyPerson,
+  evidenceKindLabel,
+  type FaultReportId,
+  isAllowed,
+  isCalendarDay,
+  missingRight,
+  type OrderWarranty,
+  signatureLimits,
+  takesAWorkOrder,
   type WorkOrder,
   type WorkOrderCandidates,
   workOrderDecisionKinds,
@@ -45,18 +56,8 @@ import {
   workOrderOrigins,
   type WorkOrderPlan,
   workOrderPlanProblems,
-  signatureLimits,
-  takesAWorkOrder,
   type WorkOrderSettings,
   workOrderSettingsProblems,
-  isCalendarDay,
-  type OrderWarranty,
-  type ContractorId,
-  type ContractorVisits,
-  type AssetId,
-  type FaultReportId,
-  isAllowed,
-  missingRight,
 } from '@opengewerk/haustechnik-domain'
 import {
   accountsOf,
@@ -634,6 +635,8 @@ export class WorkOrdersController {
         .filter((person) => person !== null),
       durationMinutes: read.order.durationMinutes,
       warrantyEndsOn: read.order.warrantyEndsOn,
+      contractorAmountCents: read.order.contractorAmountCents,
+      byContractor: read.activity.performer === 'contractor',
       contractorId: read.activity.contractorId,
       notes: read.notes.map((note) => ({
         id: note.id,
@@ -1135,6 +1138,48 @@ export class WorkOrdersController {
       await tx
         .update(workOrders)
         .set({ warrantyEndsOn: warrantyEndsOn as string | null, updatedAt: new Date() })
+        .where(eq(workOrders.id, order.id))
+    })
+
+    return this.read(identity, id)
+  }
+
+  /**
+   * What the work of a contractor on a work order cost (#660), for the view
+   * of costs: an amount in cents or none, by whoever plans activities. Only
+   * a work order a contractor performs has one; it is a figure and no invoice.
+   */
+  @Put(':id/contractor-amount')
+  @RequiresPermission('activity.write')
+  async contractorAmount(
+    @CurrentIdentity() identity: Asking,
+    @Param('id') id: string,
+    @Body() body: unknown,
+  ): Promise<WorkOrderDetails> {
+    const { contractorAmountCents } = fieldsOf(body, ['contractorAmountCents'] as const, [
+      'contractorAmountCents',
+    ])
+    const problem = amountProblem(contractorAmountCents, 'Der Betrag der Fremdfirma')
+
+    if (contractorAmountCents === undefined || problem !== null) {
+      throw new BadRequestException(problem ?? 'Der Betrag der Fremdfirma fehlt.')
+    }
+
+    await this.database.forTenant(identity, async (tx) => {
+      const { activity, order } = await orderOf(tx, identity, id)
+
+      if (activity.performer !== 'contractor') {
+        throw new ConflictException(
+          'Einen Betrag hat nur ein Auftrag, den eine Fremdfirma ausführt.',
+        )
+      }
+
+      await tx
+        .update(workOrders)
+        .set({
+          contractorAmountCents: contractorAmountCents as number | null,
+          updatedAt: new Date(),
+        })
         .where(eq(workOrders.id, order.id))
     })
 

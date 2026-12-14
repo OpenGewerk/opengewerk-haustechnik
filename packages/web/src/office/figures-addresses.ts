@@ -23,6 +23,7 @@ const viewWords: Readonly<Record<ReportView, string>> = {
   faults: 'stoerungen',
   activities: 'vorgaenge',
   consumption: 'verbrauch',
+  costs: 'kosten',
 }
 
 const gridWords: Readonly<Record<ReportGrid, string>> = {

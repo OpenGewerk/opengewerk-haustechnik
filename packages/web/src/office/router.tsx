@@ -205,6 +205,10 @@ const ProcessingRecordScreen = lazyRouteComponent(
   () => import('./screens/processing-record.js'),
   'ProcessingRecordScreen',
 )
+const CostSettingsScreen = lazyRouteComponent(
+  () => import('./screens/cost-settings.js'),
+  'CostSettingsScreen',
+)
 const WorkOrderSettingsScreen = lazyRouteComponent(
   () => import('./screens/work-order-settings.js'),
   'WorkOrderSettingsScreen',
@@ -995,6 +999,11 @@ export function officeRoutes() {
       getParentRoute: () => office,
       path: '/einstellungen/zaehler',
       component: MeterSettingsScreen,
+    }),
+    createRoute({
+      getParentRoute: () => office,
+      path: '/einstellungen/kosten',
+      component: CostSettingsScreen,
     }),
     createRoute({
       getParentRoute: () => office,

@@ -29,8 +29,8 @@ import { as, testIdentities } from './test-identity.js'
  * The settings that hold in every area (section 7 of the concept): the page
  * of a label without an account and the categories of the faults (4.7), the
  * defaults of the classes of defects, the key day of the meters, the
- * retention of the evidence and of the rest, and what a service report
- * shows. Whoever changes one sees every area; a role of the operator's own
+ * retention of the evidence and of the rest, what a service report
+ * shows, and the view of costs. Whoever changes one sees every area; a role of the operator's own
  * with the right to change the settings in some areas only is refused, as
  * the Leitung is not.
  */
@@ -149,6 +149,8 @@ async function changes(): Promise<
     { method: 'put', path: '/settings/evidence-retention', body: {} },
     { method: 'put', path: '/settings/record-retention', body: {} },
     { method: 'put', path: '/settings/work-orders', body: workOrders },
+    // The view of costs and its rates (#660).
+    { method: 'put', path: '/settings/costs', body: { enabled: false } },
   ]
 }
 

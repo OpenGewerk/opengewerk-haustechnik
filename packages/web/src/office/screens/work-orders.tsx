@@ -85,6 +85,8 @@ import { faultPlaces } from '../fault-addresses.js'
 import { DocumentsCard } from '../documents.js'
 import { MaterialPanel } from '../material-panel.js'
 import { dutyPlaces, dutyRegisterPlace } from '../duty-addresses.js'
+import { ContractorAmount, contractorAmountWords } from '../contractor-amount.js'
+import { useCostsEnabled } from '../costs.js'
 import { factLink } from '../links.js'
 import { QualificationNotes } from '../qualification-note.js'
 import { RegisterFilter } from '../register-filter.js'
@@ -644,6 +646,7 @@ export function WorkOrderScreen() {
   const whereOf = usePlaces()
   const plans = useRight('activity.write')
   const accepts = useRight('activity.accept')
+  const costs = useCostsEnabled()
   const [editing, setEditing] = useState(false)
   const [closing, setClosing] = useState(false)
 
@@ -778,6 +781,24 @@ export function WorkOrderScreen() {
                       <ContractorName contractorId={shown.contractorId} note={null} />
                     ),
                 },
+                // The amount of the work of the contractor (#660), with the view of costs switched on.
+                ...(costs && shown.byContractor
+                  ? [
+                      {
+                        label: contractorAmountWords.label,
+                        value: (
+                          <ContractorAmount
+                            // A draft belongs to its work order: another one starts without it.
+                            key={shown.id}
+                            orderId={shown.id}
+                            cents={shown.contractorAmountCents}
+                            plans={plans}
+                            queryKey={workOrderQuery(shown.id).queryKey}
+                          />
+                        ),
+                      },
+                    ]
+                  : []),
                 {
                   label: 'Beteiligt',
                   value:

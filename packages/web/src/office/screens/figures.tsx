@@ -1,5 +1,6 @@
 import {
   type ConsumptionFigures,
+  type CostView,
   type DefectFigures,
   defectAgeBandLabel,
   defectAgeBands,
@@ -44,7 +45,9 @@ import { factLink } from '../links.js'
 import { PlaceFilter, RegisterFilter } from '../register-filter.js'
 import { Segmented } from '../segmented.js'
 import { asTableAddress } from '../table-address.js'
+import { useCostsEnabled } from '../costs.js'
 import { ConsumptionTables } from './figures-consumption.js'
+import { CostTables } from './figures-costs.js'
 import { saysWhy } from '../../app/says-why.js'
 
 export const figuresWords = {
@@ -446,26 +449,31 @@ function ActivityFigures({
 
 /** The views, `tabs()` of the board, each behind a word of the address. */
 function FiguresTabs({ address }: { readonly address: FiguresAddress }) {
+  // The costs only where the operator switched them on (#660).
+  const costs = useCostsEnabled()
+
   return (
     <nav
       aria-label="Bereiche der Seite"
       className="flex flex-wrap gap-x-[22px] border-b border-line"
     >
-      {reportViews.map((view) => (
-        <Link
-          key={view}
-          to={figuresPlace.to}
-          search={figuresSearch({ ...address, view })}
-          {...(view === address.view ? { 'aria-current': 'page' as const } : {})}
-          className={
-            view === address.view
-              ? 'border-b-2 border-copper px-0.5 py-2 text-[14px] font-semibold text-ink no-underline'
-              : 'border-b-2 border-transparent px-0.5 py-2 text-[14px] text-ink-muted no-underline'
-          }
-        >
-          {reportViewLabel[view]}
-        </Link>
-      ))}
+      {reportViews
+        .filter((view) => view !== 'costs' || costs)
+        .map((view) => (
+          <Link
+            key={view}
+            to={figuresPlace.to}
+            search={figuresSearch({ ...address, view })}
+            {...(view === address.view ? { 'aria-current': 'page' as const } : {})}
+            className={
+              view === address.view
+                ? 'border-b-2 border-copper px-0.5 py-2 text-[14px] font-semibold text-ink no-underline'
+                : 'border-b-2 border-transparent px-0.5 py-2 text-[14px] text-ink-muted no-underline'
+            }
+          >
+            {reportViewLabel[view]}
+          </Link>
+        ))}
     </nav>
   )
 }
@@ -477,6 +485,7 @@ type Answer =
   | { readonly view: 'faults'; readonly figures: FaultFigures }
   | { readonly view: 'activities'; readonly rows: readonly MeasureRow[] }
   | { readonly view: 'consumption'; readonly figures: ConsumptionFigures }
+  | { readonly view: 'costs'; readonly costs: CostView }
 
 async function answerOf(view: ReportView, path: string): Promise<Answer> {
   switch (view) {
@@ -490,6 +499,8 @@ async function answerOf(view: ReportView, path: string): Promise<Answer> {
       return { view, rows: await request<readonly MeasureRow[]>(path) }
     case 'consumption':
       return { view, figures: await request<ConsumptionFigures>(path) }
+    case 'costs':
+      return { view, costs: await request<CostView>(path) }
   }
 }
 
@@ -498,7 +509,8 @@ async function answerOf(view: ReportView, path: string): Promise<Answer> {
  * the concept, #334): the fulfilment of the duties per period, the defects
  * open today by class and age, the faults by category and building, and the
  * activities by the basic measures of DIN 31051, and since #335 the
- * consumption of the meters per building and medium. Narrowed by place, area,
+ * consumption of the meters per building and medium, and since #660 the
+ * costs where the operator switched them on. Narrowed by place, area,
  * months and grid, each in the address, and as a table with what the filter
  * shows. Never a figure per person: nothing here names one, and the views
  * count per place, class, category and period.
@@ -674,6 +686,8 @@ export function FiguresScreen() {
         <FaultFiguresTables figures={answer.figures} />
       ) : answer.view === 'activities' ? (
         <ActivityFigures rows={answer.rows} grid={grid} />
+      ) : answer.view === 'costs' ? (
+        <CostTables view={answer.costs} />
       ) : (
         <ConsumptionTables figures={answer.figures} grid={grid} />
       )}

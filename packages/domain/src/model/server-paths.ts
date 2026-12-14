@@ -93,6 +93,8 @@ export const serverPaths: readonly string[] = [
   'planning',
   // The address of the own calendar, and the calendar it delivers (#659).
   'calendar',
+  // Whether the view of costs is switched on (#660).
+  'costs',
   // The contracts with them (#329).
   'contracts',
   // The fault reports: reporting one with its photo, the own reports, the

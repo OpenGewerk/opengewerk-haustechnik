@@ -3,6 +3,7 @@ import { addDays, addMonths, type Id, type IsoDate, type Synced } from '@opengew
 import type { ContractorId } from './contractor.js'
 import type { DutyEntry } from './duty-register.js'
 import { calendarDay, optional, type Problems, required, wholeFromTo } from './fields.js'
+import { amountProblem } from './costs.js'
 
 /**
  * A contract with a contractor (section 4.11 of the concept, #329): the firm,
@@ -46,6 +47,8 @@ export interface Contract extends Synced {
   readonly cancelledTo: IsoDate | null
   readonly responseTime: string | null
   readonly price: string | null
+  /** A flat rate per year in cents for the view of costs (#660), spread over the months and what it covers. */
+  readonly annualFlatCents: number | null
   readonly note: string | null
 }
 
@@ -86,6 +89,12 @@ export function contractProblems(contract: Readonly<Record<string, unknown>>): R
     const most = contractLimits[field]
 
     optional(problems, contract, field, most, `${subject} hat höchstens ${String(most)} Zeichen.`)
+  }
+
+  const flat = amountProblem(contract['annualFlatCents'], 'Die Pauschale je Jahr')
+
+  if (flat !== null) {
+    problems['annualFlatCents'] = flat
   }
 
   if (contract['startsOn'] !== undefined && !calendarDay(contract['startsOn'])) {

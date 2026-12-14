@@ -16,7 +16,7 @@ import {
   Status,
   TablePanel,
 } from '@opengewerk/platform-web'
-import { date } from '@opengewerk/platform-web/format'
+import { date, euros } from '@opengewerk/platform-web/format'
 import {
   ChangesButton,
   Empty,
@@ -43,6 +43,7 @@ import {
 import { ContractDialog, CoverDialog } from '../contract-dialogs.js'
 import { contractorPlaces } from '../contractor-addresses.js'
 import { useContractorNames } from '../contractor-field.js'
+import { useCostsEnabled } from '../costs.js'
 import { DocumentsCard } from '../documents.js'
 import { dutyPlaces, dutyRegisterPlace, dutyRegisterWords } from '../duty-addresses.js'
 import { officePlaces } from '../place-addresses.js'
@@ -345,6 +346,7 @@ export function ContractScreen() {
   const queries = useQueryClient()
   const navigate = useNavigate()
   const firmNames = useContractorNames()
+  const costs = useCostsEnabled()
   const [editing, setEditing] = useState(false)
   const [covering, setCovering] = useState(false)
   const [removing, setRemoving] = useState(false)
@@ -498,6 +500,18 @@ export function ContractScreen() {
                 },
                 { label: 'Reaktionszeit', value: contract.responseTime ?? '' },
                 { label: 'Preis', value: contract.price ?? '' },
+                // The flat rate of a year, with the view of costs switched on (#660).
+                ...(costs
+                  ? [
+                      {
+                        label: 'Pauschale',
+                        value:
+                          contract.annualFlatCents === null
+                            ? ''
+                            : `${euros(contract.annualFlatCents)} netto je Jahr`,
+                      },
+                    ]
+                  : []),
                 { label: 'Notiz', value: contract.note ?? '' },
               ]}
             />

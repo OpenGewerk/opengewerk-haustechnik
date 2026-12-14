@@ -10,6 +10,7 @@ import { auditLogPath } from '@opengewerk/platform-web/office'
 import {
   Archive,
   CalendarClock,
+  Coins,
   Gauge,
   History,
   KeyRound,
@@ -91,6 +92,15 @@ const settings = [
     about:
       'An welchem Tag im Monat der Stand jedes Zählers fällig ist. Eine Messstelle kann davon abweichen.',
     icon: Gauge,
+    right: 'settings.read',
+  },
+  {
+    key: 'costs',
+    to: '/einstellungen/kosten',
+    title: 'Kosten',
+    about:
+      'Ob die Anwendung Kosten je Gebäude, Anlage und Gewerk zeigt, und mit welchem Stundensatz sie die eigene Leistung rechnet.',
+    icon: Coins,
     right: 'settings.read',
   },
   {

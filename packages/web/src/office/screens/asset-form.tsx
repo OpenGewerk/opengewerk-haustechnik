@@ -61,6 +61,7 @@ import {
   newAssetRoom,
 } from '../asset-addresses.js'
 import { cataloguePlaces } from '../catalogue-addresses.js'
+import { useCostsEnabled } from '../costs.js'
 import { factLink } from '../links.js'
 import { officePlaces } from '../place-addresses.js'
 import { RemovePlace } from '../place-forms.js'
@@ -237,6 +238,7 @@ interface Typed {
   readonly warrantyEndsOn: string
   readonly meterNumber: string
   readonly meterUnit: string
+  readonly costCenter: string
   readonly values: Readonly<Record<string, string>>
 }
 
@@ -312,6 +314,7 @@ function AssetForm({
       warrantyEndsOn: asset?.warrantyEndsOn ?? '',
       meterNumber: asset?.meterNumber ?? '',
       meterUnit: asset?.meterUnit ?? '',
+      costCenter: asset?.costCenter ?? '',
       values: asset && kind ? typedValues(kind, asset.values) : {},
     }
   })
@@ -348,6 +351,8 @@ function AssetForm({
   const elsewhere = asks(asked) ? answered.elsewhere : []
 
   const building = byId(buildings, typed.buildingId)
+  const costs = useCostsEnabled()
+  const buildingCostCenter = building ? text(building, 'costCenter') : ''
   const here = (records: readonly RecordState[]) =>
     records.filter((record) => record['buildingId'] === typed.buildingId)
   /**
@@ -444,6 +449,8 @@ function AssetForm({
       yearBuilt: yearOf(from.yearBuilt),
       commissionedOn: from.commissionedOn === '' ? null : from.commissionedOn,
       warrantyEndsOn: from.warrantyEndsOn === '' ? null : from.warrantyEndsOn,
+      // Switched off, the field is not there and the cost centre stays as it is (#660).
+      ...(costs ? { costCenter: from.costCenter.trim() === '' ? null : from.costCenter } : {}),
       // The values and the meter go only with a kind this device knows: an
       // asset of a kind from a package it lacks keeps what it has.
       ...(itsKind
@@ -687,6 +694,22 @@ function AssetForm({
                     </>
                   )}
                 </p>
+              ) : null}
+              {costs ? (
+                <div className="w-[240px] max-sm:w-full">
+                  <Field
+                    label="Kostenstelle"
+                    value={typed.costCenter}
+                    {...(buildingCostCenter === ''
+                      ? {}
+                      : { placeholder: `wie das Gebäude: ${buildingCostCenter}` })}
+                    hint="Nur mit eingeschalteter Kostensicht. Leer gilt die Kostenstelle des Gebäudes."
+                    problem={problems['costCenter']}
+                    onChange={(event) => {
+                      set({ costCenter: event.target.value })
+                    }}
+                  />
+                </div>
               ) : null}
               {editing ? null : (
                 <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">

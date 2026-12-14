@@ -68,7 +68,15 @@ import { type Asking, fieldsOf, refuse, seesEveryAreaNow } from './places.js'
 const missing = 'Diesen Vertrag gibt es nicht oder nicht mehr.'
 
 /** The texts and days of a contract that may be emptied. */
-const emptiable = ['endsOn', 'cancelledTo', 'responseTime', 'price', 'note', 'noticeUnit'] as const
+const emptiable = [
+  'endsOn',
+  'cancelledTo',
+  'responseTime',
+  'price',
+  'note',
+  'noticeUnit',
+  'annualFlatCents',
+] as const
 
 /** The fields a body may send for a contract. */
 const fields = [
@@ -83,6 +91,8 @@ const fields = [
   'responseTime',
   'price',
   'note',
+  // A flat rate per year for the view of costs (#660).
+  'annualFlatCents',
 ] as const
 
 /** The fields of a contract as a body sends them, judged one by one; how they go together is asked of the whole. */

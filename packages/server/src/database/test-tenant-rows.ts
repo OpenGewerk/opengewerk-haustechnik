@@ -501,6 +501,11 @@ export function rowsOf(tenant: Tenant): readonly Row[] {
         recorded_by: tenant.colleagueId,
       },
     },
+    // What the operator set for the view of costs (#660).
+    {
+      table: 'cost_settings',
+      values: { tenant_id: tenant.id, enabled: true, standard_rate_cents: 6500 },
+    },
     // The address of the own calendar of a colleague, as the hash of its token (#659).
     {
       table: 'calendar_feeds',
