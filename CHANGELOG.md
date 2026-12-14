@@ -26,6 +26,11 @@ die Versionsnummern folgen der [Semantischen Versionierung](https://semver.org/l
 
 - Jeder Druck nennt dem Renderer den Mandanten, für den er entsteht. Bisher kam für die Warteschlange jeder Druck vom selben unbekannten Mandanten, und die Grenze von drei Wartenden je Mandant griff nie: Auf einer Instanz mit mehreren Mandanten konnte einer alle Plätze belegen und die Drucke der anderen mit 503 abweisen lassen. Ist der Renderer ausgelastet, sagt die Meldung das jetzt und bittet um einen zweiten Versuch, statt einen fehlenden Dienst zu nennen.
 
+### Geändert
+
+- Ein Aufdecken eines Codes ohne Netz kommt auch an, wenn die Person bis zum Abgleich den Bereich der Liegenschaft oder das Recht „Codes ansehen und aufdecken“ verloren hat oder die Liegenschaft in einen anderen Bereich gewandert ist (#702). Die Spur schreibt dann die Datenbank selbst (Migration `0136_reveal_out_of_sight`), mit Person und Gerät aus der Sitzung und nur, wenn genau dieses Gerät den Code bekam; Ort und Bereich sind die des Zugangs. Bisher lehnte der Server ein solches Aufdecken ab, und die Spur fehlte im Protokoll, obwohl der Code gesehen worden war.
+- Das Submodul `upstream/opengewerk` steht auf `44f5efb` (opengewerk/opengewerk#1274): Der Abgleich des Fundaments lässt eine Anwendung einen neuen Datensatz selbst schreiben, hier die Spur außer Sicht.
+
 ### Behoben
 
 - Wird eine Liegenschaft, ein Gebäude, ein Raum, eine Anlage oder eine Fremdfirma entfernt, gilt das für alles, was daran hängt, in jedem Bereich (#701). Bisher blieben Gebäude, Räume und Anlagen eines Gebäudes mit eigenem Bereich stehen, wenn jemand mit einer eigenen Rolle entfernte, die diesen Bereich nicht hält. Die Markier-Trigger sehen für diesen einen Schritt alle Bereiche und stellen die Einstellung danach wieder zurück.
