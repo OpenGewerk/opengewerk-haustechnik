@@ -84,6 +84,8 @@ describe('the settings of the costs', () => {
         },
       ])
     })
+    // The save goes on after the request, and ends before the test does.
+    expect(await screen.findByText(costSettingWords.saved)).toBeDefined()
   })
 
   it('let whoever only reads the settings change nothing (#660)', async () => {
@@ -120,5 +122,6 @@ describe('the settings of the costs', () => {
     await waitFor(() => {
       expect(sent).toEqual([{ method: 'PUT', path: '/settings/costs', body: { enabled: false } }])
     })
+    expect(await screen.findByText(costSettingWords.saved)).toBeDefined()
   })
 })
