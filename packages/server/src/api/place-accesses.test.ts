@@ -1003,6 +1003,41 @@ describe('the trace of a code (#654)', () => {
     ])
   })
 
+  it('takes a showing made on site before its property moved to an area the person does not have (#702)', async () => {
+    const { property } = await propertyIn(area.north)
+    const access = (await added(property, { designation: 'Tresor', value: code }).expect(201))
+      .body as { id: string; valueSetAt: string }
+
+    await workAt(property, 'u-tech')
+    await pulledAccesses('u-tech')
+
+    // Shown without a network, then the property moves to the south.
+    const shownAt = new Date().toISOString()
+
+    await http()
+      .patch(`/properties/${property}`)
+      .set(testIdentityHeader, by('u-lead'))
+      .send({ areaId: area.south })
+      .expect(200)
+
+    const taken = await shownOnDevice(
+      'u-tech',
+      access.id,
+      access.valueSetAt,
+      'phone',
+      shownAt,
+    ).expect(201)
+
+    expect(taken.body.receipts[0]).toMatchObject({ outcome: 'applied' })
+
+    const { rows } = await admin.query<{ user_id: string; area_id: string }>(
+      'select user_id, area_id from place_access_reveals where access_id = $1',
+      [access.id],
+    )
+
+    expect(rows).toEqual([{ user_id: 'u-tech', area_id: area.south }])
+  })
+
   it('takes a showing made on site before the right to see the codes was taken away (#702)', async () => {
     const { property } = await propertyIn(area.north)
     const access = (await added(property, { designation: 'Tresor', value: code }).expect(201))
