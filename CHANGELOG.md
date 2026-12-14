@@ -7,6 +7,10 @@ die Versionsnummern folgen der [Semantischen Versionierung](https://semver.org/l
 
 ## [Unreleased]
 
+### Geändert
+
+- Der Renderer für PDFs läuft auf `browserless/chromium` 2.66.0 statt 2.65.0, auf demselben Abbild wie im Fundament; das Submodul `upstream/opengewerk` steht auf `1c5f705` (opengewerk/opengewerk#1264). Warum: Es ist die neueste Fassung, mit puppeteer-core 26 und Node 26.15.0, und das Abbild steht in der eigenen `docker/compose.yaml`, das Anheben des Submoduls bringt es nicht mit.
+
 ### Behoben
 
 - Die Liste der verworfenen Vorschläge unter `GET /duty-dismissals` und die Antwort auf das Zurücknehmen eines Vorschlags nennen nicht mehr, wer ihn verworfen hat (#718). Bisher gab sie jedem, der Pflichten ansehen darf, die Kennung des Kontos mit, auch einem Prüfer von außen in seinen Grenzen, obwohl kein Bildschirm sie zeigt. Die Verfahrensbeschreibung nennt die Kennung auf dem Gerät jetzt in Abschnitt 4 und verweist für den Melder auch auf 3.19. Auf den Geräten von Leitung, Technischer Leitung, Objektleitung und Haustechnik bleibt die Kennung mit dem Abgleich, wie bisher; das Gerät eines Prüfers hält keine verworfenen Vorschläge. Warum: Eine Route, die keine Oberfläche liest, soll keine Angabe über eine Person herausgeben.
