@@ -9,7 +9,7 @@ die Versionsnummern folgen der [Semantischen Versionierung](https://semver.org/l
 
 ### Behoben
 
-- Die Anleitung zum Import nennt die Spalten für Flächen, BGF und NRF am Gebäude und die Fläche am Raum, statt zu sagen, dass Flächen erst mit Phase 3 kämen (#715). Die Verfahrensbeschreibung sagt bei Störmeldungen und Pflichtenübertragungen, was das Löschkonzept über sie festlegt, statt es für Phase 2 anzukündigen, und nennt bei der Frist je Mängelklasse auch eine eigene Rolle mit dem Recht, Einstellungen zu ändern, die alle Bereiche sieht. `docs/entwicklung.md` zählt sechs mitgelieferte Rollen, den Prüfer eingeschlossen, und sagt, dass Erinnerungen an Fristen als E-Mail und Push hinausgehen. Warum: Wer der Anleitung folgte, ließ die Flächen in seiner Datei weg und trug sie danach von Hand nach.
+- Die Anleitung zum Import nennt die Spalten für Flächen, BGF und NRF am Gebäude und die Fläche am Raum, statt zu sagen, dass Flächen erst mit Phase 3 kämen (#715). Die Verfahrensbeschreibung sagt bei Störmeldungen und Pflichtenübertragungen, was das Löschkonzept über sie festlegt, statt es für Phase 2 anzukündigen, und nennt bei der Frist je Mängelklasse auch eine eigene Rolle mit dem Recht, Einstellungen zu ändern, die alle Bereiche sieht. `docs/entwicklung.md` zählt sechs mitgelieferte Rollen, den Prüfer eingeschlossen, und sagt an weiteren Stellen, was gebaut ist, statt es für Phase 0 oder 1 anzukündigen, ebenso `docs/betrieb.md` zu Mailserver und Push. Warum: Wer der Anleitung folgte, ließ die Flächen in seiner Datei weg und trug sie danach von Hand nach.
 
 ## [0.3.0] - 2026-12-14
 
