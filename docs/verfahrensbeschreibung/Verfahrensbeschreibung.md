@@ -126,6 +126,7 @@ Anhang B nennt jedes Feld der Datenbank, das auf eine Person zeigt. Dieser Absch
 ### 3.4 Zuständigkeit und Zuteilung
 
 - Eine Pflicht nennt, wer für sie verantwortlich ist und wer sie bestätigt hat; ein verworfener Vorschlag nennt, wer ihn verworfen hat, mit Grund. Das Pflichtenverzeichnis führen die Leitung und die Technische Leitung. [K4.3, B11]
+- Die Liste der verworfenen Vorschläge und ihre Tabelle nennen nicht, wer einen Vorschlag verworfen hat, auch nicht in der Antwort des Servers auf die Liste; das steht im Änderungsprotokoll, in der Auskunft über die Person und, als Kennung des Kontos, auf dem Gerät. [K4.3, B527]
 - Das Pflichtenverzeichnis und die Seite einer Pflicht nennen die verantwortliche Person mit ihrem Namen, und sie sagen es, wenn für eine Pflicht niemand benannt ist. Lesen kann beides, wer Pflichten ansieht, das sind alle vier Rollen, jede in ihren Bereichen, und ein Prüfer in den Grenzen seines Zugangs (Abschnitt 3.20). Wer eine Pflicht bestätigt hat, zeigt kein Bildschirm außer dem Änderungsprotokoll. [K4.3, K7, B75]
 - Sagt der Katalog nach einem Update etwas anderes über eine bestätigte Pflicht, entscheidet, wer das Pflichtenverzeichnis führt: die neue Fassung übernehmen, oder die Pflicht mit Begründung lassen, wie sie ist. An der Pflicht stehen danach die Fassung, gegen die entschieden wurde, und die Begründung. Wer entschieden hat, zeigt kein Bildschirm außer dem Änderungsprotokoll, und die Meldung selbst nennt keine Person. [K2.3, K7, B11, B225, B226]
 - **Zusage:** Nimmt der Tausch einer Anlage eine eigene Pflicht der alten mit, entsteht an der neuen Anlage eine neue Pflicht. Als bestätigend nennt sie, wer getauscht hat, und nicht, wer die alte bestätigt hat. Verantwortlich bleibt, wer es an der alten war, solange die Person für den Betreiber arbeitet und nicht gesperrt ist; sonst ist für die neue Pflicht niemand benannt. Eine eigene Pflicht mitnehmen kann beim Tausch nur, wer auch das Pflichtenverzeichnis führt. [K4.2, K4.3, B260, B261, B262]
@@ -462,6 +463,7 @@ Für die Daten über Beschäftigte heißt das:
 | Störmeldungen im Eingang, ohne wer sie gemeldet hat | in ihren Bereichen | in ihren Bereichen | in ihren Bereichen | nein |
 | Wer eine Störung gemeldet hat, mit Namen | im Änderungsprotokoll | nein | nein | nein |
 | Wer im Lager gebucht hat, als Kennung des Kontos auf dem Gerät | ja | ja | ja | ja |
+| Wer einen Vorschlag für eine Pflicht verworfen hat, als Kennung des Kontos auf dem Gerät | in ihren Bereichen | in ihren Bereichen | in ihren Bereichen | in ihren Bereichen |
 | Wann die Person einen Code aufgedeckt hat, auf dem eigenen Gerät | nur die eigenen | nur die eigenen | nur die eigenen | nur die eigenen |
 | Wer Material am Auftrag entnommen hat, als Kennung des Kontos auf dem Gerät | in ihren Bereichen | in ihren Bereichen | in ihren Bereichen | was sie führt, woran sie beteiligt ist oder was niemandem zugeteilt ist |
 | Wer die Rundgänge eines Plans geht, als Kennung des Kontos auf dem Gerät | in ihren Bereichen | in ihren Bereichen | in ihren Bereichen | in ihren Bereichen |
@@ -483,7 +485,7 @@ Für die Daten über Beschäftigte heißt das:
 
 Leitung und Technische Leitung sehen als Vorgabe alle Bereiche.
 
-Melder und Prüfer stehen nicht in der Tabelle. Ein Melder sieht von diesen Angaben nur die über sich selbst, unter „Konto“ (Abschnitt 3.17). Ein Prüfer sieht dazu, in den Grenzen seines Zugangs, wer für eine Pflicht verantwortlich ist, mit Namen, ob die Person aus einer Pflichtenübertragung kommt und bis wann, wo mehrere Übertragungen eine Pflicht decken, die Namen der beauftragten Personen wie in der Zeile dazu, und einen Nachweis im Ganzen mit seinem PDF, mit denselben Angaben wie in den Zeilen dazu (Abschnitt 3.20).
+Melder und Prüfer stehen nicht in der Tabelle. Ein Melder sieht von diesen Angaben nur die über sich selbst, unter „Konto“ (Abschnitte 3.17 und 3.19). Ein Prüfer sieht dazu, in den Grenzen seines Zugangs, wer für eine Pflicht verantwortlich ist, mit Namen, ob die Person aus einer Pflichtenübertragung kommt und bis wann, wo mehrere Übertragungen eine Pflicht decken, die Namen der beauftragten Personen wie in der Zeile dazu, und einen Nachweis im Ganzen mit seinem PDF, mit denselben Angaben wie in den Zeilen dazu (Abschnitt 3.20).
 
 - **Zusage:** Jede Adresse des Servers sagt, welches Recht sie verlangt. Ohne Anmeldung antworten nur die Gesundheitsprüfung, die Ersteinrichtung, das Einlösen einer Einladung, die Rechtstexte der Instanz (Impressum und Datenschutzhinweise, wie die Verwaltung der Instanz sie hinterlegt) und, wo die Leitung sie eingeschaltet hat, die Seite eines Etiketts für eine Störmeldung ohne Konto, die außer dem Namen des Raums nichts nennt, mit dem Link, der die Adresse für die Rückmeldung bestätigt, und der eigene Kalender einer Person hinter seiner Adresse, nur mit dem Geheimnis darin und nur mit ihren eigenen Terminen, und sonst nichts. [K3, K6, K7, B15, B71]
 - Impressum und Datenschutzhinweise schreibt die Verwaltung der Instanz selbst. Was darin steht, auch der Name einer Person wie unter „Vertreten durch“, liest jeder ohne Anmeldung; die Anwendung setzt dort nichts von selbst ein. [K3]
@@ -1163,6 +1165,7 @@ Pfade ohne Vorsatz liegen im Repository `opengewerk/opengewerk-haustechnik`. Pfa
 | B524 | Test | `packages/server/src/api/place-accesses.test.ts` | `takes a showing made on site before the person lost the area of its property, from that device only (#702)` |
 | B525 | Test | `packages/server/src/api/place-accesses.test.ts` | `takes a showing made on site before the right to see the codes was taken away (#702)` |
 | B526 | Test | `packages/server/src/api/place-accesses.test.ts` | `takes a showing made on site before its property moved to an area the person does not have (#702)` |
+| B527 | Test | `packages/server/src/api/duties.test.ts` | `is listed without who dismissed it (#718)` |
 
 ---
 

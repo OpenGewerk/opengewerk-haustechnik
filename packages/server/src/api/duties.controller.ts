@@ -95,7 +95,7 @@ import {
   type TenantTransaction,
 } from '@opengewerk/platform-server'
 import { tenantRoles } from '@opengewerk/platform-server/schema'
-import { and, asc, desc, eq, inArray, isNull, notInArray } from 'drizzle-orm'
+import { and, asc, desc, eq, getTableColumns, inArray, isNull, notInArray } from 'drizzle-orm'
 
 import { underWayFor } from '../activities/for-duty.js'
 import { CATALOGUE } from '../catalogue.js'
@@ -2167,6 +2167,9 @@ export class RoomDutiesController {
   }
 }
 
+/** A dismissed proposal as the list gives it, without the account that dismissed it (#718). */
+type ListedDutyDismissal = Omit<DutyDismissal, 'dismissedBy'>
+
 @Controller('duty-dismissals')
 export class DutyDismissalsController {
   constructor(
@@ -2174,19 +2177,26 @@ export class DutyDismissalsController {
     @Inject(CATALOGUE) private readonly catalogue: Catalogue,
   ) {}
 
+  /**
+   * The proposals dismissed at the assets one sees, without who dismissed
+   * them (#718): everybody who reads the duties may ask, an auditor from
+   * outside among them, and no screen names the person.
+   */
   @Get()
   @RequiresPermission('duty.read')
   list(
     @CurrentIdentity() identity: Asking,
     @Query('assetId') assetId?: string,
-  ): Promise<DutyDismissal[]> {
+  ): Promise<ListedDutyDismissal[]> {
     return this.database.forTenant(identity, async (tx) => {
       if (assetId !== undefined && !isUuid(assetId)) {
         return []
       }
 
+      const { dismissedBy: _withheld, ...listed } = getTableColumns(dutyDismissals)
+
       return tx
-        .select()
+        .select(listed)
         .from(dutyDismissals)
         .where(
           and(
@@ -2194,7 +2204,7 @@ export class DutyDismissalsController {
             assetId === undefined ? undefined : eq(dutyDismissals.assetId, assetId as AssetId),
           ),
         )
-        .orderBy(asc(dutyDismissals.createdAt)) as Promise<DutyDismissal[]>
+        .orderBy(asc(dutyDismissals.createdAt)) as Promise<ListedDutyDismissal[]>
     })
   }
 

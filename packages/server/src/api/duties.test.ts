@@ -1382,6 +1382,25 @@ describe('a dismissed proposal', () => {
     )
   })
 
+  it('is listed without who dismissed it (#718)', async () => {
+    const place = await placeIn()
+    await http()
+      .post('/duty-dismissals')
+      .set(testIdentityHeader, by('u-duties'))
+      .send({ assetId: place.elevator, kind: mainTest, reason: 'Gibt es hier nicht.' })
+      .expect(201)
+
+    const listed = (
+      await http()
+        .get(`/duty-dismissals?assetId=${place.elevator}`)
+        .set(testIdentityHeader, by('u-duties'))
+        .expect(200)
+    ).body as Record<string, unknown>[]
+    expect(listed).toHaveLength(1)
+    expect(listed[0]).toMatchObject({ assetId: place.elevator, kind: mainTest })
+    expect(listed[0]).not.toHaveProperty('dismissedBy')
+  })
+
   it('is withdrawn, and the proposal may be dismissed again', async () => {
     const place = await placeIn()
     const dismissed = await http()
