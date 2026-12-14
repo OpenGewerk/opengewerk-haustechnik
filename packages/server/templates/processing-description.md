@@ -91,7 +91,7 @@ Anhang B nennt jedes Feld der Datenbank, das auf eine Person zeigt. Dieser Absch
 ### 3.4 Zuständigkeit und Zuteilung
 
 - Eine Pflicht nennt, wer für sie verantwortlich ist und wer sie bestätigt hat; ein verworfener Vorschlag nennt, wer ihn verworfen hat, mit Grund. Das Pflichtenverzeichnis führen die Leitung und die Technische Leitung. [K4.3, B11]
-- Die Liste der verworfenen Vorschläge und ihre Tabelle nennen nicht, wer einen Vorschlag verworfen hat, auch nicht in der Antwort des Servers auf die Liste; das steht im Änderungsprotokoll, in der Auskunft über die Person und, als Kennung des Kontos, auf dem Gerät. [K4.3, B527]
+- Die Liste der verworfenen Vorschläge und ihre Tabelle nennen nicht, wer einen Vorschlag verworfen hat, auch nicht in der Antwort des Servers auf die Liste oder auf das Zurücknehmen; das steht im Änderungsprotokoll, in der Auskunft über die Person und, als Kennung des Kontos, auf dem Gerät. [K4.3, B527]
 - Das Pflichtenverzeichnis und die Seite einer Pflicht nennen die verantwortliche Person mit ihrem Namen, und sie sagen es, wenn für eine Pflicht niemand benannt ist. Lesen kann beides, wer Pflichten ansieht, das sind alle vier Rollen, jede in ihren Bereichen, und ein Prüfer in den Grenzen seines Zugangs (Abschnitt 3.20). Wer eine Pflicht bestätigt hat, zeigt kein Bildschirm außer dem Änderungsprotokoll. [K4.3, K7, B75]
 - Sagt der Katalog nach einem Update etwas anderes über eine bestätigte Pflicht, entscheidet, wer das Pflichtenverzeichnis führt: die neue Fassung übernehmen, oder die Pflicht mit Begründung lassen, wie sie ist. An der Pflicht stehen danach die Fassung, gegen die entschieden wurde, und die Begründung. Wer entschieden hat, zeigt kein Bildschirm außer dem Änderungsprotokoll, und die Meldung selbst nennt keine Person. [K2.3, K7, B11, B225, B226]
 - **Zusage:** Nimmt der Tausch einer Anlage eine eigene Pflicht der alten mit, entsteht an der neuen Anlage eine neue Pflicht. Als bestätigend nennt sie, wer getauscht hat, und nicht, wer die alte bestätigt hat. Verantwortlich bleibt, wer es an der alten war, solange die Person für den Betreiber arbeitet und nicht gesperrt ist; sonst ist für die neue Pflicht niemand benannt. Eine eigene Pflicht mitnehmen kann beim Tausch nur, wer auch das Pflichtenverzeichnis führt. [K4.2, K4.3, B260, B261, B262]
@@ -1130,7 +1130,7 @@ Pfade ohne Vorsatz liegen im Repository `opengewerk/opengewerk-haustechnik`. Pfa
 | B524 | Test | `packages/server/src/api/place-accesses.test.ts` | `takes a showing made on site before the person lost the area of its property, from that device only (#702)` |
 | B525 | Test | `packages/server/src/api/place-accesses.test.ts` | `takes a showing made on site before the right to see the codes was taken away (#702)` |
 | B526 | Test | `packages/server/src/api/place-accesses.test.ts` | `takes a showing made on site before its property moved to an area the person does not have (#702)` |
-| B527 | Test | `packages/server/src/api/duties.test.ts` | `is listed without who dismissed it (#718)` |
+| B527 | Test | `packages/server/src/api/duties.test.ts` | `is listed and withdrawn without who dismissed it (#718)` |
 
 ---
 

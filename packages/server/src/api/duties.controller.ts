@@ -2167,8 +2167,10 @@ export class RoomDutiesController {
   }
 }
 
-/** A dismissed proposal as the list gives it, without the account that dismissed it (#718). */
+/** A dismissed proposal as the list and a withdrawal give it, without the account that dismissed it (#718). */
 type ListedDutyDismissal = Omit<DutyDismissal, 'dismissedBy'>
+
+const { dismissedBy: _withheld, ...listedDismissal } = getTableColumns(dutyDismissals)
 
 @Controller('duty-dismissals')
 export class DutyDismissalsController {
@@ -2193,10 +2195,8 @@ export class DutyDismissalsController {
         return []
       }
 
-      const { dismissedBy: _withheld, ...listed } = getTableColumns(dutyDismissals)
-
       return tx
-        .select(listed)
+        .select(listedDismissal)
         .from(dutyDismissals)
         .where(
           and(
@@ -2273,10 +2273,13 @@ export class DutyDismissalsController {
     })
   }
 
-  /** Withdraws a dismissal: the proposal is there again. */
+  /** Withdraws a dismissal: the proposal is there again. The answer names nobody, as the list (#718). */
   @Delete(':id')
   @RequiresPermission('duty.write')
-  withdraw(@CurrentIdentity() identity: Asking, @Param('id') id: string): Promise<DutyDismissal> {
+  withdraw(
+    @CurrentIdentity() identity: Asking,
+    @Param('id') id: string,
+  ): Promise<ListedDutyDismissal> {
     return this.database.forTenant(identity, async (tx) => {
       const dismissal = await placeOf<DutyDismissal>(tx, dutyDismissals, id, missingDismissal)
 
@@ -2284,9 +2287,9 @@ export class DutyDismissalsController {
         .update(dutyDismissals)
         .set({ deletedAt: new Date() })
         .where(and(eq(dutyDismissals.id, dismissal.id), isNull(dutyDismissals.deletedAt)))
-        .returning()
+        .returning(listedDismissal)
 
-      return withdrawn as DutyDismissal
+      return withdrawn as ListedDutyDismissal
     })
   }
 }
