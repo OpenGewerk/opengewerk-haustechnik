@@ -983,6 +983,18 @@ describe('the trace of a code (#654)', () => {
     })
     expect(await revealsOf(access.id)).toEqual([])
 
+    // Nor does another person who sends under the same name of a device.
+    const somebodyElse = await shownOnDevice(
+      'u-house',
+      access.id,
+      access.valueSetAt,
+      'phone',
+      shownAt,
+    ).expect(201)
+
+    expect(somebodyElse.body.receipts[0]).toMatchObject({ outcome: 'conflict' })
+    expect(await revealsOf(access.id)).toEqual([])
+
     const taken = await shownOnDevice(
       'u-south',
       access.id,
