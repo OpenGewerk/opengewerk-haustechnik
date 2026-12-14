@@ -7,6 +7,10 @@ die Versionsnummern folgen der [Semantischen Versionierung](https://semver.org/l
 
 ## [Unreleased]
 
+### Behoben
+
+- Die Anleitung zum Import nennt die Spalten für Flächen, BGF und NRF am Gebäude und die Fläche am Raum, und dass eine negative, zu große oder unlesbare Fläche eine offene Zeile ist, statt zu sagen, dass Flächen erst mit Phase 3 kämen (#715). Die Verfahrensbeschreibung sagt bei Störmeldungen und Pflichtenübertragungen, was das Löschkonzept über sie festlegt, statt es für Phase 2 anzukündigen, und nennt bei der Frist je Mängelklasse auch eine eigene Rolle mit dem Recht, Einstellungen zu ändern, die alle Bereiche sieht. `docs/entwicklung.md` zählt sechs mitgelieferte Rollen, den Prüfer eingeschlossen, und sagt an weiteren Stellen, was gebaut ist, statt es für Phase 0 oder 1 anzukündigen, ebenso `docs/betrieb.md` zu Mailserver und Push. Warum: Wer der Anleitung folgte, ließ die Flächen in seiner Datei weg und trug sie danach von Hand nach.
+
 ## [0.3.0] - 2026-12-14
 
 Mit dieser Fassung ist Phase 3 abgeschlossen. Nur der Import von Artikeln aus DATANORM fehlt, er kommt mit Phase 4. Neu sind Schlüssel und Zugänge: versiegelte Codes an Liegenschaften und Räumen, bei denen jedes Aufdecken festgehalten wird, Schließanlagen mit Schlüsseln und Exemplaren, die Ausgabe gegen Unterschrift mit einer Quittung als PDF und eine Übersicht, wer welchen Schlüssel hat. Gebäude und Räume tragen Flächen, die Auswertungen nennen den Verbrauch je Quadratmeter, und ein Zähler, der plötzlich viel mehr verbraucht als sonst, meldet sich als Ausreißer. Dazu kommen Fahrzeuge als Lager, die Einsatzplanung je Bereich, das Kalender-Abo für die eigenen Termine und die Kostensicht, die ausgeliefert aus ist. Zwei Korrekturen schließen Sicherheitslücken (GHSA-4pxw-82mx-ccgq, GHSA-7rvc-pvqm-8244).

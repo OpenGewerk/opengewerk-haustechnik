@@ -93,7 +93,9 @@ Was dabei gilt:
   ein Haus betrifft und es nirgends nennt. Sie gilt für jede Zeile ohne Liegenschaft, und die
   Spalte ist dann keine Pflicht; nennt eine Zeile eine, gilt die Zeile. Zur Wahl steht, was man
   sieht.
-- Flächen kommen mit Phase 3 an Gebäude und Räume; bis dahin bleibt eine solche Spalte draußen.
+- **Flächen** stehen in Quadratmetern in eigenen Spalten: BGF (Brutto-Grundfläche) und NRF
+  (Nettoraumfläche) am Gebäude, Fläche am Raum. Eine negative, zu große oder unlesbare Fläche ist
+  eine offene Zeile. Die NRF ist der Bezug für den Verbrauch je Quadratmeter in den Auswertungen.
 
 ## Anlagen
 
