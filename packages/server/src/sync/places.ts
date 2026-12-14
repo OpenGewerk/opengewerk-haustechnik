@@ -598,30 +598,36 @@ async function versionPlace(
 }
 
 /**
- * A showing of a code (#654): property and area come from its access, which
- * has to be there for the person asking, removed or not. A code shown on a
- * device without a network before the office removed the access was shown
- * all the same, and its trace belongs in the log. Whether the device held
- * that value is the next question (`revealedOnSite`).
+ * A showing of a code (#654): property and area come from its access,
+ * removed or not. A code shown on a device without a network before the
+ * office removed the access was shown all the same, and its trace belongs in
+ * the log. Whether the device held that value is the next question
+ * (`revealedOnSite`).
+ *
+ * An access out of the sight of the person now, since they lost its area or
+ * it moved to another (#702), leaves property and area open: the function of
+ * the database writes that trace (`writtenOutOfSight`) and asks itself
+ * whether the access is there and its value reached this device.
  */
 async function revealPlace(
   tx: TenantTransaction,
   values: Record<string, unknown>,
 ): Promise<SyncRefusal | null> {
   const id = values['accessId']
-  const [access] = isUuid(id)
-    ? await tx
-        .select({ propertyId: placeAccesses.propertyId, areaId: placeAccesses.areaId })
-        .from(placeAccesses)
-        .where(eq(placeAccesses.id, id as PlaceAccessId))
-    : []
 
-  if (!access) {
+  if (!isUuid(id)) {
     return missing('accessId')
   }
 
-  values['propertyId'] = access.propertyId
-  values['areaId'] = access.areaId
+  const [access] = await tx
+    .select({ propertyId: placeAccesses.propertyId, areaId: placeAccesses.areaId })
+    .from(placeAccesses)
+    .where(eq(placeAccesses.id, id as PlaceAccessId))
+
+  if (access) {
+    values['propertyId'] = access.propertyId
+    values['areaId'] = access.areaId
+  }
 
   return null
 }

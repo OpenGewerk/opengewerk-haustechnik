@@ -3,6 +3,7 @@ import { Test } from '@nestjs/testing'
 import { probeCatalogueBundle } from '@opengewerk/haustechnik-catalogue/testing'
 import {
   catalogueOf,
+  rightsOfRoles,
   type RoleKey,
   shippedRoles,
   type TenantId,
@@ -156,10 +157,11 @@ function shownOnDevice(
   valueSetAt: unknown,
   deviceId = 'phone',
   revealedAt = new Date().toISOString(),
+  somebody = by(userId),
 ) {
   return http()
     .post('/sync')
-    .set(testIdentityHeader, onDevice(by(userId), deviceId))
+    .set(testIdentityHeader, onDevice(somebody, deviceId))
     .send({
       deviceId,
       operations: [
@@ -944,6 +946,148 @@ describe('the trace of a code (#654)', () => {
         )
       ).rowCount,
     ).toBe(0)
+  })
+
+  it('takes a showing made on site before the person lost the area of its property, from that device only (#702)', async () => {
+    const { property } = await propertyIn(area.north)
+    const access = (await added(property, { designation: 'Tresor', value: code }).expect(201))
+      .body as { id: string; valueSetAt: string }
+
+    await admin.query(
+      "insert into member_areas (tenant_id, user_id, area_id) values ($1, 'u-south', $2)",
+      [small, area.north],
+    )
+    await workAt(property, 'u-south')
+    await pulledAccesses('u-south')
+
+    // Shown without a network, then the area goes.
+    const shownAt = new Date().toISOString()
+
+    await admin.query(
+      "delete from member_areas where tenant_id = $1 and user_id = 'u-south' and area_id = $2",
+      [small, area.north],
+    )
+
+    // A device that never got the value writes nothing, out of sight as well.
+    const elsewhere = await shownOnDevice(
+      'u-south',
+      access.id,
+      access.valueSetAt,
+      'tablet',
+      shownAt,
+    ).expect(201)
+
+    expect(elsewhere.body.receipts[0]).toMatchObject({
+      outcome: 'conflict',
+      reason: 'record_missing',
+    })
+    expect(await revealsOf(access.id)).toEqual([])
+
+    // Nor does another person who sends under the same name of a device.
+    const somebodyElse = await shownOnDevice(
+      'u-house',
+      access.id,
+      access.valueSetAt,
+      'phone',
+      shownAt,
+    ).expect(201)
+
+    expect(somebodyElse.body.receipts[0]).toMatchObject({ outcome: 'conflict' })
+    expect(await revealsOf(access.id)).toEqual([])
+
+    const taken = await shownOnDevice(
+      'u-south',
+      access.id,
+      access.valueSetAt,
+      'phone',
+      shownAt,
+    ).expect(201)
+
+    expect(taken.body.receipts[0]).toMatchObject({ outcome: 'applied' })
+
+    const { rows } = await admin.query<{ user_id: string; area_id: string; revealed_at: Date }>(
+      'select user_id, area_id, revealed_at from place_access_reveals where access_id = $1',
+      [access.id],
+    )
+
+    expect(rows).toEqual([
+      { user_id: 'u-south', area_id: area.north, revealed_at: new Date(shownAt) },
+    ])
+  })
+
+  it('takes a showing made on site before its property moved to an area the person does not have (#702)', async () => {
+    const { property } = await propertyIn(area.north)
+    const access = (await added(property, { designation: 'Tresor', value: code }).expect(201))
+      .body as { id: string; valueSetAt: string }
+
+    await workAt(property, 'u-tech')
+    await pulledAccesses('u-tech')
+
+    // Shown without a network, then the property moves to the south.
+    const shownAt = new Date().toISOString()
+
+    await http()
+      .patch(`/properties/${property}`)
+      .set(testIdentityHeader, by('u-lead'))
+      .send({ areaId: area.south })
+      .expect(200)
+
+    const taken = await shownOnDevice(
+      'u-tech',
+      access.id,
+      access.valueSetAt,
+      'phone',
+      shownAt,
+    ).expect(201)
+
+    expect(taken.body.receipts[0]).toMatchObject({ outcome: 'applied' })
+
+    const { rows } = await admin.query<{ user_id: string; area_id: string }>(
+      'select user_id, area_id from place_access_reveals where access_id = $1',
+      [access.id],
+    )
+
+    expect(rows).toEqual([{ user_id: 'u-tech', area_id: area.south }])
+  })
+
+  it('takes a showing made on site before the right to see the codes was taken away (#702)', async () => {
+    const { property } = await propertyIn(area.north)
+    const access = (await added(property, { designation: 'Tresor', value: code }).expect(201))
+      .body as { id: string; valueSetAt: string }
+
+    await workAt(property, 'u-tech')
+    await pulledAccesses('u-tech')
+
+    // The same person, now without the right to see the codes.
+    const withoutTheRight = JSON.stringify({
+      userId: 'u-tech',
+      tenantId: small,
+      roles: ['technician'],
+      rights: [...rightsOfRoles(['technician'])].filter((right) => right !== 'code.reveal'),
+    })
+    const taken = await shownOnDevice(
+      'u-tech',
+      access.id,
+      access.valueSetAt,
+      'phone',
+      new Date().toISOString(),
+      withoutTheRight,
+    ).expect(201)
+
+    expect(taken.body.receipts[0]).toMatchObject({ outcome: 'applied' })
+    expect((await revealsOf(access.id)).map((row) => row.user_id)).toEqual(['u-tech'])
+
+    // Without a delivery to that device the missing right changes nothing.
+    const elsewhere = await shownOnDevice(
+      'u-tech',
+      access.id,
+      access.valueSetAt,
+      'tablet',
+      new Date().toISOString(),
+      withoutTheRight,
+    ).expect(201)
+
+    expect(elsewhere.body.receipts[0]).toMatchObject({ outcome: 'conflict' })
   })
 
   it('takes a showing made on site before the office removed the way in', async () => {

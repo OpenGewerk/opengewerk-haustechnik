@@ -21,7 +21,7 @@ import { unseenDuplicate } from './duplicates.js'
 import { walkedByItsPerson } from './handed-on.js'
 import { assigned } from './labels.js'
 import { placed } from './places.js'
-import { revealedOnSite } from './place-accesses.js'
+import { revealedOnSite, writtenOutOfSight } from './place-accesses.js'
 import { readOnSite } from './readings.js'
 import { ownKindRules, recordRules } from './record-rules.js'
 import { followed, keyIssued, reported, type Sender, signed, visited } from './signatures.js'
@@ -243,6 +243,8 @@ export function syncFor(catalogue: Catalogue): ServerSync<Sender> {
       keyIssued,
     ],
     complete: completed,
+    // A showing of a code whose access left the sight of its person (#702).
+    insert: writtenOutOfSight,
     afterWrite: followed(catalogue),
   })
 }

@@ -953,6 +953,13 @@
       "when": 1797198255417,
       "tag": "0135_costs",
       "breakpoints": true
+    },
+    {
+      "idx": 136,
+      "version": "7",
+      "when": 1797211324189,
+      "tag": "0136_reveal_out_of_sight",
+      "breakpoints": true
     }
   ]
 }

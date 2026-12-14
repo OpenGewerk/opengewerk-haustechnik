@@ -257,6 +257,8 @@ describe('the tables', () => {
           'a room, an asset, a building, a property or a label that moves to another place or area is counted for every device of the operator (#616), also when the move comes as a cascade of the area of a building, which runs as the owner; the trigger writes one row per statement with the tenant of the moved rows and its kind, never an id, and the application role may not write the table at all',
         'evidence_takes_its_named_files()':
           'an evidence emptied after its retention takes along the files its state named, unless a key or another evidence of the tenant that is not emptied still names them (#622); the application role may not delete in files, so the trigger runs as the owner, does nothing for any other update of an evidence, and names for the lock of files exactly each file of the row, of the same tenant',
+        'code_shown_out_of_sight(reveal uuid, access uuid, shown timestamp with time zone, value_set timestamp with time zone)':
+          'a code shown on a device without a network arrives although its person lost the area of the way in since, or the way in moved to another (#702); the function takes person and device from the session, writes the trace only where a pull handed that very device that very value, and answers in one word',
         'contract_item_rank(item uuid)':
           'the share of a flat rate follows from the place of an item among all items of its contract (#660), in every area, so that the rest of the rounding falls on the same item whatever the reader sees; the function hands out one number for an item of the operator of the transaction, never a row',
         'contract_items_counted(contract uuid)':
