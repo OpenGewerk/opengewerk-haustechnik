@@ -636,7 +636,6 @@ export function ImportStructureScreen() {
             fields={fields}
             mapping={table.mapping}
             onChange={table.setMapping}
-            note="Flächen kommen mit Phase 3 an Gebäude und Räume; bis dahin bleibt eine solche Spalte draußen."
           />
           <Panel title="Was die Datei nicht sagt">
             <ChosenPlaceFields place={place} onChange={setPlace} />

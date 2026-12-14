@@ -21,7 +21,7 @@ Wie sie sich von kommerziellen CAFM-Systemen, quelloffener Instandhaltungssoftwa
 
 ## Stand
 
-Phase 1, das MVP für den Pilotbetrieb, ist abgeschlossen; die neueste Fassung steht unter [Releases](https://github.com/OpenGewerk/opengewerk-haustechnik/releases). Der Pilotbetrieb, ein Träger mit rund zwanzig Liegenschaften, arbeitet nur noch damit; seine bisherige Anwendung ist abgeschaltet. Phase 2, die vollständigen Betreiberpflichten, ist mit der Fassung 0.2.0 erschienen; was dazu noch offen ist, steht im [Meilenstein Phase 2](https://github.com/OpenGewerk/opengewerk-haustechnik/milestone/3). Was jede Fassung gebracht hat, steht im [CHANGELOG](CHANGELOG.md).
+Phase 1, das MVP für den Pilotbetrieb, ist abgeschlossen; die neueste Fassung steht unter [Releases](https://github.com/OpenGewerk/opengewerk-haustechnik/releases). Der Pilotbetrieb, ein Träger mit rund zwanzig Liegenschaften, arbeitet nur noch damit; seine bisherige Anwendung ist abgeschaltet. Phase 2, die vollständigen Betreiberpflichten, ist mit der Fassung 0.2.0 erschienen, Phase 3 mit Schlüsseln, Energie und Einsatzplanung mit der Fassung 0.3.0. Als Nächstes kommt Phase 4, die [Anbindungen](https://github.com/OpenGewerk/opengewerk-haustechnik/milestone/5). Was jede Fassung gebracht hat, steht im [CHANGELOG](CHANGELOG.md).
 
 ## Schnellstart
 
