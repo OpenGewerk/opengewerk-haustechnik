@@ -94,8 +94,8 @@ Was dabei gilt:
   Spalte ist dann keine Pflicht; nennt eine Zeile eine, gilt die Zeile. Zur Wahl steht, was man
   sieht.
 - **Flächen** stehen in Quadratmetern in eigenen Spalten: BGF (Brutto-Grundfläche) und NRF
-  (Nettoraumfläche) am Gebäude, Fläche am Raum. Eine negative oder unlesbare Fläche hält die
-  Zeile an. Die NRF ist der Bezug für den Verbrauch je Quadratmeter in den Auswertungen.
+  (Nettoraumfläche) am Gebäude, Fläche am Raum. Eine negative, zu große oder unlesbare Fläche ist
+  eine offene Zeile. Die NRF ist der Bezug für den Verbrauch je Quadratmeter in den Auswertungen.
 
 ## Anlagen
 
