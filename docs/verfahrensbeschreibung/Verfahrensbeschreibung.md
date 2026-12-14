@@ -483,6 +483,8 @@ Für die Daten über Beschäftigte heißt das:
 
 Leitung und Technische Leitung sehen als Vorgabe alle Bereiche.
 
+Melder und Prüfer stehen nicht in der Tabelle. Ein Melder sieht von diesen Angaben nur das eigene Konto mit den eigenen Geräten (Abschnitt 3.17). Ein Prüfer sieht dazu, in den Grenzen seines Zugangs, wer für eine Pflicht verantwortlich ist, mit Namen, und einen Nachweis im Ganzen mit seinem PDF, mit denselben Angaben wie in den beiden Zeilen dazu (Abschnitt 3.20).
+
 - **Zusage:** Jede Adresse des Servers sagt, welches Recht sie verlangt. Ohne Anmeldung antworten nur die Gesundheitsprüfung, die Ersteinrichtung, das Einlösen einer Einladung, die Rechtstexte der Instanz (Impressum und Datenschutzhinweise, wie die Verwaltung der Instanz sie hinterlegt) und, wo die Leitung sie eingeschaltet hat, die Seite eines Etiketts für eine Störmeldung ohne Konto, die außer dem Namen des Raums nichts nennt, mit dem Link, der die Adresse für die Rückmeldung bestätigt, und der eigene Kalender einer Person hinter seiner Adresse, nur mit dem Geheimnis darin und nur mit ihren eigenen Terminen, und sonst nichts. [K3, K6, K7, B15, B71]
 - Impressum und Datenschutzhinweise schreibt die Verwaltung der Instanz selbst. Was darin steht, auch der Name einer Person wie unter „Vertreten durch“, liest jeder ohne Anmeldung; die Anwendung setzt dort nichts von selbst ein. [K3]
 - **Zusage:** Die Tabelle der Rechte in Abschnitt 7 des Planungskonzepts und der Katalog im Quelltext sind dieselbe Liste: was dort für eine Rolle steht, darf sie, und nichts anderes. [K7, B17]
