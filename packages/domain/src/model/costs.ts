@@ -126,8 +126,9 @@ export function centsFrom(typed: string | undefined | null): number | string | n
   }
 
   // One euro sign at the end at most; a space or a sign between the digits
-  // leaves the text as it is, so that the check names it.
-  const plain = text.replace(/\s*€$/, '').replace(/^\s+|\s+$/g, '')
+  // leaves the text as it is, so that the check names it. Cut without a
+  // pattern: one with a run of spaces takes long on a text of many.
+  const plain = text.endsWith('€') ? text.slice(0, -1).trimEnd() : text
 
   if (!/^\d{1,3}(\.\d{3})*(,\d{1,2})?$|^\d+(,\d{1,2})?$/.test(plain)) {
     return text
