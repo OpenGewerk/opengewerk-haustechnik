@@ -9,7 +9,7 @@ import { CurrentIdentity, Database, RequiresMembership } from '@opengewerk/platf
 import { costSettings } from '../database/schema/index.js'
 import { costSettingsOf } from '../figures/costs.js'
 import { RequiresPermission } from './authorization.js'
-import { type Asking, refuse } from './places.js'
+import { type Asking, changedInEveryArea, refuse } from './places.js'
 
 /**
  * Whether the view of costs is switched on (#660), for every screen that
@@ -46,25 +46,41 @@ export class CostSettingsController {
     return this.database.forTenant(identity, (tx) => costSettingsOf(tx))
   }
 
+  /**
+   * Changes what the request names and keeps the rest: switching the view off
+   * with `{ enabled: false }` alone keeps every rate, also one somebody else
+   * saved meanwhile. It holds in every area, so only whoever sees every area
+   * changes it.
+   */
   @Put()
   @RequiresPermission('settings.write')
   set(@CurrentIdentity() identity: Asking, @Body() body: unknown): Promise<CostSettings> {
     const said = (typeof body === 'object' && body !== null ? body : {}) as Record<string, unknown>
-    const values = {
-      enabled: said['enabled'],
-      standardRateCents: said['standardRateCents'] ?? null,
-      tradeRatesCents: said['tradeRatesCents'] ?? {},
-    }
-
-    refuse(costSettingsProblems(values))
-
-    const settings: CostSettings = {
-      enabled: values.enabled as boolean,
-      standardRateCents: values.standardRateCents as number | null,
-      tradeRatesCents: values.tradeRatesCents as Partial<Record<CostTrade, number>>,
-    }
 
     return this.database.forTenant(identity, async (tx) => {
+      await changedInEveryArea(tx)
+
+      // Read under a lock, so that two changes at once follow each other.
+      const [held] = await tx.select().from(costSettings).for('update')
+      const before = held === undefined ? await costSettingsOf(tx) : held
+      const values = {
+        enabled: 'enabled' in said ? said['enabled'] : before.enabled,
+        standardRateCents:
+          'standardRateCents' in said
+            ? (said['standardRateCents'] ?? null)
+            : before.standardRateCents,
+        tradeRatesCents:
+          'tradeRatesCents' in said ? (said['tradeRatesCents'] ?? {}) : before.tradeRatesCents,
+      }
+
+      refuse(costSettingsProblems(values))
+
+      const settings: CostSettings = {
+        enabled: values.enabled as boolean,
+        standardRateCents: values.standardRateCents as number | null,
+        tradeRatesCents: values.tradeRatesCents as Partial<Record<CostTrade, number>>,
+      }
+
       await tx
         .insert(costSettings)
         .values({ tenantId: identity.tenantId, ...settings })

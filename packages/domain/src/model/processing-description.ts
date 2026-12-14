@@ -65,6 +65,8 @@ export interface ProcessingFacts {
   readonly namesAndTimes: boolean
   /** A label opens the page for reporting a fault without an account (#332). */
   readonly openByLabel: boolean
+  /** The view of costs is switched on (#660); the hours count per work order and place. */
+  readonly costView: boolean
   /** The years every evidence stays at least, or none beyond the rule (#340). */
   readonly minimumYears: number | null
   /** The years of what hangs on no evidence that the operator set, null per kind for the law (#412, #524). */
@@ -112,6 +114,7 @@ export const defaultProcessingFacts: ProcessingFacts = {
   })),
   namesAndTimes: defaultWorkOrderSettings.namesAndTimes,
   openByLabel: defaultFaultReportSettings.openByLabel,
+  costView: false,
   minimumYears: null,
   recordYears: null,
   removalDays: membershipRemovalDays.standard,
@@ -182,6 +185,12 @@ export function processingFactLines(
     {
       label: 'Störmeldung über das Etikett ohne Konto',
       value: facts.openByLabel ? 'eingeschaltet' : 'aus',
+    },
+    {
+      label: 'Kostensicht',
+      value: facts.costView
+        ? 'eingeschaltet; die Stunden zählen je Auftrag und Ort, nie je Person'
+        : 'aus',
     },
     {
       label: 'Nachweise mindestens aufbewahren',

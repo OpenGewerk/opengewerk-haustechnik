@@ -1,8 +1,8 @@
 import {
+  byNameIn,
   type Catalogue,
   contractMonths,
-  contractShares,
-  byNameIn,
+  contractShareAt,
   type CostSettings,
   type CostRow,
   type CostShare,
@@ -216,6 +216,7 @@ export async function costSharesOf(
         // Counted in the same statement as the places, so that both see the
         // same contract (a stable function shares the snapshot of its query).
         covered: sql<number>`contract_items_counted(${contractItems.contractId})`,
+        rank: sql<number>`contract_item_rank(${contractItems.id})`,
       })
       .from(contractItems)
       .leftJoin(assets, eq(assets.id, contractItems.assetId))
@@ -231,29 +232,23 @@ export async function costSharesOf(
             : sql`coalesce(${contractItems.buildingId}, ${assets.buildingId}) = ${at.buildingId}`,
         ),
       )
-      // In a fixed order, so that the same view shows the same cents each time.
-      .orderBy(contractItems.id)
-    // Spread over all it covers, in every area; the shares of the places this
-    // reader sees are theirs to see.
-    const all = contractShares(
-      contract.annualFlatCents,
-      months,
-      Array.from({ length: Number(items[0]?.covered ?? 0) }, () => ({
-        buildingId: null,
-        assetId: null,
-        trade: null,
-      })),
-    )
-
-    items.forEach((item, index) => {
+    // Spread over all it covers, in every area, each item by its place among
+    // all of them: the shares of the places this reader sees are theirs to
+    // see, and an item gets the same cents whatever else is filtered.
+    for (const item of items) {
       shares.push({
         buildingId: item.buildingId,
         assetId: item.assetId,
         trade: tradeOfKind(item.assetKind),
         kind: 'contracts',
-        cents: all[index]?.cents ?? 0,
+        cents: contractShareAt(
+          contract.annualFlatCents,
+          months,
+          Number(item.covered),
+          Number(item.rank),
+        ),
       })
-    })
+    }
   }
 
   return shares
@@ -267,28 +262,43 @@ async function namesOf(tx: TenantTransaction, shares: readonly CostShare[]) {
   const assetIds = [...new Set(shares.map((share) => share.assetId))].filter(
     (id): id is string => id !== null,
   )
-  const houses =
-    buildingIds.length === 0
-      ? []
-      : await tx
-          .select({ id: buildings.id, name: buildings.name, costCenter: buildings.costCenter })
-          .from(buildings)
-          .where(inArray(buildings.id, buildingIds as never[]))
-  const things =
-    assetIds.length === 0
-      ? []
-      : await tx
-          .select({
-            id: assets.id,
-            number: assets.number,
-            name: assets.name,
-            costCenter: assets.costCenter,
-            building: buildings.name,
-            buildingCostCenter: buildings.costCenter,
-          })
-          .from(assets)
-          .innerJoin(buildings, eq(buildings.id, assets.buildingId))
-          .where(inArray(assets.id, assetIds as never[]))
+  const houses: { id: string; name: string; costCenter: string | null }[] = []
+  const things: {
+    id: string
+    number: string | null
+    name: string
+    costCenter: string | null
+    building: string
+    buildingCostCenter: string | null
+  }[] = []
+
+  // In parts, as the material: a long period may name more places than one
+  // statement takes parameters.
+  for (let start = 0; start < buildingIds.length; start += materialPart) {
+    houses.push(
+      ...(await tx
+        .select({ id: buildings.id, name: buildings.name, costCenter: buildings.costCenter })
+        .from(buildings)
+        .where(inArray(buildings.id, buildingIds.slice(start, start + materialPart) as never[]))),
+    )
+  }
+
+  for (let start = 0; start < assetIds.length; start += materialPart) {
+    things.push(
+      ...(await tx
+        .select({
+          id: assets.id,
+          number: assets.number,
+          name: assets.name,
+          costCenter: assets.costCenter,
+          building: buildings.name,
+          buildingCostCenter: buildings.costCenter,
+        })
+        .from(assets)
+        .innerJoin(buildings, eq(buildings.id, assets.buildingId))
+        .where(inArray(assets.id, assetIds.slice(start, start + materialPart) as never[]))),
+    )
+  }
 
   return {
     buildings: new Map(houses.map((house) => [house.id as string, house])),

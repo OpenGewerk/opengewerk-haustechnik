@@ -56,6 +56,10 @@ describe('the settings of the view of costs', () => {
     expect(rateOf(settings, null)).toBe(6500)
     expect(tradeOf('421')).toBe('420')
     expect(tradeOf('420')).toBe('420')
+    // Exact where the product lies beyond what a floating point number holds.
+    expect(materialCents(90_072_501, 99_999_999)).toBe(9_007_250_009_927)
+    expect(materialCents(1500, 1)).toBe(2)
+    expect(materialCents(1499, 1)).toBe(1)
     expect(tradeOf(null)).toBeNull()
   })
 })

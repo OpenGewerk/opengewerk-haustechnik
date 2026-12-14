@@ -54,4 +54,24 @@ AS $$
 	   AND i.tenant_id = nullif(current_setting('app.tenant_id', true), '')::uuid
 $$;--> statement-breakpoint
 REVOKE EXECUTE ON FUNCTION "contract_items_counted"(uuid) FROM PUBLIC;--> statement-breakpoint
-GRANT EXECUTE ON FUNCTION "contract_items_counted"(uuid) TO "opengewerk_app";
+GRANT EXECUTE ON FUNCTION "contract_items_counted"(uuid) TO "opengewerk_app";--> statement-breakpoint
+-- The place of an item among all items of its contract, in the order of
+-- their ids: how many come before it. The share of the flat rate follows from
+-- it, so that an item gets the same cents whatever else the reader sees.
+-- Runs as the owner like the count above; it hands out one number for an
+-- item of the operator of the transaction, never a row.
+CREATE FUNCTION "contract_item_rank"(item uuid) RETURNS integer
+	LANGUAGE sql
+	STABLE
+	SECURITY DEFINER
+	SET search_path = pg_catalog, public, pg_temp
+AS $$
+	SELECT count(*)::integer
+	  FROM public.contract_items me
+	  JOIN public.contract_items i ON i.contract_id = me.contract_id AND i.tenant_id = me.tenant_id
+	 WHERE me.id = item
+	   AND me.tenant_id = nullif(current_setting('app.tenant_id', true), '')::uuid
+	   AND i.id < me.id
+$$;--> statement-breakpoint
+REVOKE EXECUTE ON FUNCTION "contract_item_rank"(uuid) FROM PUBLIC;--> statement-breakpoint
+GRANT EXECUTE ON FUNCTION "contract_item_rank"(uuid) TO "opengewerk_app";

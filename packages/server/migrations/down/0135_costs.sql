@@ -1,6 +1,7 @@
 -- Takes back 0135_costs: the settings of the view of costs go, and with them
 -- the cost centres, the amounts at the work orders of contractors and the
 -- flat rates of the contracts.
+DROP FUNCTION IF EXISTS "contract_item_rank"(uuid);--> statement-breakpoint
 DROP FUNCTION IF EXISTS "contract_items_counted"(uuid);--> statement-breakpoint
 DROP POLICY IF EXISTS "readable_by_the_owner" ON "contract_items";--> statement-breakpoint
 DROP TABLE IF EXISTS "cost_settings";--> statement-breakpoint

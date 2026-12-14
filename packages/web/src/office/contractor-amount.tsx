@@ -74,6 +74,8 @@ export function ContractorAmount({
       }
 
       await queries.invalidateQueries({ queryKey })
+      // The view of costs counts the amount.
+      await queries.invalidateQueries({ queryKey: ['reports'] })
       setEditing(false)
     } finally {
       setWorking(false)

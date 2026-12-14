@@ -198,12 +198,26 @@ export function costsBy(
 
 /** The cents of own work: minutes times the rate per hour, rounded to the cent. */
 export function ownWorkCents(minutes: number, rateCents: number): number {
-  return Math.round((minutes * rateCents) / 60)
+  return roundedShare(minutes, rateCents, 60)
 }
 
 /** The cents of material: thousandths of a unit times the price of one unit, rounded to the cent. */
 export function materialCents(quantityMilli: number, priceCents: number): number {
-  return Math.round((quantityMilli * priceCents) / 1000)
+  return roundedShare(quantityMilli, priceCents, 1000)
+}
+
+/**
+ * A times b divided by c, rounded half up as `Math.round` does, in whole
+ * numbers: the product of a large quantity and a large price lies beyond
+ * what a floating point number holds exactly.
+ */
+function roundedShare(a: number, b: number, c: number): number {
+  const twice = 2n * BigInt(a) * BigInt(b) + BigInt(c)
+  const below = 2n * BigInt(c)
+  // Division towards minus infinity, also for a negative quantity.
+  const quotient = twice / below - (twice % below < 0n ? 1n : 0n)
+
+  return Number(quotient)
 }
 
 /** The first days of the months whose first day lies in a period. */
@@ -251,28 +265,49 @@ export function contractMonths(term: ContractTerm, from: IsoDate, until: IsoDate
   }).length
 }
 
+/** The cents of a flat rate per year over a period: a twelfth per month the contract runs. */
+function flatRateCents(annualCents: number, months: number): number {
+  return Math.round((annualCents * months) / 12)
+}
+
 /**
- * The shares of a flat rate per year over a period: a twelfth per month the
- * contract runs, spread evenly over what it covers. Rounded to the cent, the
- * last place takes what rounding left over, so that the shares add up.
+ * The share of one item of a contract in its flat rate over a period, by the
+ * place of the item among all it covers (`rank`, from 0): evenly spread and
+ * rounded to the cent so that the shares of all items add up to the rate,
+ * and the same for an item whatever else is counted beside it.
+ */
+export function contractShareAt(
+  annualCents: number,
+  months: number,
+  covered: number,
+  rank: number,
+): number {
+  if (covered <= 0 || rank < 0 || rank >= covered) {
+    return 0
+  }
+
+  const whole = flatRateCents(annualCents, months)
+
+  return Math.floor((whole * (rank + 1)) / covered) - Math.floor((whole * rank) / covered)
+}
+
+/**
+ * The shares of a flat rate per year over a period, spread over everything
+ * the contract covers in this order; they add up to the rate.
  */
 export function contractShares(
   annualCents: number,
   months: number,
   covered: readonly Pick<CostShare, 'buildingId' | 'assetId' | 'trade'>[],
 ): CostShare[] {
-  const whole = Math.round((annualCents * months) / 12)
-
-  if (whole === 0 || covered.length === 0) {
+  if (flatRateCents(annualCents, months) === 0) {
     return []
   }
 
-  const each = Math.floor(whole / covered.length)
-
-  return covered.map((place, index) => ({
+  return covered.map((place, rank) => ({
     ...place,
     kind: 'contracts',
-    cents: index === covered.length - 1 ? whole - each * (covered.length - 1) : each,
+    cents: contractShareAt(annualCents, months, covered.length, rank),
   }))
 }
 

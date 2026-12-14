@@ -465,4 +465,67 @@ describe('the view of costs (#660)', () => {
     expect(answer.buildings).toEqual([])
     expect(answer.total.total).toBe(0)
   })
+
+  it('keeps every rate when it is switched off with the switch alone (#660)', async () => {
+    const put = (body: object) =>
+      http().put('/settings/costs').set(testIdentityHeader, by('u-lead')).send(body).expect(200)
+
+    await put({ enabled: true, standardRateCents: 6000, tradeRatesCents: { '460': 7200 } })
+    await put({ enabled: false })
+    expect(
+      (await http().get('/settings/costs').set(testIdentityHeader, by('u-lead')).expect(200)).body,
+    ).toEqual({ enabled: false, standardRateCents: 6000, tradeRatesCents: { '460': 7200 } })
+    await put({ enabled: true })
+  })
+
+  it('gives an item of a contract the same cents whatever the filter, the rest of the rounding included (#660)', async () => {
+    const { rows: firms } = await admin.query<{ id: string }>(
+      'select id from contractors where tenant_id = $1 limit 1',
+      [small],
+    )
+    const { rows: made } = await admin.query<{ id: string }>(
+      `insert into contracts (tenant_id, contractor_id, title, starts_on, annual_flat_cents)
+       values ($1, $2, 'Drei Orte', '2020-01-01', 1200) returning id`,
+      [small, firms[0]?.id],
+    )
+    const { rows: houses } = await admin.query<{ id: string }>(
+      `insert into buildings (tenant_id, property_id, area_id, name, kinds)
+       values ($1, $2, $3, 'Rest 1', '{school}'), ($1, $2, $3, 'Rest 2', '{school}'),
+              ($1, $2, $3, 'Rest 3', '{school}') returning id`,
+      [small, north.property, area.north],
+    )
+
+    for (const house of houses) {
+      await admin.query(
+        `insert into contract_items (tenant_id, contract_id, property_id, area_id, building_id)
+         values ($1, $2, $3, $4, $5)`,
+        [small, made[0]?.id, north.property, area.north, house.id],
+      )
+    }
+
+    // A month of 1.200 € a year over three places: 100 cents in thirds.
+    const month = `${today.slice(0, 7)}`
+    const ofBuilding = async (id?: string) =>
+      (
+        (
+          await http()
+            .get(
+              `/reports/costs?from=${month}&to=${month}${id === undefined ? '' : `&buildingId=${id}`}`,
+            )
+            .set(testIdentityHeader, by('u-lead'))
+            .expect(200)
+        ).body as CostView
+      ).buildings
+        .filter((row) => row.label.startsWith('Rest '))
+        .map((row) => [row.label, row.sums.contracts])
+    const whole = await ofBuilding()
+    const each = [] as unknown[][]
+
+    for (const house of houses) {
+      each.push(...(await ofBuilding(house.id)))
+    }
+
+    expect(whole.reduce((sum, [, cents]) => sum + Number(cents), 0)).toBe(100)
+    expect([...each].sort()).toEqual([...whole].sort())
+  })
 })

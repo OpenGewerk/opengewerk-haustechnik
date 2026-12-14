@@ -542,7 +542,8 @@ describe('the costs', () => {
     const plain = (caption: string) =>
       rowsOf(caption).map((cells) => cells.map((cell) => cell.replaceAll('\u00a0', ' ')))
 
-    await mount('/auswertungen?ansicht=pflichten', {})
+    // Off, there is no tab, also where the address names it.
+    await mount('/auswertungen?ansicht=kosten', {})
     expect(await screen.findByRole('link', { name: 'Pflichten' })).toBeDefined()
     expect(screen.queryByRole('link', { name: 'Kosten' })).toBeNull()
     cleanup()

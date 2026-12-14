@@ -103,4 +103,22 @@ describe('the settings of the costs', () => {
     expect(switched.disabled).toBe(true)
     expect(screen.queryByRole('button', { name: costSettingWords.save })).toBeNull()
   })
+
+  it('switch it off with the switch alone, so that the server keeps every rate (#660)', async () => {
+    const { written, done } = mounted('management', {
+      enabled: true,
+      standardRateCents: 6500,
+      tradeRatesCents: { '460': 7200 },
+    })
+    const sent: Written[] = written
+
+    await done
+    await untilTheRightsAreKnown()
+    fireEvent.click(await screen.findByLabelText(new RegExp(costSettingWords.switch)))
+    fireEvent.click(screen.getByRole('button', { name: costSettingWords.save }))
+
+    await waitFor(() => {
+      expect(sent).toEqual([{ method: 'PUT', path: '/settings/costs', body: { enabled: false } }])
+    })
+  })
 })

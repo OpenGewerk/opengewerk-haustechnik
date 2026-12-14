@@ -16,6 +16,11 @@ export const costWords = {
   noCenter: 'ohne Kostenstelle',
 }
 
+/** The key of a row: an id of its own apart from the row of none, whatever the id says. */
+function rowKey(row: CostRow): string {
+  return row.id === null ? 'without' : `id:${row.id}`
+}
+
 /** A sum in euros, an empty cell where nothing was spent. */
 function Money({ cents, strong = false }: { readonly cents: number; readonly strong?: boolean }) {
   return cents === 0 ? null : (
@@ -48,7 +53,7 @@ function BuildingCosts({ rows }: { readonly rows: readonly CostRow[] }) {
       caption="Kosten je Gebäude: eigene Leistung, Material, Fremdleistung aus Aufträgen und aus Verträgen"
       note={costWords.buildings}
       cards={rows.map((row) => ({
-        key: row.id ?? 'none',
+        key: rowKey(row),
         title: row.label,
         sub: [row.costCenter ?? costWords.noCenter, partsOf(row.sums)]
           .filter((part) => part !== '')
@@ -71,7 +76,7 @@ function BuildingCosts({ rows }: { readonly rows: readonly CostRow[] }) {
       </thead>
       <tbody>
         {rows.map((row) => (
-          <tr key={row.id ?? 'none'}>
+          <tr key={rowKey(row)}>
             <Cell>
               <div className="leading-[1.32]">
                 <div className="font-medium">{row.label}</div>
@@ -102,7 +107,7 @@ function CenterCosts({ rows }: { readonly rows: readonly CostRow[] }) {
       caption="Kosten je Kostenstelle: eigene Leistung, Material, Fremdleistung aus Aufträgen und aus Verträgen"
       note={costWords.centers}
       cards={rows.map((row) => ({
-        key: row.id ?? 'none',
+        key: rowKey(row),
         title: row.label,
         sub: partsOf(row.sums),
         right: euros(row.sums.total),
@@ -123,7 +128,7 @@ function CenterCosts({ rows }: { readonly rows: readonly CostRow[] }) {
       </thead>
       <tbody>
         {rows.map((row) => (
-          <tr key={row.id ?? 'none'}>
+          <tr key={rowKey(row)}>
             <Cell>{row.label}</Cell>
             {sumColumns.map((column) => (
               <Cell key={column.key} numeric>
@@ -146,7 +151,7 @@ function TradeCosts({ rows }: { readonly rows: readonly CostRow[] }) {
       title="Je Gewerk"
       caption="Kosten je Gewerk nach der Kostengruppe der DIN 276"
       cards={rows.map((row) => ({
-        key: row.id ?? 'none',
+        key: rowKey(row),
         title: row.id === null ? row.label : `${row.id} ${row.label}`,
         sub: partsOf(row.sums),
         right: euros(row.sums.total),
@@ -165,7 +170,7 @@ function TradeCosts({ rows }: { readonly rows: readonly CostRow[] }) {
       </thead>
       <tbody>
         {rows.map((row) => (
-          <tr key={row.id ?? 'none'}>
+          <tr key={rowKey(row)}>
             <Cell>{row.id ?? ''}</Cell>
             <Cell>{row.label}</Cell>
             {sumColumns.map((column) => (
@@ -187,7 +192,7 @@ function AssetCosts({ rows }: { readonly rows: readonly CostRow[] }) {
       caption="Die Anlagen mit den höchsten Kosten im Zeitraum"
       note={costWords.assets}
       cards={rows.map((row) => ({
-        key: row.id ?? 'none',
+        key: rowKey(row),
         title:
           row.id === null ? (
             row.label
@@ -217,7 +222,7 @@ function AssetCosts({ rows }: { readonly rows: readonly CostRow[] }) {
       </thead>
       <tbody>
         {rows.map((row) => (
-          <tr key={row.id ?? 'none'}>
+          <tr key={rowKey(row)}>
             <Cell>{row.number ?? ''}</Cell>
             <Cell>
               {row.id === null ? (

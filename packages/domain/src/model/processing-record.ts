@@ -223,6 +223,16 @@ export const processingActivities = [
     deletion: ['calendar-address', 'access-data'],
   },
   {
+    key: 'costs',
+    title: 'Kostensicht',
+    sections: ['3.27'],
+    subjects: 'Beschäftigte',
+    data: 'Die Dauer abgeschlossener Aufträge, je Auftrag und Ort mit dem Satz des Gewerks in Kosten umgerechnet, ohne eine Person',
+    purpose: 'Sehen, was ein Gebäude, eine Anlage oder ein Gewerk über einen Zeitraum kostet',
+    legalBasis: 'Art. 6 Abs. 1 lit. f DSGVO',
+    deletion: [],
+  },
+  {
     key: 'privacy',
     title: 'Datenschutz',
     sections: ['3.21', '3.22'],

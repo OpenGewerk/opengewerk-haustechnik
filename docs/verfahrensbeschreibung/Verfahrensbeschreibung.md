@@ -49,6 +49,7 @@ Diese Fassung nennt die Vorgaben, mit denen ein Betreiber beginnt. Was ein Betre
 | Rollen | mitgeliefert: Leitung, Technische Leitung, Objektleitung, Haustechnik, Melder und Prüfer; keine eigene |
 | Namen und Uhrzeiten der Ausführenden auf dem Leistungsnachweis | aus |
 | Störmeldung über das Etikett ohne Konto | aus |
+| Kostensicht | aus |
 | Nachweise mindestens aufbewahren | keine Zahl von Jahren; es gilt die Regel der Pflichtart |
 | Aufbewahrung ohne Nachweis | Vorgang ohne Nachweis 6 Jahre, Mangel nach Beseitigung 5 Jahre, Erledigte Aufgabe 1 Jahr, Person am Zählerstand 3 Jahre, Person an der Buchung im Lager 3 Jahre, Aufgedeckter Code 1 Jahr; die gesetzlichen |
 | Angaben eines beendeten Zugangs entfernen | nach 90 Tagen, gezählt ab dem Tag nach dem letzten Tag |

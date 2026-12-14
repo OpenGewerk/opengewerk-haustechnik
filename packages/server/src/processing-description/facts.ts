@@ -12,6 +12,7 @@ import { recordRetentionOf } from '../api/record-retention.controller.js'
 import { minimumYearsOf } from '../api/retention.controller.js'
 import { rolesOf } from '../api/roles.controller.js'
 import { faultReportSettingsOf } from '../faults/reading.js'
+import { costSettingsOf } from '../figures/costs.js'
 import { removalDaysOf } from '../memberships/end.js'
 
 // What the description of the processing says about one operator (#357):
@@ -35,6 +36,7 @@ export async function processingFactsOf(tx: TenantTransaction): Promise<Processi
     })),
     namesAndTimes: (await workOrderSettingsOf(tx)).namesAndTimes,
     openByLabel: (await faultReportSettingsOf(tx)).openByLabel,
+    costView: (await costSettingsOf(tx)).enabled,
     minimumYears: await minimumYearsOf(tx),
     recordYears: await recordRetentionOf(tx),
     removalDays: await removalDaysOf(tx),

@@ -104,10 +104,12 @@ function CostForm({
 
   /** What the form sends, or what is wrong with it, one sentence per field. */
   function settingsOf():
-    { readonly settings: CostSettings } | { readonly wrong: Readonly<Record<string, string>> } {
+    | { readonly settings: Partial<CostSettings> }
+    | { readonly wrong: Readonly<Record<string, string>> } {
     if (!on) {
-      // Switched off, the rates stay as they are for the day it is switched on again.
-      return { settings: { ...held, enabled: false } }
+      // The switch alone: the server keeps the rates as they are, also one
+      // somebody else saved meanwhile, for the day it is switched on again.
+      return { settings: { enabled: false } }
     }
 
     const wrong: Record<string, string> = {}
@@ -170,6 +172,8 @@ function CostForm({
 
       await queries.invalidateQueries({ queryKey: settingsKey })
       await queries.invalidateQueries({ queryKey: costsKey })
+      // A view of costs read before holds the old rates, or none at all now.
+      queries.removeQueries({ queryKey: ['reports'] })
       setSaved(true)
     } finally {
       setWorking(false)

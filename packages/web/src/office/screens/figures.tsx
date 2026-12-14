@@ -458,7 +458,7 @@ function FiguresTabs({ address }: { readonly address: FiguresAddress }) {
       className="flex flex-wrap gap-x-[22px] border-b border-line"
     >
       {reportViews
-        .filter((view) => view !== 'costs' || costs || address.view === 'costs')
+        .filter((view) => view !== 'costs' || costs)
         .map((view) => (
           <Link
             key={view}

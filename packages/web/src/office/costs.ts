@@ -1,4 +1,4 @@
-import { request } from '@opengewerk/platform-web/sync'
+import { request, RequestRefused } from '@opengewerk/platform-web/sync'
 import { useQuery } from '@tanstack/react-query'
 
 /** The key the switch of the view of costs is held under, for whoever changes it. */
@@ -15,6 +15,8 @@ export function useCostsEnabled(): boolean {
     queryKey: costsKey,
     queryFn: () => request<{ readonly enabled: boolean }>('/costs'),
     staleTime: 5 * 60_000,
+    // A refusal is an answer: asking again brings the same one.
+    retry: (times, error) => !(error instanceof RequestRefused) && times < 2,
   })
 
   return asked.data?.enabled === true

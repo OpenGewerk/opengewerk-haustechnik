@@ -210,11 +210,18 @@ describe('the description of the processing an operator makes (#357)', () => {
     expect(await textOf(before.id)).toContain(
       '| Namen und Uhrzeiten der Ausführenden auf dem Leistungsnachweis | aus |',
     )
+    expect(await textOf(before.id)).toContain('| Kostensicht | aus |')
 
     await http()
       .put('/settings/work-orders')
       .set(testIdentityHeader, by('u-lead'))
       .send({ namesAndTimes: true })
+      .expect(200)
+    // The view of costs switched on (#660).
+    await http()
+      .put('/settings/costs')
+      .set(testIdentityHeader, by('u-lead'))
+      .send({ enabled: true, standardRateCents: 6500 })
       .expect(200)
     await http()
       .post('/roles')
@@ -235,6 +242,9 @@ describe('the description of the processing an operator makes (#357)', () => {
     expect(after.changed).toEqual(['2'])
     expect(text).toContain(
       '| Namen und Uhrzeiten der Ausführenden auf dem Leistungsnachweis | eingeschaltet |',
+    )
+    expect(text).toContain(
+      '| Kostensicht | eingeschaltet; die Stunden zählen je Auftrag und Ort, nie je Person |',
     )
     expect(text).toContain('eigene: Hausmeisterei (0 Zugänge)')
     expect(text).toContain('- **Hausmeisterei**: Lager ansehen; Lager führen.')

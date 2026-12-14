@@ -165,6 +165,7 @@ describe('the description of the processing from its template (#357)', () => {
       },
       { label: 'Namen und Uhrzeiten der Ausführenden auf dem Leistungsnachweis', value: 'aus' },
       { label: 'Störmeldung über das Etikett ohne Konto', value: 'aus' },
+      { label: 'Kostensicht', value: 'aus' },
       {
         label: 'Nachweise mindestens aufbewahren',
         value: 'keine Zahl von Jahren; es gilt die Regel der Pflichtart',
