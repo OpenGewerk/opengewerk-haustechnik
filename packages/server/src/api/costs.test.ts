@@ -528,4 +528,30 @@ describe('the view of costs (#660)', () => {
     expect(whole.reduce((sum, [, cents]) => sum + Number(cents), 0)).toBe(100)
     expect([...each].sort()).toEqual([...whole].sort())
   })
+
+  it('names no asset to whoever reads the figures but not the assets (section 7, #660)', async () => {
+    // A role of the operator's own with the figures and without the assets.
+    const figuresOnly = JSON.stringify({
+      userId: 'u-lead',
+      tenantId: small,
+      roles: ['management'],
+      rights: ['report.read'],
+    })
+    const answer = (
+      await http()
+        .get(`/reports/costs?from=${from}&to=${to}`)
+        .set(testIdentityHeader, figuresOnly)
+        .expect(200)
+    ).body as CostView
+    const table = await http()
+      .get(`/reports/costs/table?from=${from}&to=${to}&format=csv`)
+      .set(testIdentityHeader, figuresOnly)
+      .expect(200)
+
+    expect(answer.assets).toEqual([])
+    expect(answer.buildings.length).toBeGreaterThan(0)
+    expect(table.text).not.toContain('Aufzug Haus A')
+    // With the assets, they are there.
+    expect(((await view('u-lead').expect(200)).body as CostView).assets.length).toBeGreaterThan(0)
+  })
 })

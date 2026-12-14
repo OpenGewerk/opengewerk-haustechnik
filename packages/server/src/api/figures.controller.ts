@@ -23,6 +23,7 @@ import {
   type FaultFiguresRow,
   type FiguresFilter,
   type FulfilmentRow,
+  isAllowed,
   isMediumKey,
   type IsoDate,
   lastTwelveMonths,
@@ -411,12 +412,18 @@ export class FiguresController {
   /**
    * The view of costs over a period (#660), per building, per trade and the
    * dearest assets, where the operator switched it on; switched off, there is
-   * none. No row and no column names a person.
+   * none. No row and no column names a person, and an asset only for whoever
+   * sees the assets (section 7).
    */
   @Get('costs')
   @RequiresPermission('report.read')
   costs(@CurrentIdentity() identity: Asking, @Query() query: Question): Promise<CostView> {
-    return this.read(identity, async (tx, today) => this.costsOf(tx, filterOf(query, today)))
+    // The dearest assets by name only for whoever sees the assets (section 7).
+    const dearest = isAllowed(identity, 'asset.read') ? undefined : 0
+
+    return this.read(identity, async (tx, today) =>
+      this.costsOf(tx, filterOf(query, today), dearest),
+    )
   }
 
   @Get('costs/table')
@@ -424,8 +431,15 @@ export class FiguresController {
   @Header('Cache-Control', 'no-store')
   costsTable(@CurrentIdentity() identity: Asking, @Query() query: Question) {
     return this.table(identity, query, async (tx, today) =>
-      // The table names every asset, the view the dearest.
-      costTableOf(await this.costsOf(tx, filterOf(query, today), null)),
+      // The table names every asset, the view the dearest; neither names one
+      // to whoever does not see the assets.
+      costTableOf(
+        await this.costsOf(
+          tx,
+          filterOf(query, today),
+          isAllowed(identity, 'asset.read') ? null : 0,
+        ),
+      ),
     )
   }
 
