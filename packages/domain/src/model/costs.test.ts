@@ -3,6 +3,8 @@ import { describe, expect, it } from 'vitest'
 import {
   centsFrom,
   contractMonths,
+  costCenterProblem,
+  costLimits,
   contractShares,
   costsBy,
   costSettingsProblems,
@@ -117,5 +119,30 @@ describe('the amounts of the view of costs', () => {
 
     expect(sums.get('b1')).toEqual({ own: 100, material: 50, orders: 0, contracts: 0, total: 150 })
     expect(sums.get(null)).toEqual({ own: 0, material: 0, orders: 7, contracts: 0, total: 7 })
+  })
+
+  it('reads an amount with one euro sign at its end, and leaves anything else as typed (#660)', () => {
+    expect(centsFrom('4.800,00 €')).toBe(480_000)
+    expect(centsFrom('65,5')).toBe(6550)
+    expect(centsFrom('10 € 20')).toBe('10 € 20')
+    expect(centsFrom('1 000')).toBe('1 000')
+  })
+
+  it('counts a cost centre in characters, as the database does (#660)', () => {
+    expect(costCenterProblem('😀'.repeat(costLimits.costCenter))).toBeNull()
+    expect(costCenterProblem('x'.repeat(costLimits.costCenter + 1))).not.toBeNull()
+  })
+
+  it('counts no month after the end of a contract that is not renewed (#660)', () => {
+    const term = {
+      startsOn: '2026-03-15',
+      endsOn: '2026-04-30',
+      renewalMonths: null,
+      noticeAmount: null,
+      noticeUnit: null,
+      cancelledTo: null,
+    }
+
+    expect(contractMonths(term, '2026-03-01', '2026-06-30')).toBe(2)
   })
 })

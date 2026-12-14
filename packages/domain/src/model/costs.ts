@@ -97,7 +97,8 @@ export function costCenterProblem(value: unknown): string | null {
     return null
   }
 
-  return typeof value === 'string' && value.trim().length <= costLimits.costCenter
+  // Counted in characters, as the database counts them, not in UTF-16 units.
+  return typeof value === 'string' && [...value.trim()].length <= costLimits.costCenter
     ? null
     : `Die Kostenstelle hat höchstens ${String(costLimits.costCenter)} Zeichen.`
 }
@@ -124,7 +125,9 @@ export function centsFrom(typed: string | undefined | null): number | string | n
     return null
   }
 
-  const plain = text.replace(/\s|€/g, '')
+  // One euro sign at the end at most; a space or a sign between the digits
+  // leaves the text as it is, so that the check names it.
+  const plain = text.replace(/\s*€$/, '').replace(/^\s+|\s+$/g, '')
 
   if (!/^\d{1,3}(\.\d{3})*(,\d{1,2})?$|^\d+(,\d{1,2})?$/.test(plain)) {
     return text

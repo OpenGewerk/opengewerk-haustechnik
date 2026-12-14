@@ -104,6 +104,7 @@ export function ContractorAmount({
             {...(problem === null ? {} : { problem })}
             onChange={(event) => {
               setTyped(event.target.value)
+              setProblem(null)
             }}
           />
         </div>
