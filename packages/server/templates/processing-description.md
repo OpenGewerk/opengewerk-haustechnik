@@ -229,7 +229,7 @@ Anhang B nennt jedes Feld der Datenbank, das auf eine Person zeigt. Dieser Absch
 - Ein Prüfpunkt „nicht in Ordnung“ und ein Messwert außerhalb seines Grenzwerts werden mit der Unterschrift ein Mangel, mit dem Text des Punkts und der Bemerkung, ohne Klasse und ohne Person. [K4.5, K4.6]
 - Ein Mangel nennt keine Person. Wer ihn gemeldet, eingestuft oder nachgeprüft hat, steht in seinem Stempel (Abschnitt 3.6) und im Änderungsprotokoll; kein anderer Bildschirm zeigt es. Die Bemerkung zur Nachprüfung ist freier Text. [K4.6, K9]
 - Melden können alle vier Rollen, im Büro und vor Ort, dort auch ohne Netz. Klasse, Frist und Nachprüfung setzen die Leitung, die Technische Leitung und die Objektleitung; die Haustechnik meldet ohne Klasse und Frist, und ein Gerät schickt mit einer Meldung keine. [K7, B107, B108]
-- Die Vorgabe der Frist je Mängelklasse stellt ein, wer die Einstellungen ändert, in Phase 1 die Leitung. Sie nennt keine Person. [K4.6, K7]
+- Die Vorgabe der Frist je Mängelklasse stellt ein, wer die Einstellungen ändert: ausgeliefert die Leitung, dazu jede eigene Rolle mit diesem Recht. Sie nennt keine Person. [K4.6, K7]
 - Die Frist eines Mangels steht in der Liste „Fristen“, solange er festgestellt oder beauftragt ist, und erinnert die Leitung, wenn ihr Vorlauf beginnt; ein Mangel nennt niemanden, der für ihn verantwortlich ist. [K2.4, K4.6]
 - Ein Mangel folgt seinem Auftrag: beauftragt, sobald aus ihm ein Auftrag angelegt ist, behoben mit der Unterschrift unter dem Auftrag, wieder beauftragt, wenn die Abnahme den Auftrag zurückweist, und wieder festgestellt, wenn der Auftrag nicht durchgeführt wird. Wer das ausgelöst hat, nennt der Mangel nicht. [K4.6, K4.8, B119, B120]
 
@@ -296,7 +296,7 @@ Anhang B nennt jedes Feld der Datenbank, das auf eine Person zeigt. Dieser Absch
 - **Zusage:** Der Eingang und die Seite einer Meldung nennen nicht, wer sie gemeldet hat; das steht im Änderungsprotokoll, das nur die Leitung liest. Auch eine Push-Nachricht nennt niemanden (Abschnitt 3.15). [K4.7, K9, B313]
 - **Zusage:** Die Rolle Melder sieht vom Betreiber nur ihre eigenen Meldungen und die Namen der Gebäude und Räume ihrer Bereiche: keine Anlage, keinen Auftrag, keinen Mangel und keinen Eingang. Auf ihr Gerät kommt beim Abgleich nichts vom Betreiber. Ein Etikett an einer Anlage nennt ihr den Raum, in dem die Anlage steht, nicht die Anlage. [K4.7, K7, K2.7, B314, B315, B316]
 - **Zusage:** Den Eingang sehen, annehmen, zusammenführen und ablehnen darf, wer Störungen annimmt: die Leitung, die Technische Leitung und die Objektleitung, jede in ihren Bereichen. Die Haustechnik und der Melder werden abgelehnt, und eine Meldung aus einem anderen Bereich ist für niemanden da, der ihn nicht sieht. [K4.7, K7, K2.8, B307, B308, B317, B318]
-- Eine Meldung wird nicht gelöscht. Wie lange sie bleibt, legt das Löschkonzept fest, das mit Phase 2 kommt (Abschnitt 7). [K4.7]
+- Eine Meldung wird nicht gelöscht. Das Löschkonzept führt sie unter dem, was bleibt; nur die Adresse eines Melders ohne Konto geht nach ihrer Frist (Abschnitt 7). [K4.7]
 
 ### 3.18 Pflichtenübertragungen
 
@@ -310,7 +310,7 @@ Anhang B nennt jedes Feld der Datenbank, das auf eine Person zeigt. Dieser Absch
 - **Zusage:** Ein Widerruf zieht das Ende vor, frühestens auf heute und mit Grund; die Übertragung bleibt danach mit ihren Unterschriften lesbar. [K4.3, B329]
 - **Zusage:** Der letzte Tag einer unterschriebenen Übertragung ist eine Frist der Leitung, und sie nennt die beauftragte Person mit ihrem Namen (Abschnitt 3.4). [K2.4, K4.3, B332]
 - Die Seite einer Pflicht sagt zur verantwortlichen Person, ob sie aus einer Pflichtenübertragung kommt und bis wann diese gilt, oder dass sie ohne Übertragung benannt ist; das Pflichtenverzeichnis sagt „ohne Übertragung“. Lesen kann beides, wer Pflichten ansieht, jede Rolle in ihren Bereichen. Die Übertragung selbst öffnet nur, wer das Recht hat, sie zu führen. [K4.3, K7]
-- Eine Übertragung wird nicht gelöscht, sobald jemand unterschrieben hat. Wie lange sie bleibt, legt das Löschkonzept fest, das mit Phase 2 kommt (Abschnitt 7). [K4.3, K9]
+- Eine Übertragung wird nicht gelöscht, sobald jemand unterschrieben hat. Das Löschkonzept führt sie unter dem, was bleibt; eine widerrufene bleibt lesbar (Abschnitt 7). [K4.3, K9]
 
 ### 3.19 Qualifikationen
 
