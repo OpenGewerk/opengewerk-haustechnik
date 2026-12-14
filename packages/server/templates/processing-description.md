@@ -437,7 +437,7 @@ Für die Daten über Beschäftigte heißt das:
 | Die Namen zur Wahl, wem eine Aufgabe zugeteilt wird | in ihren Bereichen | in ihren Bereichen | in ihren Bereichen | nein |
 | Pflichtenübertragungen mit der beauftragten Person, den Unterschriften und dem PDF | ja | nein | nein | nein |
 | Die eigenen Pflichtenübertragungen, ab der Unterschrift der Leitung, mit dem PDF als Ausfertigung | ja | ja | ja | ja |
-| Ob die verantwortliche Person einer Pflicht aus einer Übertragung kommt und bis wann, oder ohne Übertragung benannt ist; decken mehrere Übertragungen die Pflicht, die Namen der beauftragten Personen | in ihren Bereichen | in ihren Bereichen | in ihren Bereichen | in ihren Bereichen |
+| Ob die verantwortliche Person einer Pflicht aus einer Übertragung kommt und bis wann, oder ohne Übertragung benannt ist; decken mehrere Übertragungen die Pflicht und ist noch niemand gewählt, zeigt die Seite die Namen der beauftragten Personen, die Antwort des Servers nennt sie auch danach | in ihren Bereichen | in ihren Bereichen | in ihren Bereichen | in ihren Bereichen |
 | Qualifikationen der Personen mit Nachweis, und der Hinweis beim Zuteilen | ja | ja | ja | nein |
 | Die eigenen Qualifikationen mit Nachweis, unter „Konto“ und vor Ort | ja | ja | ja | ja |
 | Datensätze mit Fassung und Nummer im Abgleich, ohne wer sie zuletzt geändert hat, wann und von welchem Gerät | in ihren Bereichen | in ihren Bereichen | in ihren Bereichen | in ihren Bereichen |
@@ -448,7 +448,7 @@ Für die Daten über Beschäftigte heißt das:
 
 Leitung und Technische Leitung sehen als Vorgabe alle Bereiche.
 
-Melder und Prüfer stehen nicht in der Tabelle. Ein Melder sieht von diesen Angaben nur die über sich selbst, unter „Konto“ (Abschnitt 3.17). Ein Prüfer sieht dazu, in den Grenzen seines Zugangs, wer für eine Pflicht verantwortlich ist, mit Namen, ob die Person aus einer Pflichtenübertragung kommt und bis wann, wo mehrere Übertragungen eine Pflicht decken, die Namen der beauftragten Personen, und einen Nachweis im Ganzen mit seinem PDF, mit denselben Angaben wie in den Zeilen dazu (Abschnitt 3.20).
+Melder und Prüfer stehen nicht in der Tabelle. Ein Melder sieht von diesen Angaben nur die über sich selbst, unter „Konto“ (Abschnitt 3.17). Ein Prüfer sieht dazu, in den Grenzen seines Zugangs, wer für eine Pflicht verantwortlich ist, mit Namen, ob die Person aus einer Pflichtenübertragung kommt und bis wann, wo mehrere Übertragungen eine Pflicht decken, die Namen der beauftragten Personen wie in der Zeile dazu, und einen Nachweis im Ganzen mit seinem PDF, mit denselben Angaben wie in den Zeilen dazu (Abschnitt 3.20).
 
 - **Zusage:** Jede Adresse des Servers sagt, welches Recht sie verlangt. Ohne Anmeldung antworten nur die Gesundheitsprüfung, die Ersteinrichtung, das Einlösen einer Einladung, die Rechtstexte der Instanz (Impressum und Datenschutzhinweise, wie die Verwaltung der Instanz sie hinterlegt) und, wo die Leitung sie eingeschaltet hat, die Seite eines Etiketts für eine Störmeldung ohne Konto, die außer dem Namen des Raums nichts nennt, mit dem Link, der die Adresse für die Rückmeldung bestätigt, und der eigene Kalender einer Person hinter seiner Adresse, nur mit dem Geheimnis darin und nur mit ihren eigenen Terminen, und sonst nichts. [K3, K6, K7, B15, B71]
 - Impressum und Datenschutzhinweise schreibt die Verwaltung der Instanz selbst. Was darin steht, auch der Name einer Person wie unter „Vertreten durch“, liest jeder ohne Anmeldung; die Anwendung setzt dort nichts von selbst ein. [K3]
