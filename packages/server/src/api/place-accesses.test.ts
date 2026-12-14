@@ -1016,7 +1016,7 @@ describe('the trace of a code (#654)', () => {
       userId: 'u-tech',
       tenantId: small,
       roles: ['technician'],
-      rights: [...rightsOfRoles(["technician"])].filter((right) => right !== "code.reveal"),
+      rights: [...rightsOfRoles(['technician'])].filter((right) => right !== 'code.reveal'),
     })
     const taken = await shownOnDevice(
       'u-tech',
