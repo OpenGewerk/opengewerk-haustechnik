@@ -4,8 +4,8 @@
 -- signed in again would ring for a second finding the same day.
 --
 -- Written by the server and nobody else: SELECT and INSERT, and DELETE for the
--- marks of the days before, which go whenever a new one is written. Gone with
--- the membership. No audit trigger: the change log would keep what this table
+-- marks of the days before, which the pass over each operator lets go every
+-- minute. Gone with the membership. No audit trigger: the change log would keep what this table
 -- lets go after a day.
 --
 -- **Fits the version before it**: the version before neither reads nor writes it.

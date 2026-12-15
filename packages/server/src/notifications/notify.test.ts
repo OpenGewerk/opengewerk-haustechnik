@@ -23,7 +23,7 @@ import { notify, notifyPush, occasions } from './occasions.js'
 import { tellHandedOut } from './tell.js'
 import { infectedFileTeller, outsideSender } from './infected-file.js'
 import { pushes } from '../push/outbox.js'
-import { runDeadlinesOf } from '../deadlines/engine.js'
+import { runDeadlineCycle } from '../deadlines/engine.js'
 
 /**
  * Who is told what, and when not at all (#126, section 3 of the concept).
@@ -1378,22 +1378,17 @@ describe('a file the virus scanner refused (#723)', () => {
        values ($1, 'u-lead', '2026-01-02'), ($1, 'u-lead', $2), ($3, 'u-next', '2026-01-02')`,
       [operator, today, neighbour],
     )
-    await runDeadlinesOf(
-      { database, catalogue: catalogueOf(probeCatalogueBundle), now: () => new Date() },
-      operator,
-      new Date(),
-    )
+    // The pass over every operator, as the worker runs it every minute.
+    await runDeadlineCycle({
+      database,
+      catalogue: catalogueOf(probeCatalogueBundle),
+      now: () => new Date(),
+    })
 
     const { rows } = await admin.query<{ tenant: string; day: string }>(
       `select tenant_id::text as tenant, day::text as day from infected_file_marks order by tenant_id`,
     )
-    expect(rows).toEqual(
-      expect.arrayContaining([
-        { tenant: operator, day: today },
-        { tenant: neighbour, day: '2026-01-02' },
-      ]),
-    )
-    expect(rows).toHaveLength(2)
+    expect(rows).toEqual([{ tenant: operator, day: today }])
   })
 
   it('rings a device signed in later that day where none was before', async () => {

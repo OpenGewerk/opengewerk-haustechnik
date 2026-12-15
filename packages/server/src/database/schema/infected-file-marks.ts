@@ -11,9 +11,9 @@ import { date, foreignKey, pgTable, text, timestamp, unique } from 'drizzle-orm/
  *
  * Written after the push messages, so that a push that could not be written
  * is tried again with the next finding. Gone with the membership, and the
- * marks of the days before go whenever a new one is written: a mark says
- * nothing once its day is over. No line in the change log, which would keep
- * what this table lets go after a day.
+ * marks of the days before go with the pass over each operator every minute:
+ * a mark says nothing once its day is over. No line in the change log, which
+ * would keep what this table lets go after a day.
  */
 export const infectedFileMarks = pgTable(
   'infected_file_marks',
