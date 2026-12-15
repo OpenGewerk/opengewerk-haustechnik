@@ -37,6 +37,7 @@ export type DeletionRuleKey =
   | 'outside-answer'
   | 'outside-count'
   | 'push-subscription'
+  | 'infected-file-mark'
   | 'device-store'
   | 'substitution'
   | 'backups'
@@ -137,7 +138,7 @@ export const processingActivities = [
     data: 'E-Mail-Adresse, die Geräte für Push, was ansteht und der Tag',
     purpose: 'Beschäftigten sagen, was für sie ansteht',
     legalBasis: 'Art. 6 Abs. 1 lit. b DSGVO',
-    deletion: ['push-subscription'],
+    deletion: ['push-subscription', 'infected-file-mark'],
   },
   {
     key: 'fault-reports',

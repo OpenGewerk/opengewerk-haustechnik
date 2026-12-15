@@ -40,6 +40,7 @@ import { dayInGermany } from '../today.js'
 import { ApiModule } from './api.module.js'
 import { as, testIdentities } from './test-identity.js'
 import { tableReaders } from './test-tables.js'
+import { testScanner } from '../files/test-scanner.js'
 
 /**
  * The fault reports with an account (#331, section 4.7 of the concept): the
@@ -284,7 +285,11 @@ beforeAll(async () => {
 
   const built = await Test.createTestingModule({
     imports: [
-      ApiModule.create(database, testIdentities, { catalogue, files: new FileStore(folder) }),
+      ApiModule.create(database, testIdentities, {
+        catalogue,
+        files: new FileStore(folder),
+        scanner: testScanner,
+      }),
     ],
   }).compile()
 
@@ -896,5 +901,30 @@ describe('the categories', () => {
       .expect(200)
 
     expect((await categories()).map((each) => each.name)).toContain('Licht und Beleuchtung')
+  })
+})
+
+describe('the photo of a report and the virus scanner (#723)', () => {
+  it('refuses a photo with a finding, stores nothing and tells whoever manages the accesses', async () => {
+    const infected = Buffer.concat([png, Buffer.from('VIRUS')])
+    const put = vi.spyOn(FileStore.prototype, 'put')
+    const { sha256, answer } = photo('u-melder', infected, 'image/png')
+
+    try {
+      expect((await answer.expect(422)).body.message).toContain('Probe-Signatur')
+      // Nothing in the store either, not only no row.
+      expect(put).not.toHaveBeenCalled()
+    } finally {
+      put.mockRestore()
+    }
+    expect((await admin.query('select 1 from files where sha256 = $1', [sha256])).rows).toEqual([])
+    expect(
+      (
+        await admin.query(
+          "select 1 from mail_outbox where kind = 'infected_file' and body like $1",
+          [`%${sha256}%`],
+        )
+      ).rows.length,
+    ).toBeGreaterThan(0)
   })
 })

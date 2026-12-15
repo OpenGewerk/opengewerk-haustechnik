@@ -1,3 +1,5 @@
+import { createHash } from 'node:crypto'
+
 import {
   BadRequestException,
   Body,
@@ -10,6 +12,7 @@ import {
   NotFoundException,
   Param,
   PayloadTooLargeException,
+  ServiceUnavailableException,
   Post,
   Put,
   Req,
@@ -36,6 +39,11 @@ import {
   bodyReads,
   Database,
   FILE_STORE,
+  FILE_SCANNER,
+  type FileScanner,
+  INFECTED_FILES,
+  type InfectedFileHandler,
+  scanBeforeStoring,
   type FileStorage,
   fileRowFor,
   fileUploadType,
@@ -47,6 +55,7 @@ import {
 import { and, eq, isNull } from 'drizzle-orm'
 
 import { contactToConfirm, inLabelArea, type OpenLabel, openLabel } from '../database/label-area.js'
+import { outsideScanHolder, outsideSender } from '../notifications/infected-file.js'
 import {
   assets,
   faultCategories,
@@ -184,6 +193,8 @@ export class OutsideReportsController {
     @Inject(OUTSIDE_REPORTS) private readonly gate: OutsideReports,
     @Inject(FILE_STORE) private readonly store: FileStorage,
     @Inject(UploadLimits) private readonly limits: UploadLimits,
+    @Inject(FILE_SCANNER) private readonly scanner: FileScanner,
+    @Inject(INFECTED_FILES) private readonly infected: { readonly handle?: InfectedFileHandler },
   ) {}
 
   /** The page of a label: closed, or the room on the label, the categories and the form. */
@@ -394,6 +405,43 @@ export class OutsideReportsController {
   }
 
   /**
+   * Runs `take`, and gives the slip back where the photo was refused only for
+   * now (503, 429) or the server itself failed while storing it: the page
+   * sends it again. A failure of the server answers 503 for that reason, with
+   * its cause in the log. A refusal of the file, a finding or the wrong type,
+   * keeps the slip used.
+   */
+  private async checked<Result>(
+    token: string,
+    held: Parameters<OutsideReports['givePhotoBack']>[1],
+    take: () => Promise<Result>,
+    counted?: { readonly release: () => void },
+  ): Promise<Result> {
+    try {
+      return await take()
+    } catch (error) {
+      if (!(error instanceof HttpException)) {
+        this.gate.givePhotoBack(token, held)
+        // Not stored for a reason of the server's own: the hour does not keep it.
+        counted?.release()
+        console.error('Ein Foto von außen ließ sich nicht speichern.', error)
+
+        throw new ServiceUnavailableException(
+          'Das Foto ließ sich gerade nicht speichern. Ein neuer Versuch geht gleich.',
+        )
+      }
+
+      if (
+        [HttpStatus.SERVICE_UNAVAILABLE, HttpStatus.TOO_MANY_REQUESTS].includes(error.getStatus())
+      ) {
+        this.gate.givePhotoBack(token, held)
+      }
+
+      throw error
+    }
+  }
+
+  /**
    * The photo of a report just sent, once, with the slip its answer carried.
    * Only a picture whose first bytes say so is taken.
    */
@@ -406,9 +454,10 @@ export class OutsideReportsController {
     @Param('slip') token: string,
     @Req() request: BodyRequest,
   ): Promise<void> {
-    const slip = this.gate.photoFor(token)
+    const held = this.gate.photoWithTime(token)
+    const slip = held?.slip ?? null
 
-    if (slip === null || slip.code !== code) {
+    if (held === null || slip === null || slip.code !== code) {
       throw new NotFoundException(
         'Das Foto passt zu keiner Meldung mehr. Die Meldung selbst ist angekommen.',
       )
@@ -416,57 +465,124 @@ export class OutsideReportsController {
 
     // Nobody signed in: the photo counts for the operator of the slip and
     // the address it came from, under keys of their own, so that a slow
-    // sender from outside keeps neither the staff nor other senders out.
-    const body = await bodyReads.read(request, outsideReportRules.photoBytes, {
-      tenant: slip.tenantId,
-      account: addressForLimits(request),
-    })
+    // sender from outside keeps neither the staff nor other senders out. The
+    // body keeps its place there until the virus scanner is done with it.
+    const address = addressForLimits(request)
+    // Refused for now, while the scanner starts or the hour is full: the slip
+    // goes back, so that the page can send the photo again (#723).
+    const { bytes, mediaType, counted } = await this.checked(token, held, () =>
+      bodyReads.holding(
+        request,
+        outsideReportRules.photoBytes,
+        async (body) => {
+          if (body === null) {
+            throw new PayloadTooLargeException(
+              fileSizeProblem(outsideReportRules.photoBytes + 1) ?? undefined,
+            )
+          }
 
-    if (body === null) {
-      throw new PayloadTooLargeException(
-        fileSizeProblem(outsideReportRules.photoBytes + 1) ?? undefined,
-      )
-    }
+          const empty = fileSizeProblem(body.byteLength)
 
-    const empty = fileSizeProblem(body.byteLength)
+          if (empty) {
+            throw new BadRequestException(empty)
+          }
 
-    if (empty) {
-      throw new BadRequestException(empty)
-    }
+          const bytes = new Uint8Array(body.buffer, body.byteOffset, body.byteLength)
+          const mediaType = recognisedMediaType(bytes)
 
-    const bytes = new Uint8Array(body.buffer, body.byteOffset, body.byteLength)
-    const mediaType = recognisedMediaType(bytes)
+          // From outside, a declared type counts for nothing (section 4.10 of
+          // the concept): the first bytes say what a picture is.
+          if (
+            mediaType === null ||
+            !(outsideReportRules.photoTypes as readonly string[]).includes(mediaType)
+          ) {
+            throw new UnprocessableEntityException(
+              'Ein Foto ist ein Bild als JPEG, PNG oder WebP. Die Meldung selbst ist angekommen.',
+            )
+          }
 
-    // From outside, a declared type counts for nothing (section 4.10 of the
-    // concept): the first bytes say what a picture is.
-    if (
-      mediaType === null ||
-      !(outsideReportRules.photoTypes as readonly string[]).includes(mediaType)
-    ) {
-      throw new UnprocessableEntityException(
-        'Ein Foto ist ein Bild als JPEG, PNG oder WebP. Die Meldung selbst ist angekommen.',
-      )
-    }
+          // Counted for the operator of the label and for nobody's account,
+          // since nobody signed in; and refused while the volume is nearly full
+          // (#360). The time of the scan starts before the first look at the room.
+          const since = performance.now()
+          const counted = await this.limits.admit(
+            { tenantId: slip.tenantId, userId: null },
+            bytes.byteLength,
+          )
 
-    // Counted for the operator of the label and for nobody's account, since
-    // nobody signed in; and refused while the volume is nearly full (#360).
-    await this.limits.admit({ tenantId: slip.tenantId, userId: null }, bytes.byteLength)
+          // Through the virus scanner like every file (#723). Its place there
+          // is held for the senders from outside together, so that it never
+          // takes the place of the operator's own people; a finding is told
+          // to the operator of the label all the same.
+          await scanBeforeStoring(
+            this.scanner,
+            outsideScanHolder(address),
+            {
+              sha256: createHash('sha256').update(bytes).digest('hex'),
+              sizeBytes: bytes.byteLength,
+              mediaType,
+            },
+            bytes,
+            (_holder, file) =>
+              this.infected.handle?.(outsideSender(slip.tenantId, address), file) ??
+              Promise.resolve(),
+            counted,
+            since,
+          )
 
-    const blob = await this.store.put(bytes)
+          return { bytes, mediaType, counted }
+        },
+        { tenant: slip.tenantId, account: address },
+      ),
+    )
 
-    await inLabelArea(this.database, slip, async (tx) => {
-      await fileRowFor(tx, slip.tenantId, blob, mediaType)
-      await tx
-        .update(faultReports)
-        .set({ photoSha256: blob.sha256, updatedAt: new Date() })
-        .where(
-          and(
-            eq(faultReports.id, slip.reportId as ReportId),
-            eq(faultReports.reportedOutside, true),
-            isNull(faultReports.photoSha256),
-          ),
-        )
-    })
+    // Stored and named at the report within the same way back: a store or a
+    // database that fails here gives the slip back too. Sent again, the photo
+    // lands once, since the report takes a photo only while it has none.
+    await this.checked(
+      token,
+      held,
+      async () => {
+        const blob = await this.store.put(bytes)
+
+        await inLabelArea(this.database, slip, async (tx) => {
+          await fileRowFor(tx, slip.tenantId, blob, mediaType)
+          const named = await tx
+            .update(faultReports)
+            .set({ photoSha256: blob.sha256, updatedAt: new Date() })
+            .where(
+              and(
+                eq(faultReports.id, slip.reportId as ReportId),
+                eq(faultReports.reportedOutside, true),
+                isNull(faultReports.photoSha256),
+              ),
+            )
+            .returning({ id: faultReports.id })
+
+          if (named.length > 0) {
+            return
+          }
+
+          // Sent again after a way back that came too late: the report has
+          // its photo, and that is done. Gone from the area of the label
+          // meanwhile, its building moved, it takes none, and says so.
+          const [report] = await tx
+            .select({ photo: faultReports.photoSha256 })
+            .from(faultReports)
+            .where(
+              and(
+                eq(faultReports.id, slip.reportId as ReportId),
+                eq(faultReports.reportedOutside, true),
+              ),
+            )
+
+          if (report?.photo == null) {
+            throw new NotFoundException('Die Meldung nimmt kein Foto mehr an.')
+          }
+        })
+      },
+      counted,
+    )
   }
 }
 

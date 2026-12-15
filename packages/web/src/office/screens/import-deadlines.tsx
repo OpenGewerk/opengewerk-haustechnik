@@ -43,6 +43,7 @@ import {
   TemplateButton,
   useTable,
 } from './imports.js'
+import { UncheckedFiles } from '../../app/unchecked-files.js'
 
 /**
  * The import of the running deadlines of a predecessor application and its
@@ -552,6 +553,7 @@ export function ImportDeadlinesScreen() {
                   event.target.value = ''
                 }}
               />
+              <UncheckedFiles />
               <Button
                 size="small"
                 icon={Upload}

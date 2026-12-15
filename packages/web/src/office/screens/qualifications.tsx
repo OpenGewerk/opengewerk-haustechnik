@@ -45,6 +45,7 @@ import {
 import { dutyColleaguesQuery } from './duty.js'
 import { saysWhy } from '../../app/says-why.js'
 import { changedFields } from '../../app/changed-fields.js'
+import { UncheckedFiles } from '../../app/unchecked-files.js'
 
 /**
  * "Qualifikationen" (#337, 4.3 of the concept), as the boards of that name
@@ -509,6 +510,7 @@ export function QualificationDialog({
               event.target.value = ''
             }}
           />
+          <UncheckedFiles />
         </div>
         <TextArea
           label="Notiz"

@@ -51,6 +51,7 @@ import { dutySourceWords, kindOfDuty } from '../duty-words.js'
 import { factLink } from '../links.js'
 import { officePlaces } from '../place-addresses.js'
 import { dutyEvidenceQuery, dutyQuery } from './duty.js'
+import { UncheckedFiles } from '../../app/unchecked-files.js'
 
 export const reportWords = {
   // A duty that falls due once (#439).
@@ -468,6 +469,7 @@ function ReportForm({
                   event.target.value = ''
                 }}
               />
+              <UncheckedFiles />
               <div className="flex flex-col gap-1">
                 <span className="text-[13px] font-medium text-ink max-lg:text-[15px]">
                   Bericht oder Prüfbescheinigung{' '}

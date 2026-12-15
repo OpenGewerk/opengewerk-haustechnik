@@ -10,6 +10,7 @@ import {
   deadlineDue,
   dueDeadlines,
   dueTasks,
+  infectedFileByMail,
   invitationByMail,
   newMeterOutliers,
   type Notification,
@@ -23,6 +24,7 @@ import {
   pushAssigned,
   pushDeadlineDue,
   pushImmediate,
+  pushInfectedFile,
   pushMeterOutlier,
   type PushNotifyContext,
   pushFaultAnswered,
@@ -97,6 +99,12 @@ export const occasions = occasionsOf<Notification, NotificationExtra>({
     causeOf,
     raise: { push: (database, tenantId, now) => newMeterOutliers(database, tenantId, now) },
     push: pushMeterOutlier,
+  },
+  // Raised by the route that refused the file (#723), by mail and by push.
+  infected_file: {
+    causeOf,
+    mail: infectedFileByMail,
+    push: pushInfectedFile,
   },
 })
 

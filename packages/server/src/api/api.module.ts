@@ -1,4 +1,5 @@
 import { type DynamicModule, Module } from '@nestjs/common'
+import { infectedFileTeller } from '../notifications/infected-file.js'
 import { APP_FILTER, APP_GUARD, APP_INTERCEPTOR } from '@nestjs/core'
 import {
   auditValueWordsWith,
@@ -18,6 +19,7 @@ import {
   Database,
   deadlineParts,
   fileParts,
+  type FileScanner,
   type FileStorage,
   HealthController,
   IDENTITY_SOURCE,
@@ -190,6 +192,12 @@ export interface ApiOptions {
    */
   readonly renderer?: Renderer
   /**
+   * The virus scanner every file goes through before it is stored (#723).
+   * Left out, there is none: every file is stored unchecked, and the screens
+   * say so.
+   */
+  readonly scanner?: FileScanner
+  /**
    * What the routes around mail need (#126). Left out, the instance sends
    * none: the mail server of an operator can be read and removed but neither
    * set nor tried, an invitation is handed over as a link, and the mail
@@ -299,6 +307,7 @@ export class ApiModule {
       version = null,
       files,
       renderer = rendererFor({ url: undefined, token: undefined }),
+      scanner,
       mail = null,
       push = null,
       signing = null,
@@ -401,7 +410,15 @@ export class ApiModule {
     // first. Whoever may file a document may send them (section 7 of the
     // concept). Nothing here hands a file out by its hash: reading goes
     // through the record that names it, in the area of that record.
-    const storing = fileParts({ access, upload: 'document.record', store: files })
+    // Each through the virus scanner first, where there is one; a file it
+    // refuses is told by mail and push to whoever manages the accesses (#723).
+    const storing = fileParts({
+      access,
+      upload: 'document.record',
+      store: files,
+      ...(scanner ? { scanner } : {}),
+      infected: infectedFileTeller(trustedOrigins[0] ?? '', database),
+    })
 
     // The documents of an operator, handed out by version to whoever may look
     // at documents, out of the store above: found under the policies of the

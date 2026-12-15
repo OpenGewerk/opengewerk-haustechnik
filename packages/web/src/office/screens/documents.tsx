@@ -55,6 +55,7 @@ import { defectPlaces } from '../defect-addresses.js'
 import { factLink } from '../links.js'
 import { officePlaces } from '../place-addresses.js'
 import { RegisterFilter } from '../register-filter.js'
+import { UncheckedFiles } from '../../app/unchecked-files.js'
 
 export const documentRegisterWords = {
   none: 'Noch ist kein Dokument abgelegt.',
@@ -463,6 +464,7 @@ export function DocumentsScreen() {
                     event.target.value = ''
                   }}
                 />
+                <UncheckedFiles />
                 <div className="flex flex-wrap gap-1.5">
                   {files && keepsChosen ? (
                     <Button

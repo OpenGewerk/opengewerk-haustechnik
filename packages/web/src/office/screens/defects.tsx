@@ -104,6 +104,7 @@ import { RegisterFilter } from '../register-filter.js'
 import { asTableAddress } from '../table-address.js'
 import { workOrderPlaces, workOrderStartSearch } from '../work-order-addresses.js'
 import { changedFields } from '../../app/changed-fields.js'
+import { UncheckedFiles } from '../../app/unchecked-files.js'
 
 export const defectWords = {
   // A defect whose content went after the end of its retention (#412), the board
@@ -1559,6 +1560,7 @@ export function NewDefectScreen() {
                       event.target.value = ''
                     }}
                   />
+                  <UncheckedFiles />
                 </div>
               </div>
               <div className="grid gap-3 sm:grid-cols-3">

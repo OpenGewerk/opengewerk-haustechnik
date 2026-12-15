@@ -24,7 +24,6 @@ import {
   FigureBlock,
   limitMark,
   MeasurementBlock,
-  PhotoTaker,
   RemarkField,
   remarkForCheckPoint,
   remarkForMeasurement,
@@ -44,6 +43,7 @@ import {
 } from './answers.js'
 import { fileDocumentAs } from './documents.js'
 import { judgedFigure, readingStanding, useHeldMeters } from './meters.js'
+import { PhotoTaker } from './unchecked-files.js'
 
 export const pointWords = {
   /** Under a check point that is not in order: what the signature makes of it. */

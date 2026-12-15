@@ -74,6 +74,7 @@ const places: Readonly<Record<string, readonly Why[]>> = {
   ],
   'packages/server/src/notifications/outside-answers.ts#faultReportContacts': ['outside-answer'],
   'packages/server/src/notifications/push.ts#pushSubscriptions': ['access-data'],
+  'packages/server/src/notifications/infected-file.ts#infectedFileMarks': ['infected-file-mark'],
   'packages/server/src/retention/removal.ts#tasks': ['done-task'],
   // A showing of a code and the device it went to, a year later (#654).
   'packages/server/src/retention/removal.ts#placeAccessReveals': ['code-trace'],

@@ -1,4 +1,4 @@
-import { randomBytes } from 'node:crypto'
+import { createHash, randomBytes } from 'node:crypto'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { request as httpRequest, type Server } from 'node:http'
 import type { AddressInfo } from 'node:net'
@@ -36,6 +36,7 @@ import {
   type OutgoingMail,
   type TenantTransaction,
   UploadLimits,
+  scanSlots,
 } from '@opengewerk/platform-server'
 import { aMailServer, testKey } from '@opengewerk/platform-server/testing'
 import { inArray, sql } from 'drizzle-orm'
@@ -56,6 +57,7 @@ import { answerOutsideReports } from '../notifications/outside-answers.js'
 import { dayInGermany } from '../today.js'
 import { ApiModule } from './api.module.js'
 import { as, testIdentities } from './test-identity.js'
+import { holdSlowScans, slowScan, testScanner } from '../files/test-scanner.js'
 
 /**
  * The page of a label for somebody without an account (#332, section 4.7 of
@@ -330,6 +332,7 @@ beforeAll(async () => {
       ApiModule.create(database, testIdentities, {
         catalogue,
         files: new FileStore(folder),
+        scanner: testScanner,
         outside: gate,
       }),
     ],
@@ -1206,5 +1209,189 @@ describe('the limits of the page', () => {
     await expect(
       database.forInstance((tx) => tx.execute(sql`delete from outside_counts`)),
     ).rejects.toMatchObject({ cause: { code: '42501' } })
+  })
+})
+
+describe('a photo from outside and the virus scanner (#723)', () => {
+  it('refuses a photo with a finding and keeps no photo at the report', async () => {
+    await switched(true).expect(200)
+
+    const code = await labelOn(north, 'north', { room: north.room })
+    const { id, receipt } = await reportedOver(code, { photo: true })
+    const put = vi.spyOn(FileStore.prototype, 'put')
+
+    try {
+      expect(
+        (
+          await photoOf(
+            code,
+            receipt.photo ?? '',
+            Buffer.concat([png, Buffer.from('VIRUS')]),
+          ).expect(422)
+        ).body.message,
+      ).toContain('Probe-Signatur')
+      // Nothing in the store either, not only no photo at the report.
+      expect(put).not.toHaveBeenCalled()
+    } finally {
+      put.mockRestore()
+    }
+
+    const row = await one<{ photo_sha256: string | null }>(
+      'select photo_sha256 from fault_reports where id = $1',
+      [id],
+    )
+
+    expect(row.photo_sha256).toBeNull()
+    // Told to the operator of the label, whose lead manages the accesses.
+    expect(
+      (
+        await admin.query(
+          "select 1 from mail_outbox where kind = 'infected_file' and tenant_id = $1",
+          [operator],
+        )
+      ).rows.length,
+    ).toBeGreaterThan(0)
+  })
+
+  it('keeps the slip for a photo refused for now, and takes the photo with it later', async () => {
+    await switched(true).expect(200)
+
+    const code = await labelOn(north, 'north', { room: north.room })
+    const { id, receipt } = await reportedOver(code, { photo: true })
+
+    await photoOf(code, receipt.photo ?? '', Buffer.concat([png, Buffer.from('BUSY')])).expect(503)
+    await photoOf(code, receipt.photo ?? '', png).expect(204)
+
+    const row = await one<{ photo_sha256: string | null }>(
+      'select photo_sha256 from fault_reports where id = $1',
+      [id],
+    )
+
+    expect(row.photo_sha256).toMatch(/^[0-9a-f]{64}$/)
+  })
+
+  it('keeps no slip after a refusal for good: a clean photo with the same slip finds nothing', async () => {
+    await switched(true).expect(200)
+
+    const code = await labelOn(north, 'north', { room: north.room })
+    const { id, receipt } = await reportedOver(code, { photo: true })
+
+    await photoOf(code, receipt.photo ?? '', Buffer.concat([png, Buffer.from('VIRUS')])).expect(422)
+    await photoOf(code, receipt.photo ?? '', png).expect(404)
+
+    const row = await one<{ photo_sha256: string | null }>(
+      'select photo_sha256 from fault_reports where id = $1',
+      [id],
+    )
+
+    expect(row.photo_sha256).toBeNull()
+  })
+
+  it('takes no place on the scanner from the operator’s own people while it is checked', async () => {
+    await switched(true).expect(200)
+
+    const code = await labelOn(north, 'north', { room: north.room })
+    const { receipt } = await reportedOver(code, { photo: true })
+    const wait = scanSlots.limits.waitMs
+
+    holdSlowScans()
+    scanSlots.limits.waitMs = 300
+
+    try {
+      const outside = photoOf(code, receipt.photo ?? '', Buffer.concat([png, Buffer.from('SLOW')]))
+      const pending = outside.then((answer) => answer.status)
+
+      // The photo from outside is with the scanner now.
+      await slowScan.reached
+
+      const own = Buffer.concat([png, Buffer.from('own')])
+      const sha256 = createHash('sha256').update(own).digest('hex')
+
+      await http()
+        .put(`/files/${sha256}`)
+        .set(testIdentityHeader, by('u-lead'))
+        .set('Content-Type', 'application/octet-stream')
+        .set('X-Media-Type', 'image/png')
+        .send(own)
+        .expect(200)
+
+      slowScan.open()
+      expect(await pending).toBe(204)
+    } finally {
+      slowScan.open()
+      scanSlots.limits.waitMs = wait
+    }
+  })
+
+  it('says the photo did not arrive where the report takes none any more', async () => {
+    await switched(true).expect(200)
+
+    const code = await labelOn(north, 'north', { room: north.room })
+    const { id, receipt } = await reportedOver(code, { photo: true })
+
+    // Taken out of what the label sees while the photo was on its way.
+    await admin.query(
+      "update fault_reports set reported_outside = false, reported_by = 'u-lead' where id = $1",
+      [id],
+    )
+
+    try {
+      await photoOf(code, receipt.photo ?? '', png).expect(404)
+    } finally {
+      await admin.query(
+        'update fault_reports set reported_outside = true, reported_by = null where id = $1',
+        [id],
+      )
+    }
+
+    const row = await one<{ photo_sha256: string | null }>(
+      'select photo_sha256 from fault_reports where id = $1',
+      [id],
+    )
+
+    expect(row.photo_sha256).toBeNull()
+  })
+
+  it('keeps the slip where the store fails after the scan, and takes the photo with it later', async () => {
+    await switched(true).expect(200)
+
+    const code = await labelOn(north, 'north', { room: north.room })
+    const { id, receipt } = await reportedOver(code, { photo: true })
+    const store = vi
+      .spyOn(FileStore.prototype, 'put')
+      .mockRejectedValueOnce(new Error('Der Datenträger ist voll.'))
+    const released = vi.fn()
+    const admit = UploadLimits.prototype.admit
+    const counting = vi
+      .spyOn(UploadLimits.prototype, 'admit')
+      .mockImplementationOnce(async function (this: UploadLimits, ...given) {
+        const admission = await admit.apply(this, given)
+        const release = admission.release.bind(admission)
+
+        return Object.assign(admission, {
+          release: () => {
+            released()
+            release()
+          },
+        })
+      })
+
+    try {
+      // For now, as the page reads it, so that it sends the photo again; and
+      // not counted against the hour, since the server did not store it.
+      await photoOf(code, receipt.photo ?? '', png).expect(503)
+      expect(released).toHaveBeenCalledTimes(1)
+      await photoOf(code, receipt.photo ?? '', png).expect(204)
+    } finally {
+      store.mockRestore()
+      counting.mockRestore()
+    }
+
+    const row = await one<{ photo_sha256: string | null }>(
+      'select photo_sha256 from fault_reports where id = $1',
+      [id],
+    )
+
+    expect(row.photo_sha256).toMatch(/^[0-9a-f]{64}$/)
   })
 })

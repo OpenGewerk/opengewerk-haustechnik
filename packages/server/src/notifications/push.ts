@@ -1,7 +1,9 @@
 import {
   type ActivityKind,
   type ApplicationDeadlineKind,
+  addDays,
   berlinClock,
+  berlinInstant,
   type DeadlineRegistry,
   type PushEntry,
   pushEntries,
@@ -36,6 +38,7 @@ import {
   faultAnsweredPush,
   faultReceivedPush,
   immediatePush,
+  infectedFilePush,
   meterOutlierPush,
   rejectedPush,
   taskDuePush,
@@ -112,9 +115,12 @@ function hoursAfter(now: Date, hours: number): Date {
   return new Date(now.getTime() + hours * 3_600_000)
 }
 
-/** The end of the day in Berlin that `now` falls on, give or take the hour of a clock change. */
-function endOfDay(now: Date): Date {
-  return new Date(now.getTime() + (24 * 60 - berlinClock(now).minute) * 60_000)
+/**
+ * The end of the day in Berlin that `now` falls on: midnight before the next
+ * day, by the calendar, so that a day of 23 or 25 hours ends at midnight too.
+ */
+export function endOfDay(now: Date): Date {
+  return berlinInstant(addDays(berlinClock(now).day, 1), 0)
 }
 
 /** Asks in every area of the operator, as a run that works for nobody does. */
@@ -395,6 +401,32 @@ export async function pushMeterOutlier(
       // The meters are a page of the office alone.
       urls: { office: `/zaehler/${assetId}`, site: onSite },
       expiresAt: hoursAfter(context.now, 24),
+    },
+    context.now,
+  )
+}
+
+/**
+ * The push message about a file the virus scanner refused (#723), to one
+ * person who manages the accesses, once a day. It leads to the accesses,
+ * where the devices of a person are signed out.
+ */
+export function pushInfectedFile(
+  database: Database,
+  tenantId: TenantId,
+  notification: Of<'infected_file'>,
+  context: PushNotifyContext,
+): Promise<readonly string[]> {
+  return write(
+    database,
+    tenantId,
+    notification,
+    {
+      kind: 'infected_file',
+      userId: notification.userId,
+      text: infectedFilePush(),
+      urls: { office: '/einstellungen/zugaenge', site: onSite },
+      expiresAt: endOfDay(context.now),
     },
     context.now,
   )

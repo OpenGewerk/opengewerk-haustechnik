@@ -30,6 +30,7 @@ import { recordMeterOutliers } from '../database/meter-outliers.js'
 import { removeEndedCalendars } from '../calendar/feed.js'
 import { removePastUnavailabilities } from '../planning/removal.js'
 import { removeAfterRetention } from '../retention/removal.js'
+import { forgetEarlierMarks } from '../notifications/infected-file.js'
 import {
   activityRetentionSource,
   contractSource,
@@ -169,6 +170,7 @@ export function runDeadlinesOf(
     await removeAfterRetention(job.database, tenantId)
     await removePastUnavailabilities(job.database, tenantId, dayInGermany(now))
     await removeEndedCalendars(job.database, tenantId, now)
+    await forgetEarlierMarks(job.database, tenantId, dayInGermany(now))
 
     return report
   })
@@ -214,6 +216,13 @@ export async function runDeadlineCycle(job: DeadlineJob): Promise<DeadlineReport
     // The addresses of the own calendar that ended ninety days ago (#659).
     try {
       await removeEndedCalendars(job.database, tenantId, job.now?.() ?? new Date())
+    } catch (error) {
+      console.error(sentences.retentionFailed(tenantId), error)
+    }
+
+    // The marks of the days before that somebody was told of a refused file by push (#723).
+    try {
+      await forgetEarlierMarks(job.database, tenantId, dayInGermany(job.now?.() ?? new Date()))
     } catch (error) {
       console.error(sentences.retentionFailed(tenantId), error)
     }

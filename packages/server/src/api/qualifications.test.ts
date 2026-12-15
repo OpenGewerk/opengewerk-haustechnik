@@ -41,6 +41,7 @@ import { qualificationSource } from '../deadlines/sources.js'
 import { dayInGermany } from '../today.js'
 import { ApiModule } from './api.module.js'
 import { as, testIdentities } from './test-identity.js'
+import { testScanner } from '../files/test-scanner.js'
 
 /**
  * The qualifications of the people who work for the operator (#337, section
@@ -177,7 +178,11 @@ beforeAll(async () => {
 
   const built = await Test.createTestingModule({
     imports: [
-      ApiModule.create(database, testIdentities, { catalogue, files: new FileStore(folder) }),
+      ApiModule.create(database, testIdentities, {
+        catalogue,
+        files: new FileStore(folder),
+        scanner: testScanner,
+      }),
     ],
   }).compile()
 
@@ -802,5 +807,31 @@ describe('whose qualifications a person sees (S9 of the review of phase 2)', () 
       )
       await admin.query('delete from areas where id = $1', [south])
     }
+  })
+})
+
+describe('a certificate and the virus scanner (#723)', () => {
+  it('refuses a certificate with a finding and stores nothing', async () => {
+    const bytes = Buffer.from('%PDF-1.4 VIRUS')
+    const sha256 = createHash('sha256').update(bytes).digest('hex')
+    const put = vi.spyOn(FileStore.prototype, 'put')
+
+    try {
+      const refused = await http()
+        .put(`/qualifications/certificates/${sha256}`)
+        .set(testIdentityHeader, by('u-duties'))
+        .set('Content-Type', 'application/octet-stream')
+        .set('X-Media-Type', 'application/pdf')
+        .send(bytes)
+        .expect(422)
+
+      expect(refused.body.message).toContain('Probe-Signatur')
+      // Nothing in the store either, not only no row.
+      expect(put).not.toHaveBeenCalled()
+    } finally {
+      put.mockRestore()
+    }
+
+    expect((await admin.query('select 1 from files where sha256 = $1', [sha256])).rows).toEqual([])
   })
 })

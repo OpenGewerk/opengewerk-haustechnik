@@ -56,6 +56,8 @@ const outsideTheLog = {
   // keep the hashes of the addresses for as long as the log is kept.
   // A move of a room or an asset (#616) stands in the log of the room or the asset already; the row the
   // trigger writes for the devices would log the same move twice.
+  // The mark of a day a person was told of a refused file by push (#723) goes after the day; a log of it
+  // would keep it for as long as the log is kept.
   tables: [
     ...foundationOutsideTheLog.tables,
     'secrets',
@@ -64,6 +66,7 @@ const outsideTheLog = {
     'import_records',
     'outside_counts',
     'place_moves',
+    'infected_file_marks',
   ],
 }
 

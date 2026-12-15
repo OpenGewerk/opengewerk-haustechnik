@@ -5,6 +5,7 @@ import { screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
+import { uncheckedFiles } from '../../app/unchecked-files.js'
 import { qualificationNote } from '../qualification-note.js'
 import {
   mountOffice,
@@ -290,5 +291,40 @@ describe('the dialog of a qualification (#683)', () => {
         { method: 'PATCH', path: '/qualifications/yilmaz', body: { note: 'Schulung im Haus' } },
       ])
     })
+  })
+})
+
+describe('a file without a virus scanner (#723)', () => {
+  it('says beside the file that nothing checks it, where the instance runs no scanner', async () => {
+    const user = userEvent.setup()
+    const { done } = mounted('management', '/qualifikationen', {
+      '/files/scanner': { available: false },
+    })
+
+    await done
+    await untilTheRightsAreKnown()
+    await user.click(await screen.findByRole('button', { name: 'Qualifikation eintragen' }))
+
+    const dialog = within(await screen.findByRole('dialog', { name: 'Qualifikation eintragen' }))
+
+    expect(await dialog.findByText(uncheckedFiles)).toBeTruthy()
+  })
+
+  it('says nothing where a scanner runs, or where the instance does not answer', async () => {
+    for (const further of [{ '/files/scanner': { available: true } }, {}]) {
+      const user = userEvent.setup()
+      const { done } = mounted('management', '/qualifikationen', further)
+
+      await done
+      await untilTheRightsAreKnown()
+      await user.click(await screen.findByRole('button', { name: 'Qualifikation eintragen' }))
+
+      const dialog = within(await screen.findByRole('dialog', { name: 'Qualifikation eintragen' }))
+
+      await dialog.findByLabelText(/^Person/)
+      expect(dialog.queryByText(uncheckedFiles)).toBeNull()
+      document.body.innerHTML = ''
+      vi.unstubAllGlobals()
+    }
   })
 })

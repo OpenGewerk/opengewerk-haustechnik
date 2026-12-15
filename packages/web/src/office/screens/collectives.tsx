@@ -62,6 +62,7 @@ import { QualificationNotes } from '../qualification-note.js'
 import { activityQuery } from './activities.js'
 import { reportWords } from './report.js'
 import { saysWhy } from '../../app/says-why.js'
+import { UncheckedFiles } from '../../app/unchecked-files.js'
 
 export const collectiveWords = {
   title: 'Sammelvorgang zusammenstellen',
@@ -1103,6 +1104,7 @@ function CollectiveReportForm({
                   event.target.value = ''
                 }}
               />
+              <UncheckedFiles />
               <div className="flex flex-col gap-1">
                 <span className="text-[13px] font-medium text-ink max-lg:text-[15px]">
                   Bericht oder Prüfbescheinigung{' '}

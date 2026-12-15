@@ -1,7 +1,13 @@
-import { shippedRoles, type TenantId } from '@opengewerk/haustechnik-domain'
+import { probeCatalogueBundle } from '@opengewerk/haustechnik-catalogue/testing'
+import {
+  berlinClock,
+  catalogueOf,
+  shippedRoles,
+  type TenantId,
+} from '@opengewerk/haustechnik-domain'
 import { Database, newId } from '@opengewerk/platform-server'
 import type { Pool } from 'pg'
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { applicationDatabaseUrl, connect, resetToMigrated } from '../database/test-database.js'
 import {
@@ -15,6 +21,9 @@ import {
 } from './notify.js'
 import { notify, notifyPush, occasions } from './occasions.js'
 import { tellHandedOut } from './tell.js'
+import { infectedFileTeller, outsideSender } from './infected-file.js'
+import { pushes } from '../push/outbox.js'
+import { runDeadlineCycle } from '../deadlines/engine.js'
 
 /**
  * Who is told what, and when not at all (#126, section 3 of the concept).
@@ -331,6 +340,7 @@ beforeAll(async () => {
 })
 
 beforeEach(async () => {
+  await admin.query('delete from infected_file_marks')
   await admin.query('delete from push_outbox')
   await admin.query('delete from push_opt_outs')
   await admin.query('delete from push_subscriptions')
@@ -1263,5 +1273,220 @@ describe('an outlier at a meter (#651)', () => {
         (each) => each.meterOutlierId === withdrawn,
       ),
     ).toEqual([])
+  })
+})
+
+describe('a file the virus scanner refused (#723)', () => {
+  const file = {
+    sha256: 'a'.repeat(64),
+    sizeBytes: 68,
+    mediaType: 'text/plain',
+    signature: 'Eicar-Test-Signature',
+  }
+  const sentBy = (userId: Person) => ({ tenantId: operator, userId }) as never
+
+  it('is told by mail and by push to whoever manages the accesses, once a day, and to nobody else', async () => {
+    const tell = infectedFileTeller('https://haustechnik.example', database)
+
+    await tell(sentBy('u-tech'), file)
+    await tell(sentBy('u-tech'), { ...file, sha256: 'b'.repeat(64) })
+
+    const mails = (await mailed()).filter((mail) => mail.kind === 'infected_file')
+
+    expect(mails.map((mail) => mail.to)).toEqual(['u-lead@beispielstadt.example'])
+    expect(mails[0]?.subject).toBe('Datei mit Schadsoftware abgewiesen')
+    // It names nobody, as no message does (section 3.15).
+    expect(mails[0]?.body).not.toContain('u-tech')
+    expect(mails[0]?.body).toContain('Fund: Eicar-Test-Signature')
+    expect(mails[0]?.body).toContain(`Prüfsumme: ${'a'.repeat(64)}`)
+    expect(mails[0]?.body).toContain('https://haustechnik.example/einstellungen/zugaenge')
+    expect(
+      (await pushed())
+        .filter((message) => message.kind === 'infected_file')
+        .map((message) => message.user),
+    ).toEqual(['u-lead'])
+  })
+
+  it('goes to nobody shut out, by mail to whoever switched it off as push, and never next door', async () => {
+    const tell = infectedFileTeller('https://haustechnik.example', database)
+
+    await switchedOff('u-lead', 'infected_file')
+    await tell(sentBy('u-tech'), file)
+
+    expect((await mailed()).filter((mail) => mail.kind === 'infected_file')).toHaveLength(1)
+    expect((await pushed()).filter((message) => message.kind === 'infected_file')).toEqual([])
+
+    await admin.query('delete from mail_outbox')
+    await admin.query("update memberships set blocked_at = now() where user_id = 'u-lead'")
+    await tell(sentBy('u-tech'), file)
+
+    expect((await mailed()).filter((mail) => mail.kind === 'infected_file')).toEqual([])
+    expect((await pushed()).filter((message) => message.user === 'u-next')).toEqual([])
+  })
+
+  it('rings no device a second time the same day, though the device was signed in again', async () => {
+    const tell = infectedFileTeller('https://haustechnik.example', database)
+
+    await tell(sentBy('u-tech'), file)
+    // The device of the lead removed and taken on again: its messages go with it.
+    await admin.query('delete from push_outbox')
+    await tell(sentBy('u-tech'), { ...file, sha256: 'c'.repeat(64) })
+
+    expect((await pushed()).filter((message) => message.kind === 'infected_file')).toEqual([])
+  })
+
+  it('rings no device a second time the same day where the mail was not written', async () => {
+    const tell = infectedFileTeller('https://haustechnik.example', database)
+
+    await tell(sentBy('u-tech'), file)
+    // No mail of the day, as if it could not be written, and the device signed in again.
+    await admin.query('delete from mail_outbox')
+    await admin.query('delete from push_outbox')
+    await tell(sentBy('u-tech'), { ...file, sha256: 'c'.repeat(64) })
+
+    expect((await mailed()).filter((mail) => mail.kind === 'infected_file')).toHaveLength(1)
+    expect((await pushed()).filter((message) => message.kind === 'infected_file')).toEqual([])
+  })
+
+  it('tries the push again with the next finding where it could not be written', async () => {
+    const tell = infectedFileTeller('https://haustechnik.example', database)
+    const failing = vi
+      .spyOn(pushes, 'write')
+      .mockRejectedValueOnce(new Error('Die Datenbank antwortet nicht.'))
+    const logged = vi.spyOn(console, 'error').mockImplementation(() => undefined)
+
+    try {
+      await tell(sentBy('u-tech'), file)
+      await tell(sentBy('u-tech'), { ...file, sha256: 'c'.repeat(64) })
+    } finally {
+      failing.mockRestore()
+      logged.mockRestore()
+    }
+
+    expect((await mailed()).filter((mail) => mail.kind === 'infected_file')).toHaveLength(1)
+    const rung = (await pushed()).filter((message) => message.kind === 'infected_file')
+
+    expect(rung.length).toBeGreaterThan(0)
+    expect(new Set(rung.map((message) => message.user))).toEqual(new Set(['u-lead']))
+  })
+
+  it('lets the marks of the days before go', async () => {
+    const today = berlinClock(new Date()).day
+
+    await admin.query(
+      `insert into infected_file_marks (tenant_id, user_id, day)
+       values ($1, 'u-lead', '2026-01-02'), ($1, 'u-lead', $2), ($3, 'u-next', '2026-01-02')`,
+      [operator, today, neighbour],
+    )
+    // The pass over every operator, as the worker runs it every minute.
+    await runDeadlineCycle({
+      database,
+      catalogue: catalogueOf(probeCatalogueBundle),
+      now: () => new Date(),
+    })
+
+    const { rows } = await admin.query<{ tenant: string; day: string }>(
+      `select tenant_id::text as tenant, day::text as day from infected_file_marks order by tenant_id`,
+    )
+    expect(rows).toEqual([{ tenant: operator, day: today }])
+  })
+
+  it('rings a device signed in later that day where none was before', async () => {
+    const tell = infectedFileTeller('https://haustechnik.example', database)
+
+    await admin.query("delete from push_subscriptions where user_id = 'u-lead'")
+    await tell(sentBy('u-tech'), file)
+    await aDevice('u-lead')
+    await tell(sentBy('u-tech'), { ...file, sha256: 'c'.repeat(64) })
+
+    expect(
+      (await pushed()).filter((message) => message.kind === 'infected_file').map((m) => m.user),
+    ).toEqual(['u-lead'])
+  })
+
+  it('rings once the occasion is switched on again the same day', async () => {
+    const tell = infectedFileTeller('https://haustechnik.example', database)
+
+    await switchedOff('u-lead', 'infected_file')
+    await tell(sentBy('u-tech'), file)
+    await admin.query('delete from push_opt_outs')
+    await tell(sentBy('u-tech'), { ...file, sha256: 'c'.repeat(64) })
+
+    expect(
+      (await pushed()).filter((message) => message.kind === 'infected_file').map((m) => m.user),
+    ).toEqual(['u-lead'])
+  })
+
+  it.each([
+    [
+      'properties',
+      "insert into member_limit_properties (tenant_id, user_id, property_id) values ($1, 'u-lead', $2)",
+      () => [operator, northern],
+    ],
+    [
+      'kinds of asset',
+      "insert into member_limit_asset_kinds (tenant_id, user_id, asset_kind) values ($1, 'u-lead', 'probe.elevator')",
+      () => [operator],
+    ],
+  ])(
+    'goes to nobody whose access has limits by %s, whatever role it holds (#339)',
+    async (_limit, insert, values) => {
+      const tell = infectedFileTeller('https://haustechnik.example', database)
+
+      await admin.query(insert, values())
+
+      try {
+        await tell(sentBy('u-tech'), file)
+
+        expect((await mailed()).filter((mail) => mail.kind === 'infected_file')).toEqual([])
+        expect((await pushed()).filter((message) => message.kind === 'infected_file')).toEqual([])
+      } finally {
+        await admin.query("delete from member_limit_properties where user_id = 'u-lead'")
+        await admin.query("delete from member_limit_asset_kinds where user_id = 'u-lead'")
+      }
+    },
+  )
+
+  it('is told again with the first finding of the next day', async () => {
+    const tell = infectedFileTeller('https://haustechnik.example', database)
+
+    vi.useFakeTimers({ toFake: ['Date'] })
+
+    try {
+      // A minute before and a minute after midnight in Berlin.
+      vi.setSystemTime(new Date('2026-12-15T22:59:00Z'))
+      await tell(sentBy('u-tech'), file)
+      vi.setSystemTime(new Date('2026-12-15T23:01:00Z'))
+      await tell(sentBy('u-tech'), { ...file, sha256: 'c'.repeat(64) })
+    } finally {
+      vi.useRealTimers()
+    }
+
+    expect((await mailed()).filter((mail) => mail.kind === 'infected_file')).toHaveLength(2)
+    expect(
+      new Set(
+        (await pushed())
+          .filter((message) => message.kind === 'infected_file')
+          .map((message) => message.cause),
+      ),
+    ).toEqual(new Set(['infected_file:2026-12-15:u-lead', 'infected_file:2026-12-16:u-lead']))
+  })
+
+  it('writes into the log of the server who sent it, and no address for a photo from outside', async () => {
+    const tell = infectedFileTeller('https://haustechnik.example', database)
+    const log = vi.spyOn(console, 'warn').mockImplementation(() => {})
+
+    try {
+      await tell(outsideSender(operator, '203.0.113.7'), file)
+      await tell(sentBy('u-tech'), file)
+
+      const lines = log.mock.calls.map((call) => String(call[0]))
+
+      expect(lines[0]).toContain('von außen')
+      expect(lines[0]).not.toContain('203.0.113.7')
+      expect(lines[1]).toContain('Konto u-tech')
+    } finally {
+      log.mockRestore()
+    }
   })
 })
