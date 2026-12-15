@@ -137,7 +137,7 @@ export function deletionRules(facts: DeletionFacts): readonly DeletionRule[] {
     {
       key: 'infected-file-mark',
       data: 'Dass eine Person an einem Tag per Push von einer abgewiesenen Datei erfahren hat',
-      when: 'am nächsten Tag, mit der nächsten solchen Meldung im Betrieb, und mit ihrem Zugang',
+      when: 'am nächsten Tag, und mit ihrem Zugang',
       setting: 'nein',
       proofs: ['B530'],
     },

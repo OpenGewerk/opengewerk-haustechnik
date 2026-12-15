@@ -54,17 +54,30 @@ async function toldByPush(
   return mark !== undefined
 }
 
-/** Marks a person told by push on a day, and lets the marks of the days before go. */
+/** Marks a person told by push on a day. */
 async function markToldByPush(
   database: Database,
   tenantId: TenantId,
   userId: string,
   day: IsoDate,
 ): Promise<void> {
-  await database.forTenant({ tenantId, reason: 'notification' }, async (tx) => {
-    await tx.delete(infectedFileMarks).where(lt(infectedFileMarks.day, day))
-    await tx.insert(infectedFileMarks).values({ tenantId, userId, day }).onConflictDoNothing()
-  })
+  await database.forTenant({ tenantId, reason: 'notification' }, (tx) =>
+    tx.insert(infectedFileMarks).values({ tenantId, userId, day }).onConflictDoNothing(),
+  )
+}
+
+/**
+ * Lets the marks of the days before today go, for the pass over an operator
+ * every minute: a mark says nothing once its day is over.
+ */
+export async function forgetEarlierMarks(
+  database: Database,
+  tenantId: TenantId,
+  today: IsoDate,
+): Promise<void> {
+  await database.forTenant({ tenantId, reason: 'notification' }, (tx) =>
+    tx.delete(infectedFileMarks).where(lt(infectedFileMarks.day, today)),
+  )
 }
 
 /**
@@ -116,8 +129,11 @@ export function infectedFileTeller(origin: string, database: Database): Infected
       // two findings at once write each device's message once all the same.
       try {
         if (!(await toldByPush(database, tenantId, userId, day))) {
-          await notifyPush(database, tenantId, notification, { now })
-          await markToldByPush(database, tenantId, userId, day)
+          // Told only where a message was written: with no device signed in,
+          // or the occasion switched off, a device of later that day rings.
+          if ((await notifyPush(database, tenantId, notification, { now })).length > 0) {
+            await markToldByPush(database, tenantId, userId, day)
+          }
         }
       } catch (error) {
         console.error('Die Meldung eines Funds ließ sich nicht als Push schreiben.', error)

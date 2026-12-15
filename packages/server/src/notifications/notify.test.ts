@@ -1,4 +1,10 @@
-import { berlinClock, shippedRoles, type TenantId } from '@opengewerk/haustechnik-domain'
+import { probeCatalogueBundle } from '@opengewerk/haustechnik-catalogue/testing'
+import {
+  berlinClock,
+  catalogueOf,
+  shippedRoles,
+  type TenantId,
+} from '@opengewerk/haustechnik-domain'
 import { Database, newId } from '@opengewerk/platform-server'
 import type { Pool } from 'pg'
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -17,6 +23,7 @@ import { notify, notifyPush, occasions } from './occasions.js'
 import { tellHandedOut } from './tell.js'
 import { infectedFileTeller, outsideSender } from './infected-file.js'
 import { pushes } from '../push/outbox.js'
+import { runDeadlinesOf } from '../deadlines/engine.js'
 
 /**
  * Who is told what, and when not at all (#126, section 3 of the concept).
@@ -1364,18 +1371,55 @@ describe('a file the virus scanner refused (#723)', () => {
   })
 
   it('lets the marks of the days before go', async () => {
-    const tell = infectedFileTeller('https://haustechnik.example', database)
+    const today = berlinClock(new Date()).day
 
     await admin.query(
-      `insert into infected_file_marks (tenant_id, user_id, day) values ($1, 'u-lead', '2026-01-02')`,
-      [operator],
+      `insert into infected_file_marks (tenant_id, user_id, day)
+       values ($1, 'u-lead', '2026-01-02'), ($1, 'u-lead', $2), ($3, 'u-next', '2026-01-02')`,
+      [operator, today, neighbour],
     )
-    await tell(sentBy('u-tech'), file)
+    await runDeadlinesOf(
+      { database, catalogue: catalogueOf(probeCatalogueBundle), now: () => new Date() },
+      operator,
+      new Date(),
+    )
 
-    const { rows } = await admin.query<{ day: string }>(
-      `select day::text as day from infected_file_marks`,
+    const { rows } = await admin.query<{ tenant: string; day: string }>(
+      `select tenant_id::text as tenant, day::text as day from infected_file_marks order by tenant_id`,
     )
-    expect(rows.map((row) => row.day)).toEqual([berlinClock(new Date()).day])
+    expect(rows).toEqual(
+      expect.arrayContaining([
+        { tenant: operator, day: today },
+        { tenant: neighbour, day: '2026-01-02' },
+      ]),
+    )
+    expect(rows).toHaveLength(2)
+  })
+
+  it('rings a device signed in later that day where none was before', async () => {
+    const tell = infectedFileTeller('https://haustechnik.example', database)
+
+    await admin.query("delete from push_subscriptions where user_id = 'u-lead'")
+    await tell(sentBy('u-tech'), file)
+    await aDevice('u-lead')
+    await tell(sentBy('u-tech'), { ...file, sha256: 'c'.repeat(64) })
+
+    expect(
+      (await pushed()).filter((message) => message.kind === 'infected_file').map((m) => m.user),
+    ).toEqual(['u-lead'])
+  })
+
+  it('rings once the occasion is switched on again the same day', async () => {
+    const tell = infectedFileTeller('https://haustechnik.example', database)
+
+    await switchedOff('u-lead', 'infected_file')
+    await tell(sentBy('u-tech'), file)
+    await admin.query('delete from push_opt_outs')
+    await tell(sentBy('u-tech'), { ...file, sha256: 'c'.repeat(64) })
+
+    expect(
+      (await pushed()).filter((message) => message.kind === 'infected_file').map((m) => m.user),
+    ).toEqual(['u-lead'])
   })
 
   it('goes to nobody whose access has limits, whatever role it holds (#339)', async () => {
