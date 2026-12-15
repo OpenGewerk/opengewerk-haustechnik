@@ -23,7 +23,7 @@ export const pushWords: PushPanelWords = {
     'Wer die Instanz betreibt, bekommt ihn mit dem nächsten Start über „sh docker/start.sh“.',
   // Unless the settings of the deadlines say otherwise for a kind (#269).
   footnote:
-    'Per E-Mail kommen Erinnerungen an Fristen unabhängig davon, so wie es die Einstellungen der Fristen je Art sagen, und ebenso die Meldung einer abgewiesenen Datei.',
+    'Per E-Mail kommen Erinnerungen an Fristen unabhängig davon, so wie es die Einstellungen der Fristen je Art sagen, und an alle, die Zugänge verwalten, ebenso die Meldung einer abgewiesenen Datei.',
 }
 
 /**

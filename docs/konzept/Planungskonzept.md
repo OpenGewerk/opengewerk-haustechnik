@@ -871,7 +871,7 @@ Die offenen Fragen aus v0.1 sind am 01.10.2026 entschieden worden, die Phasen de
 
 ### v0.107 → v0.108
 
-- Virenscanner des Fundaments: jede Datei geht vor dem Speichern durch ClamAV, auch das Foto einer Störmeldung von außen und der Nachweis einer Qualifikation; ein Fund wird per E-Mail und Push an alle gemeldet, die Zugänge verwalten, ohne die Person zu nennen (3, `#723`, entschieden am 15.12.2026)
+- Virenscanner des Fundaments: jede hochgeladene Datei geht vor dem Speichern durch ClamAV, auch das Foto einer Störmeldung von außen und der Nachweis einer Qualifikation; PDFs, die die Anwendung selbst erzeugt, nicht, und ohne Scanner (`SCANNER_REPLICAS=0`) wird ungeprüft gespeichert und das gesagt. Ein Fund wird per E-Mail und Push an alle gemeldet, die Zugänge verwalten, ohne zu nennen, wer die Datei hochgeladen hat (3, `#723`, entschieden am 15.12.2026)
 
 ### v0.106 → v0.107
 

@@ -1417,21 +1417,59 @@ describe('a file the virus scanner refused (#723)', () => {
     ).toEqual(['u-lead'])
   })
 
-  it('goes to nobody whose access has limits, whatever role it holds (#339)', async () => {
+  it.each([
+    [
+      'properties',
+      "insert into member_limit_properties (tenant_id, user_id, property_id) values ($1, 'u-lead', $2)",
+      () => [operator, northern],
+    ],
+    [
+      'kinds of asset',
+      "insert into member_limit_asset_kinds (tenant_id, user_id, asset_kind) values ($1, 'u-lead', 'probe.elevator')",
+      () => [operator],
+    ],
+  ])(
+    'goes to nobody whose access has limits by %s, whatever role it holds (#339)',
+    async (_limit, insert, values) => {
+      const tell = infectedFileTeller('https://haustechnik.example', database)
+
+      await admin.query(insert, values())
+
+      try {
+        await tell(sentBy('u-tech'), file)
+
+        expect((await mailed()).filter((mail) => mail.kind === 'infected_file')).toEqual([])
+        expect((await pushed()).filter((message) => message.kind === 'infected_file')).toEqual([])
+      } finally {
+        await admin.query("delete from member_limit_properties where user_id = 'u-lead'")
+        await admin.query("delete from member_limit_asset_kinds where user_id = 'u-lead'")
+      }
+    },
+  )
+
+  it('is told again with the first finding of the next day', async () => {
     const tell = infectedFileTeller('https://haustechnik.example', database)
 
-    await admin.query(
-      "insert into member_limit_properties (tenant_id, user_id, property_id) values ($1, 'u-lead', $2)",
-      [operator, northern],
-    )
+    vi.useFakeTimers({ toFake: ['Date'] })
 
     try {
+      // A minute before and a minute after midnight in Berlin.
+      vi.setSystemTime(new Date('2026-12-15T22:59:00Z'))
       await tell(sentBy('u-tech'), file)
-
-      expect((await mailed()).filter((mail) => mail.kind === 'infected_file')).toEqual([])
+      vi.setSystemTime(new Date('2026-12-15T23:01:00Z'))
+      await tell(sentBy('u-tech'), { ...file, sha256: 'c'.repeat(64) })
     } finally {
-      await admin.query("delete from member_limit_properties where user_id = 'u-lead'")
+      vi.useRealTimers()
     }
+
+    expect((await mailed()).filter((mail) => mail.kind === 'infected_file')).toHaveLength(2)
+    expect(
+      new Set(
+        (await pushed())
+          .filter((message) => message.kind === 'infected_file')
+          .map((message) => message.cause),
+      ),
+    ).toEqual(new Set(['infected_file:2026-12-15:u-lead', 'infected_file:2026-12-16:u-lead']))
   })
 
   it('writes into the log of the server who sent it, and no address for a photo from outside', async () => {

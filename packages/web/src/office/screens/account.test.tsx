@@ -70,7 +70,7 @@ describe('push under "Konto"', () => {
     // settings of the deadlines say for its kind (#269).
     expect(
       within(card).getByText(
-        'Die Anlässe gelten für jedes Gerät, auf dem Push eingeschaltet ist. Per E-Mail kommen Erinnerungen an Fristen unabhängig davon, so wie es die Einstellungen der Fristen je Art sagen, und ebenso die Meldung einer abgewiesenen Datei.',
+        'Die Anlässe gelten für jedes Gerät, auf dem Push eingeschaltet ist. Per E-Mail kommen Erinnerungen an Fristen unabhängig davon, so wie es die Einstellungen der Fristen je Art sagen, und an alle, die Zugänge verwalten, ebenso die Meldung einer abgewiesenen Datei.',
       ),
     ).toBeDefined()
     expect(within(card).getByRole('button', { name: 'Auf diesem Gerät einschalten' })).toBeDefined()

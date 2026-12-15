@@ -547,7 +547,7 @@ export class OutsideReportsController {
 
         await inLabelArea(this.database, slip, async (tx) => {
           await fileRowFor(tx, slip.tenantId, blob, mediaType)
-          await tx
+          const named = await tx
             .update(faultReports)
             .set({ photoSha256: blob.sha256, updatedAt: new Date() })
             .where(
@@ -557,6 +557,28 @@ export class OutsideReportsController {
                 isNull(faultReports.photoSha256),
               ),
             )
+            .returning({ id: faultReports.id })
+
+          if (named.length > 0) {
+            return
+          }
+
+          // Sent again after a way back that came too late: the report has
+          // its photo, and that is done. Gone from the area of the label
+          // meanwhile, its building moved, it takes none, and says so.
+          const [report] = await tx
+            .select({ photo: faultReports.photoSha256 })
+            .from(faultReports)
+            .where(
+              and(
+                eq(faultReports.id, slip.reportId as ReportId),
+                eq(faultReports.reportedOutside, true),
+              ),
+            )
+
+          if (report?.photo == null) {
+            throw new NotFoundException('Die Meldung nimmt kein Foto mehr an.')
+          }
         })
       },
       counted,

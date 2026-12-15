@@ -1218,14 +1218,23 @@ describe('a photo from outside and the virus scanner (#723)', () => {
 
     const code = await labelOn(north, 'north', { room: north.room })
     const { id, receipt } = await reportedOver(code, { photo: true })
+    const put = vi.spyOn(FileStore.prototype, 'put')
 
-    expect(
-      (
-        await photoOf(code, receipt.photo ?? '', Buffer.concat([png, Buffer.from('VIRUS')])).expect(
-          422,
-        )
-      ).body.message,
-    ).toContain('Probe-Signatur')
+    try {
+      expect(
+        (
+          await photoOf(
+            code,
+            receipt.photo ?? '',
+            Buffer.concat([png, Buffer.from('VIRUS')]),
+          ).expect(422)
+        ).body.message,
+      ).toContain('Probe-Signatur')
+      // Nothing in the store either, not only no photo at the report.
+      expect(put).not.toHaveBeenCalled()
+    } finally {
+      put.mockRestore()
+    }
 
     const row = await one<{ photo_sha256: string | null }>(
       'select photo_sha256 from fault_reports where id = $1',
@@ -1312,6 +1321,35 @@ describe('a photo from outside and the virus scanner (#723)', () => {
       slowScan.open()
       scanSlots.limits.waitMs = wait
     }
+  })
+
+  it('says the photo did not arrive where the report takes none any more', async () => {
+    await switched(true).expect(200)
+
+    const code = await labelOn(north, 'north', { room: north.room })
+    const { id, receipt } = await reportedOver(code, { photo: true })
+
+    // Taken out of what the label sees while the photo was on its way.
+    await admin.query(
+      "update fault_reports set reported_outside = false, reported_by = 'u-lead' where id = $1",
+      [id],
+    )
+
+    try {
+      await photoOf(code, receipt.photo ?? '', png).expect(404)
+    } finally {
+      await admin.query(
+        'update fault_reports set reported_outside = true, reported_by = null where id = $1',
+        [id],
+      )
+    }
+
+    const row = await one<{ photo_sha256: string | null }>(
+      'select photo_sha256 from fault_reports where id = $1',
+      [id],
+    )
+
+    expect(row.photo_sha256).toBeNull()
   })
 
   it('keeps the slip where the store fails after the scan, and takes the photo with it later', async () => {

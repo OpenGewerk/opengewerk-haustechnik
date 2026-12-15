@@ -907,9 +907,16 @@ describe('the categories', () => {
 describe('the photo of a report and the virus scanner (#723)', () => {
   it('refuses a photo with a finding, stores nothing and tells whoever manages the accesses', async () => {
     const infected = Buffer.concat([png, Buffer.from('VIRUS')])
+    const put = vi.spyOn(FileStore.prototype, 'put')
     const { sha256, answer } = photo('u-melder', infected, 'image/png')
 
-    expect((await answer.expect(422)).body.message).toContain('Probe-Signatur')
+    try {
+      expect((await answer.expect(422)).body.message).toContain('Probe-Signatur')
+      // Nothing in the store either, not only no row.
+      expect(put).not.toHaveBeenCalled()
+    } finally {
+      put.mockRestore()
+    }
     expect((await admin.query('select 1 from files where sha256 = $1', [sha256])).rows).toEqual([])
     expect(
       (
