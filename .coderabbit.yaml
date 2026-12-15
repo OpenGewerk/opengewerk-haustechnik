@@ -1,0 +1,12 @@
+# yaml-language-server: $schema=https://coderabbit.ai/integrations/schema.v2.json
+# The settings of this repository for CodeRabbit, the same on a pull request and in
+# the CLI run before a push. Everything else comes from the defaults of the
+# organization (inheritance), which both read as well.
+inheritance: true
+knowledge_base:
+  linked_repositories:
+    - repository: OpenGewerk/opengewerk
+      instructions: >-
+        Enthält das Fundament (packages/platform), das hier als Submodul upstream/opengewerk
+        eingebunden ist. Fundament-Code wird dort geändert, nicht hier; hier stehen die
+        Migrationen der Anwendung und die Haustechnik selbst.
