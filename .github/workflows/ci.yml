@@ -656,8 +656,9 @@ jobs:
               ["X5O!P%@AP[4\\PZX54(P^)7CC)7}$", "EICAR-STANDARD-ANTIVIRUS-TEST-FILE!$H+H*"].join(""),
             )
             for (let attempt = 1; !(await scanner.available()); attempt++) {
-              if (attempt === 60) {
-                console.error("Der Virenscanner hat nach 60 Versuchen nicht geantwortet.")
+              // Up to six minutes: clamd may take the five its container waits for.
+              if (attempt === 120) {
+                console.error("Der Virenscanner hat nach 120 Versuchen nicht geantwortet.")
                 process.exit(1)
               }
               await new Promise((resolve) => setTimeout(resolve, 3000))
