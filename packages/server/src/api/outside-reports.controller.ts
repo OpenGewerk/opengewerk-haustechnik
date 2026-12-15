@@ -403,7 +403,12 @@ export class OutsideReportsController {
     return { confirmed: true }
   }
 
-  /** Runs `take`, and gives the slip back where the photo was refused only for now. */
+  /**
+   * Runs `take`, and gives the slip back where the photo was refused only for
+   * now (503, 429) or the server itself failed while storing it: the page may
+   * send it again. A refusal of the file, a finding or the wrong type, keeps
+   * the slip used.
+   */
   private async checked<Result>(
     token: string,
     held: Parameters<OutsideReports['givePhotoBack']>[1],
@@ -413,7 +418,7 @@ export class OutsideReportsController {
       return await take()
     } catch (error) {
       if (
-        error instanceof HttpException &&
+        !(error instanceof HttpException) ||
         [HttpStatus.SERVICE_UNAVAILABLE, HttpStatus.TOO_MANY_REQUESTS].includes(error.getStatus())
       ) {
         this.gate.givePhotoBack(token, held)
@@ -518,20 +523,25 @@ export class OutsideReportsController {
       ),
     )
 
-    const blob = await this.store.put(bytes)
+    // Stored and named at the report within the same way back: a store or a
+    // database that fails here gives the slip back too. Sent again, the photo
+    // lands once, since the report takes a photo only while it has none.
+    await this.checked(token, held, async () => {
+      const blob = await this.store.put(bytes)
 
-    await inLabelArea(this.database, slip, async (tx) => {
-      await fileRowFor(tx, slip.tenantId, blob, mediaType)
-      await tx
-        .update(faultReports)
-        .set({ photoSha256: blob.sha256, updatedAt: new Date() })
-        .where(
-          and(
-            eq(faultReports.id, slip.reportId as ReportId),
-            eq(faultReports.reportedOutside, true),
-            isNull(faultReports.photoSha256),
-          ),
-        )
+      await inLabelArea(this.database, slip, async (tx) => {
+        await fileRowFor(tx, slip.tenantId, blob, mediaType)
+        await tx
+          .update(faultReports)
+          .set({ photoSha256: blob.sha256, updatedAt: new Date() })
+          .where(
+            and(
+              eq(faultReports.id, slip.reportId as ReportId),
+              eq(faultReports.reportedOutside, true),
+              isNull(faultReports.photoSha256),
+            ),
+          )
+      })
     })
   }
 }

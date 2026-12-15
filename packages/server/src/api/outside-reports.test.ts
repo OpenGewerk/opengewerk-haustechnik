@@ -1313,4 +1313,28 @@ describe('a photo from outside and the virus scanner (#723)', () => {
       scanSlots.limits.waitMs = wait
     }
   })
+
+  it('keeps the slip where the store fails after the scan, and takes the photo with it later', async () => {
+    await switched(true).expect(200)
+
+    const code = await labelOn(north, 'north', { room: north.room })
+    const { id, receipt } = await reportedOver(code, { photo: true })
+    const store = vi
+      .spyOn(FileStore.prototype, 'put')
+      .mockRejectedValueOnce(new Error('Der Datenträger ist voll.'))
+
+    try {
+      await photoOf(code, receipt.photo ?? '', png).expect(500)
+      await photoOf(code, receipt.photo ?? '', png).expect(204)
+    } finally {
+      store.mockRestore()
+    }
+
+    const row = await one<{ photo_sha256: string | null }>(
+      'select photo_sha256 from fault_reports where id = $1',
+      [id],
+    )
+
+    expect(row.photo_sha256).toMatch(/^[0-9a-f]{64}$/)
+  })
 })
