@@ -1,7 +1,7 @@
 import { shippedRoles, type TenantId } from '@opengewerk/haustechnik-domain'
 import { Database, newId } from '@opengewerk/platform-server'
 import type { Pool } from 'pg'
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { applicationDatabaseUrl, connect, resetToMigrated } from '../database/test-database.js'
 import {
@@ -15,7 +15,7 @@ import {
 } from './notify.js'
 import { notify, notifyPush, occasions } from './occasions.js'
 import { tellHandedOut } from './tell.js'
-import { infectedFileTeller } from './infected-file.js'
+import { infectedFileTeller, outsideSender } from './infected-file.js'
 
 /**
  * Who is told what, and when not at all (#126, section 3 of the concept).
@@ -1313,5 +1313,40 @@ describe('a file the virus scanner refused (#723)', () => {
 
     expect((await mailed()).filter((mail) => mail.kind === 'infected_file')).toEqual([])
     expect((await pushed()).filter((message) => message.user === 'u-next')).toEqual([])
+  })
+
+  it('goes to nobody whose access has limits, whatever role it holds (#339)', async () => {
+    const tell = infectedFileTeller('https://haustechnik.example', database)
+
+    await admin.query(
+      "insert into member_limit_properties (tenant_id, user_id, property_id) values ($1, 'u-lead', $2)",
+      [operator, northern],
+    )
+
+    try {
+      await tell(sentBy('u-tech'), file)
+
+      expect((await mailed()).filter((mail) => mail.kind === 'infected_file')).toEqual([])
+    } finally {
+      await admin.query("delete from member_limit_properties where user_id = 'u-lead'")
+    }
+  })
+
+  it('writes into the log of the server who sent it, and no address for a photo from outside', async () => {
+    const tell = infectedFileTeller('https://haustechnik.example', database)
+    const log = vi.spyOn(console, 'warn').mockImplementation(() => {})
+
+    try {
+      await tell(outsideSender(operator, '203.0.113.7'), file)
+      await tell(sentBy('u-tech'), file)
+
+      const lines = log.mock.calls.map((call) => String(call[0]))
+
+      expect(lines[0]).toContain('von außen')
+      expect(lines[0]).not.toContain('203.0.113.7')
+      expect(lines[1]).toContain('Konto u-tech')
+    } finally {
+      log.mockRestore()
+    }
   })
 })
