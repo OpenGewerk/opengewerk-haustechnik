@@ -20,6 +20,20 @@ export function outsideSender(tenantId: string, address: string): RequestIdentit
 }
 
 /**
+ * Whom a photo from outside holds its place on the scanner for: every sender
+ * from outside together, under a key that is no operator's, and the address
+ * as the account. So a photo from outside never takes the one place an
+ * operator's own people have on the scanner, and all of them together hold
+ * at most one of the places of the instance (#723).
+ */
+export function outsideScanHolder(address: string): RequestIdentity {
+  return {
+    tenantId: outsidePrefix,
+    userId: `${outsidePrefix}${address}`,
+  } as unknown as RequestIdentity
+}
+
+/**
  * Tells of a file the virus scanner refused (#723, decided 15.12.2026): by
  * mail and by push to everybody of the operator who manages the accesses,
  * once per person and day. The messages name nobody (section 3.15 of the

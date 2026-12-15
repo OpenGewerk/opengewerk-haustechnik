@@ -54,7 +54,7 @@ import {
 import { and, eq, isNull } from 'drizzle-orm'
 
 import { contactToConfirm, inLabelArea, type OpenLabel, openLabel } from '../database/label-area.js'
-import { outsideSender } from '../notifications/infected-file.js'
+import { outsideScanHolder, outsideSender } from '../notifications/infected-file.js'
 import {
   assets,
   faultCategories,
@@ -492,19 +492,22 @@ export class OutsideReportsController {
             bytes.byteLength,
           )
 
-          // Through the virus scanner like every file (#723), with the address
-          // it came from as the sender, so that one address takes one place on
-          // the scanner as an account does.
+          // Through the virus scanner like every file (#723). Its place there
+          // is held for the senders from outside together, so that it never
+          // takes the place of the operator's own people; a finding is told
+          // to the operator of the label all the same.
           await scanBeforeStoring(
             this.scanner,
-            outsideSender(slip.tenantId, address),
+            outsideScanHolder(address),
             {
               sha256: createHash('sha256').update(bytes).digest('hex'),
               sizeBytes: bytes.byteLength,
               mediaType,
             },
             bytes,
-            this.infected.handle,
+            (_holder, file) =>
+              this.infected.handle?.(outsideSender(slip.tenantId, address), file) ??
+              Promise.resolve(),
             counted,
             since,
           )

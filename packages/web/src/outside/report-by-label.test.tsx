@@ -278,6 +278,39 @@ describe('the page of a label without an account', () => {
 })
 
 describe('a photo refused for now (#723)', () => {
+  it('counts a photo the browser cannot read as lost, and the report as sent', async () => {
+    serverAnswers((_, method) =>
+      method === 'POST'
+        ? { status: 201, body: { photo: 'slip-1' } }
+        : method === 'PUT'
+          ? { status: 204, body: null }
+          : { status: 200, body: open },
+    )
+    shown()
+
+    const photo = new File([new Uint8Array([0xff, 0xd8, 0xff, 0xe0])], 'heizung.jpg', {
+      type: 'image/jpeg',
+    })
+
+    Object.defineProperty(photo, 'arrayBuffer', {
+      value: () => Promise.reject(new Error('The file is gone.')),
+    })
+    await screen.findByRole('heading', { name: outsideWords.report })
+    fireEvent.change(screen.getByRole('combobox', { name: named(outsideWords.category) }), {
+      target: { value: 'c-heat' },
+    })
+    await userEvent.type(
+      screen.getByRole('textbox', { name: named(outsideWords.description) }),
+      'Heizkörper kalt.',
+    )
+    await userEvent.upload(screen.getByLabelText(outsideWords.photo, { selector: 'input' }), photo)
+    await userEvent.click(screen.getByRole('button', { name: outsideWords.send }))
+
+    expect(await screen.findByRole('heading', { name: outsideWords.done })).toBeTruthy()
+    expect(screen.getByText(outsideWords.photoLost)).toBeTruthy()
+    expect(asked.filter((each) => each.method === 'PUT')).toEqual([])
+  })
+
   it('is sent again with the same slip, and is not lost once the server takes it', async () => {
     const delays = photoRetries.delays
 

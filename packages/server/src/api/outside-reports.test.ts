@@ -1,4 +1,4 @@
-import { randomBytes } from 'node:crypto'
+import { createHash, randomBytes } from 'node:crypto'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { request as httpRequest, type Server } from 'node:http'
 import type { AddressInfo } from 'node:net'
@@ -36,6 +36,7 @@ import {
   type OutgoingMail,
   type TenantTransaction,
   UploadLimits,
+  scanSlots,
 } from '@opengewerk/platform-server'
 import { aMailServer, testKey } from '@opengewerk/platform-server/testing'
 import { inArray, sql } from 'drizzle-orm'
@@ -56,7 +57,7 @@ import { answerOutsideReports } from '../notifications/outside-answers.js'
 import { dayInGermany } from '../today.js'
 import { ApiModule } from './api.module.js'
 import { as, testIdentities } from './test-identity.js'
-import { testScanner } from '../files/test-scanner.js'
+import { holdSlowScans, slowScan, testScanner } from '../files/test-scanner.js'
 
 /**
  * The page of a label for somebody without an account (#332, section 4.7 of
@@ -1232,6 +1233,15 @@ describe('a photo from outside and the virus scanner (#723)', () => {
     )
 
     expect(row.photo_sha256).toBeNull()
+    // Told to the operator of the label, whose lead manages the accesses.
+    expect(
+      (
+        await admin.query(
+          "select 1 from mail_outbox where kind = 'infected_file' and tenant_id = $1",
+          [operator],
+        )
+      ).rows.length,
+    ).toBeGreaterThan(0)
   })
 
   it('keeps the slip for a photo refused for now, and takes the photo with it later', async () => {
@@ -1266,5 +1276,41 @@ describe('a photo from outside and the virus scanner (#723)', () => {
     )
 
     expect(row.photo_sha256).toBeNull()
+  })
+
+  it('takes no place on the scanner from the operator’s own people while it is checked', async () => {
+    await switched(true).expect(200)
+
+    const code = await labelOn(north, 'north', { room: north.room })
+    const { receipt } = await reportedOver(code, { photo: true })
+    const wait = scanSlots.limits.waitMs
+
+    holdSlowScans()
+    scanSlots.limits.waitMs = 300
+
+    try {
+      const outside = photoOf(code, receipt.photo ?? '', Buffer.concat([png, Buffer.from('SLOW')]))
+      const pending = outside.then((answer) => answer.status)
+
+      // The photo from outside is with the scanner now.
+      await new Promise((resolve) => setTimeout(resolve, 100))
+
+      const own = Buffer.concat([png, Buffer.from('own')])
+      const sha256 = createHash('sha256').update(own).digest('hex')
+
+      await http()
+        .put(`/files/${sha256}`)
+        .set(testIdentityHeader, by('u-lead'))
+        .set('Content-Type', 'application/octet-stream')
+        .set('X-Media-Type', 'image/png')
+        .send(own)
+        .expect(200)
+
+      slowScan.open()
+      expect(await pending).toBe(204)
+    } finally {
+      slowScan.open()
+      scanSlots.limits.waitMs = wait
+    }
   })
 })
