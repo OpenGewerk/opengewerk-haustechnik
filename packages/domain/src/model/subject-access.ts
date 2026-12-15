@@ -444,6 +444,13 @@ export const subjectAccessParts = {
     sources: ['auditor_reads.user_id'],
     printed: true,
   },
+  infectedFileMarks: {
+    title: 'Per Push gemeldete abgewiesene Dateien',
+    note: 'An welchem Tag die Person per Push erfuhr, dass der Virenscanner eine Datei abgewiesen hat; die Zeile geht mit dem nächsten Tag.',
+    columns: [column('day', 'Tag', 'day')],
+    sources: ['infected_file_marks.user_id'],
+    printed: true,
+  },
   invitations: {
     title: 'Einladungen und E-Mails',
     note: 'Dass die Person jemanden eingeladen oder eine E-Mail angestoßen hat; an wen, nennt die Auskunft nicht.',

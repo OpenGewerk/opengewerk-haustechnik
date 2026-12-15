@@ -1,4 +1,4 @@
-import { shippedRoles, type TenantId } from '@opengewerk/haustechnik-domain'
+import { berlinClock, shippedRoles, type TenantId } from '@opengewerk/haustechnik-domain'
 import { Database, newId } from '@opengewerk/platform-server'
 import type { Pool } from 'pg'
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -16,6 +16,7 @@ import {
 import { notify, notifyPush, occasions } from './occasions.js'
 import { tellHandedOut } from './tell.js'
 import { infectedFileTeller, outsideSender } from './infected-file.js'
+import { pushes } from '../push/outbox.js'
 
 /**
  * Who is told what, and when not at all (#126, section 3 of the concept).
@@ -332,6 +333,7 @@ beforeAll(async () => {
 })
 
 beforeEach(async () => {
+  await admin.query('delete from infected_file_marks')
   await admin.query('delete from push_outbox')
   await admin.query('delete from push_opt_outs')
   await admin.query('delete from push_subscriptions')
@@ -1324,6 +1326,56 @@ describe('a file the virus scanner refused (#723)', () => {
     await tell(sentBy('u-tech'), { ...file, sha256: 'c'.repeat(64) })
 
     expect((await pushed()).filter((message) => message.kind === 'infected_file')).toEqual([])
+  })
+
+  it('rings no device a second time the same day where the mail was not written', async () => {
+    const tell = infectedFileTeller('https://haustechnik.example', database)
+
+    await tell(sentBy('u-tech'), file)
+    // No mail of the day, as if it could not be written, and the device signed in again.
+    await admin.query('delete from mail_outbox')
+    await admin.query('delete from push_outbox')
+    await tell(sentBy('u-tech'), { ...file, sha256: 'c'.repeat(64) })
+
+    expect((await mailed()).filter((mail) => mail.kind === 'infected_file')).toHaveLength(1)
+    expect((await pushed()).filter((message) => message.kind === 'infected_file')).toEqual([])
+  })
+
+  it('tries the push again with the next finding where it could not be written', async () => {
+    const tell = infectedFileTeller('https://haustechnik.example', database)
+    const failing = vi
+      .spyOn(pushes, 'write')
+      .mockRejectedValueOnce(new Error('Die Datenbank antwortet nicht.'))
+    const logged = vi.spyOn(console, 'error').mockImplementation(() => undefined)
+
+    try {
+      await tell(sentBy('u-tech'), file)
+      await tell(sentBy('u-tech'), { ...file, sha256: 'c'.repeat(64) })
+    } finally {
+      failing.mockRestore()
+      logged.mockRestore()
+    }
+
+    expect((await mailed()).filter((mail) => mail.kind === 'infected_file')).toHaveLength(1)
+    const rung = (await pushed()).filter((message) => message.kind === 'infected_file')
+
+    expect(rung.length).toBeGreaterThan(0)
+    expect(new Set(rung.map((message) => message.user))).toEqual(new Set(['u-lead']))
+  })
+
+  it('lets the marks of the days before go', async () => {
+    const tell = infectedFileTeller('https://haustechnik.example', database)
+
+    await admin.query(
+      `insert into infected_file_marks (tenant_id, user_id, day) values ($1, 'u-lead', '2026-01-02')`,
+      [operator],
+    )
+    await tell(sentBy('u-tech'), file)
+
+    const { rows } = await admin.query<{ day: string }>(
+      `select day::text as day from infected_file_marks`,
+    )
+    expect(rows.map((row) => row.day)).toEqual([berlinClock(new Date()).day])
   })
 
   it('goes to nobody whose access has limits, whatever role it holds (#339)', async () => {

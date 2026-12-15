@@ -883,6 +883,11 @@ export function rowsOf(tenant: Tenant): readonly Row[] {
         path: '/duties/register',
       },
     },
+    // That a person was told of a refused file by push on a day (#723).
+    {
+      table: 'infected_file_marks',
+      values: { tenant_id: tenant.id, user_id: tenant.colleagueId, day: '2026-12-15' },
+    },
     // A vehicle given to a person (#653), so that its column names one.
     {
       table: 'stores',

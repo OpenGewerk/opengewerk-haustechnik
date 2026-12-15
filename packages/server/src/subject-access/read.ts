@@ -404,6 +404,11 @@ async function tenantRows(tx: TenantTransaction, userId: string) {
     sql`select read_at as at, route from auditor_reads where user_id = ${u} order by read_at`,
   )
 
+  const infectedFileMarks = await rowsOf(
+    tx,
+    sql`select day::text as day from infected_file_marks where user_id = ${u} order by day`,
+  )
+
   const invitations = await rowsOf(
     tx,
     sql`select 'jemanden eingeladen' as what, created_at as at from invitations where invited_by = ${u}
@@ -516,6 +521,7 @@ async function tenantRows(tx: TenantTransaction, userId: string) {
     documents,
     conflicts,
     auditorReads,
+    infectedFileMarks,
     invitations,
     processingDescriptions,
     privacyDocuments,
@@ -647,6 +653,7 @@ export async function accountParts(
     part('uploads', uploads),
     part('conflicts', here.conflicts),
     part('auditorReads', here.auditorReads),
+    part('infectedFileMarks', here.infectedFileMarks),
     part('invitations', here.invitations),
     part('instance', there.instance),
     part('processingDescriptions', here.processingDescriptions),
