@@ -10,7 +10,7 @@ die Versionsnummern folgen der [Semantischen Versionierung](https://semver.org/l
 ### Geändert
 
 - Der Renderer für PDFs läuft auf `browserless/chromium` 2.66.0 statt 2.65.0, auf demselben Abbild wie im Fundament; das Submodul `upstream/opengewerk` steht auf `1c5f705` (opengewerk/opengewerk#1264). Warum: Es ist die neueste Fassung, mit puppeteer-core 26 und Node 26.15.0, und das Abbild steht in der eigenen `docker/compose.yaml`, das Anheben des Submoduls bringt es nicht mit.
-- Das Review der Organisation steht auf `c7d92ce` von OpenGewerk/.github (OpenGewerk/.github#75, OpenGewerk/.github#73). Die Sandbox des Agenten sperrt jetzt auch `~/.config` gegen Schreiben, wo git seine globale Konfiguration sucht, und das Review richtet Node mit `actions/setup-node` 7.2.0 ein. Warum: Bisher hielt diesen Ordner nur die angeheftete Fassung von Claude Code zu; jetzt hängt der Schutz an keiner Fassung.
+- Das Review der Organisation steht auf `c7d92ce` von OpenGewerk/.github (OpenGewerk/.github#75, OpenGewerk/.github#73). Die Sandbox des Agenten sperrt jetzt auch `~/.config` gegen Schreiben, wo git seine globale Konfiguration sucht, und das Review richtet Node mit `actions/setup-node` 7.2.0 ein. Warum: Bisher schützte nur die angeheftete Fassung von Claude Code `~/.config/git`; jetzt sperrt das Review den ganzen Ordner, unabhängig von der Fassung.
 
 ### Behoben
 
