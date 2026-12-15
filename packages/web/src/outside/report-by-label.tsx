@@ -23,8 +23,6 @@ import { type FormEvent, type ReactNode, useEffect, useState } from 'react'
 import { PhotoPreview } from '../site/reporting.js'
 import { saysWhy } from '../app/says-why.js'
 
-/** What the page of a label says (#332), in one place. */
-
 /** How long the page waits before it sends a photo refused for now again. */
 export const photoRetries = { delays: [5_000, 15_000] }
 
@@ -33,6 +31,7 @@ function forNow(status: number): boolean {
   return status === 429 || status === 503
 }
 
+/** What the page of a label says (#332), in one place. */
 export const outsideWords = {
   report: 'Störung melden',
   loading: 'Die Seite des Etiketts wird geladen.',
@@ -331,12 +330,14 @@ function ReportForm({
 
       if (photo !== null && receipt.photo !== null) {
         const address = `/fault-reports/by-label/${encodeURIComponent(code)}/photo/${encodeURIComponent(receipt.photo)}`
-        const body = await photo.arrayBuffer()
+        let body: ArrayBuffer | null = null
 
         // Refused for now, as while the virus scanner starts (#723): twice
-        // more, a little later each time, before the photo counts as lost.
+        // more, a little later each time, before the photo counts as lost. A
+        // photo the browser cannot read counts as lost at once.
         for (const wait of [...photoRetries.delays, null]) {
           try {
+            body ??= await photo.arrayBuffer()
             await request(address, {
               method: 'PUT',
               body,
