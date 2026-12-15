@@ -15,7 +15,6 @@ import {
   workOrderUrgencyLabel,
 } from '@opengewerk/haustechnik-domain'
 import { Button, Field, Panel, Status, TextArea } from '@opengewerk/platform-web'
-import { PhotoTaker } from '@opengewerk/platform-web/forms'
 import { amount, clockTime, date, moment, today } from '@opengewerk/platform-web/format'
 import { accountQuery, useRight, useWho } from '@opengewerk/platform-web/session'
 import {
@@ -58,6 +57,7 @@ import { toStart } from './form.js'
 import { SiteTasksCard } from '../tasks.js'
 import { MaterialCard, materialWords } from './material.js'
 import { VisitCard } from './visit.js'
+import { PhotoTaker } from '../../app/unchecked-files.js'
 
 export const workOrderWords = {
   number: 'Auftrag',

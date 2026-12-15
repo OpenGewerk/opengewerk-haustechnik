@@ -1,3 +1,5 @@
+import { createHash } from 'node:crypto'
+
 import {
   BadRequestException,
   Body,
@@ -36,6 +38,11 @@ import {
   bodyReads,
   Database,
   FILE_STORE,
+  FILE_SCANNER,
+  type FileScanner,
+  INFECTED_FILES,
+  type InfectedFileHandler,
+  scanBeforeStoring,
   type FileStorage,
   fileRowFor,
   fileUploadType,
@@ -47,6 +54,7 @@ import {
 import { and, eq, isNull } from 'drizzle-orm'
 
 import { contactToConfirm, inLabelArea, type OpenLabel, openLabel } from '../database/label-area.js'
+import { outsideSender } from '../notifications/infected-file.js'
 import {
   assets,
   faultCategories,
@@ -184,6 +192,8 @@ export class OutsideReportsController {
     @Inject(OUTSIDE_REPORTS) private readonly gate: OutsideReports,
     @Inject(FILE_STORE) private readonly store: FileStorage,
     @Inject(UploadLimits) private readonly limits: UploadLimits,
+    @Inject(FILE_SCANNER) private readonly scanner: FileScanner,
+    @Inject(INFECTED_FILES) private readonly infected: { readonly handle?: InfectedFileHandler },
   ) {}
 
   /** The page of a label: closed, or the room on the label, the categories and the form. */
@@ -416,41 +426,69 @@ export class OutsideReportsController {
 
     // Nobody signed in: the photo counts for the operator of the slip and
     // the address it came from, under keys of their own, so that a slow
-    // sender from outside keeps neither the staff nor other senders out.
-    const body = await bodyReads.read(request, outsideReportRules.photoBytes, {
-      tenant: slip.tenantId,
-      account: addressForLimits(request),
-    })
+    // sender from outside keeps neither the staff nor other senders out. The
+    // body keeps its place there until the virus scanner is done with it.
+    const address = addressForLimits(request)
+    const { bytes, mediaType } = await bodyReads.holding(
+      request,
+      outsideReportRules.photoBytes,
+      async (body) => {
+        if (body === null) {
+          throw new PayloadTooLargeException(
+            fileSizeProblem(outsideReportRules.photoBytes + 1) ?? undefined,
+          )
+        }
 
-    if (body === null) {
-      throw new PayloadTooLargeException(
-        fileSizeProblem(outsideReportRules.photoBytes + 1) ?? undefined,
-      )
-    }
+        const empty = fileSizeProblem(body.byteLength)
 
-    const empty = fileSizeProblem(body.byteLength)
+        if (empty) {
+          throw new BadRequestException(empty)
+        }
 
-    if (empty) {
-      throw new BadRequestException(empty)
-    }
+        const bytes = new Uint8Array(body.buffer, body.byteOffset, body.byteLength)
+        const mediaType = recognisedMediaType(bytes)
 
-    const bytes = new Uint8Array(body.buffer, body.byteOffset, body.byteLength)
-    const mediaType = recognisedMediaType(bytes)
+        // From outside, a declared type counts for nothing (section 4.10 of
+        // the concept): the first bytes say what a picture is.
+        if (
+          mediaType === null ||
+          !(outsideReportRules.photoTypes as readonly string[]).includes(mediaType)
+        ) {
+          throw new UnprocessableEntityException(
+            'Ein Foto ist ein Bild als JPEG, PNG oder WebP. Die Meldung selbst ist angekommen.',
+          )
+        }
 
-    // From outside, a declared type counts for nothing (section 4.10 of the
-    // concept): the first bytes say what a picture is.
-    if (
-      mediaType === null ||
-      !(outsideReportRules.photoTypes as readonly string[]).includes(mediaType)
-    ) {
-      throw new UnprocessableEntityException(
-        'Ein Foto ist ein Bild als JPEG, PNG oder WebP. Die Meldung selbst ist angekommen.',
-      )
-    }
+        // Counted for the operator of the label and for nobody's account,
+        // since nobody signed in; and refused while the volume is nearly full
+        // (#360). The time of the scan starts before the first look at the room.
+        const since = performance.now()
+        const counted = await this.limits.admit(
+          { tenantId: slip.tenantId, userId: null },
+          bytes.byteLength,
+        )
 
-    // Counted for the operator of the label and for nobody's account, since
-    // nobody signed in; and refused while the volume is nearly full (#360).
-    await this.limits.admit({ tenantId: slip.tenantId, userId: null }, bytes.byteLength)
+        // Through the virus scanner like every file (#723), with the address
+        // it came from as the sender, so that one address takes one place on
+        // the scanner as an account does.
+        await scanBeforeStoring(
+          this.scanner,
+          outsideSender(slip.tenantId, address),
+          {
+            sha256: createHash('sha256').update(bytes).digest('hex'),
+            sizeBytes: bytes.byteLength,
+            mediaType,
+          },
+          bytes,
+          this.infected.handle,
+          counted,
+          since,
+        )
+
+        return { bytes, mediaType }
+      },
+      { tenant: slip.tenantId, account: address },
+    )
 
     const blob = await this.store.put(bytes)
 

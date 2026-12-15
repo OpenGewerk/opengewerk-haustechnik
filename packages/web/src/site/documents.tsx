@@ -1,7 +1,6 @@
 import type { TravelPlace } from '@opengewerk/haustechnik-domain'
 import { Panel } from '@opengewerk/platform-web'
 import { openVersion, useVersions } from '@opengewerk/platform-web/attachments'
-import { PhotoTaker } from '@opengewerk/platform-web/forms'
 import { useRight } from '@opengewerk/platform-web/session'
 import { SiteText, SiteTrouble } from '@opengewerk/platform-web/site'
 import { text, useRecords, useSync } from '@opengewerk/platform-web/sync'
@@ -16,6 +15,7 @@ import {
   versionWords,
 } from '../app/documents.js'
 import { siteTravelWords, TravelControl, useOnDevice } from './travel.js'
+import { PhotoTaker } from '../app/unchecked-files.js'
 
 export const siteDocumentWords = {
   /** What the field behind the button is called, which nobody sees: the camera of the phone answers it. */

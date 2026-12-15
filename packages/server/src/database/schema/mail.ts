@@ -2,13 +2,14 @@ import { mailOutboxSchema } from '@opengewerk/platform-server'
 
 /**
  * What a message by mail is about (#126, section 3 of the concept): a
- * deadline that reminds, and the invitation of an access. Everything else an
+ * deadline that reminds, the invitation of an access, and a file the virus
+ * scanner refused (#723). Everything else an
  * operator tells its people goes by push; the mails to an account, the link
  * to a new password and the notice of a new passkey, go out through the mail
  * server of the instance and are kept in no outbox (#81). In the order the
  * enum learnt them, which is the order they stand in the database.
  */
-export const mailKinds = ['deadline_due', 'invitation'] as const
+export const mailKinds = ['deadline_due', 'invitation', 'infected_file'] as const
 
 /**
  * Every message an operator sends by mail, before and after it went out.

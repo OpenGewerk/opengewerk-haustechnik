@@ -63,12 +63,14 @@ describe('push under "Konto"', () => {
       'Ihre StörmeldungenWenn eine Störung, die Sie gemeldet haben, angenommen oder erledigt ist.',
       // The outliers of the meters (#651).
       'Ausreißer an ZählernWenn eine Messstelle in Ihren Bereichen deutlich mehr verbraucht als üblich.',
+      // The files the virus scanner refused (#723).
+      'Abgewiesene DateienWenn der Virenscanner in einer hochgeladenen Datei Schadsoftware findet.',
     ])
     // The reminder of a deadline comes by mail whatever is ticked here, as the
     // settings of the deadlines say for its kind (#269).
     expect(
       within(card).getByText(
-        'Die Anlässe gelten für jedes Gerät, auf dem Push eingeschaltet ist. Per E-Mail kommen Erinnerungen an Fristen unabhängig davon, so wie es die Einstellungen der Fristen je Art sagen.',
+        'Die Anlässe gelten für jedes Gerät, auf dem Push eingeschaltet ist. Per E-Mail kommen Erinnerungen an Fristen unabhängig davon, so wie es die Einstellungen der Fristen je Art sagen, und ebenso die Meldung einer abgewiesenen Datei.',
       ),
     ).toBeDefined()
     expect(within(card).getByRole('button', { name: 'Auf diesem Gerät einschalten' })).toBeDefined()

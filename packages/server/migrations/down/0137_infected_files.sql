@@ -1,0 +1,8 @@
+-- Nothing to take back.
+--
+-- 0137 added `infected_file` to `mail_kind` and `push_kind`. PostgreSQL takes
+-- no value out of an enum, and a value nobody writes does no harm: the
+-- version before this migration never writes it. Mails and push messages of
+-- the kind already in the outboxes stay as the record of what was told; so
+-- does the switch for it under "Konto", which the version before does not
+-- offer and does not read.

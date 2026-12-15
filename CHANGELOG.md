@@ -7,7 +7,13 @@ die Versionsnummern folgen der [Semantischen Versionierung](https://semver.org/l
 
 ## [Unreleased]
 
+### Hinzugefügt
+
+- Jede Datei geht vor dem Speichern durch den Virenscanner des Fundaments, ClamAV als neuer Dienst `scanner` im Stapel (#723): Dokumente und Fotos aus Büro und Vor-Ort-Ansicht, das Foto einer Störmeldung, auch einer von außen über das Etikett, und der Nachweis einer Qualifikation. Eine Datei mit Fund wird abgewiesen und nicht gespeichert. Alle, die Zugänge verwalten, bekommen dann eine E-Mail und eine Push-Nachricht, einmal je Person und Tag; sie nennt den Fund und die Prüfsumme, aber keine Person, das Konto steht im Log der Anwendung. Ohne Scanner (`SCANNER_REPLICAS=0`) wird ungeprüft gespeichert, und das steht überall, wo Dateien hereinkommen. Die Migration `0137_infected_files` gibt Mail und Push die neue Art. Warum: Mit Fotos von Telefonen und von außen kommen Dateien in die Instanz, die niemand vorher prüft.
+
 ### Geändert
+
+- Das Submodul `upstream/opengewerk` steht auf `cf97aea0`, dem Stand nach opengewerk/opengewerk#1298, mit dem Virenscanner, den Bausteinen für Zugänge und Kalender und dem Recht der Länder. Warum: Den Virenscanner bringt das Fundament, und ohne ihn meldet die Prüfung des Stapels einen fehlenden Dienst.
 
 - Der Renderer für PDFs läuft auf `browserless/chromium` 2.66.0 statt 2.65.0, auf demselben Abbild wie im Fundament; das Submodul `upstream/opengewerk` steht auf `1c5f705` (opengewerk/opengewerk#1264). Warum: Es ist die neueste Fassung, mit puppeteer-core 26 und Node 26.15.0, und das Abbild steht in der eigenen `docker/compose.yaml`, das Anheben des Submoduls bringt es nicht mit.
 

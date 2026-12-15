@@ -15,6 +15,7 @@ import {
 } from './notify.js'
 import { notify, notifyPush, occasions } from './occasions.js'
 import { tellHandedOut } from './tell.js'
+import { infectedFileTeller } from './infected-file.js'
 
 /**
  * Who is told what, and when not at all (#126, section 3 of the concept).
@@ -1263,5 +1264,54 @@ describe('an outlier at a meter (#651)', () => {
         (each) => each.meterOutlierId === withdrawn,
       ),
     ).toEqual([])
+  })
+})
+
+describe('a file the virus scanner refused (#723)', () => {
+  const file = {
+    sha256: 'a'.repeat(64),
+    sizeBytes: 68,
+    mediaType: 'text/plain',
+    signature: 'Eicar-Test-Signature',
+  }
+  const sentBy = (userId: Person) => ({ tenantId: operator, userId }) as never
+
+  it('is told by mail and by push to whoever manages the accesses, once a day, and to nobody else', async () => {
+    const tell = infectedFileTeller('https://haustechnik.example', database)
+
+    await tell(sentBy('u-tech'), file)
+    await tell(sentBy('u-tech'), { ...file, sha256: 'b'.repeat(64) })
+
+    const mails = (await mailed()).filter((mail) => mail.kind === 'infected_file')
+
+    expect(mails.map((mail) => mail.to)).toEqual(['u-lead@beispielstadt.example'])
+    expect(mails[0]?.subject).toBe('Datei mit Schadsoftware abgewiesen')
+    // It names nobody, as no message does (section 3.15).
+    expect(mails[0]?.body).not.toContain('u-tech')
+    expect(mails[0]?.body).toContain('Fund: Eicar-Test-Signature')
+    expect(mails[0]?.body).toContain(`Prüfsumme: ${'a'.repeat(64)}`)
+    expect(mails[0]?.body).toContain('https://haustechnik.example/einstellungen/zugaenge')
+    expect(
+      (await pushed())
+        .filter((message) => message.kind === 'infected_file')
+        .map((message) => message.user),
+    ).toEqual(['u-lead'])
+  })
+
+  it('goes to nobody shut out, by mail to whoever switched it off as push, and never next door', async () => {
+    const tell = infectedFileTeller('https://haustechnik.example', database)
+
+    await switchedOff('u-lead', 'infected_file')
+    await tell(sentBy('u-tech'), file)
+
+    expect((await mailed()).filter((mail) => mail.kind === 'infected_file')).toHaveLength(1)
+    expect((await pushed()).filter((message) => message.kind === 'infected_file')).toEqual([])
+
+    await admin.query('delete from mail_outbox')
+    await admin.query("update memberships set blocked_at = now() where user_id = 'u-lead'")
+    await tell(sentBy('u-tech'), file)
+
+    expect((await mailed()).filter((mail) => mail.kind === 'infected_file')).toEqual([])
+    expect((await pushed()).filter((message) => message.user === 'u-next')).toEqual([])
   })
 })

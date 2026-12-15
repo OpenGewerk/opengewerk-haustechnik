@@ -56,6 +56,7 @@ import { answerOutsideReports } from '../notifications/outside-answers.js'
 import { dayInGermany } from '../today.js'
 import { ApiModule } from './api.module.js'
 import { as, testIdentities } from './test-identity.js'
+import { testScanner } from '../files/test-scanner.js'
 
 /**
  * The page of a label for somebody without an account (#332, section 4.7 of
@@ -330,6 +331,7 @@ beforeAll(async () => {
       ApiModule.create(database, testIdentities, {
         catalogue,
         files: new FileStore(folder),
+        scanner: testScanner,
         outside: gate,
       }),
     ],
@@ -1206,5 +1208,29 @@ describe('the limits of the page', () => {
     await expect(
       database.forInstance((tx) => tx.execute(sql`delete from outside_counts`)),
     ).rejects.toMatchObject({ cause: { code: '42501' } })
+  })
+})
+
+describe('a photo from outside and the virus scanner (#723)', () => {
+  it('refuses a photo with a finding and keeps no photo at the report', async () => {
+    await switched(true).expect(200)
+
+    const code = await labelOn(north, 'north', { room: north.room })
+    const { id, receipt } = await reportedOver(code, { photo: true })
+
+    expect(
+      (
+        await photoOf(code, receipt.photo ?? '', Buffer.concat([png, Buffer.from('VIRUS')])).expect(
+          422,
+        )
+      ).body.message,
+    ).toContain('Probe-Signatur')
+
+    const row = await one<{ photo_sha256: string | null }>(
+      'select photo_sha256 from fault_reports where id = $1',
+      [id],
+    )
+
+    expect(row.photo_sha256).toBeNull()
   })
 })

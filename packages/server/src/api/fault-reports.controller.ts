@@ -57,6 +57,11 @@ import {
   CurrentIdentity,
   Database,
   FILE_STORE,
+  FILE_SCANNER,
+  type FileScanner,
+  INFECTED_FILES,
+  type InfectedFileHandler,
+  scanBeforeStoring,
   type FileStorage,
   fileRowFor,
   fileUploadType,
@@ -204,6 +209,8 @@ export class FaultReportsController {
     private readonly database: Database,
     @Inject(FILE_STORE) private readonly store: FileStorage,
     private readonly limits: UploadLimits,
+    @Inject(FILE_SCANNER) private readonly scanner: FileScanner,
+    @Inject(INFECTED_FILES) private readonly infected: { readonly handle?: InfectedFileHandler },
   ) {}
 
   /** The categories to choose from, the proposal of the first start written once. */
@@ -357,38 +364,58 @@ export class FaultReportsController {
     }
 
     // Within what the account, its operator and the instance may hold at
-    // once, cut off when it stalls or falls behind its pace.
-    const body = await bodyReads.read(request, largestFileBytes)
+    // once, cut off when it stalls or falls behind its pace; the body keeps
+    // its place there until the virus scanner is done with it (#723).
+    const { bytes, mediaType } = await bodyReads.holding(
+      request,
+      largestFileBytes,
+      async (body) => {
+        if (body === null) {
+          throw new PayloadTooLargeException(fileSizeProblem(largestFileBytes + 1) ?? undefined)
+        }
 
-    if (body === null) {
-      throw new PayloadTooLargeException(fileSizeProblem(largestFileBytes + 1) ?? undefined)
-    }
+        const empty = fileSizeProblem(body.byteLength)
 
-    const empty = fileSizeProblem(body.byteLength)
+        if (empty) {
+          throw new BadRequestException(empty)
+        }
 
-    if (empty) {
-      throw new BadRequestException(empty)
-    }
+        const bytes = new Uint8Array(body.buffer, body.byteOffset, body.byteLength)
 
-    const bytes = new Uint8Array(body.buffer, body.byteOffset, body.byteLength)
+        if (createHash('sha256').update(bytes).digest('hex') !== sha256) {
+          throw new UnprocessableEntityException(
+            'Der Inhalt passt nicht zu seiner Prüfsumme. Das Foto ist unterwegs beschädigt worden; schicken Sie es noch einmal.',
+          )
+        }
 
-    if (createHash('sha256').update(bytes).digest('hex') !== sha256) {
-      throw new UnprocessableEntityException(
-        'Der Inhalt passt nicht zu seiner Prüfsumme. Das Foto ist unterwegs beschädigt worden; schicken Sie es noch einmal.',
-      )
-    }
+        const mediaType = storedMediaType(bytes, request.header('x-media-type') ?? '')
 
-    const mediaType = storedMediaType(bytes, request.header('x-media-type') ?? '')
+        if (!(photoTypes as readonly string[]).includes(mediaType)) {
+          throw new BadRequestException(
+            'Zu einer Störung gehört ein Foto, also ein Bild als JPEG, PNG, WebP oder HEIC.',
+          )
+        }
 
-    if (!(photoTypes as readonly string[]).includes(mediaType)) {
-      throw new BadRequestException(
-        'Zu einer Störung gehört ein Foto, also ein Bild als JPEG, PNG, WebP oder HEIC.',
-      )
-    }
+        // As much as an hour allows the account and the operator, and room
+        // left on the volume (#360): counted only for a photo that is one.
+        // The time of the scan starts before the first look at the room.
+        const since = performance.now()
+        const counted = await this.limits.admit(identity, bytes.byteLength)
 
-    // As much as an hour allows the account and the operator, and room left
-    // on the volume (#360): counted only for a photo that is one.
-    await this.limits.admit(identity, bytes.byteLength)
+        // Through the virus scanner like every file (#723).
+        await scanBeforeStoring(
+          this.scanner,
+          identity,
+          { sha256, sizeBytes: bytes.byteLength, mediaType },
+          bytes,
+          this.infected.handle,
+          counted,
+          since,
+        )
+
+        return { bytes, mediaType }
+      },
+    )
 
     const blob = await this.store.put(bytes)
 

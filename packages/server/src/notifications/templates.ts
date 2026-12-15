@@ -647,3 +647,65 @@ export function meterOutlierPush(): PushText {
     body: 'Eine Messstelle in Ihren Bereichen verbraucht deutlich mehr als üblich.',
   }
 }
+
+/** A size as the office reads it, in kB or MB. */
+function sizeInWords(bytes: number): string {
+  return bytes >= 1_000_000
+    ? `${(bytes / 1_000_000).toLocaleString('de-DE', { maximumFractionDigits: 1 })} MB`
+    : `${Math.max(1, Math.round(bytes / 1_000)).toLocaleString('de-DE')} kB`
+}
+
+/** Text on one line, whatever breaks it holds. */
+function oneLine(value: string): string {
+  return value.replace(/[\n\r\v\f\u0085\u2028\u2029]+/g, ' ')
+}
+
+/**
+ * The mail about a file the virus scanner refused (#723), to whoever manages
+ * the accesses: what the scanner found, what kind of file, and the checksum
+ * to know it by. It names nobody, as no message of this application does
+ * (section 3.15 of the description of the processing); which account sent
+ * the file, and every later finding of the day, stand in the log of the
+ * server.
+ */
+export function infectedFileMessage(facts: {
+  readonly recipientName: string | null
+  readonly day: string
+  readonly file: {
+    readonly signature: string
+    readonly mediaType: string
+    readonly sizeBytes: number
+    readonly sha256: string
+  }
+  readonly origin: string
+  readonly signature: string
+}): MessageText {
+  const body = [
+    greeting(facts.recipientName),
+    '',
+    `am ${germanDate(facts.day)} hat der Virenscanner in einer hochgeladenen Datei ` +
+      'Schadsoftware gefunden. Die Datei ist nicht gespeichert.',
+    '',
+    `Fund: ${oneLine(facts.file.signature)}`,
+    `Datei: ${facts.file.mediaType}, ${sizeInWords(facts.file.sizeBytes)}`,
+    `Prüfsumme: ${facts.file.sha256}`,
+    '',
+    'Das Gerät, von dem sie kam, gehört geprüft. Welches Konto sie geschickt hat, steht im Log ' +
+      'des Servers, ebenso jeder weitere Fund an diesem Tag; die Verwaltung der Instanz kann es ' +
+      'nachsehen.',
+    '',
+    `${facts.origin}/einstellungen/zugaenge`,
+    '',
+    facts.signature,
+  ].join('\n')
+
+  return { subject: 'Datei mit Schadsoftware abgewiesen', body }
+}
+
+/** A file the virus scanner refused (#723), to whoever manages the accesses. */
+export function infectedFilePush(): PushText {
+  return {
+    title: 'Datei mit Schadsoftware abgewiesen',
+    body: 'Der Virenscanner hat eine hochgeladene Datei abgewiesen.',
+  }
+}

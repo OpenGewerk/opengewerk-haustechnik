@@ -9,6 +9,7 @@ import { useRef, useState } from 'react'
 
 import { fetchPdf, fileTrouble, savePdf } from '../app/prints.js'
 import { makeAt } from '../sync/made-at.js'
+import { UncheckedFiles } from '../app/unchecked-files.js'
 
 export const signedPrintWords = {
   title: 'Höher signiertes PDF',
@@ -208,6 +209,7 @@ function FileSigned({
             event.target.value = ''
           }}
         />
+        <UncheckedFiles />
         <div className="flex flex-col gap-1">
           <span className="text-[13px] font-medium text-ink max-lg:text-[15px]">
             {signedPrintWords.field}

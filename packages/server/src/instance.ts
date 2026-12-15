@@ -13,6 +13,7 @@ import {
   type MailContext,
   type PushContext,
   reachableOnly,
+  fileScannerFrom,
   readRendererConfiguration,
   rendererFor,
   SecretKey,
@@ -166,6 +167,9 @@ export async function openInstance(
     version: configuration.version,
     files: new FileStore(configuration.storagePath),
     renderer: rendererFor(readRendererConfiguration()),
+    // ClamAV at SCANNER_URL, which compose.yaml sets (#723); without it every
+    // file is stored unchecked, and the screens say so.
+    scanner: fileScannerFrom(),
     backupStatus: configuration.backupStatusPath,
   }
 

@@ -1665,7 +1665,11 @@ export const auditValues: Readonly<
   // What a message is about and how it stands (#126): the log holds the key
   // of the occasion, the Leitung reads what the account calls it.
   mail_outbox: {
-    kind: { deadline_due: 'Erinnerung an eine Frist', invitation: 'Einladung' },
+    kind: {
+      deadline_due: 'Erinnerung an eine Frist',
+      invitation: 'Einladung',
+      infected_file: 'Abgewiesene Datei',
+    },
     status: messageStatusLabel,
   },
   mail_settings: { security: { starttls: 'STARTTLS', tls: 'TLS', none: 'Ohne Verschlüsselung' } },
@@ -1684,6 +1688,7 @@ export const auditValues: Readonly<
       fault_received: pushOccasionWords.fault_received.label,
       fault_answered: pushOccasionWords.fault_answered.label,
       meter_outlier: pushOccasionWords.meter_outlier.label,
+      infected_file: pushOccasionWords.infected_file.label,
       test: 'Probenachricht',
     },
     status: messageStatusLabel,

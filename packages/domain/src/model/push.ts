@@ -23,6 +23,7 @@ export const pushOccasions = [
   'fault_received',
   'fault_answered',
   'meter_outlier',
+  'infected_file',
 ] as const
 
 export type PushOccasion = (typeof pushOccasions)[number]
@@ -84,6 +85,13 @@ export const pushOccasionWords: Readonly<
     label: 'Ausreißer an Zählern',
     about: 'Wenn eine Messstelle in Ihren Bereichen deutlich mehr verbraucht als üblich.',
     right: 'asset.write',
+  },
+  // A file the virus scanner refused, to whoever manages the accesses (#723,
+  // decided 15.12.2026): the devices it came from want a look.
+  infected_file: {
+    label: 'Abgewiesene Dateien',
+    about: 'Wenn der Virenscanner in einer hochgeladenen Datei Schadsoftware findet.',
+    right: 'membership.write',
   },
 }
 

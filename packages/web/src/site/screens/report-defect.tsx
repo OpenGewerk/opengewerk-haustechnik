@@ -1,6 +1,5 @@
 import { defectLimits, defectProblems } from '@opengewerk/haustechnik-domain'
 import { Button, Panel, TextArea } from '@opengewerk/platform-web'
-import { PhotoTaker } from '@opengewerk/platform-web/forms'
 import { today } from '@opengewerk/platform-web/format'
 import { useRight } from '@opengewerk/platform-web/session'
 import {
@@ -27,6 +26,7 @@ import { titleOfRoom } from '../../app/place-records.js'
 import { countsSinceReopening } from '../../app/round-reopening.js'
 import { NotOffered, NotOnDevice } from '../kit.js'
 import { siteForms, sitePlaces } from '../places.js'
+import { PhotoTaker } from '../../app/unchecked-files.js'
 
 export const reportDefectWords = {
   sub: 'auch ohne Netz',

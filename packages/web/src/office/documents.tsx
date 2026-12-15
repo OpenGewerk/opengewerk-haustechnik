@@ -45,6 +45,7 @@ import {
 import { onlyInABuilding, useHeldArea } from '../session/areas.js'
 import { documentPlaces } from './document-addresses.js'
 import { factLink } from './links.js'
+import { UncheckedFiles } from '../app/unchecked-files.js'
 
 /**
  * The documents of an operator in the office (#97, section 4.10 of the
@@ -322,6 +323,7 @@ export function UploadDocumentDialog({
             event.target.value = ''
           }}
         />
+        <UncheckedFiles />
         <div className="flex flex-col gap-1">
           <span className="text-[13px] font-medium text-ink max-lg:text-[15px]">
             Datei{' '}

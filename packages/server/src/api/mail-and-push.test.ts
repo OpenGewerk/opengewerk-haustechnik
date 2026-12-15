@@ -343,15 +343,21 @@ describe('push on the devices of a person', () => {
       return (answer.body.occasions as { key: string; on: boolean }[]).map((each) => each.key)
     }
 
-    for (const person of ['u-lead', 'u-duties'] as const) {
-      expect(await offered(person)).toEqual([...pushOccasions])
-    }
+    expect(await offered('u-lead')).toEqual([...pushOccasions])
+    // Whoever looks after the duties manages no accesses, and so hears of no
+    // refused file (#723).
+    expect(await offered('u-duties')).toEqual(
+      pushOccasions.filter((occasion) => occasion !== 'infected_file'),
+    )
 
     // The role Haustechnik accepts no faults and cares for no meters (#651), and
     // the Melder hears of its own reports alone.
     expect(await offered('u-tech')).toEqual(
       pushOccasions.filter(
-        (occasion) => occasion !== 'fault_received' && occasion !== 'meter_outlier',
+        (occasion) =>
+          occasion !== 'fault_received' &&
+          occasion !== 'meter_outlier' &&
+          occasion !== 'infected_file',
       ),
     )
     expect(await offered('u-melder')).toEqual(['fault_answered'])

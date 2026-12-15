@@ -50,7 +50,7 @@ import {
   workOrders,
 } from '../database/schema/index.js'
 import { deadlineKindRegistry } from '../deadlines/registry.js'
-import { deadlineDueMessage, invitationMessage } from './templates.js'
+import { deadlineDueMessage, infectedFileMessage, invitationMessage } from './templates.js'
 
 type ActivityId = (typeof activities.$inferSelect)['id']
 type SignatureId = (typeof activitySignatures.$inferSelect)['id']
@@ -167,6 +167,26 @@ export type Notification =
       readonly meterOutlierId: string
       readonly userId: string
     }
+  | {
+      /**
+       * A file the virus scanner refused, to everybody who manages the
+       * accesses (#723, decided 15.12.2026). Once per person and day, by mail
+       * and by push: the first finding of a day is told, the server log keeps
+       * every one.
+       */
+      readonly kind: 'infected_file'
+      readonly userId: string
+      readonly day: IsoDate
+      readonly file: InfectedFileFacts
+    }
+
+/** What a finding of the virus scanner says, as the message names it: no person. */
+export interface InfectedFileFacts {
+  readonly signature: string
+  readonly mediaType: string
+  readonly sizeBytes: number
+  readonly sha256: string
+}
 
 /** A notification of one kind, as the writer of that kind receives it. */
 export type Of<Kind extends Notification['kind']> = Extract<Notification, { readonly kind: Kind }>
@@ -202,6 +222,8 @@ export function causeOf(notification: Notification): string {
       return `fault_answered:${notification.faultReportId}:${notification.step}`
     case 'meter_outlier':
       return `meter_outlier:${notification.meterOutlierId}:${notification.userId}`
+    case 'infected_file':
+      return `infected_file:${notification.day}:${notification.userId}`
   }
 }
 
@@ -1227,4 +1249,84 @@ export async function stillOutlier(
     )
 
   return found?.assetId ?? null
+}
+
+/**
+ * Everybody of an operator who manages the accesses (#723): not shut out,
+ * before their last day, a role of the operator gives `membership.write`, and
+ * no limit to properties or kinds of assets. They are the ones who can look
+ * at the device a refused file came from.
+ */
+export async function infectedFileRecipients(
+  database: Database,
+  tenantId: TenantId,
+): Promise<readonly string[]> {
+  const rows = await database.forTenant(actorOf(tenantId), (tx) =>
+    tx
+      .select({ userId: memberships.userId })
+      .from(memberships)
+      .where(
+        sql`${memberships.tenantId} = ${tenantId}
+          and ${memberships.blockedAt} is null and ${beforeItsEnd()}
+          and exists (
+            select 1 from ${tenantRoles}
+             where ${tenantRoles.tenantId} = ${memberships.tenantId}
+               and ${tenantRoles.key} = any(${memberships.roles})
+               and ${'membership.write'} = any(${tenantRoles.rights}))
+          and ${withoutLimits()}`,
+      ),
+  )
+
+  return rows.map((row) => row.userId)
+}
+
+/**
+ * The mail about a file the virus scanner refused (#723), to one person who
+ * manages the accesses. Once per person and day: a second finding the same
+ * day finds the row and writes nothing.
+ */
+export async function infectedFileByMail(
+  database: Database,
+  tenantId: TenantId,
+  notification: Of<'infected_file'>,
+  context: NotifyContext,
+): Promise<readonly string[]> {
+  const actor = actorOf(tenantId)
+  const account = (await accountsOf(database, [notification.userId], '')).get(notification.userId)
+
+  if (!account) {
+    return []
+  }
+
+  const found = await database.forTenant(actor, async (tx) => {
+    const operator = await operatorName(tx)
+
+    return { operator, signature: await signatureFor(tx, tenantId, operator, null) }
+  })
+  const text = infectedFileMessage({
+    recipientName: account.name || null,
+    day: notification.day,
+    file: notification.file,
+    origin: context.origin,
+    signature: found.signature,
+  })
+
+  const written = await database.forTenant(actor, (tx) =>
+    tx
+      .insert(mailOutbox)
+      .values({
+        tenantId,
+        kind: 'infected_file',
+        cause: causeOf(notification),
+        senderName: found.operator,
+        recipientAddress: account.email,
+        recipientName: account.name || null,
+        subject: text.subject,
+        body: text.body,
+      })
+      .onConflictDoNothing({ target: [mailOutbox.tenantId, mailOutbox.cause] })
+      .returning({ id: mailOutbox.id }),
+  )
+
+  return written.map((row) => row.id)
 }

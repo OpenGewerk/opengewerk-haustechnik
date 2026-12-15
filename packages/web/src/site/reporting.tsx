@@ -12,7 +12,6 @@ import {
   type OwnFaultReport,
 } from '@opengewerk/haustechnik-domain'
 import { Button, Panel, SelectField, TextArea } from '@opengewerk/platform-web'
-import { PhotoTaker } from '@opengewerk/platform-web/forms'
 import { date, moment, today } from '@opengewerk/platform-web/format'
 import { useRight } from '@opengewerk/platform-web/session'
 import {
@@ -44,6 +43,7 @@ import { NotOffered } from './kit.js'
 import { ScanCamera, ScanMessage, scanLooks } from './screens/scan.js'
 import { longDay } from './start-items.js'
 import { saysWhy } from '../app/says-why.js'
+import { PhotoTaker } from '../app/unchecked-files.js'
 
 // Reporting a fault with an account on site (#331, section 4.7 of the
 // concept, the boards of the row "Melder" on the page "Vor Ort"). The role

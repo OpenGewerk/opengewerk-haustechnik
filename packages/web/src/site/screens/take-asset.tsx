@@ -14,7 +14,6 @@ import {
   sameWords,
 } from '@opengewerk/haustechnik-domain'
 import { Button, Field, IconButton, SelectField } from '@opengewerk/platform-web'
-import { PhotoTaker } from '@opengewerk/platform-web/forms'
 import { today } from '@opengewerk/platform-web/format'
 import { useRight } from '@opengewerk/platform-web/session'
 import {
@@ -53,6 +52,7 @@ import { useCatalogue } from '../../sync/catalogue.js'
 import { assetTitle, GoButton, NotOffered, NotOnDevice } from '../kit.js'
 import { sitePlaces, stockTaking } from '../places.js'
 import { SerialReader } from '../serial-reader.js'
+import { PhotoTaker } from '../../app/unchecked-files.js'
 
 export const takeAssetWords = {
   mayNot: 'Anlagen aufnehmen gehört nicht zu den Rechten dieses Zugangs.',

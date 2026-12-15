@@ -1,0 +1,60 @@
+import { berlinClock, type TenantId } from '@opengewerk/haustechnik-domain'
+import {
+  type Database,
+  type InfectedFileHandler,
+  type RequestIdentity,
+} from '@opengewerk/platform-server'
+
+import { infectedFileRecipients } from './notify.js'
+import { notify, notifyPush } from './occasions.js'
+
+/** How the account of a sender from outside is named, by the address it came from. */
+const outsidePrefix = 'outside:'
+
+/**
+ * Who sent a photo from outside, as the scanner and the message take it: the
+ * operator of the label, and the address in place of an account (#723).
+ */
+export function outsideSender(tenantId: string, address: string): RequestIdentity {
+  return { tenantId, userId: `${outsidePrefix}${address}` } as unknown as RequestIdentity
+}
+
+/**
+ * Tells of a file the virus scanner refused (#723, decided 15.12.2026): by
+ * mail and by push to everybody of the operator who manages the accesses,
+ * once per person and day. The messages name nobody (section 3.15 of the
+ * description of the processing); the server log keeps every finding, with
+ * the account that sent it, and the messages name the first of a day,
+ * so that a device that sends the same file again and again rings nobody's
+ * telephone more than once.
+ *
+ * A task, as the craftsmen's application writes, has no place here: a task of
+ * this application belongs to a property and an area, and a refused file has
+ * neither.
+ */
+export function infectedFileTeller(origin: string, database: Database): InfectedFileHandler {
+  return async (identity, file) => {
+    const tenantId = identity.tenantId as TenantId
+    const outside = identity.userId.startsWith(outsidePrefix)
+    const now = new Date()
+    const day = berlinClock(now).day
+    const facts = {
+      signature: file.signature,
+      mediaType: file.mediaType,
+      sizeBytes: file.sizeBytes,
+      sha256: file.sha256,
+    }
+
+    console.warn(
+      `Der Virenscanner hat eine Datei abgewiesen: ${facts.signature}, Betreiber ${tenantId}, ` +
+        `${outside ? 'von außen' : `Konto ${identity.userId}`}, Prüfsumme ${facts.sha256}.`,
+    )
+
+    for (const userId of await infectedFileRecipients(database, tenantId)) {
+      const notification = { kind: 'infected_file', userId, day, file: facts } as const
+
+      await notify(database, tenantId, notification, { origin })
+      await notifyPush(database, tenantId, notification, { now })
+    }
+  }
+}
