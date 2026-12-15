@@ -1293,7 +1293,7 @@ describe('a photo from outside and the virus scanner (#723)', () => {
       const pending = outside.then((answer) => answer.status)
 
       // The photo from outside is with the scanner now.
-      await new Promise((resolve) => setTimeout(resolve, 100))
+      await slowScan.reached
 
       const own = Buffer.concat([png, Buffer.from('own')])
       const sha256 = createHash('sha256').update(own).digest('hex')
@@ -1322,13 +1322,31 @@ describe('a photo from outside and the virus scanner (#723)', () => {
     const store = vi
       .spyOn(FileStore.prototype, 'put')
       .mockRejectedValueOnce(new Error('Der Datenträger ist voll.'))
+    const released = vi.fn()
+    const admit = UploadLimits.prototype.admit
+    const counting = vi
+      .spyOn(UploadLimits.prototype, 'admit')
+      .mockImplementationOnce(async function (this: UploadLimits, ...given) {
+        const admission = await admit.apply(this, given)
+        const release = admission.release.bind(admission)
+
+        return Object.assign(admission, {
+          release: () => {
+            released()
+            release()
+          },
+        })
+      })
 
     try {
-      // For now, as the page reads it, so that it sends the photo again.
+      // For now, as the page reads it, so that it sends the photo again; and
+      // not counted against the hour, since the server did not store it.
       await photoOf(code, receipt.photo ?? '', png).expect(503)
+      expect(released).toHaveBeenCalledTimes(1)
       await photoOf(code, receipt.photo ?? '', png).expect(204)
     } finally {
       store.mockRestore()
+      counting.mockRestore()
     }
 
     const row = await one<{ photo_sha256: string | null }>(

@@ -415,12 +415,15 @@ export class OutsideReportsController {
     token: string,
     held: Parameters<OutsideReports['givePhotoBack']>[1],
     take: () => Promise<Result>,
+    counted?: { readonly release: () => void },
   ): Promise<Result> {
     try {
       return await take()
     } catch (error) {
       if (!(error instanceof HttpException)) {
         this.gate.givePhotoBack(token, held)
+        // Not stored for a reason of the server's own: the hour does not keep it.
+        counted?.release()
         console.error('Ein Foto von außen ließ sich nicht speichern.', error)
 
         throw new ServiceUnavailableException(
@@ -467,7 +470,7 @@ export class OutsideReportsController {
     const address = addressForLimits(request)
     // Refused for now, while the scanner starts or the hour is full: the slip
     // goes back, so that the page can send the photo again (#723).
-    const { bytes, mediaType } = await this.checked(token, held, () =>
+    const { bytes, mediaType, counted } = await this.checked(token, held, () =>
       bodyReads.holding(
         request,
         outsideReportRules.photoBytes,
@@ -527,7 +530,7 @@ export class OutsideReportsController {
             since,
           )
 
-          return { bytes, mediaType }
+          return { bytes, mediaType, counted }
         },
         { tenant: slip.tenantId, account: address },
       ),
@@ -536,23 +539,28 @@ export class OutsideReportsController {
     // Stored and named at the report within the same way back: a store or a
     // database that fails here gives the slip back too. Sent again, the photo
     // lands once, since the report takes a photo only while it has none.
-    await this.checked(token, held, async () => {
-      const blob = await this.store.put(bytes)
+    await this.checked(
+      token,
+      held,
+      async () => {
+        const blob = await this.store.put(bytes)
 
-      await inLabelArea(this.database, slip, async (tx) => {
-        await fileRowFor(tx, slip.tenantId, blob, mediaType)
-        await tx
-          .update(faultReports)
-          .set({ photoSha256: blob.sha256, updatedAt: new Date() })
-          .where(
-            and(
-              eq(faultReports.id, slip.reportId as ReportId),
-              eq(faultReports.reportedOutside, true),
-              isNull(faultReports.photoSha256),
-            ),
-          )
-      })
-    })
+        await inLabelArea(this.database, slip, async (tx) => {
+          await fileRowFor(tx, slip.tenantId, blob, mediaType)
+          await tx
+            .update(faultReports)
+            .set({ photoSha256: blob.sha256, updatedAt: new Date() })
+            .where(
+              and(
+                eq(faultReports.id, slip.reportId as ReportId),
+                eq(faultReports.reportedOutside, true),
+                isNull(faultReports.photoSha256),
+              ),
+            )
+        })
+      },
+      counted,
+    )
   }
 }
 

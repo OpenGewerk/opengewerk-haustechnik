@@ -69,14 +69,23 @@ export function infectedFileTeller(origin: string, database: Database): Infected
     for (const userId of await infectedFileRecipients(database, tenantId)) {
       const notification = { kind: 'infected_file', userId, day, file: facts } as const
 
-      for (const [way, write] of [
-        ['Mail', () => notify(database, tenantId, notification, { origin })],
-        ['Push', () => notifyPush(database, tenantId, notification, { now })],
-      ] as const) {
+      // The mail is the mark of the day: written once per person and day,
+      // whatever devices come and go. A push goes only with a new mail, or
+      // where the mail could not be written, so that a device signed in again
+      // the same day does not ring for a second finding.
+      let firstOfTheDay = true
+
+      try {
+        firstOfTheDay = (await notify(database, tenantId, notification, { origin })).length > 0
+      } catch (error) {
+        console.error('Die Meldung eines Funds ließ sich nicht als Mail schreiben.', error)
+      }
+
+      if (firstOfTheDay) {
         try {
-          await write()
+          await notifyPush(database, tenantId, notification, { now })
         } catch (error) {
-          console.error(`Die Meldung eines Funds ließ sich nicht als ${way} schreiben.`, error)
+          console.error('Die Meldung eines Funds ließ sich nicht als Push schreiben.', error)
         }
       }
     }

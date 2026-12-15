@@ -7,9 +7,17 @@ import type { FileScanner } from '@opengewerk/platform-server'
  * go, and passes every other one.
  */
 /** What a file holding SLOW waits for before it comes back clean: a test opens it. */
-export const slowScan: { until: Promise<void>; open: () => void } = {
+export const slowScan: {
+  until: Promise<void>
+  open: () => void
+  /** Settles once a file holding SLOW is with the scanner. */
+  reached: Promise<void>
+  entered: () => void
+} = {
   until: Promise.resolve(),
   open: () => {},
+  reached: Promise.resolve(),
+  entered: () => {},
 }
 
 /** Holds every file holding SLOW until the test calls `open`. */
@@ -17,13 +25,16 @@ export function holdSlowScans(): void {
   slowScan.until = new Promise((resolve) => {
     slowScan.open = resolve
   })
+  slowScan.reached = new Promise((resolve) => {
+    slowScan.entered = resolve
+  })
 }
 
 export const testScanner: FileScanner = {
   switchedOn: true,
   scan: (bytes) =>
     Buffer.from(bytes).toString('latin1').includes('SLOW')
-      ? slowScan.until.then(() => ({ state: 'clean' as const }))
+      ? (slowScan.entered(), slowScan.until.then(() => ({ state: 'clean' as const })))
       : Promise.resolve(
           Buffer.from(bytes).toString('latin1').includes('VIRUS')
             ? { state: 'infected', signature: 'Probe-Signatur' }

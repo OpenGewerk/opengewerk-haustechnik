@@ -1315,6 +1315,17 @@ describe('a file the virus scanner refused (#723)', () => {
     expect((await pushed()).filter((message) => message.user === 'u-next')).toEqual([])
   })
 
+  it('rings no device a second time the same day, though the device was signed in again', async () => {
+    const tell = infectedFileTeller('https://haustechnik.example', database)
+
+    await tell(sentBy('u-tech'), file)
+    // The device of the lead removed and taken on again: its messages go with it.
+    await admin.query('delete from push_outbox')
+    await tell(sentBy('u-tech'), { ...file, sha256: 'c'.repeat(64) })
+
+    expect((await pushed()).filter((message) => message.kind === 'infected_file')).toEqual([])
+  })
+
   it('goes to nobody whose access has limits, whatever role it holds (#339)', async () => {
     const tell = infectedFileTeller('https://haustechnik.example', database)
 
