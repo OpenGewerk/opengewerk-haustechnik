@@ -814,30 +814,24 @@ describe('a certificate and the virus scanner (#723)', () => {
   it('refuses a certificate with a finding and stores nothing', async () => {
     const bytes = Buffer.from('%PDF-1.4 VIRUS')
     const sha256 = createHash('sha256').update(bytes).digest('hex')
-
     const put = vi.spyOn(FileStore.prototype, 'put')
-    const refused = await http()
-      .put(`/qualifications/certificates/${sha256}`)
-      .set(testIdentityHeader, by('u-duties'))
-      .set('Content-Type', 'application/octet-stream')
-      .set('X-Media-Type', 'application/pdf')
-      .send(bytes)
-      .expect(422)
-      .then(
-        (answer) => {
-          put.mockRestore()
 
-          return answer
-        },
-        (error: unknown) => {
-          put.mockRestore()
-          throw error
-        },
-      )
+    try {
+      const refused = await http()
+        .put(`/qualifications/certificates/${sha256}`)
+        .set(testIdentityHeader, by('u-duties'))
+        .set('Content-Type', 'application/octet-stream')
+        .set('X-Media-Type', 'application/pdf')
+        .send(bytes)
+        .expect(422)
 
-    expect(refused.body.message).toContain('Probe-Signatur')
-    // Nothing in the store either, not only no row.
-    expect(put).not.toHaveBeenCalled()
+      expect(refused.body.message).toContain('Probe-Signatur')
+      // Nothing in the store either, not only no row.
+      expect(put).not.toHaveBeenCalled()
+    } finally {
+      put.mockRestore()
+    }
+
     expect((await admin.query('select 1 from files where sha256 = $1', [sha256])).rows).toEqual([])
   })
 })
