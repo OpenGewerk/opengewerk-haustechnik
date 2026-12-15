@@ -1324,7 +1324,8 @@ describe('a photo from outside and the virus scanner (#723)', () => {
       .mockRejectedValueOnce(new Error('Der Datenträger ist voll.'))
 
     try {
-      await photoOf(code, receipt.photo ?? '', png).expect(500)
+      // For now, as the page reads it, so that it sends the photo again.
+      await photoOf(code, receipt.photo ?? '', png).expect(503)
       await photoOf(code, receipt.photo ?? '', png).expect(204)
     } finally {
       store.mockRestore()

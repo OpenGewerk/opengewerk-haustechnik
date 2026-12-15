@@ -12,6 +12,7 @@ import {
   NotFoundException,
   Param,
   PayloadTooLargeException,
+  ServiceUnavailableException,
   Post,
   Put,
   Req,
@@ -405,9 +406,10 @@ export class OutsideReportsController {
 
   /**
    * Runs `take`, and gives the slip back where the photo was refused only for
-   * now (503, 429) or the server itself failed while storing it: the page may
-   * send it again. A refusal of the file, a finding or the wrong type, keeps
-   * the slip used.
+   * now (503, 429) or the server itself failed while storing it: the page
+   * sends it again. A failure of the server answers 503 for that reason, with
+   * its cause in the log. A refusal of the file, a finding or the wrong type,
+   * keeps the slip used.
    */
   private async checked<Result>(
     token: string,
@@ -417,8 +419,16 @@ export class OutsideReportsController {
     try {
       return await take()
     } catch (error) {
+      if (!(error instanceof HttpException)) {
+        this.gate.givePhotoBack(token, held)
+        console.error('Ein Foto von außen ließ sich nicht speichern.', error)
+
+        throw new ServiceUnavailableException(
+          'Das Foto ließ sich gerade nicht speichern. Ein neuer Versuch geht gleich.',
+        )
+      }
+
       if (
-        !(error instanceof HttpException) ||
         [HttpStatus.SERVICE_UNAVAILABLE, HttpStatus.TOO_MANY_REQUESTS].includes(error.getStatus())
       ) {
         this.gate.givePhotoBack(token, held)
