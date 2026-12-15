@@ -403,6 +403,26 @@ export class OutsideReportsController {
     return { confirmed: true }
   }
 
+  /** Runs `take`, and gives the slip back where the photo was refused only for now. */
+  private async checked<Result>(
+    token: string,
+    held: Parameters<OutsideReports['givePhotoBack']>[1],
+    take: () => Promise<Result>,
+  ): Promise<Result> {
+    try {
+      return await take()
+    } catch (error) {
+      if (
+        error instanceof HttpException &&
+        [HttpStatus.SERVICE_UNAVAILABLE, HttpStatus.TOO_MANY_REQUESTS].includes(error.getStatus())
+      ) {
+        this.gate.givePhotoBack(token, held)
+      }
+
+      throw error
+    }
+  }
+
   /**
    * The photo of a report just sent, once, with the slip its answer carried.
    * Only a picture whose first bytes say so is taken.
@@ -416,9 +436,10 @@ export class OutsideReportsController {
     @Param('slip') token: string,
     @Req() request: BodyRequest,
   ): Promise<void> {
-    const slip = this.gate.photoFor(token)
+    const held = this.gate.photoWithTime(token)
+    const slip = held?.slip ?? null
 
-    if (slip === null || slip.code !== code) {
+    if (held === null || slip === null || slip.code !== code) {
       throw new NotFoundException(
         'Das Foto passt zu keiner Meldung mehr. Die Meldung selbst ist angekommen.',
       )
@@ -429,65 +450,69 @@ export class OutsideReportsController {
     // sender from outside keeps neither the staff nor other senders out. The
     // body keeps its place there until the virus scanner is done with it.
     const address = addressForLimits(request)
-    const { bytes, mediaType } = await bodyReads.holding(
-      request,
-      outsideReportRules.photoBytes,
-      async (body) => {
-        if (body === null) {
-          throw new PayloadTooLargeException(
-            fileSizeProblem(outsideReportRules.photoBytes + 1) ?? undefined,
+    // Refused for now, while the scanner starts or the hour is full: the slip
+    // goes back, so that the page can send the photo again (#723).
+    const { bytes, mediaType } = await this.checked(token, held, () =>
+      bodyReads.holding(
+        request,
+        outsideReportRules.photoBytes,
+        async (body) => {
+          if (body === null) {
+            throw new PayloadTooLargeException(
+              fileSizeProblem(outsideReportRules.photoBytes + 1) ?? undefined,
+            )
+          }
+
+          const empty = fileSizeProblem(body.byteLength)
+
+          if (empty) {
+            throw new BadRequestException(empty)
+          }
+
+          const bytes = new Uint8Array(body.buffer, body.byteOffset, body.byteLength)
+          const mediaType = recognisedMediaType(bytes)
+
+          // From outside, a declared type counts for nothing (section 4.10 of
+          // the concept): the first bytes say what a picture is.
+          if (
+            mediaType === null ||
+            !(outsideReportRules.photoTypes as readonly string[]).includes(mediaType)
+          ) {
+            throw new UnprocessableEntityException(
+              'Ein Foto ist ein Bild als JPEG, PNG oder WebP. Die Meldung selbst ist angekommen.',
+            )
+          }
+
+          // Counted for the operator of the label and for nobody's account,
+          // since nobody signed in; and refused while the volume is nearly full
+          // (#360). The time of the scan starts before the first look at the room.
+          const since = performance.now()
+          const counted = await this.limits.admit(
+            { tenantId: slip.tenantId, userId: null },
+            bytes.byteLength,
           )
-        }
 
-        const empty = fileSizeProblem(body.byteLength)
-
-        if (empty) {
-          throw new BadRequestException(empty)
-        }
-
-        const bytes = new Uint8Array(body.buffer, body.byteOffset, body.byteLength)
-        const mediaType = recognisedMediaType(bytes)
-
-        // From outside, a declared type counts for nothing (section 4.10 of
-        // the concept): the first bytes say what a picture is.
-        if (
-          mediaType === null ||
-          !(outsideReportRules.photoTypes as readonly string[]).includes(mediaType)
-        ) {
-          throw new UnprocessableEntityException(
-            'Ein Foto ist ein Bild als JPEG, PNG oder WebP. Die Meldung selbst ist angekommen.',
+          // Through the virus scanner like every file (#723), with the address
+          // it came from as the sender, so that one address takes one place on
+          // the scanner as an account does.
+          await scanBeforeStoring(
+            this.scanner,
+            outsideSender(slip.tenantId, address),
+            {
+              sha256: createHash('sha256').update(bytes).digest('hex'),
+              sizeBytes: bytes.byteLength,
+              mediaType,
+            },
+            bytes,
+            this.infected.handle,
+            counted,
+            since,
           )
-        }
 
-        // Counted for the operator of the label and for nobody's account,
-        // since nobody signed in; and refused while the volume is nearly full
-        // (#360). The time of the scan starts before the first look at the room.
-        const since = performance.now()
-        const counted = await this.limits.admit(
-          { tenantId: slip.tenantId, userId: null },
-          bytes.byteLength,
-        )
-
-        // Through the virus scanner like every file (#723), with the address
-        // it came from as the sender, so that one address takes one place on
-        // the scanner as an account does.
-        await scanBeforeStoring(
-          this.scanner,
-          outsideSender(slip.tenantId, address),
-          {
-            sha256: createHash('sha256').update(bytes).digest('hex'),
-            sizeBytes: bytes.byteLength,
-            mediaType,
-          },
-          bytes,
-          this.infected.handle,
-          counted,
-          since,
-        )
-
-        return { bytes, mediaType }
-      },
-      { tenant: slip.tenantId, account: address },
+          return { bytes, mediaType }
+        },
+        { tenant: slip.tenantId, account: address },
+      ),
     )
 
     const blob = await this.store.put(bytes)

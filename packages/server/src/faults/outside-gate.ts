@@ -196,11 +196,28 @@ export class OutsideReports {
 
   /** The report a slip was for, once: a second call with it, or a late one, finds nothing. */
   photoFor(token: string): PhotoSlip | null {
+    return this.photoWithTime(token)?.slip ?? null
+  }
+
+  /** The slip with the moment it runs out, taken once like `photoFor`. */
+  photoWithTime(token: string): { readonly slip: PhotoSlip; readonly until: number } | null {
     const held = this.slips.get(token)
 
     this.slips.delete(token)
 
-    return held !== undefined && held.until > this.now() ? held.slip : null
+    return held !== undefined && held.until > this.now() ? held : null
+  }
+
+  /**
+   * The slip back for a photo that could not be stored for now, as while the
+   * virus scanner starts (#723): the page sends it again, within the time the
+   * slip had. Taken while the photo was on its way, so that two at once with
+   * the same slip still find it only once.
+   */
+  givePhotoBack(token: string, held: { readonly slip: PhotoSlip; readonly until: number }): void {
+    if (held.until > this.now()) {
+      this.slips.set(token, held)
+    }
   }
 
   private signature(code: string, at: string): string {

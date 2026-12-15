@@ -24,6 +24,15 @@ import { PhotoPreview } from '../site/reporting.js'
 import { saysWhy } from '../app/says-why.js'
 
 /** What the page of a label says (#332), in one place. */
+
+/** How long the page waits before it sends a photo refused for now again. */
+export const photoRetries = { delays: [5_000, 15_000] }
+
+/** Whether a refusal is one for now: too many at once, or the scanner not ready. */
+function forNow(status: number): boolean {
+  return status === 429 || status === 503
+}
+
 export const outsideWords = {
   report: 'Störung melden',
   loading: 'Die Seite des Etiketts wird geladen.',
@@ -321,17 +330,29 @@ function ReportForm({
       let photoLost = false
 
       if (photo !== null && receipt.photo !== null) {
-        try {
-          await request(
-            `/fault-reports/by-label/${encodeURIComponent(code)}/photo/${encodeURIComponent(receipt.photo)}`,
-            {
+        const address = `/fault-reports/by-label/${encodeURIComponent(code)}/photo/${encodeURIComponent(receipt.photo)}`
+        const body = await photo.arrayBuffer()
+
+        // Refused for now, as while the virus scanner starts (#723): twice
+        // more, a little later each time, before the photo counts as lost.
+        for (const wait of [...photoRetries.delays, null]) {
+          try {
+            await request(address, {
               method: 'PUT',
-              body: await photo.arrayBuffer(),
+              body,
               headers: { 'Content-Type': 'application/octet-stream' },
-            },
-          )
-        } catch {
-          photoLost = true
+            })
+            photoLost = false
+            break
+          } catch (error) {
+            photoLost = true
+
+            if (wait === null || !(error instanceof RequestRefused) || !forNow(error.status)) {
+              break
+            }
+
+            await new Promise((resolve) => setTimeout(resolve, wait))
+          }
         }
       }
 

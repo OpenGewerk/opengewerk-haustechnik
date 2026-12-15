@@ -1233,4 +1233,21 @@ describe('a photo from outside and the virus scanner (#723)', () => {
 
     expect(row.photo_sha256).toBeNull()
   })
+
+  it('keeps the slip for a photo refused for now, and takes the photo with it later', async () => {
+    await switched(true).expect(200)
+
+    const code = await labelOn(north, 'north', { room: north.room })
+    const { id, receipt } = await reportedOver(code, { photo: true })
+
+    await photoOf(code, receipt.photo ?? '', Buffer.concat([png, Buffer.from('BUSY')])).expect(503)
+    await photoOf(code, receipt.photo ?? '', png).expect(204)
+
+    const row = await one<{ photo_sha256: string | null }>(
+      'select photo_sha256 from fault_reports where id = $1',
+      [id],
+    )
+
+    expect(row.photo_sha256).toMatch(/^[0-9a-f]{64}$/)
+  })
 })

@@ -50,11 +50,21 @@ export function infectedFileTeller(origin: string, database: Database): Infected
         `${outside ? 'von außen' : `Konto ${identity.userId}`}, Prüfsumme ${facts.sha256}.`,
     )
 
+    // Each person and each way on its own: a mail or a push that cannot be
+    // written keeps nobody else from being told, and stands in the log.
     for (const userId of await infectedFileRecipients(database, tenantId)) {
       const notification = { kind: 'infected_file', userId, day, file: facts } as const
 
-      await notify(database, tenantId, notification, { origin })
-      await notifyPush(database, tenantId, notification, { now })
+      for (const [way, write] of [
+        ['Mail', () => notify(database, tenantId, notification, { origin })],
+        ['Push', () => notifyPush(database, tenantId, notification, { now })],
+      ] as const) {
+        try {
+          await write()
+        } catch (error) {
+          console.error(`Die Meldung eines Funds ließ sich nicht als ${way} schreiben.`, error)
+        }
+      }
     }
   }
 }

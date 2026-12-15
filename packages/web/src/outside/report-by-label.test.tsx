@@ -15,7 +15,7 @@ import { userEvent } from '@testing-library/user-event'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import { application } from '../app/application.js'
-import { outsideWords, ReportByLabel, signedOutPage } from './report-by-label.js'
+import { outsideWords, photoRetries, ReportByLabel, signedOutPage } from './report-by-label.js'
 
 /**
  * The page of a label for somebody without an account (#332), the boards
@@ -274,6 +274,54 @@ describe('the page of a label without an account', () => {
     expect(asked.find((each) => each.method === 'PUT')?.path).toBe(
       `/fault-reports/by-label/${code}/photo/slip-1`,
     )
+  })
+})
+
+describe('a photo refused for now (#723)', () => {
+  it('is sent again with the same slip, and is not lost once the server takes it', async () => {
+    const delays = photoRetries.delays
+
+    photoRetries.delays = [0, 0]
+
+    try {
+      let puts = 0
+
+      serverAnswers((_, method) =>
+        method === 'POST'
+          ? { status: 201, body: { photo: 'slip-1' } }
+          : method === 'PUT'
+            ? ++puts === 1
+              ? { status: 503, body: { message: 'Der Virenscanner startet gerade.' } }
+              : { status: 204, body: null }
+            : { status: 200, body: open },
+      )
+      shown()
+
+      await screen.findByRole('heading', { name: outsideWords.report })
+      fireEvent.change(screen.getByRole('combobox', { name: named(outsideWords.category) }), {
+        target: { value: 'c-heat' },
+      })
+      await userEvent.type(
+        screen.getByRole('textbox', { name: named(outsideWords.description) }),
+        'Heizkörper kalt.',
+      )
+      await userEvent.upload(
+        screen.getByLabelText(outsideWords.photo, { selector: 'input' }),
+        new File([new Uint8Array([0xff, 0xd8, 0xff, 0xe0])], 'heizung.jpg', {
+          type: 'image/jpeg',
+        }),
+      )
+      await userEvent.click(screen.getByRole('button', { name: outsideWords.send }))
+
+      expect(await screen.findByRole('heading', { name: outsideWords.done })).toBeTruthy()
+      expect(screen.queryByText(outsideWords.photoLost)).toBeNull()
+      expect(asked.filter((each) => each.method === 'PUT').map((each) => each.path)).toEqual([
+        `/fault-reports/by-label/${code}/photo/slip-1`,
+        `/fault-reports/by-label/${code}/photo/slip-1`,
+      ])
+    } finally {
+      photoRetries.delays = delays
+    }
   })
 })
 
