@@ -47,3 +47,8 @@ graphify-out/
 docker/.start.lock
 docker/.start.lock.d/
 docker/.start.lock.flock
+
+# What a test run with --coverage writes, per package and merged
+coverage/
+coverage-blobs/
+.vitest/

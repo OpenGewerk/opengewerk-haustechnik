@@ -31,6 +31,14 @@ Die Prüfungen laufen über Turborepo und damit über alle Pakete, die des Funda
 
 Ein Teil der Tests braucht ein PostgreSQL 19 und leert es vor jedem Lauf. Dafür gibt es eine eigene Testdatenbank auf Port 5434, die `docker/compose.test.yaml` startet. `pnpm run test` an der Wurzel richtet jedes Paket auf sie aus, auch die des Fundaments, die sonst die Testdatenbank ihres eigenen Repositorys suchen. Einzelne Pakete also über die Wurzel prüfen, `pnpm run test --filter=<paket>`, oder `DATABASE_URL` selbst setzen. Der Name der Datenbank muss auf `_test` enden, sonst lehnen die Tests sie ab.
 
+Wie viel des Codes die Tests durchlaufen, misst Vitest mit `--coverage`, hier für ein Paket:
+
+```bash
+pnpm run test --filter=@opengewerk/haustechnik-domain --force -- --coverage
+```
+
+Die Tabelle steht danach im Terminal, der Bericht unter `coverage/` im Paket. Bei einem roten Test entsteht beides nicht. Ohne `--force` wiederholt Turborepo nach einem unveränderten Lauf nur dessen Ausgabe. In der CI misst der Job "Codeabdeckung" die vier Pakete dieses Repositorys, führt ihre Teilberichte zu einem zusammen und meldet ihn an GitHub, das ihn am Pull Request mit `main` vergleicht. Die Pakete des Fundaments misst ihr eigenes Repository. Eine Mindestzahl gibt es nicht. Pull Requests aus Forks und von Dependabot werden nicht gemessen, weil ihr Token das Ergebnis nicht melden darf. Ein roter Test hält diesen Job nicht auf; ob die Tests bestehen, entscheidet "Typprüfung, Lint und Tests". Ein neues Paket mit Tests gehört in die Matrix des Jobs, sonst wird "Codeabdeckung zusammenführen" rot und nennt es.
+
 | Paket | Inhalt |
 | --- | --- |
 | [`packages/domain`](../packages/domain) | Fachlichkeit ohne I/O: der Katalog der Rechte, die Rollen, mit denen ein Betreiber beginnt, die Wörter des Änderungsprotokolls, das Modell des Orts und der Technik und die Fragen an den Katalog der Pakete. Reicht weiter, was das Fundament exportiert, damit Server und Oberfläche ein Paket fragen |
