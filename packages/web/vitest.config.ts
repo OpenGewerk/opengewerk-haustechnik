@@ -21,5 +21,9 @@ export default mergeConfig(shared, {
     // (`test-setup.ts`), so that a wait says what it missed before the test
     // is stopped without a word.
     testTimeout: 30_000,
+    // The one file that imports the virtual module of the PWA plugin, which
+    // exists only while vite builds. Vitest cannot read it, with a test or
+    // without, and would drop it from the report with an error in the log.
+    coverage: { exclude: ['src/entry/register.ts'] },
   },
 })
