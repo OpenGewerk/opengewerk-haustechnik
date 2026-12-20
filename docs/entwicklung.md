@@ -34,10 +34,10 @@ Ein Teil der Tests braucht ein PostgreSQL 19 und leert es vor jedem Lauf. Dafür
 Wie viel des Codes die Tests durchlaufen, misst Vitest mit `--coverage`, hier für ein Paket:
 
 ```bash
-pnpm run test --filter=@opengewerk/haustechnik-domain -- --coverage
+pnpm run test --filter=@opengewerk/haustechnik-domain --force -- --coverage
 ```
 
-Die Tabelle steht danach im Terminal, der Bericht unter `coverage/` im Paket. In der CI misst der Job "Codeabdeckung" die vier Pakete dieses Repositorys, führt ihre Teilberichte zu einem zusammen und meldet ihn an GitHub, das ihn am Pull Request mit `main` vergleicht. Die Pakete des Fundaments misst ihr eigenes Repository. Eine Mindestzahl gibt es nicht. Ein roter Test hält diesen Job nicht auf; ob die Tests bestehen, entscheidet "Typprüfung, Lint und Tests". Ein neues Paket mit Tests gehört in die Matrix des Jobs, sonst wird "Codeabdeckung zusammenführen" rot und nennt es.
+Die Tabelle steht danach im Terminal, der Bericht unter `coverage/` im Paket. Bei einem roten Test entsteht beides nicht. Ohne `--force` wiederholt Turborepo nach einem unveränderten Lauf nur dessen Ausgabe. In der CI misst der Job "Codeabdeckung" die vier Pakete dieses Repositorys, führt ihre Teilberichte zu einem zusammen und meldet ihn an GitHub, das ihn am Pull Request mit `main` vergleicht. Die Pakete des Fundaments misst ihr eigenes Repository. Eine Mindestzahl gibt es nicht. Pull Requests aus Forks und von Dependabot werden nicht gemessen, weil ihr Token das Ergebnis nicht melden darf. Ein roter Test hält diesen Job nicht auf; ob die Tests bestehen, entscheidet "Typprüfung, Lint und Tests". Ein neues Paket mit Tests gehört in die Matrix des Jobs, sonst wird "Codeabdeckung zusammenführen" rot und nennt es.
 
 | Paket | Inhalt |
 | --- | --- |
