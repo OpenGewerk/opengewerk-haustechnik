@@ -48,6 +48,10 @@ overrides:
   # still ask for ^4.5.4. Bounded to the 4 line the tree resolves. The same
   # entry as in the repository the foundation comes from.
   'zod@>=4.0.0 <4.6.6': 4.6.7
+  # GHSA-rfgr-cjwv-66j6, under sharp and typescript-eslint (7) and under
+  # @babel/core and its helpers (6).
+  'semver@>=7.0.0 <7.8.6': 7.8.6
+  'semver@>=6.0.0 <6.3.2': 6.3.2
 
 patchedDependencies:
   '@rollup/plugin-node-resolve@16.0.3': patches/@rollup__plugin-node-resolve@16.0.3.patch
