@@ -48,6 +48,14 @@ overrides:
   # still ask for ^4.5.4. Bounded to the 4 line the tree resolves. The same
   # entry as in the repository the foundation comes from.
   'zod@>=4.0.0 <4.6.6': 4.6.7
+  # GHSA-rfgr-cjwv-66j6, under sharp and typescript-eslint (7) and under
+  # @babel/core and its helpers (6).
+  'semver@>=7.0.0 <7.8.6': 7.8.6
+  'semver@>=6.0.0 <6.3.2': 6.3.2
+  # GHSA-p4f5-76q4-ffq7. packages/web names the version itself; this entry is
+  # for the web package of the foundation, which pins 8.3.3 at the commit of the
+  # submodule. Remove it once the submodule is past opengewerk/opengewerk#1328.
+  'vite@>=8.3.0 <8.3.7': 8.4.4
 
 patchedDependencies:
   '@rollup/plugin-node-resolve@16.0.3': patches/@rollup__plugin-node-resolve@16.0.3.patch
