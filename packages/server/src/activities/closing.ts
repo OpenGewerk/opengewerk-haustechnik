@@ -1,8 +1,14 @@
-import { activityClosable, type ActivityId } from '@opengewerk/haustechnik-domain'
+import {
+  type Activity,
+  activityClosable,
+  type ActivityId,
+  type IsoDate,
+  outcomeStands,
+} from '@opengewerk/haustechnik-domain'
 import type { TenantTransaction } from '@opengewerk/platform-server'
 import { and, eq, inArray, isNull } from 'drizzle-orm'
 
-import { activities, activityDuties } from '../database/schema/index.js'
+import { activities, activityDuties, evidence } from '../database/schema/index.js'
 
 /**
  * An activity closed as not performed, with the reason (section 4.4 of the
@@ -37,4 +43,32 @@ export async function closeAsNotPerformed(
     .where(and(eq(activityDuties.activityId, activityId), isNull(activityDuties.deletedAt)))
 
   return true
+}
+
+/**
+ * The day the page of an activity names as the one it was performed on
+ * (#731): with its signature or the report of a contractor, and not before. A
+ * device sets the day as soon as somebody begins, and one closed afterwards
+ * as not performed was not performed on it; the report of a contractor leaves
+ * the same status, and its evidence tells the two apart.
+ */
+export async function dayPerformed(
+  tx: TenantTransaction,
+  activity: Pick<Activity, 'id' | 'status' | 'performedOn'>,
+): Promise<IsoDate | null> {
+  if (activity.performedOn === null || !outcomeStands(activity.status)) {
+    return null
+  }
+
+  if (activity.status !== 'not_performed') {
+    return activity.performedOn
+  }
+
+  const [written] = await tx
+    .select({ id: evidence.id })
+    .from(evidence)
+    .where(eq(evidence.activityId, activity.id))
+    .limit(1)
+
+  return written === undefined ? null : activity.performedOn
 }

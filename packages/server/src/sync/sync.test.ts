@@ -2558,7 +2558,7 @@ describe('a signature from a device', () => {
       ])
     })
 
-    it('takes nothing more of an inspection handed on from the device of the person before, and the signature of the person after (#731)', async () => {
+    it('takes no result, no answer and no signature of an inspection handed on from the device of the person before, a defect and a document still, and the signature of the person after (#731)', async () => {
       const toSign = await activityToSign()
 
       await admin.query(
@@ -2583,9 +2583,10 @@ describe('a signature from a device', () => {
             { result: 'with_defects' },
             { result: 'without_defects' },
           ),
+          answer(toSign.activity, 'seal_intact', { result: 'ok' }),
           signature(toSign.activity, pageOnTheDevice(toSign)),
         ]),
-      ).toEqual([gone, gone])
+      ).toEqual([gone, gone, gone])
       expect(await signaturesOf(toSign.activity)).toEqual([])
 
       // The person after signs what was entered before.
@@ -2598,6 +2599,59 @@ describe('a signature from a device', () => {
         ),
       ).toEqual([applied])
       expect(await signaturesOf(toSign.activity)).toHaveLength(1)
+
+      // What was found and photographed there is not lost: both lie at the
+      // asset, whoever has the inspection now.
+      const other = await activityToSign()
+
+      await admin.query(
+        `update activities set status = 'started', performer = 'own_staff',
+                performer_user_id = 'u-site' where id = $1`,
+        [other.activity],
+      )
+      expect(
+        await outcomes('u-tech', [
+          operation('defects', 'create', newId<'defect'>(), {
+            description: 'Tür schließt nicht',
+            foundOn: '2026-10-01',
+            propertyId: place.property,
+            assetId: other.asset,
+            foundInActivityId: other.activity,
+          }),
+          operation('attachments', 'create', newId<'attachment'>(), {
+            title: 'Foto der Tür',
+            propertyId: place.property,
+            activityId: other.activity,
+          }),
+        ]),
+      ).toEqual([applied, applied])
+    })
+
+    it('names whoever signed as the one who did the work, and not who was planned since (#731)', async () => {
+      const toSign = await activityToSign()
+
+      await admin.query(
+        `update activities set performer = 'own_staff', performer_user_id = 'u-site',
+                responsible_user_id = 'u-site' where id = $1`,
+        [toSign.activity],
+      )
+      expect(await outcomes('u-site', workDone(toSign))).toEqual([applied, applied])
+
+      // The office names somebody else to perform it, while the person who
+      // answers for it has signed on a device without a network.
+      await admin.query(`update activities set performer_user_id = 'u-tech' where id = $1`, [
+        toSign.activity,
+      ])
+      expect(
+        await outcomes('u-site', [signature(toSign.activity, pageOnTheDevice(toSign))]),
+      ).toEqual([applied])
+
+      const { rows } = await admin.query<{ performed_by: string }>(
+        'select performed_by from evidence where activity_id = $1',
+        [toSign.activity],
+      )
+
+      expect(rows).toEqual([{ performed_by: 'u-site' }])
     })
 
     it('answers a signature for a page with other answers with a conflict about the page', async () => {

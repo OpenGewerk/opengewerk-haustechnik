@@ -686,6 +686,10 @@ describe('the plan of an activity', () => {
       (await pulled(by(userId, large), 'activity_duties'))
         .filter((row) => row['activityId'] === id)
         .map((row) => row['result'])
+    const dayHeldBy = async (userId: string) =>
+      (await pulled(by(userId, large), 'activities'))
+        .filter((row) => row['id'] === id)
+        .map((row) => row['performedOn'])
 
     await admin.query("update activities set status = 'started', performed_on = $2 where id = $1", [
       id,
@@ -715,6 +719,68 @@ describe('the plan of an activity', () => {
     // it from their device; the person after goes on from what was entered.
     expect(await heldBy('u-tech')).toEqual([])
     expect(await heldBy('u-site')).toEqual(['without_defects'])
+    expect(await dayHeldBy('u-tech')).toEqual([])
+    expect(await dayHeldBy('u-site')).toEqual([inDays(0)])
+  })
+
+  it('takes no plan made for a contractor over one the own people began meanwhile (#731)', async () => {
+    const id = await activityFor(await mainTestAt(await elevatorIn(large, north)), {
+      contractor: 'Aufzug Beispiel GmbH',
+    })
+    const holder = await admin.connect()
+
+    try {
+      // Somebody gives it to the own people, and it is begun, while the plan
+      // of the contractor read before that waits for the row.
+      await holder.query('begin')
+      await holder.query(
+        `update activities set performer = 'own_staff', performer_user_id = 'u-tech',
+                contractor_note = null, status = 'started' where id = $1`,
+        [id],
+      )
+
+      const late = http()
+        .put(`/activities/${id}/plan`)
+        .set(testIdentityHeader, by('u-site', large))
+        .send({
+          ...ownPlan,
+          performer: 'contractor',
+          performerUserId: null,
+          contractorNote: 'Aufzug Beispiel GmbH',
+        })
+        .then((answer) => answer)
+
+      for (let tries = 0; tries < 400; tries += 1) {
+        const { rows } = await admin.query<{ waiting: number }>(
+          `select count(*)::int as waiting from pg_stat_activity
+            where datname = current_database() and wait_event_type = 'Lock'`,
+        )
+
+        if ((rows[0]?.waiting ?? 0) > 0) {
+          break
+        }
+
+        await new Promise((resolve) => setTimeout(resolve, 25))
+      }
+
+      await holder.query('commit')
+
+      const answer = await late
+
+      expect(answer.status).toBe(409)
+      expect(answer.body.message).toBe(
+        'Ob die eigenen Leute oder eine Fremdfirma ausführen, steht fest, sobald jemand begonnen hat.',
+      )
+    } finally {
+      holder.release()
+    }
+
+    const { rows } = await admin.query(
+      'select performer, performer_user_id from activities where id = $1',
+      [id],
+    )
+
+    expect(rows).toEqual([{ performer: 'own_staff', performer_user_id: 'u-tech' }])
   })
 
   it('stays with the own people once begun, and as it is once signed or closed (#731)', async () => {
@@ -827,13 +893,16 @@ describe('closing an activity with the reason (#183)', () => {
 
     const begun = await activityFor(duty, { status: 'started' })
 
+    // The device sets the day as somebody begins; nobody signed it, so the
+    // page of one that was not performed names none (#731).
+    await admin.query('update activities set performed_on = $2 where id = $1', [begun, today])
     await http()
       .post(`/activities/${begun}/close`)
       .set(testIdentityHeader, by('u-duties'))
       .send({ closingReason: reason })
       .expect(201)
 
-    expect((await pageOf(begun)).status).toBe('not_performed')
+    expect(await pageOf(begun)).toMatchObject({ status: 'not_performed', performedOn: null })
   })
 
   it('asks for the reason, of at most 500 characters', async () => {

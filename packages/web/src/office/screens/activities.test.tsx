@@ -6,7 +6,7 @@ import type {
   RoleKey,
 } from '@opengewerk/haustechnik-domain'
 import { TestServer } from '@opengewerk/platform-web/testing'
-import { onlineManager } from '@tanstack/react-query'
+import { focusManager, onlineManager } from '@tanstack/react-query'
 import { fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
@@ -178,6 +178,7 @@ beforeEach(() => {
 afterEach(() => {
   vi.unstubAllGlobals()
   onlineManager.setOnline(true)
+  focusManager.setFocused(undefined)
 })
 
 describe('the list "Prüfungen"', () => {
@@ -488,6 +489,36 @@ describe('the plan of an activity', () => {
           contractorId: null,
           dueOn: '2099-10-12',
         },
+      ])
+    })
+  })
+
+  it('goes back to who carries it out when it is begun while the form is open (#731)', async () => {
+    const shown: Record<string, unknown> = { ...details(own) }
+    const { mounted, written } = mount(
+      '/pruefungen/ac-own',
+      { '/activities/ac-own': shown, '/activities/ac-own/candidates': candidates },
+      'site_management',
+      () => ({ status: 200, body: shown }),
+    )
+
+    await mounted
+    await untilTheRightsAreKnown()
+    await screen.findByRole('option', { name: 'Murat Yilmaz' })
+    fireEvent.click(screen.getByRole('radio', { name: 'Fremde Durchführung' }))
+    expect(screen.queryByRole('combobox', { name: 'Ausführend' })).toBeNull()
+
+    // Somebody begins it on site, and the page reads it again.
+    shown['status'] = 'started'
+    focusManager.setFocused(false)
+    focusManager.setFocused(true)
+
+    expect(await screen.findByRole('combobox', { name: 'Ausführend' })).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: 'Speichern' }))
+
+    await waitFor(() => {
+      expect(written.map((write) => write.body)).toMatchObject([
+        { performer: 'own_staff', contractorId: null },
       ])
     })
   })

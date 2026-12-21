@@ -856,11 +856,21 @@ describe('closing a work order with the reason', () => {
     const duty = await ownDutyAt(asset)
     const page = await made({ ...plan, kind: 'inspection', origin: 'duty', dutyId: duty })
 
-    await http()
-      .post(`/work-orders/${page.id}/close`)
-      .set(testIdentityHeader, by('u-site'))
-      .send({ closingReason: 'Die Anlage ist stillgelegt.' })
-      .expect(201)
+    await admin.query(
+      "update activities set status = 'started', performed_on = current_date where id = $1",
+      [page.id],
+    )
+
+    const closed = (
+      await http()
+        .post(`/work-orders/${page.id}/close`)
+        .set(testIdentityHeader, by('u-site'))
+        .send({ closingReason: 'Die Anlage ist stillgelegt.' })
+        .expect(201)
+    ).body as WorkOrderDetails
+
+    // Begun and never signed, it names no day it was performed on (#731).
+    expect(closed).toMatchObject({ status: 'not_performed', performedOn: null })
 
     const { rows } = await admin.query<{ result: string; result_reason: string }>(
       'select result, result_reason from activity_duties where activity_id = $1',

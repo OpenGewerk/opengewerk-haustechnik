@@ -32,7 +32,7 @@ export const handedOnWords = {
   notDecided: 'Die Entscheidung ließ sich nicht übertragen. Ohne Verbindung geht das nicht.',
 } as const
 
-/** What of an activity comes back missing: the activity itself, and what hangs on it. */
+/** What of an activity comes back missing and names it: what hangs on it, beside the activity itself. */
 const partsOfARound = ['activity_answers', 'activity_signatures'] as const
 
 /**
@@ -53,7 +53,10 @@ function saysHandedOn(conflict: SyncConflict): boolean {
  * now, or because the device holds the activity no more: the activity itself
  * missing, or what hangs on it missing the activity it names. One that names
  * none, as a removal of an answer already sent, is no part of an activity the
- * card could name, and stays with the card of the foundation.
+ * card could name, and stays with the card of the foundation. The result of a
+ * duty is the exception (#731): its change never names the activity, an
+ * inspection handed on comes back with one for each duty, and the foundation
+ * would only say that the record is gone.
  */
 export function isHandedOnConflict(conflict: SyncConflict): boolean {
   if (conflict.reason === 'changed_elsewhere') {
@@ -64,6 +67,10 @@ export function isHandedOnConflict(conflict: SyncConflict): boolean {
     return false
   }
 
+  if (conflict.entity === 'activity_duties') {
+    return conflict.fields.length === 1 && conflict.fields[0] === 'activityId'
+  }
+
   return conflict.entity === 'activities'
     ? conflict.fields.length === 0
     : (partsOfARound as readonly string[]).includes(conflict.entity) &&
@@ -72,7 +79,7 @@ export function isHandedOnConflict(conflict: SyncConflict): boolean {
         roundOf(conflict) !== null
 }
 
-/** The round a conflict of that kind is about. */
+/** The activity a conflict of that kind is about; none where it does not say, as the result of a duty. */
 export function roundOf(conflict: SyncConflict): string | null {
   return conflict.entity === 'activities'
     ? conflict.recordId

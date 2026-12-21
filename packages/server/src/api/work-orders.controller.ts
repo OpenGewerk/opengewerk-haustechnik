@@ -38,7 +38,6 @@ import {
   isCalendarDay,
   missingRight,
   type OrderWarranty,
-  outcomeStands,
   signatureLimits,
   takesAWorkOrder,
   type WorkOrder,
@@ -85,7 +84,7 @@ import {
   sql,
 } from 'drizzle-orm'
 
-import { closeAsNotPerformed } from '../activities/closing.js'
+import { closeAsNotPerformed, dayPerformed } from '../activities/closing.js'
 import { serviceReportsOf, workOrderSettingsOf } from '../activities/service-reports.js'
 import { makeActivityForDuty } from '../activities/for-duty.js'
 import {
@@ -603,6 +602,7 @@ export class WorkOrdersController {
       return {
         activity,
         order,
+        performedOn: await dayPerformed(tx, activity),
         participants: participants.map((row) => row.userId),
         origin: await originOf(tx, this.catalogue, activity, order),
         notes,
@@ -628,7 +628,7 @@ export class WorkOrdersController {
     return {
       ...entryOf(read.activity, read.order, rejected, named),
       createdAt: read.activity.createdAt.toISOString(),
-      performedOn: outcomeStands(read.activity.status) ? read.activity.performedOn : null,
+      performedOn: read.performedOn,
       closingReason: read.activity.closingReason,
       origin: read.origin,
       participants: read.participants

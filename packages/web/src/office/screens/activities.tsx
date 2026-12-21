@@ -145,6 +145,8 @@ export const activityWords = {
   noneYet: 'noch keines',
   begunNote:
     'Was vor Ort schon eingetragen ist, bleibt am Vorgang; wer jetzt als ausführend gewählt wird, macht nach dem nächsten Abgleich dort weiter. Ob die eigenen Leute oder eine Fremdfirma ausführen, steht mit dem Beginn fest.',
+  begunForeignNote:
+    'Was vor Ort schon eingetragen ist, bleibt am Vorgang. Ob die eigenen Leute oder eine Fremdfirma ausführen, steht mit dem Beginn fest.',
   closingHint: 'Der Grund steht am Vorgang und bleibt lesbar.',
   whatClosingDoes:
     'Der Vorgang ist damit geschlossen, auch auf den Geräten, und lässt sich nicht wieder öffnen. Der Termin der Pflicht bleibt, wie er ist: ohne Nachweis wird sie überfällig. Einen neuen Vorgang legt an, wer plant und verteilt, auf der Seite der Pflicht.',
@@ -1263,7 +1265,7 @@ function PlanForm({
   const client = useSync()
   const queries = useQueryClient()
   const candidates = useQuery(candidatesQuery(activity.id))
-  const [performer, setPerformer] = useState<DutyPerformer>(activity.performer ?? 'own_staff')
+  const [chosenPerformer, setPerformer] = useState<DutyPerformer>(activity.performer ?? 'own_staff')
   const [responsible, setResponsible] = useState(activity.responsible?.userId ?? '')
   const [person, setPerson] = useState(activity.performerPerson?.userId ?? '')
   const [contractorId, setContractorId] = useState(activity.contractorId ?? '')
@@ -1274,6 +1276,9 @@ function PlanForm({
   const [working, setWorking] = useState(false)
   // Whether the own people or a contractor perform it is settled once begun (#731).
   const begun = activity.status !== 'open'
+  // One begun on site while the form was open: what was chosen here and not
+  // saved is no choice any more.
+  const performer = begun ? (activity.performer ?? 'own_staff') : chosenPerformer
 
   /** The people on offer, and the one named before where they are not among them, so that the choice shows who it is. */
   const options = (
@@ -1412,7 +1417,11 @@ function PlanForm({
             {...(problems['dueOn'] ? { problem: problems['dueOn'] } : {})}
           />
         </div>
-        {begun ? <NoteBox>{activityWords.begunNote}</NoteBox> : null}
+        {begun ? (
+          <NoteBox>
+            {performer === 'own_staff' ? activityWords.begunNote : activityWords.begunForeignNote}
+          </NoteBox>
+        ) : null}
         {/* The person chosen lacks the kind the duty asks for (#337): a note, not a refusal. */}
         {performer === 'own_staff' ? (
           <QualificationNotes

@@ -30,7 +30,6 @@ import {
   activityPlannedWhile,
   activityPlanProblems,
   activityProblems,
-  type ActivityStatus,
   activityUnderWay,
   byNameIn,
   type Catalogue,
@@ -59,7 +58,7 @@ import {
 } from '@opengewerk/platform-server'
 import { and, asc, count, eq, ilike, inArray, isNull, lt, or, type SQL, sql } from 'drizzle-orm'
 
-import { closeAsNotPerformed } from '../activities/closing.js'
+import { closeAsNotPerformed, dayPerformed } from '../activities/closing.js'
 import { collectiveCounts, partLines, partsOf } from '../activities/collectives.js'
 import { makeActivityForDuty } from '../activities/for-duty.js'
 import { CATALOGUE } from '../catalogue.js'
@@ -415,7 +414,16 @@ export class ActivitiesController {
                 .where(eq(activities.id, activity.collectiveId))
             )[0] ?? null)
 
-      return { activity, lines, standing, shell, parts, counts, partOf }
+      return {
+        activity,
+        performedOn: await dayPerformed(tx, activity),
+        lines,
+        standing,
+        shell,
+        parts,
+        counts,
+        partOf,
+      }
     })
     const named = await this.named(identity, [read.activity])
     // What a device brought of one begun is still being entered (#731).
@@ -452,7 +460,7 @@ export class ActivitiesController {
     return {
       ...entryOf(read.activity, named, read.counts, read.partOf, this.kindLabel, this.kindSource),
       createdAt: read.activity.createdAt.toISOString(),
-      performedOn: stands ? read.activity.performedOn : null,
+      performedOn: read.performedOn,
       closingReason: read.activity.closingReason,
       duties: lines,
       shell: read.shell,
@@ -641,11 +649,18 @@ export class ActivitiesController {
         )
       }
 
-      // Asked of the row as it is written, so that one begun or signed at the
-      // same moment is not planned past what its state allows.
+      // Asked of the row as it is written, so that one begun, signed or
+      // planned by somebody else at the same moment is not planned past what
+      // its state allows: once begun, the own people or the contractor who
+      // carry it out stay.
       const plannedWhile = activityPlannedWhile(activity.kind)
-      const changesHands = plan.performer !== (activity.performer ?? 'own_staff')
-      const states: readonly ActivityStatus[] = changesHands ? ['open'] : plannedWhile
+      const takesThePlan = or(
+        eq(activities.status, 'open'),
+        and(
+          inArray(activities.status, [...plannedWhile]),
+          sql`coalesce(${activities.performer}, 'own_staff') = ${plan.performer}`,
+        ),
+      )
       const [planned] = await tx
         .update(activities)
         .set({
@@ -657,7 +672,7 @@ export class ActivitiesController {
           dueOn: plan.dueOn as string,
           updatedAt: new Date(),
         })
-        .where(and(eq(activities.id, activity.id), inArray(activities.status, [...states])))
+        .where(and(eq(activities.id, activity.id), takesThePlan))
         .returning({ id: activities.id })
 
       if (planned === undefined) {
@@ -691,7 +706,7 @@ export class ActivitiesController {
           .where(
             and(
               eq(activities.collectiveId, activity.id),
-              inArray(activities.status, [...states]),
+              takesThePlan,
               isNull(activities.deletedAt),
             ),
           )
