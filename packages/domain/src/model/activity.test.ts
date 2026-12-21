@@ -6,6 +6,7 @@ import {
   activityKindOfTask,
   activityKinds,
   activityLimits,
+  activityPlannedWhile,
   activityPlanProblems,
   activityProblems,
   activityStatusLabel,
@@ -16,6 +17,7 @@ import {
   durationOf,
   durationWords,
   finishesWorkOrder,
+  outcomeStands,
   workOrderKindLabel,
   workOrderKinds,
   workOrderLimits,
@@ -322,5 +324,26 @@ describe('the basic measure of an activity after DIN 31051 (#333)', () => {
       'Die Einordnung wählt nur ein sonstiger Auftrag; die anderen folgen aus ihrer Art.',
     )
     expect(workOrderPlanProblems({ ...plan, kind: 'fault', measure: null })).toEqual({})
+  })
+})
+
+describe('an activity before its signature (#731)', () => {
+  it('is planned until it is signed when it comes of a due day, and while it is open otherwise', () => {
+    expect(
+      Object.fromEntries(activityKinds.map((kind) => [kind, activityPlannedWhile(kind)])),
+    ).toEqual({
+      round: ['open'],
+      inspection: ['open', 'started'],
+      maintenance: ['open', 'started'],
+      work_order: ['open'],
+    })
+  })
+
+  it('has no outcome that stands, and has one from the signature or its closing on', () => {
+    expect(activityStatuses.filter((status) => outcomeStands(status))).toEqual([
+      'signed',
+      'done',
+      'not_performed',
+    ])
   })
 })

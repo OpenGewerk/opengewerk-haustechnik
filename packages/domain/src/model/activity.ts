@@ -95,6 +95,28 @@ export const dueActivityKinds = [
 export type DueActivityKind = (typeof dueActivityKinds)[number]
 
 /**
+ * The states in which an activity is planned: who answers for it, who
+ * performs it and the day it is due on. An inspection or a maintenance, a
+ * collective one among them, until its signature, so that somebody else goes
+ * on with it when the person who began falls ill (#731). A round begun is
+ * handed on in its week (#559) and a work order has a page of its own; here
+ * both are planned while they are open.
+ */
+export function activityPlannedWhile(kind: ActivityKind): readonly ActivityStatus[] {
+  return (dueActivityKinds as readonly ActivityKind[]).includes(kind) ? activityClosable : ['open']
+}
+
+/**
+ * Whether what came of an activity stands: its results and the day it was
+ * performed on. Before the signature, the sync brings what somebody has
+ * entered on site so far, and they may still change it; nothing in the office
+ * says it as what came of the activity (#731).
+ */
+export function outcomeStands(status: ActivityStatus): boolean {
+  return !(activityClosable as readonly ActivityStatus[]).includes(status)
+}
+
+/**
  * What the due day of a duty becomes, by what the duty has somebody do: a
  * maintenance for a maintenance, an inspection for everything else that is
  * looked at, tested, checked or sampled. A duty of the operator's own that was

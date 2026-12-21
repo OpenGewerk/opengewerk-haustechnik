@@ -789,6 +789,8 @@ describe('the defect of a work order follows it', () => {
     expect(turned).toMatchObject({
       status: 'started',
       rejected: true,
+      // Turned back it is worked on again, so no day stands as the one it was performed on (#731).
+      performedOn: null,
       signatures: [{ name: 'Tobias Wendt', role: 'signer', valid: false }],
       decisions: [
         { decision: 'rejected', reason: 'Die Tür schleift noch.', name: 'Petra Lindner' },

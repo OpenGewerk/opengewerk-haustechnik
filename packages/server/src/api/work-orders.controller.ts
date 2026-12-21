@@ -38,6 +38,7 @@ import {
   isCalendarDay,
   missingRight,
   type OrderWarranty,
+  outcomeStands,
   signatureLimits,
   takesAWorkOrder,
   type WorkOrder,
@@ -627,7 +628,7 @@ export class WorkOrdersController {
     return {
       ...entryOf(read.activity, read.order, rejected, named),
       createdAt: read.activity.createdAt.toISOString(),
-      performedOn: read.activity.performedOn,
+      performedOn: outcomeStands(read.activity.status) ? read.activity.performedOn : null,
       closingReason: read.activity.closingReason,
       origin: read.origin,
       participants: read.participants

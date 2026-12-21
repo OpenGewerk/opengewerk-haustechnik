@@ -583,6 +583,45 @@ describe('a collective activity in the office', () => {
     ).toMatch(/^Eine Anlage im Sammelvorgang wird nicht für sich geschlossen\./)
   })
 
+  it('goes to somebody else once begun, with the parts begun and the parts still open (#731)', async () => {
+    const w = await extinguishersIn('Haus W', 2)
+    const collective = (await compose(planOf(w.duties, { buildingId: w.building })).expect(201))
+      .body.id as string
+    const [begun, untouched] = await partsOf(collective)
+
+    await admin.query(`update activities set status = 'started' where id = any($1)`, [
+      [collective, begun?.id],
+    ])
+    await admin.query(
+      `update activity_duties set result = 'without_defects' where activity_id = $1`,
+      [begun?.id],
+    )
+    await http()
+      .put(`/activities/${collective}/plan`)
+      .set(testIdentityHeader, by('u-duties'))
+      .send({
+        responsibleUserId: 'u-duties',
+        performer: 'own_staff',
+        performerUserId: 'u-duties',
+        contractorNote: null,
+        dueOn: addDays(today, 20),
+      })
+      .expect(200)
+
+    const after = new Map((await partsOf(collective)).map((part) => [part.id, part]))
+
+    expect(after.get(begun?.id ?? '')).toMatchObject({
+      status: 'started',
+      performer_user_id: 'u-duties',
+      result: 'without_defects',
+    })
+    expect(after.get(untouched?.id ?? '')).toMatchObject({
+      status: 'open',
+      performer_user_id: 'u-duties',
+      result: null,
+    })
+  })
+
   it('closes with the reason, with every part, and no evidence comes of it', async () => {
     const h = await extinguishersIn('Haus H', 2)
     const collective = (await compose(planOf(h.duties, { buildingId: h.building })).expect(201))

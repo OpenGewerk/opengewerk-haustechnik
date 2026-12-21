@@ -2558,6 +2558,48 @@ describe('a signature from a device', () => {
       ])
     })
 
+    it('takes nothing more of an inspection handed on from the device of the person before, and the signature of the person after (#731)', async () => {
+      const toSign = await activityToSign()
+
+      await admin.query(
+        `update activities set performer = 'own_staff', performer_user_id = 'u-tech' where id = $1`,
+        [toSign.activity],
+      )
+      expect(await outcomes('u-tech', workDone(toSign))).toEqual([applied, applied])
+
+      // The office gives the begun inspection to somebody else.
+      await admin.query(`update activities set performer_user_id = 'u-site' where id = $1`, [
+        toSign.activity,
+      ])
+
+      const gone = { outcome: 'conflict', reason: 'record_missing', fields: ['activityId'] }
+
+      expect(
+        await outcomes('u-tech', [
+          operation(
+            'activity_duties',
+            'update',
+            toSign.duties[0]?.line ?? '',
+            { result: 'with_defects' },
+            { result: 'without_defects' },
+          ),
+          signature(toSign.activity, pageOnTheDevice(toSign)),
+        ]),
+      ).toEqual([gone, gone])
+      expect(await signaturesOf(toSign.activity)).toEqual([])
+
+      // The person after signs what was entered before.
+      expect(
+        await outcomes(
+          'u-site',
+          [signature(toSign.activity, pageOnTheDevice(toSign))],
+          small,
+          'tablet',
+        ),
+      ).toEqual([applied])
+      expect(await signaturesOf(toSign.activity)).toHaveLength(1)
+    })
+
     it('answers a signature for a page with other answers with a conflict about the page', async () => {
       const toSign = await withForm()
       const given = everyPoint(toSign.activity)

@@ -13,6 +13,7 @@ import {
   type ActivityListState,
   activityListStateLabel,
   activityListStates,
+  activityPlannedWhile,
   activityPlanProblems,
   activityProblems,
   type ActivityStatus,
@@ -132,7 +133,7 @@ export const activityWords = {
   foreignNote:
     'Termin mit einer Fremdfirma, danach Bericht oder Prüfbescheinigung im Büro eintragen',
   stepDevice:
-    'Wer ausführt, hat die Prüfung nach dem nächsten Abgleich auf dem Gerät, solange sie offen ist.',
+    'Wer ausführt, hat die Prüfung nach dem nächsten Abgleich auf dem Gerät, bis sie unterschrieben ist.',
   stepSignature:
     'Mit der Unterschrift entsteht der Nachweis, der Vorgang ist erledigt und der Termin rückt weiter.',
   stepContractor: 'Die Fremdfirma prüft an dem Tag, der mit ihr vereinbart ist.',
@@ -142,6 +143,8 @@ export const activityWords = {
     'Der Termin rückt erst mit dem Nachweis weiter und nie mit dem Anlegen des Vorgangs: eine Prüfung, die geplant und nicht durchgeführt wurde, bleibt überfällig.',
   peopleFailed: 'Wer zur Wahl steht, ließ sich nicht laden. Das braucht eine Verbindung.',
   noneYet: 'noch keines',
+  begunNote:
+    'Was vor Ort schon eingetragen ist, bleibt am Vorgang; wer jetzt als ausführend gewählt wird, macht nach dem nächsten Abgleich dort weiter. Ob die eigenen Leute oder eine Fremdfirma ausführen, steht mit dem Beginn fest.',
   closingHint: 'Der Grund steht am Vorgang und bleibt lesbar.',
   whatClosingDoes:
     'Der Vorgang ist damit geschlossen, auch auf den Geräten, und lässt sich nicht wieder öffnen. Der Termin der Pflicht bleibt, wie er ist: ohne Nachweis wird sie überfällig. Einen neuen Vorgang legt an, wer plant und verteilt, auf der Seite der Pflicht.',
@@ -647,8 +650,8 @@ export function ActivityListScreen() {
  * The page of an activity, `pruefung()` of the boards (4.4 of the concept,
  * #105): the duties it is to meet with how each stands and what came of it,
  * how it is performed and by whom, the day it is due on, and where it came
- * from. Whoever plans and hands out work changes the plan while the activity
- * is open; anybody else reads it. Planning moves no due day.
+ * from. Whoever plans and hands out work changes the plan until the activity
+ * is signed (#731); anybody else reads it. Planning moves no due day.
  */
 export function ActivityScreen() {
   const { activityId } = useParams({ strict: false }) as { activityId?: string }
@@ -705,7 +708,8 @@ export function ActivityScreen() {
   const collective = shown.collective
   // A part is planned, closed and signed with its collective activity (#342).
   const withItsCollective = shown.partOf?.underWay === true
-  const planning = plans && shown.status === 'open' && !withItsCollective
+  const planning =
+    plans && activityPlannedWhile(shown.kind).includes(shown.status) && !withItsCollective
   // Closed with the reason before its signature, by whoever plans (#183).
   const closable =
     plans &&
@@ -1268,6 +1272,8 @@ function PlanForm({
   const [trouble, setTrouble] = useState<string | null>(null)
   const [saved, setSaved] = useState(false)
   const [working, setWorking] = useState(false)
+  // Whether the own people or a contractor perform it is settled once begun (#731).
+  const begun = activity.status !== 'open'
 
   /** The people on offer, and the one named before where they are not among them, so that the choice shows who it is. */
   const options = (
@@ -1343,7 +1349,7 @@ function PlanForm({
           label="Durchführung"
           value={performer}
           onChange={setPerformer}
-          disabled={working}
+          disabled={working || begun}
           options={[
             {
               value: 'own_staff',
@@ -1406,6 +1412,7 @@ function PlanForm({
             {...(problems['dueOn'] ? { problem: problems['dueOn'] } : {})}
           />
         </div>
+        {begun ? <NoteBox>{activityWords.begunNote}</NoteBox> : null}
         {/* The person chosen lacks the kind the duty asks for (#337): a note, not a refusal. */}
         {performer === 'own_staff' ? (
           <QualificationNotes

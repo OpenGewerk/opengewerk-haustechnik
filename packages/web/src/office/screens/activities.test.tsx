@@ -452,9 +452,50 @@ describe('the plan of an activity', () => {
     })
   })
 
+  it('is offered for one begun, with who carries it out as a whole settled (#731)', async () => {
+    const begun = { ...own, status: 'started' as const }
+    const { mounted, written } = mount(
+      '/pruefungen/ac-own',
+      { '/activities/ac-own': details(begun), '/activities/ac-own/candidates': candidates },
+      'site_management',
+      () => ({ status: 200, body: details(begun) }),
+    )
+
+    await mounted
+    await untilTheRightsAreKnown()
+    await screen.findByRole('option', { name: 'Murat Yilmaz' })
+
+    const duties = within(screen.getByRole('table', { name: 'Pflichten dieses Vorgangs' }))
+
+    expect(duties.getByText('noch keines')).toBeTruthy()
+    expect(screen.getByText(/Was vor Ort schon eingetragen ist, bleibt am Vorgang/)).toBeTruthy()
+    expect(
+      screen.getByRole('radio', { name: 'Fremde Durchführung' }).closest('fieldset')?.disabled,
+    ).toBe(true)
+
+    fireEvent.change(screen.getByRole('combobox', { name: 'Ausführend' }), {
+      target: { value: 'u-yilmaz' },
+    })
+    fireEvent.click(screen.getByRole('button', { name: 'Speichern' }))
+
+    await waitFor(() => {
+      expect(written.map((write) => write.body)).toEqual([
+        {
+          responsibleUserId: 'u-roth',
+          performer: 'own_staff',
+          performerUserId: 'u-yilmaz',
+          contractorNote: null,
+          contractorId: null,
+          dueOn: '2099-10-12',
+        },
+      ])
+    })
+  })
+
   it.each([
     ['technician', 'open'],
-    ['site_management', 'started'],
+    ['technician', 'started'],
+    ['site_management', 'signed'],
   ] as const)('is not offered to "%s" for an activity that is %s', async (role, status) => {
     const { mounted } = mount(
       '/pruefungen/ac-own',

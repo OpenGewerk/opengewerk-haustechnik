@@ -27,8 +27,10 @@ import {
   activityListPage,
   activityListStates,
   activityListStatuses,
+  activityPlannedWhile,
   activityPlanProblems,
   activityProblems,
+  type ActivityStatus,
   activityUnderWay,
   byNameIn,
   type Catalogue,
@@ -41,6 +43,7 @@ import {
   type DutyPerson,
   isAllowed,
   type IsoDate,
+  outcomeStands,
   type Right,
   takesAReport,
 } from '@opengewerk/haustechnik-domain'
@@ -415,6 +418,8 @@ export class ActivitiesController {
       return { activity, lines, standing, shell, parts, counts, partOf }
     })
     const named = await this.named(identity, [read.activity])
+    // What a device brought of one begun is still being entered (#731).
+    const stands = outcomeStands(read.activity.status)
     const lines = read.lines.map(({ line, duty }, index): ActivityDutyLine => {
       const registered = read.standing[index]
       const kind =
@@ -439,15 +444,15 @@ export class ActivitiesController {
             ? null
             : (this.catalogue.qualificationFor(duty.kind)?.qualification.label ?? null),
         takesReport: takesAReport(duty, kind),
-        result: line.result,
-        resultReason: line.resultReason,
+        result: stands ? line.result : null,
+        resultReason: stands ? line.resultReason : null,
       }
     })
 
     return {
       ...entryOf(read.activity, named, read.counts, read.partOf, this.kindLabel, this.kindSource),
       createdAt: read.activity.createdAt.toISOString(),
-      performedOn: read.activity.performedOn,
+      performedOn: stands ? read.activity.performedOn : null,
       closingReason: read.activity.closingReason,
       duties: lines,
       shell: read.shell,
@@ -516,11 +521,17 @@ export class ActivitiesController {
   }
 
   /**
-   * The plan of an activity, while it is open: who answers for it, whether
-   * the own people or a contractor perform it, which person or contractor,
-   * and the day it is due on. A person named anew is one of the candidates;
-   * one named before stays named, also when they could not be named anew.
-   * Once somebody has begun the work, the plan stays as it is.
+   * The plan of an activity: who answers for it, whether the own people or a
+   * contractor perform it, which person or contractor, and the day it is due
+   * on. A person named anew is one of the candidates; one named before stays
+   * named, also when they could not be named anew.
+   *
+   * An inspection or a maintenance is planned until its signature (#731): one
+   * begun goes to somebody else with what the server holds of it, and the
+   * device of whoever no longer sees it holds it no more. Only whether the
+   * own people or a contractor perform it is settled once somebody has begun,
+   * because the report of a contractor takes none that was (section 4.4).
+   * Everything else is planned here while it is open (`activityPlannedWhile`).
    */
   @Put(':id/plan')
   @RequiresPermission('activity.write')
@@ -630,6 +641,11 @@ export class ActivitiesController {
         )
       }
 
+      // Asked of the row as it is written, so that one begun or signed at the
+      // same moment is not planned past what its state allows.
+      const plannedWhile = activityPlannedWhile(activity.kind)
+      const changesHands = plan.performer !== (activity.performer ?? 'own_staff')
+      const states: readonly ActivityStatus[] = changesHands ? ['open'] : plannedWhile
       const [planned] = await tx
         .update(activities)
         .set({
@@ -641,13 +657,21 @@ export class ActivitiesController {
           dueOn: plan.dueOn as string,
           updatedAt: new Date(),
         })
-        .where(and(eq(activities.id, activity.id), eq(activities.status, 'open')))
+        .where(and(eq(activities.id, activity.id), inArray(activities.status, [...states])))
         .returning({ id: activities.id })
 
-      // Whoever began the work meanwhile keeps the plan as it was.
       if (planned === undefined) {
+        const [now] = await tx
+          .select({ status: activities.status })
+          .from(activities)
+          .where(eq(activities.id, activity.id))
+
         throw new ConflictException(
-          'Geplant wird ein Vorgang, solange er offen ist. Diesen hat schon jemand begonnen.',
+          !plannedWhile.includes('started')
+            ? 'Geplant wird ein Vorgang, solange er offen ist. Diesen hat schon jemand begonnen.'
+            : now?.status === 'started'
+              ? 'Ob die eigenen Leute oder eine Fremdfirma ausführen, steht fest, sobald jemand begonnen hat.'
+              : 'Geplant wird ein Vorgang, bis er unterschrieben ist. Dieser ist schon unterschrieben oder geschlossen.',
         )
       }
 
@@ -667,7 +691,7 @@ export class ActivitiesController {
           .where(
             and(
               eq(activities.collectiveId, activity.id),
-              eq(activities.status, 'open'),
+              inArray(activities.status, [...states]),
               isNull(activities.deletedAt),
             ),
           )
