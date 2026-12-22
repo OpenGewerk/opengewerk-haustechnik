@@ -7,6 +7,7 @@ import {
   activityKinds,
   activityLimits,
   activityPlannedWhile,
+  activityPlanChangeProblems,
   activityPlanProblems,
   activityProblems,
   activityStatusLabel,
@@ -242,6 +243,19 @@ describe('the plan of an activity', () => {
     expect(activityPlanProblems({ ...plan, performer: 'neighbour' })).toEqual({
       performer: 'Die Durchführung ist eine von: Eigene Leute, Fremdfirma.',
     })
+  })
+
+  it('is changed in the fields named, and who carries it out as a whole (#731)', () => {
+    expect(activityPlanChangeProblems({})).toEqual({})
+    expect(activityPlanChangeProblems({ responsibleUserId: null })).toEqual({})
+    expect(activityPlanChangeProblems({ dueOn: null })).toEqual({
+      dueOn: 'Die Fälligkeit ist ein Tag, geschrieben 2026-10-03.',
+    })
+    expect(activityPlanChangeProblems({ performerUserId: 'u-1' })).toEqual({
+      performer: 'Die Durchführung ist eigen oder fremd.',
+    })
+    // A plan made anew needs both still.
+    expect(Object.keys(activityPlanProblems({}))).toEqual(['performer', 'dueOn'])
   })
 
   it('takes a time of day with both halves or none (#658)', () => {

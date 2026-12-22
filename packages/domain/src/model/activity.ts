@@ -750,6 +750,35 @@ export function workOrderPlanProblems(plan: Readonly<Record<string, unknown>>): 
   return problems
 }
 
+/** What says who carries an activity out: these come together in a plan. */
+export const activityPerformerFields = [
+  'performer',
+  'performerUserId',
+  'contractorNote',
+  'contractorId',
+] as const
+
+/**
+ * What is wrong with a change of a plan (#731): as `activityPlanProblems`,
+ * except that what it leaves out stays as the server holds it, namely the day
+ * and who carries it out, which is named as a whole or not at all.
+ */
+export function activityPlanChangeProblems(
+  change: Readonly<Record<string, unknown>>,
+): Readonly<Problems> {
+  const problems: Problems = { ...activityPlanProblems(change) }
+
+  if (activityPerformerFields.every((field) => change[field] === undefined)) {
+    delete problems['performer']
+  }
+
+  if (change['dueOn'] === undefined) {
+    delete problems['dueOn']
+  }
+
+  return problems
+}
+
 /**
  * The plan of an activity, which whoever plans and hands out work sets in the
  * office (section 4.4 of the concept): who answers for it, whether the own

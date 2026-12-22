@@ -442,12 +442,10 @@ describe('the plan of an activity', () => {
     await waitFor(() => {
       expect(written.map((write) => write.body)).toEqual([
         {
-          responsibleUserId: 'u-roth',
           performer: 'contractor',
           performerUserId: null,
           contractorNote: null,
           contractorId: 'c-licht',
-          dueOn: '2099-10-12',
         },
       ])
     })
@@ -482,12 +480,10 @@ describe('the plan of an activity', () => {
     await waitFor(() => {
       expect(written.map((write) => write.body)).toEqual([
         {
-          responsibleUserId: 'u-roth',
           performer: 'own_staff',
           performerUserId: 'u-yilmaz',
           contractorNote: null,
           contractorId: null,
-          dueOn: '2099-10-12',
         },
       ])
     })
@@ -517,13 +513,12 @@ describe('the plan of an activity', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Speichern' }))
 
     await waitFor(() => {
-      expect(written.map((write) => write.body)).toMatchObject([
-        { performer: 'own_staff', contractorId: null },
-      ])
+      // What was chosen and not saved is no choice any more.
+      expect(written.map((write) => write.body)).toEqual([{}])
     })
   })
 
-  it('keeps the person somebody else named and who began while the form was open (#731)', async () => {
+  it('takes over who carries it out where somebody else changed it and it was begun (#731)', async () => {
     const shown: Record<string, unknown> = {
       ...details({
         ...own,
@@ -556,17 +551,58 @@ describe('the plan of an activity', () => {
     focusManager.setFocused(false)
     focusManager.setFocused(true)
 
-    expect(await screen.findByRole('combobox', { name: 'Ausführend' })).toBeTruthy()
+    const performing = await screen.findByRole('combobox', { name: 'Ausführend' })
+
+    expect((performing as HTMLSelectElement).value).toBe(own.performerPerson?.userId)
     fireEvent.click(screen.getByRole('button', { name: 'Speichern' }))
 
     await waitFor(() => {
-      expect(written.map((write) => write.body)).toMatchObject([
-        {
-          performer: 'own_staff',
-          performerUserId: own.performerPerson?.userId,
-          contractorId: null,
-        },
-      ])
+      expect(written.map((write) => write.body)).toEqual([{}])
+    })
+  })
+
+  it('sends the day alone when only the day was changed, and shows who was named meanwhile (#731)', async () => {
+    const shown: Record<string, unknown> = { ...details(own) }
+    const yilmaz = { userId: 'u-yilmaz', name: 'Murat Yilmaz' }
+    const { mounted, written } = mount(
+      '/pruefungen/ac-own',
+      { '/activities/ac-own': shown, '/activities/ac-own/candidates': candidates },
+      'site_management',
+      (write) => {
+        Object.assign(shown, write.body)
+
+        return { status: 200, body: shown }
+      },
+    )
+    const performing = () =>
+      (screen.getByRole('combobox', { name: 'Ausführend' }) as HTMLSelectElement).value
+
+    await mounted
+    await untilTheRightsAreKnown()
+    await screen.findByRole('option', { name: 'Murat Yilmaz' })
+    expect(performing()).toBe('u-wendt')
+
+    // Given to somebody else at another desk, who began.
+    Object.assign(shown, { status: 'started', performerPerson: yilmaz })
+    focusManager.setFocused(false)
+    focusManager.setFocused(true)
+    await waitFor(() => {
+      expect(performing()).toBe('u-yilmaz')
+    })
+
+    fireEvent.change(screen.getByLabelText('Fällig am'), { target: { value: '2099-11-02' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Speichern' }))
+    await waitFor(() => {
+      expect(written.map((write) => write.body)).toEqual([{ dueOn: '2099-11-02' }])
+    })
+
+    // Saved, the day follows the server again as well.
+    await screen.findByText('Gespeichert.')
+    Object.assign(shown, { dueOn: '2099-12-01' })
+    focusManager.setFocused(false)
+    focusManager.setFocused(true)
+    await waitFor(() => {
+      expect((screen.getByLabelText('Fällig am') as HTMLInputElement).value).toBe('2099-12-01')
     })
   })
 

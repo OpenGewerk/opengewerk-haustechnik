@@ -787,6 +787,47 @@ describe('the plan of an activity', () => {
     expect(rows).toEqual([{ performer: 'own_staff', performer_user_id: 'u-tech' }])
   })
 
+  it('leaves everything as it is that a plan does not name, begun or not (#731)', async () => {
+    const id = await activityFor(await mainTestAt(await elevatorIn(large, north)), {
+      performerUserId: 'u-tech',
+    })
+    const stands = async () =>
+      (
+        await admin.query(
+          `select responsible_user_id, performer, performer_user_id, due_on::text as due_on
+             from activities where id = $1`,
+          [id],
+        )
+      ).rows[0] as unknown
+    const plan = (body: object) =>
+      http().put(`/activities/${id}/plan`).set(testIdentityHeader, by('u-site', large)).send(body)
+
+    await admin.query(
+      `update activities set status = 'started', responsible_user_id = 'u-site',
+              due_on = '2026-10-12' where id = $1`,
+      [id],
+    )
+    // A page read before somebody else was named and began changes the day alone.
+    await plan({ dueOn: '2026-11-02' }).expect(200)
+    expect(await stands()).toEqual({
+      responsible_user_id: 'u-site',
+      performer: 'own_staff',
+      performer_user_id: 'u-tech',
+      due_on: '2026-11-02',
+    })
+    await plan({ performer: 'own_staff', performerUserId: null }).expect(200)
+    expect(await stands()).toEqual({
+      responsible_user_id: 'u-site',
+      performer: 'own_staff',
+      performer_user_id: null,
+      due_on: '2026-11-02',
+    })
+    await plan({ performerUserId: 'u-tech' }).expect(400, /Die Durchführung ist eigen oder fremd/)
+
+    await admin.query("update activities set status = 'signed' where id = $1", [id])
+    await plan({ dueOn: '2026-11-03' }).expect(409, /bis er unterschrieben ist/)
+  })
+
   it('stays with the own people once begun, and as it is once signed or closed (#731)', async () => {
     const id = await activityFor(await mainTestAt(await elevatorIn(large, north)), {
       performerUserId: 'u-tech',

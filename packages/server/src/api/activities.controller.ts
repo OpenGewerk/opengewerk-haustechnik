@@ -28,7 +28,8 @@ import {
   activityListStates,
   activityListStatuses,
   activityPlannedWhile,
-  activityPlanProblems,
+  activityPerformerFields,
+  activityPlanChangeProblems,
   activityProblems,
   activityUnderWay,
   byNameIn,
@@ -540,6 +541,9 @@ export class ActivitiesController {
    * own people or a contractor perform it is settled once somebody has begun,
    * because the report of a contractor takes none that was (section 4.4).
    * Everything else is planned here while it is open (`activityPlannedWhile`).
+   *
+   * What the request leaves out stays as it is (#731): who changes the day on
+   * a page read before somebody else was named and began takes it from nobody.
    */
   @Put(':id/plan')
   @RequiresPermission('activity.write')
@@ -549,21 +553,28 @@ export class ActivitiesController {
     @Body() body: unknown,
   ): Promise<ActivityDetails> {
     const values = fieldsOf(body, planFields, emptiable)
+    // Who carries it out is named as a whole: one field of it empties the
+    // others that are left out.
+    const handsOut = activityPerformerFields.some((field) => values[field] !== undefined)
     const plan = {
       // Who answers for it (#658): left out, it stays as it is, also against
-      // a change made meanwhile.
+      // a change made meanwhile. The same for the rest since #731.
       responsibleUserId: values.responsibleUserId,
-      performer: values.performer ?? null,
-      performerUserId: values.performerUserId ?? null,
-      contractorNote: values.contractorNote ?? null,
-      contractorId: values.contractorId ?? null,
-      dueOn: values.dueOn ?? null,
+      ...(handsOut
+        ? {
+            performer: values.performer ?? null,
+            performerUserId: values.performerUserId ?? null,
+            contractorNote: values.contractorNote ?? null,
+            contractorId: values.contractorId ?? null,
+          }
+        : {}),
+      dueOn: values.dueOn,
       // The time of a work order (#658): left out, it stays as it is.
       plannedFrom: values.plannedFrom,
       plannedUntil: values.plannedUntil,
     }
 
-    refuse(activityPlanProblems(plan))
+    refuse(activityPlanChangeProblems(plan))
 
     const handed = await this.database.forTenant(identity, async (tx) => {
       const activity = await this.activityOf(tx, identity, id)
@@ -587,8 +598,20 @@ export class ActivitiesController {
           : (plan.responsibleUserId as string | null)
       // Only what the request names is written: what it leaves out stays as
       // the database holds it, also where somebody changed it meanwhile.
-      const named = {
+      const people = {
         ...(plan.responsibleUserId === undefined ? {} : { responsibleUserId }),
+        ...(handsOut
+          ? {
+              performer: plan.performer as Activity['performer'],
+              performerUserId: plan.performerUserId as string | null,
+              contractorNote: plan.contractorNote as string | null,
+              contractorId: plan.contractorId as ContractorId | null,
+            }
+          : {}),
+      }
+      const named = {
+        ...people,
+        ...(plan.dueOn === undefined ? {} : { dueOn: plan.dueOn as string }),
         ...(timed ? { plannedFrom, plannedUntil } : {}),
       }
 
@@ -658,22 +681,16 @@ export class ActivitiesController {
         eq(activities.status, 'open'),
         and(
           inArray(activities.status, [...plannedWhile]),
-          sql`coalesce(${activities.performer}, 'own_staff') = ${plan.performer}`,
+          handsOut
+            ? sql`coalesce(${activities.performer}, 'own_staff') = ${plan.performer}`
+            : undefined,
         ),
       )
       const [planned] = await tx
         .update(activities)
-        .set({
-          ...named,
-          performer: plan.performer as Activity['performer'],
-          performerUserId: plan.performerUserId as string | null,
-          contractorNote: plan.contractorNote as string | null,
-          contractorId: plan.contractorId as ContractorId | null,
-          dueOn: plan.dueOn as string,
-          updatedAt: new Date(),
-        })
+        .set({ ...named, updatedAt: new Date() })
         .where(and(eq(activities.id, activity.id), takesThePlan))
-        .returning({ id: activities.id })
+        .returning({ dueOn: activities.dueOn })
 
       if (planned === undefined) {
         const [now] = await tx
@@ -692,17 +709,10 @@ export class ActivitiesController {
 
       // The parts of a collective activity take the people over (#342), so
       // that one device holds all of it; each keeps the day its duty is due.
-      if (activity.collectiveKind !== null) {
+      if (activity.collectiveKind !== null && Object.keys(people).length > 0) {
         await tx
           .update(activities)
-          .set({
-            ...(plan.responsibleUserId === undefined ? {} : { responsibleUserId }),
-            performer: plan.performer as Activity['performer'],
-            performerUserId: plan.performerUserId as string | null,
-            contractorNote: plan.contractorNote as string | null,
-            contractorId: plan.contractorId as ContractorId | null,
-            updatedAt: new Date(),
-          })
+          .set({ ...people, updatedAt: new Date() })
           .where(
             and(
               eq(activities.collectiveId, activity.id),
@@ -720,7 +730,7 @@ export class ActivitiesController {
         .map((userId) => ({
           activityId: activity.id,
           userId: userId as string,
-          dueOn: plan.dueOn as string | null,
+          dueOn: planned.dueOn,
         }))
     })
 

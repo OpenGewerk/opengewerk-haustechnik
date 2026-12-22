@@ -14,7 +14,7 @@ import {
   activityListStateLabel,
   activityListStates,
   activityPlannedWhile,
-  activityPlanProblems,
+  activityPlanChangeProblems,
   activityProblems,
   type ActivityStatus,
   activityStatusLabel,
@@ -1249,11 +1249,25 @@ function CloseActivityDialog({
   )
 }
 
+/** What somebody has chosen in the plan and not saved yet. */
+interface PlanChoice {
+  readonly performer?: DutyPerformer
+  readonly responsible?: string
+  readonly person?: string
+  readonly contractorId?: string
+  readonly dueOn?: string
+}
+
 /**
- * The plan of an activity until it is signed, for whoever plans and hands out work: whether
- * the own people or a contractor perform it, who answers for it, who performs
- * it or which contractor, and the day it is due on. The people to choose from
- * see the area of the activity; the server hands them out and asks again.
+ * The plan of an activity until it is signed, for whoever plans and hands out
+ * work: whether the own people or a contractor perform it, who answers for it,
+ * who performs it or which contractor, and the day it is due on. The people to
+ * choose from see the area of the activity; the server hands them out and asks
+ * again.
+ *
+ * What nobody has chosen here follows the server, and only what differs from
+ * it is sent (#731): who changes the day while somebody else hands the
+ * activity on and it is begun takes it from nobody.
  */
 function PlanForm({
   activity,
@@ -1265,26 +1279,28 @@ function PlanForm({
   const client = useSync()
   const queries = useQueryClient()
   const candidates = useQuery(candidatesQuery(activity.id))
-  const settled = activity.performer ?? 'own_staff'
-  const [performer, setPerformer] = useState<DutyPerformer>(settled)
-  const [responsible, setResponsible] = useState(activity.responsible?.userId ?? '')
-  const [person, setPerson] = useState(activity.performerPerson?.userId ?? '')
-  const [contractorId, setContractorId] = useState(activity.contractorId ?? '')
-  const [dueOn, setDueOn] = useState<string>(activity.dueOn ?? '')
+  const [chosen, setChosen] = useState<PlanChoice>({})
   const [problems, setProblems] = useState<Readonly<Record<string, string>>>({})
   const [trouble, setTrouble] = useState<string | null>(null)
   const [saved, setSaved] = useState(false)
   const [working, setWorking] = useState(false)
   // Whether the own people or a contractor perform it is settled once begun (#731).
   const begun = activity.status !== 'open'
+  const held = {
+    performer: activity.performer ?? 'own_staff',
+    responsible: activity.responsible?.userId ?? '',
+    person: activity.performerPerson?.userId ?? '',
+    contractorId: activity.contractorId ?? '',
+    dueOn: activity.dueOn ?? '',
+  }
+  const { performer, responsible, person, contractorId, dueOn } = {
+    ...held,
+    ...chosen,
+    ...(begun ? { performer: held.performer } : {}),
+  }
 
-  // One begun while the form was open and the other choice stood in it, not
-  // saved or from before somebody else planned it: what the server holds
-  // counts, with the person or the firm it names.
-  if (begun && performer !== settled) {
-    setPerformer(settled)
-    setPerson(activity.performerPerson?.userId ?? '')
-    setContractorId(activity.contractorId ?? '')
+  function choose(choice: PlanChoice) {
+    setChosen((before) => ({ ...before, ...choice }))
   }
 
   /** The people on offer, and the one named before where they are not among them, so that the choice shows who it is. */
@@ -1301,16 +1317,25 @@ function PlanForm({
   ]
 
   async function save() {
+    const handsOut =
+      performer !== held.performer ||
+      (performer === 'own_staff' ? person !== held.person : contractorId !== held.contractorId)
     const values = {
-      responsibleUserId: responsible === '' ? null : responsible,
-      performer,
-      performerUserId: performer === 'own_staff' && person !== '' ? person : null,
-      // What stood as text stays; the firm comes out of the list (#328).
-      contractorNote: performer === 'contractor' ? activity.contractorNote : null,
-      contractorId: performer === 'contractor' && contractorId !== '' ? contractorId : null,
-      dueOn: dueOn === '' ? null : dueOn,
+      ...(responsible === held.responsible
+        ? {}
+        : { responsibleUserId: responsible === '' ? null : responsible }),
+      ...(handsOut
+        ? {
+            performer,
+            performerUserId: performer === 'own_staff' && person !== '' ? person : null,
+            // What stood as text stays; the firm comes out of the list (#328).
+            contractorNote: performer === 'contractor' ? activity.contractorNote : null,
+            contractorId: performer === 'contractor' && contractorId !== '' ? contractorId : null,
+          }
+        : {}),
+      ...(dueOn !== '' && dueOn === held.dueOn ? {} : { dueOn: dueOn === '' ? null : dueOn }),
     }
-    const found = activityPlanProblems(values)
+    const found = activityPlanChangeProblems(values)
 
     setProblems(found)
     setTrouble(null)
@@ -1338,6 +1363,13 @@ function PlanForm({
       }
 
       await queries.invalidateQueries({ queryKey: ['activities'] })
+
+      // Saved and read again, the server says it from here on; what was chosen
+      // meanwhile, or could not be read again, stays in the form.
+      if (queries.getQueryState(activityQuery(activity.id).queryKey)?.isInvalidated === false) {
+        setChosen((now) => (now === chosen ? {} : now))
+      }
+
       setSaved(true)
     } finally {
       setWorking(false)
@@ -1360,7 +1392,9 @@ function PlanForm({
         <Choice<DutyPerformer>
           label="Durchführung"
           value={performer}
-          onChange={setPerformer}
+          onChange={(value) => {
+            choose({ performer: value })
+          }}
           disabled={working || begun}
           options={[
             {
@@ -1385,7 +1419,9 @@ function PlanForm({
           <SelectField
             label="Verantwortlich"
             value={responsible}
-            onChange={setResponsible}
+            onChange={(value) => {
+              choose({ responsible: value })
+            }}
             options={options(
               candidates.data?.responsible,
               activity.responsible,
@@ -1397,7 +1433,9 @@ function PlanForm({
             <SelectField
               label="Ausführend"
               value={person}
-              onChange={setPerson}
+              onChange={(value) => {
+                choose({ person: value })
+              }}
               options={options(
                 candidates.data?.performers,
                 activity.performerPerson,
@@ -1411,7 +1449,9 @@ function PlanForm({
               note={activity.contractorNote}
               noneLabel={contractorFieldWords.none}
               problem={problems['contractorId'] ?? problems['contractorNote']}
-              onChange={setContractorId}
+              onChange={(value) => {
+                choose({ contractorId: value })
+              }}
             />
           )}
           <Field
@@ -1419,7 +1459,7 @@ function PlanForm({
             type="date"
             value={dueOn}
             onChange={(event) => {
-              setDueOn(event.target.value)
+              choose({ dueOn: event.target.value })
             }}
             {...(problems['dueOn'] ? { problem: problems['dueOn'] } : {})}
           />

@@ -11,6 +11,7 @@ import {
   type ActivityList,
   addDays,
   addMonths,
+  type BuildingSituation,
   type CatalogueBundle,
   catalogueOf,
   type CollectiveCandidates,
@@ -928,6 +929,18 @@ describe('the report of a contractor for all its assets', () => {
       .expect(200)
 
     expect(body).toMatchObject({ status: 'not_performed', performedOn: yesterday })
+
+    // The last activities at its building name the same day for all of it.
+    const { body: situation } = await http()
+      .get(`/overview/buildings/${q.building}`)
+      .set(testIdentityHeader, by('u-site'))
+      .expect(200)
+
+    expect(
+      (situation as BuildingSituation).lastActivities?.map(({ id, day }) => ({ id, day })),
+    ).toEqual(
+      expect.arrayContaining([q.collective, ...q.parts].map((id) => ({ id, day: yesterday }))),
+    )
   })
 
   it('is refused once somebody began an asset on site, and the report of one of its duties alone is refused', async () => {
