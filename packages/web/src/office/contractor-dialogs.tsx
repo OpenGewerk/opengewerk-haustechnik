@@ -623,7 +623,8 @@ export function TakeoverDialog({
   readonly onClose: () => void
 }) {
   const client = useSync()
-  const firms = useQuery(contractorListQuery).data ?? []
+  // Whoever comes back from another tab may have made a firm there just now.
+  const firms = useQuery({ ...contractorListQuery, refetchOnWindowFocus: 'always' }).data ?? []
   const { working, trouble, setTrouble, ask } = useAsking(onClose)
   const [chosen, setChosen] = useState<ReadonlySet<string>>(
     () => new Set(names.map((each) => each.name)),
@@ -705,6 +706,11 @@ export function TakeoverDialog({
                 options={[
                   { value: '', label: contractorDialogWords.asNew },
                   ...firms.map((firm) => ({ value: firm.id, label: firm.name })),
+                  // The firm of this very name, where the names came before the firms.
+                  ...(each.contractorId === null ||
+                  firms.some((firm) => firm.id === each.contractorId)
+                    ? []
+                    : [{ value: each.contractorId, label: each.name }]),
                 ]}
                 onChange={(value) => {
                   setTargets((held) => ({ ...held, [each.name]: value }))

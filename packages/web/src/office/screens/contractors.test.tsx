@@ -1,7 +1,7 @@
 import type { RoleKey } from '@opengewerk/haustechnik-domain'
+import { queries as applicationQueries } from '@opengewerk/platform-web/session'
 import { TestServer } from '@opengewerk/platform-web/testing'
-import { onlineManager } from '@tanstack/react-query'
-import { focusManager } from '@tanstack/react-query'
+import { focusManager, onlineManager, QueryClient } from '@tanstack/react-query'
 import { fireEvent, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, describe, expect, it, vi } from 'vitest'
@@ -177,13 +177,18 @@ const answers = {
   },
 }
 
-function mounted(role: RoleKey, at = '/fremdfirmen', further: Record<string, unknown> = {}) {
+function mounted(
+  role: RoleKey,
+  at = '/fremdfirmen',
+  further: Record<string, unknown> = {},
+  queries?: QueryClient,
+) {
   const written = signedInOffice(role, [nord], { ...answers, ...further }, (write: Written) => ({
     status: write.method === 'POST' ? 201 : 200,
     body: write.path === '/contractors/takeover' ? { firms: 2, duties: 3 } : { id: 'made' },
   }))
 
-  return { written, done: mountOffice(at, new TestServer(), []) }
+  return { written, done: mountOffice(at, new TestServer(), [], queries) }
 }
 
 afterEach(() => {
@@ -368,11 +373,17 @@ describe('the list of the contractors', () => {
 })
 
 describe('the duties that bear a name as text (#732)', () => {
-  /** The dialog with these names on offer. */
-  async function dialogOver(names: readonly object[]) {
-    const { written, done } = mounted('technical_management', '/fremdfirmen', {
-      '/contractors/names': names,
-    })
+  /** The dialog with these names on offer, with the cache as the application sets it up. */
+  async function dialogOver(
+    names: readonly object[],
+    firms: readonly object[] = answers['/contractors'],
+  ) {
+    const { written, done } = mounted(
+      'technical_management',
+      '/fremdfirmen',
+      { '/contractors/names': names, '/contractors': firms },
+      new QueryClient({ defaultOptions: applicationQueries.getDefaultOptions() }),
+    )
 
     await done
     await untilTheRightsAreKnown()
@@ -395,10 +406,15 @@ describe('the duties that bear a name as text (#732)', () => {
       'DichtheitsprüfungA-0031 Klimaanlage Serverraum, Schulzentrum Am LindenhainPflicht ansehen',
     ])
 
-    const way = ofTheFirst.getAllByRole('link')[1]
+    // Each leads to its own duty, those of the other name as well.
+    const ways = dialog.getAllByRole('link')
 
-    expect(way?.getAttribute('href')).toBe('/pflichten/d-2')
-    expect(way?.getAttribute('target')).toBe('_blank')
+    expect(ways.map((way) => way.getAttribute('href'))).toEqual([
+      '/pflichten/d-1',
+      '/pflichten/d-2',
+      '/pflichten/d-3',
+    ])
+    expect(ways.map((way) => way.getAttribute('target'))).toEqual(['_blank', '_blank', '_blank'])
     expect(
       within(dialog.getByRole('list', { name: 'Pflichten mit Prüfdienst Weber' })).getAllByRole(
         'listitem',
@@ -406,26 +422,43 @@ describe('the duties that bear a name as text (#732)', () => {
     ).toHaveLength(1)
   })
 
-  it('offer the firm made with that name in another tab meanwhile, and keep what is chosen', async () => {
-    const lift = { name: 'Aufzug Beispiel', duties: 1, bearers: [], contractorId: null }
-    const fire = { name: 'Prüfdienst Weber', duties: 1, bearers: [], contractorId: null }
-    const names: object[] = [lift, fire]
-    const { dialog } = await dialogOver(names)
+  it('offer the firm made with that name in another tab just now, by its name, and keep what is chosen', async () => {
+    const lifts = { name: 'Aufzug Beispiel', duties: 1, bearers: [], contractorId: null }
+    const ladders = { name: 'Prüfdienst Weber', duties: 1, bearers: [], contractorId: null }
+    const names: object[] = [lifts, ladders]
+    const firms: object[] = [...answers['/contractors']]
+    const { dialog } = await dialogOver(names, firms)
     const target = (name: string) =>
       dialog.getByRole('combobox', { name: `Wird zu, für ${name}` }) as HTMLSelectElement
+    const shown = (name: string) => target(name).selectedOptions[0]?.textContent
+    const comeBack = () => {
+      focusManager.setFocused(false)
+      focusManager.setFocused(true)
+    }
 
-    expect(target('Aufzug Beispiel').value).toBe('')
+    expect(shown('Aufzug Beispiel')).toBe('Als neue Fremdfirma')
     await userEvent.selectOptions(target('Prüfdienst Weber'), 'c-fire')
     await userEvent.selectOptions(target('Prüfdienst Weber'), '')
-    names.splice(0, 2, { ...lift, contractorId: 'c-fire' }, { ...fire, contractorId: 'c-fire' })
-    focusManager.setFocused(false)
-    focusManager.setFocused(true)
+    names.splice(0, 2, { ...lifts, contractorId: 'c-new' }, { ...ladders, contractorId: 'c-fire' })
+    comeBack()
 
+    // Named even where the list of the firms does not hold it yet.
     await waitFor(() => {
-      expect(target('Aufzug Beispiel').value).toBe('c-fire')
+      expect(shown('Aufzug Beispiel')).toBe('Aufzug Beispiel')
     })
+    expect(target('Aufzug Beispiel').value).toBe('c-new')
     // Chosen here as a new firm, it stays one.
     expect(target('Prüfdienst Weber').value).toBe('')
+
+    // In the list, it stands there once, under the name it was made with.
+    firms.push({ ...lift, id: 'c-new', name: 'AUFZUG Beispiel', openDuties: 0 })
+    comeBack()
+    await waitFor(() => {
+      expect(shown('Aufzug Beispiel')).toBe('AUFZUG Beispiel')
+    })
+    expect(
+      [...target('Aufzug Beispiel').options].filter((option) => option.value === 'c-new'),
+    ).toHaveLength(1)
   })
 
   it('are three at first, and all the server names once asked for', async () => {

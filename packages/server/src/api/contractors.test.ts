@@ -2,6 +2,7 @@ import type { INestApplication } from '@nestjs/common'
 import { Test } from '@nestjs/testing'
 import { probeCatalogueBundle } from '@opengewerk/haustechnik-catalogue/testing'
 import {
+  contractorBounds,
   catalogueOf,
   type Contractor,
   type ContractorEntry,
@@ -580,6 +581,20 @@ describe('the names that stand as text at duties', () => {
     ])
     // Whoever does not read duties gets how many there are and none of them.
     expect(await offered(['duty.read'])).toEqual({ duties: 2, bearers: [] })
+
+    // However many there are, all are counted, and so many are named.
+    for (let made = 2; made <= contractorBounds.namedDuties; made += 1) {
+      await http()
+        .post('/duties')
+        .set(testIdentityHeader, by('u-duties'))
+        .send({ ...own, buildingId })
+        .expect(201)
+    }
+
+    const many = await offered([])
+
+    expect(many.duties).toBe(contractorBounds.namedDuties + 1)
+    expect(many.bearers).toHaveLength(contractorBounds.namedDuties)
   })
 
   it('are taken over only by whoever keeps the firms', async () => {

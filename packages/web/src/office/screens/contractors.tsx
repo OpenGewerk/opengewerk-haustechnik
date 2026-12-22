@@ -180,7 +180,14 @@ export function ContractorListScreen() {
   const [making, setMaking] = useState(false)
   const [takingOver, setTakingOver] = useState(false)
   const firms = useQuery({ ...contractorListQuery, retry: refusedOnce })
-  const names = useQuery({ ...contractorNamesQuery, enabled: keeps, retry: refusedOnce })
+  // Read again on every return to this tab: the firm a name is to become may
+  // have been made in another one just now, and would be made a second time.
+  const names = useQuery({
+    ...contractorNamesQuery,
+    enabled: keeps,
+    retry: refusedOnce,
+    refetchOnWindowFocus: 'always',
+  })
   const table = useTableExport('/contractors/table')
   const all = firms.data ?? []
   const rows = all.filter(
