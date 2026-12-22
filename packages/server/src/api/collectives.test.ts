@@ -21,6 +21,7 @@ import {
   type TenantId,
 } from '@opengewerk/haustechnik-domain'
 import { Database, FileStore, newId } from '@opengewerk/platform-server'
+import { asSomebodyElse } from '@opengewerk/platform-server/testing'
 import { and, eq, sql } from 'drizzle-orm'
 import type { Pool } from 'pg'
 import request from 'supertest'
@@ -34,9 +35,9 @@ import {
   applicationDatabaseUrl,
   connect,
   resetToMigrated,
-  standingInLine,
   testIdentityHeader,
 } from '../database/test-database.js'
+import { standingInLine } from '../database/test-line.js'
 import { dayInGermany } from '../today.js'
 import { ApiModule } from './api.module.js'
 import { as, testIdentities } from './test-identity.js'
@@ -1180,7 +1181,11 @@ describe('the office and a device at the same collective activity at once (#734)
     await inEveryArea(database, { tenantId: tenant, reason: 'deadline' }, async (tx) => {
       // What it wrote first is logged: it holds the counter from here on.
       await tx.execute(deadlineFor(elsewhere.duties[0] as string))
-      composing.push(compose(planOf(duties, { buildingId: building })).then((answer) => answer))
+      composing.push(
+        asSomebodyElse(() =>
+          compose(planOf(duties, { buildingId: building })).then((answer) => answer),
+        ),
+      )
       await standingInLine(admin, 1)
       await tx.execute(deadlineFor(duties[1] as string))
     })

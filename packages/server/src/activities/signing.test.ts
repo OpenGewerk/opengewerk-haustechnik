@@ -11,6 +11,7 @@ import {
   type WorkOrderId,
 } from '@opengewerk/haustechnik-domain'
 import { Database, newId } from '@opengewerk/platform-server'
+import { asSomebodyElse } from '@opengewerk/platform-server/testing'
 import { and, eq } from 'drizzle-orm'
 import type { Pool } from 'pg'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
@@ -237,18 +238,20 @@ function as<Result>(
 
 /** The fingerprint of the page of an activity as the device shows it, worked out from the records. */
 function shownPage(activity: ActivityId): Promise<string> {
-  return as(lead, async (tx) => {
-    const [row] = await tx
-      .select()
-      .from(activities)
-      .where(and(eq(activities.tenantId, tenant), eq(activities.id, activity)))
+  return asSomebodyElse(() =>
+    as(lead, async (tx) => {
+      const [row] = await tx
+        .select()
+        .from(activities)
+        .where(and(eq(activities.tenantId, tenant), eq(activities.id, activity)))
 
-    if (!row) {
-      throw new Error('No such activity')
-    }
+      if (!row) {
+        throw new Error('No such activity')
+      }
 
-    return pageFingerprint(await pageOf(tx, row))
-  })
+      return pageFingerprint(await pageOf(tx, row))
+    }),
+  )
 }
 
 /** A signature of a role for what the device showed. */

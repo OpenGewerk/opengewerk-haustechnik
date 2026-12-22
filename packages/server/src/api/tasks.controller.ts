@@ -13,7 +13,7 @@ import { areasInSight } from '../areas/areas.js'
 import { taskCandidatesIn } from '../tasks/candidates.js'
 import { dayInGermany } from '../today.js'
 import { RequiresPermission } from './authorization.js'
-import { taskTable } from './office-tables.js'
+import { namedAfterwards, taskTable } from './office-tables.js'
 import type { Asking } from './places.js'
 
 /**
@@ -37,16 +37,17 @@ export class TasksController {
   @Get('table')
   @RequiresPermission('task.read')
   @Header('Cache-Control', 'no-store')
-  table(
+  async table(
     @CurrentIdentity() identity: Asking,
     @Query() query: Readonly<Record<string, unknown>>,
   ): Promise<StreamableFile> {
     const format = tableFormatOf(query)
     const today = dayInGermany()
-
-    return this.database.forTenant(identity, async (tx) =>
-      tableAnswer(await taskTable(this.database, tx, identity, today), format, today),
+    const table = await namedAfterwards(this.database, identity, (tx) =>
+      taskTable(tx, identity, today),
     )
+
+    return tableAnswer(table, format, today)
   }
 
   /**
