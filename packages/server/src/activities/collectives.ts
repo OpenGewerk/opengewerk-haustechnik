@@ -38,7 +38,6 @@ import {
   rooms,
 } from '../database/schema/index.js'
 import { makeActivityForDuty, underWayFor } from './for-duty.js'
-import { holdActivities } from './holding.js'
 
 /**
  * Collective activities in the office (section 4.4 of the concept, #342):
@@ -372,8 +371,7 @@ export type CollectivePeople = Pick<
  * place, one in another area, and one with an activity somebody began, that
  * is signed or that is a part already. The duties are held until it is
  * written, so that the engine makes no second activity for one of them
- * meanwhile, and so are the activities that become its parts: a device that
- * begins or signs one of them goes first or waits (#734).
+ * meanwhile.
  */
 export async function composeCollective(
   tx: TenantTransaction,
@@ -445,13 +443,6 @@ export async function composeCollective(
       )
     }
   }
-
-  // Before the collective activity is written: one of them that a device has
-  // begun meanwhile is refused below.
-  await holdActivities(
-    tx,
-    [...underWay.values()].map((activity) => activity.id),
-  )
 
   const first = chosenDuties[0] as DutyThere
   const definition =

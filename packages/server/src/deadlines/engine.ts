@@ -9,6 +9,7 @@ import {
   type DeadlineEngine,
   type DeadlineReport,
   everyTenant,
+  holdTenantWrites,
   type RepeatingJob,
   runDeadlineCycle as runFoundationCycle,
   runDeadlinesOf as runFoundationDeadlinesOf,
@@ -135,6 +136,12 @@ function bound(
       key_issue: keyIssueSource(),
     },
     actions: { activity: activityFromDeadline(job.catalogue), task: taskFromDeadline() },
+    // A pass writes about the same activities, duties and rounds as a request
+    // and holds the tenant first as well (#736, `tenantFirst`): before it
+    // writes what the sources ask for, what follows from it included, and
+    // before it claims a deadline.
+    lockAheadOfWrites: (tx) => holdTenantWrites(tx),
+    lockAhead: ({ tx }) => holdTenantWrites(tx),
     // A round nobody has begun walks the newest version of its template, and
     // a task whose deadline no longer waits for its day is done.
     complete: async (tx, now) => {

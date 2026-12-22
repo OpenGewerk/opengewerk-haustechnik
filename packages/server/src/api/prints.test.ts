@@ -24,7 +24,6 @@ import { Printer, printFailed } from './prints.controller.js'
 const database = { forTenant: () => Promise.resolve(null) } as unknown as Database
 const asking = {} as Asking
 const of = { evidenceId: '019a0000-0000-7000-8000-000000000000' as EvidenceId, voided: false }
-const place = { propertyId: 'property', areaId: 'area' }
 const job: PrintJob = { html: '<p>Nachweis</p>' }
 
 afterEach(() => {
@@ -37,9 +36,7 @@ describe('a print that fails (#475)', () => {
     const failure = new Error('Connection terminated unexpectedly')
     const printer = new Printer(database, noFileStorage, render, new UploadLimits(noFileStorage))
 
-    await expect(printer.printed(asking, of, place, () => Promise.reject(failure))).rejects.toBe(
-      failure,
-    )
+    await expect(printer.printed(asking, of, () => Promise.reject(failure))).rejects.toBe(failure)
     expect(render).not.toHaveBeenCalled()
   })
 
@@ -99,7 +96,7 @@ describe('a print when the store is all but full (#588)', () => {
     )
     const operator = { tenantId: '019a0000-0000-7000-8000-000000000001' } as Asking
     const refused: unknown = await printer
-      .printed(operator, of, place, () => Promise.resolve(job))
+      .printed(operator, of, () => Promise.resolve(job))
       .catch((error: unknown) => error)
 
     expect(refused).toBeInstanceOf(HttpException)

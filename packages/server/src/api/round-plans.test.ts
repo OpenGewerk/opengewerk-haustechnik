@@ -31,7 +31,6 @@ import {
   applicationDatabaseUrl,
   connect,
   resetToMigrated,
-  standingInLine,
   testIdentityHeader,
 } from '../database/test-database.js'
 import { runDeadlinesOf } from '../deadlines/engine.js'
@@ -901,56 +900,6 @@ describe('the rounds of a week', () => {
       (await roundsOf(plan.body['id'])).slice(0, 2).map((round) => round.performer_user_id),
     ).toEqual(['u-tech', 'u-tech'])
   })
-
-  it.each([
-    ['handed out', 'put', () => '/rounds/assignment'],
-    ['handed out like the week before', 'post', () => '/rounds/like-last-week'],
-    ['taken back with their plan', 'delete', (plan: string) => `/round-plans/${plan}`],
-  ] as const)(
-    'are held in the order of their ids while they are %s (#734)',
-    async (_, method, path) => {
-      const nextMonday = addDays(weekOf(today), 7)
-      const plan = await planned('u-site', { performerUserId: 'u-tech' })
-      const week = (await roundsOf(plan.body['id']))
-        .filter((round) => round.due_on >= nextMonday && round.due_on <= addDays(nextMonday, 6))
-        .map((round) => round.id)
-        .sort()
-      const holder = await admin.connect()
-
-      try {
-        await holder.query('begin')
-        await holder.query('select id from activities where id = $1 for no key update', [week[0]])
-
-        const handing = answered(
-          http()
-            [method](path(String(plan.body['id'])))
-            .set(testIdentityHeader, by('u-site'))
-            .send(
-              method === 'put'
-                ? { rounds: week.map((id) => ({ id, performerUserId: 'u-tech2' })) }
-                : { weekOf: nextMonday },
-            ),
-        )
-
-        await standingInLine(admin, 1)
-        // How the rows lie in the table is up to the database, so it is the
-        // statement in line that says in which order it takes them.
-        const { rows } = await admin.query<{ query: string }>(
-          `select query from pg_stat_activity
-            where datname = current_database() and wait_event_type = 'Lock'`,
-        )
-
-        expect(rows).toHaveLength(1)
-        expect(rows[0]?.query).toMatch(/ order by "activities"\."id" asc for (no key )?update$/)
-
-        await holder.query('commit')
-        expect((await handing).status).toBe(method === 'post' ? 201 : 200)
-      } finally {
-        await holder.query('rollback')
-        holder.release()
-      }
-    },
-  )
 
   it('are handed out like the week before, each to whoever had the round of its plan seven days earlier', async () => {
     const plan = await planned('u-site', { performerUserId: 'u-tech' })

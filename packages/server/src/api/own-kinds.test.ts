@@ -11,7 +11,7 @@ import {
   roleKeys,
   type TenantId,
 } from '@opengewerk/haustechnik-domain'
-import { Database, newId } from '@opengewerk/platform-server'
+import { Database, holdTenantWrites, newId } from '@opengewerk/platform-server'
 import { sql } from 'drizzle-orm'
 import type { Pool } from 'pg'
 import request from 'supertest'
@@ -534,6 +534,8 @@ describe("an asset kind of the operator's own", () => {
     const writing = database.forTenant(
       { tenantId: tenant, userId: people.technician },
       async (tx) => {
+        // As every request that changes something and every transmission does.
+        await holdTenantWrites(tx)
         await tenantCatalogue(tx, catalogueOf(probeCatalogueBundle))
         read()
         await writable

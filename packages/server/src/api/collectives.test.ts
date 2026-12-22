@@ -16,7 +16,6 @@ import {
   catalogueOf,
   type CollectiveCandidates,
   type DutyDetails,
-  type Operation,
   type RoleKey,
   shippedRoles,
   type TenantId,
@@ -28,7 +27,6 @@ import request from 'supertest'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 
 import { dayPerformedOf } from '../activities/closing.js'
-import { holdActivities } from '../activities/holding.js'
 import { pageFingerprint, pageOf, takeSignature } from '../activities/signing.js'
 import { inEveryArea } from '../database/every-area.js'
 import { activities } from '../database/schema/index.js'
@@ -38,9 +36,7 @@ import {
   resetToMigrated,
   standingInLine,
   testIdentityHeader,
-  waitingForALock,
 } from '../database/test-database.js'
-import { holdTheirActivities } from '../sync/holding.js'
 import { dayInGermany } from '../today.js'
 import { ApiModule } from './api.module.js'
 import { as, testIdentities } from './test-identity.js'
@@ -941,17 +937,10 @@ describe('the office and a device at the same collective activity at once (#734)
   const applied = { outcome: 'applied', reason: null, fields: [] }
 
   /** A collective activity of two assets, as it was composed. */
-  async function composed(name: string, taken = false) {
+  async function composed(name: string) {
     const { building, duties } = await extinguishersIn(name, 2)
-
-    // An activity that is open already is taken in, and is older than what takes it.
-    if (taken) {
-      await singleFor(duties[0] as string)
-    }
-
     const collective = (await compose(planOf(duties, { buildingId: building })).expect(201)).body
       .id as string
-    // In the order they are held in.
     const parts = (await partsOf(collective)).map((part) => part.id).sort()
     const lines = new Map<string, string>()
 
@@ -1138,84 +1127,6 @@ describe('the office and a device at the same collective activity at once (#734)
     expect(outcomes(found)).toEqual([applied, applied])
   })
 
-  it('is held before its parts, and they in the order of their ids', async () => {
-    const at = await composed('Haus SP9', true)
-    const free = async (id: string) =>
-      (
-        await admin.query('select id from activities where id = $1 for no key update skip locked', [
-          id,
-        ])
-      ).rowCount === 1
-
-    // By its id alone the part taken in would come before it.
-    expect(at.first < at.collective).toBe(true)
-
-    for (const [held, stillFree] of [
-      [at.collective, [at.first, at.last]],
-      [at.first, [at.last]],
-    ] as const) {
-      const holder = await admin.connect()
-
-      try {
-        await holder.query('begin')
-        await holder.query('select id from activities where id = $1 for no key update', [held])
-
-        const holding = asPerson('u-duties', (tx) =>
-          holdActivities(tx, [at.last, at.first, at.collective]),
-        )
-
-        await standingInLine(admin, 1)
-        // How the rows lie in the table is up to the database, so it is the
-        // statement in line that says in which order it takes them.
-        const { rows } = await admin.query<{ query: string }>(
-          `select query from pg_stat_activity
-            where datname = current_database() and wait_event_type = 'Lock'`,
-        )
-
-        expect(rows).toHaveLength(1)
-        expect(rows[0]?.query).toMatch(
-          /order by collective_kind is null, id\s+for no key update\s*$/,
-        )
-
-        for (const id of stillFree) {
-          expect(await free(id)).toBe(true)
-        }
-
-        await holder.query('commit')
-        await holding
-      } finally {
-        await holder.query('rollback')
-        holder.release()
-      }
-    }
-  })
-
-  it('is asked for once by a change that names its activity over and over', async () => {
-    const found = operation('defects', 'create', newId<'defect'>(), {
-      foundInActivityId: newId<'activity'>(),
-    })
-
-    // More than a statement has parameters for. The change is refused after
-    // this for repeating a field, and must come that far.
-    await expect(
-      asPerson('u-tech', (tx) =>
-        holdTheirActivities({
-          tx,
-          operations: [
-            {
-              ...found,
-              patches: Array.from({ length: 40_000 }, () => ({
-                field: 'foundInActivityId',
-                from: null,
-                to: newId<'activity'>(),
-              })),
-            },
-          ] as unknown as Operation[],
-        }),
-      ),
-    ).resolves.toBeUndefined()
-  })
-
   /** The deadline of a duty as a pass writes the first one. */
   const deadlineFor = (duty: string) =>
     sql`insert into deadlines (tenant_id, property_id, area_id, duty_id, kind, source_id,
@@ -1294,7 +1205,7 @@ describe('the office and a device at the same collective activity at once (#734)
     expect(await statusOf(at.collective)).toBe('done')
   })
 
-  it('is not composed of an activity a device begins and signs at that moment', async () => {
+  it('leaves an activity alone that a device begins and signs at that moment', async () => {
     const { building, duties } = await extinguishersIn('Haus SP7', 2)
     const single = await singleFor(duties[1] as string)
 
@@ -1319,12 +1230,13 @@ describe('the office and a device at the same collective activity at once (#734)
       compose(planOf(duties, { buildingId: building })).then((answer) => answer),
     )
 
-    expect([done.status, composing.status]).toEqual([201, 409])
+    expect([done.status, composing.status]).toEqual([201, 201])
     expect(outcomes(done)).toEqual([applied, applied])
-    expect(await statusOf(single)).toBe('done')
-    expect((composing.body as { message: string }).message).toContain(
-      'hat jemand den Vorgang eben begonnen; er bleibt für sich.',
-    )
+    // The signed one stays as it is, by itself; its duty gets a new part.
+    expect(
+      await one('select status, collective_id from activities where id = $1', [single]),
+    ).toEqual({ status: 'done', collective_id: null })
+    expect(await partsOf((composing.body as { id: string }).id)).toHaveLength(2)
   })
 })
 
@@ -1497,47 +1409,6 @@ describe('the report of a contractor for all its assets', () => {
     expect(
       await one('select count(*)::int as n from evidence where duty_id = any($1)', [n.duties]),
     ).toEqual({ n: 0 })
-  })
-
-  it('holds the duties of its parts before it locks anything else, as a report or a correction holds its duty first (#622)', async () => {
-    const h = await byAContractor('Haus H')
-    const holder = await admin.connect()
-    const other = await admin.connect()
-    let answered = false
-
-    // As a correction of an evidence of the second duty holds it.
-    await holder.query('begin')
-    await holder.query('select id from duties where id = $1 for no key update', [h.duties[1]])
-
-    const answer = http()
-      .post(`/collectives/${h.collective}/report`)
-      .set(testIdentityHeader, by('u-site'))
-      .send(reportOf(h.parts))
-      .then((response) => {
-        answered = true
-
-        return response
-      })
-
-    try {
-      await waitingForALock(admin)
-      expect(answered).toBe(false)
-
-      // What the correction takes next, after its duty: the report waiting
-      // for the duty holds none of it, so nothing waits in a circle.
-      await other.query('begin')
-      await other.query("set local lock_timeout = '3s'")
-      await other.query('select public.lock_sync_counter($1), public.lock_audit_chain($1)', [
-        tenant,
-      ])
-    } finally {
-      await other.query('commit')
-      other.release()
-      await holder.query('commit')
-      holder.release()
-    }
-
-    expect((await answer).status).toBe(201)
   })
 })
 

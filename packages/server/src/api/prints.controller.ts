@@ -28,6 +28,7 @@ import {
   FILE_STORE,
   type FileStorage,
   fileRowFor,
+  holdTenantWrites,
   isUuid,
   type PrintJob,
   RENDERER,
@@ -41,7 +42,7 @@ import {
   UploadLimits,
 } from '@opengewerk/platform-server'
 import { files } from '@opengewerk/platform-server/schema'
-import { and, asc, eq, inArray, isNull, or } from 'drizzle-orm'
+import { and, asc, eq, inArray, isNull, or, sql } from 'drizzle-orm'
 
 import {
   activities,
@@ -84,6 +85,25 @@ type PrintOf =
       readonly first: boolean
     }
   | { readonly serviceReportId: ServiceReportId; readonly voided: boolean }
+
+/**
+ * Where the record of a print lies when it is kept: its property may have
+ * gone to another area while the page was made. Null once the person asking
+ * no longer sees it.
+ */
+async function placeNow(tx: TenantTransaction, of: PrintOf) {
+  const [table, id] =
+    'evidenceId' in of
+      ? [evidence, of.evidenceId]
+      : 'serviceReportId' in of
+        ? [serviceReports, of.serviceReportId]
+        : [activities, of.activityId]
+  const { rows } = await tx.execute<{ property_id: string; area_id: string }>(
+    sql`select property_id, area_id from ${table} where id = ${id}`,
+  )
+
+  return rows[0] ?? null
+}
 
 /** The sentence when the instance has no renderer: the page says so instead of failing. */
 export const noRenderer =
@@ -148,12 +168,7 @@ export class Printer {
    * stored, and noted. Two who ask at the same moment both render; the
    * unique index keeps the first, and the second hands out the file it kept.
    */
-  async printed(
-    identity: Asking,
-    of: PrintOf,
-    place: { readonly propertyId: string; readonly areaId: string },
-    job: () => Promise<PrintJob>,
-  ): Promise<Uint8Array> {
+  async printed(identity: Asking, of: PrintOf, job: () => Promise<PrintJob>): Promise<Uint8Array> {
     const kept = await this.database.forTenant(identity, (tx) => keptPrint(tx, of))
 
     if (kept !== null) {
@@ -190,13 +205,23 @@ export class Printer {
 
     const blob = await this.store.put(made)
     const sha256 = await this.database.forTenant(identity, async (tx) => {
+      // A route that reads, and writes here: the operator first, as every
+      // request that changes something holds it (`tenantFirst`, #736).
+      await holdTenantWrites(tx)
+
+      const place = await placeNow(tx, of)
+
+      if (place === null) {
+        throw new NotFoundException()
+      }
+
       await fileRowFor(tx, identity.tenantId, blob, 'application/pdf')
       await tx
         .insert(prints)
         .values({
           tenantId: identity.tenantId,
-          propertyId: place.propertyId as never,
-          areaId: place.areaId as never,
+          propertyId: place.property_id as never,
+          areaId: place.area_id as never,
           ...('evidenceId' in of
             ? { evidenceId: of.evidenceId, voided: of.voided }
             : 'serviceReportId' in of
@@ -272,7 +297,6 @@ export class Printer {
     const bytes = await this.printed(
       identity,
       { evidenceId: row.id, voided: voiding !== null },
-      { propertyId: row.propertyId, areaId: row.areaId },
       async () =>
         evidencePrintJob(
           state,
@@ -485,7 +509,6 @@ export class RoundPrintController {
     const bytes = await this.printer.printed(
       identity,
       { activityId: written.activityId, roundRecordId: written.id, first },
-      { propertyId: written.propertyId, areaId: written.areaId },
       async () =>
         roundPrintJob(
           written.state,
@@ -556,7 +579,6 @@ export class ServiceReportPrintController {
     const bytes = await this.printer.printed(
       identity,
       { serviceReportId: record.serviceReportId, voided: voidedBy !== null },
-      { propertyId: record.propertyId, areaId: record.areaId },
       () =>
         Promise.resolve(
           serviceReportPrintJob(

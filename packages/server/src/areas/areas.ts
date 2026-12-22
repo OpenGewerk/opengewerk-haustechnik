@@ -12,6 +12,7 @@ import {
 } from '@opengewerk/haustechnik-domain'
 import {
   beforeItsEnd,
+  holdTenantWrites,
   isUniqueViolation,
   isUuid,
   type TenantTransaction,
@@ -400,12 +401,17 @@ export async function setMemberAreas(
   wanted: Pick<MemberAreas, 'all' | 'areaIds'>,
 ): Promise<MemberAreas> {
   // Locked, so that a change of roles at the same moment is seen here or
-  // waits for this one.
+  // waits for this one. Not for an update of its key: whatever a device sends
+  // names its person, and would wait for this while this waits for the locks
+  // the device holds (#736).
   const [member] = await tx
     .select({ roles: memberships.roles })
     .from(memberships)
     .where(and(eq(memberships.tenantId, tenantId), eq(memberships.userId, userId)))
-    .for('update')
+    .for('no key update')
+
+  // And then the locks, before the areas the rows below name.
+  await holdTenantWrites(tx)
 
   if (member === undefined) {
     throw new NotFoundException('Diesen Zugang gibt es bei diesem Betreiber nicht.')
