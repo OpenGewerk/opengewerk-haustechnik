@@ -494,6 +494,47 @@ describe('the duties that bear a name as text (#732)', () => {
     })
   })
 
+  it('keep the firm chosen by hand, and let go of one removed in another tab since', async () => {
+    const firms: object[] = [...answers['/contractors']]
+    const { dialog, written } = await dialogOver(
+      [
+        { name: 'Aufzug Beispiel', duties: 1, bearers: [], contractorId: null },
+        { name: 'Prüfdienst Weber', duties: 1, bearers: [], contractorId: null },
+      ],
+      firms,
+    )
+    const target = (name: string) =>
+      dialog.getByRole('combobox', { name: `Wird zu, für ${name}` }) as HTMLSelectElement
+
+    await userEvent.selectOptions(target('Aufzug Beispiel'), 'c-lift')
+    await userEvent.selectOptions(target('Prüfdienst Weber'), 'c-fire')
+    firms.splice(
+      0,
+      firms.length,
+      ...firms.filter((firm) => (firm as { id: string }).id !== 'c-fire'),
+    )
+    focusManager.setFocused(false)
+    focusManager.setFocused(true)
+    await waitFor(() => {
+      expect([...target('Prüfdienst Weber').options].map((option) => option.value)).not.toContain(
+        'c-fire',
+      )
+    })
+    expect(target('Prüfdienst Weber').selectedOptions[0]?.textContent).toBe('Als neue Fremdfirma')
+
+    await userEvent.click(dialog.getByRole('button', { name: '2 übernehmen' }))
+    await waitFor(() => {
+      expect(written.map((write) => write.body)).toEqual([
+        {
+          items: [
+            { name: 'Aufzug Beispiel', contractorId: 'c-lift' },
+            { name: 'Prüfdienst Weber', contractorId: null },
+          ],
+        },
+      ])
+    })
+  })
+
   it('are three at first, and all the server names once asked for', async () => {
     const { dialog } = await dialogOver([
       {

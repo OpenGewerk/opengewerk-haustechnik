@@ -634,11 +634,20 @@ export function TakeoverDialog({
   // in another tab meanwhile, so that no second one comes of it: as the server
   // says it with the names, or as the list of the firms has it already.
   const [targets, setTargets] = useState<ReadonlyMap<string, string>>(() => new Map())
-  const targetOf = (each: ContractorName) =>
-    targets.get(each.name) ??
-    each.contractorId ??
-    firms.find((firm) => sameFirmName(firm.name, each.name))?.id ??
-    ''
+  const targetOf = (each: ContractorName) => {
+    const own = targets.get(each.name)
+
+    // A firm removed since it was chosen is no longer offered, so it does not
+    // go out either: what the field shows is what is sent.
+    if (
+      own !== undefined &&
+      (own === '' || own === each.contractorId || firms.some((firm) => firm.id === own))
+    ) {
+      return own
+    }
+
+    return each.contractorId ?? firms.find((firm) => sameFirmName(firm.name, each.name))?.id ?? ''
+  }
   const picked = names.filter((each) => chosen.has(each.name))
 
   function send() {
