@@ -258,14 +258,22 @@ async function activityEntries(
     .where(and(where, isNull(activitySignatures.deletedAt)))
     .orderBy(desc(activitySignatures.signedAt))
     .limit(reach)
+  // One begun names the day the device wrote down with the beginning, as the
+  // page of the asset on site does: a plan changes the row afterwards, and
+  // was not when somebody began (#731).
+  const changedOn = sql`case
+    when ${activities.status} = 'started'
+    then least(${activities.performedOn}, (${activities.updatedAt} at time zone 'Europe/Berlin')::date)
+    else (${activities.updatedAt} at time zone 'Europe/Berlin')::date
+  end`
   const changed = await from({
     key: activities.id,
     role: sql<null>`null`,
-    day: dayOf(activities.updatedAt),
+    day: sql<string>`to_char(${changedOn}, 'YYYY-MM-DD')`,
     at: isoOf(activities.updatedAt),
   })
     .where(and(where, inArray(activities.status, ['started', 'not_performed'])))
-    .orderBy(desc(activities.updatedAt))
+    .orderBy(desc(changedOn), desc(activities.updatedAt))
     .limit(reach)
   const made = await from({
     key: activities.id,

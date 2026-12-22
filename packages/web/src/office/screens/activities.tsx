@@ -1258,6 +1258,17 @@ interface PlanChoice {
   readonly dueOn?: string
 }
 
+/** The plan as the server holds it, in the fields of the form. */
+function planOf(activity: ActivityDetails) {
+  return {
+    performer: activity.performer,
+    responsible: activity.responsible?.userId ?? '',
+    person: activity.performerPerson?.userId ?? '',
+    contractorId: activity.contractorId ?? '',
+    dueOn: activity.dueOn ?? '',
+  }
+}
+
 /** What of a choice is not the same in what stands beside it. */
 function differing(
   choice: PlanChoice,
@@ -1296,13 +1307,7 @@ function PlanForm({
   const [working, setWorking] = useState(false)
   // Whether the own people or a contractor perform it is settled once begun (#731).
   const begun = activity.status !== 'open'
-  const held = {
-    performer: activity.performer,
-    responsible: activity.responsible?.userId ?? '',
-    person: activity.performerPerson?.userId ?? '',
-    contractorId: activity.contractorId ?? '',
-    dueOn: activity.dueOn ?? '',
-  }
+  const held = planOf(activity)
   const { responsible, person, contractorId, dueOn } = { ...held, ...chosen }
   // Neither is picked where the duty names none, so that the form shows as
   // chosen only what it saves; who names a person names the own people with it.
@@ -1373,6 +1378,7 @@ function PlanForm({
 
       if (result.outcome === 'refused') {
         setTrouble(refusalFor(result))
+        setChosen((now) => differing(now, held))
 
         return
       }
@@ -1382,8 +1388,11 @@ function PlanForm({
       // Saved and read again, the server says each field from here on; one
       // chosen anew meanwhile, or all where the page could not be read again,
       // stay in the form.
-      if (queries.getQueryState(activityQuery(activity.id).queryKey)?.isInvalidated === false) {
-        setChosen((now) => differing(now, chosen))
+      const page = activityQuery(activity.id).queryKey
+      const read = queries.getQueryData<ActivityDetails>(page)
+
+      if (read !== undefined && queries.getQueryState(page)?.isInvalidated === false) {
+        setChosen((now) => differing(differing(now, chosen), planOf(read)))
       }
 
       setSaved(true)

@@ -568,6 +568,47 @@ describe('the timeline of a place', () => {
     )
   })
 
+  it('keeps the day an inspection was begun on when it is planned anew (#731)', async () => {
+    const [tenantId, propertyId, areaId] = await keysOf('buildings', places.annex)
+    const begun = async (title: string, performedOn: IsoDate) =>
+      added(
+        `insert into activities (tenant_id, property_id, area_id, kind, title, status, performer,
+                                 due_on, performed_on)
+         values ($1, $2, $3, 'inspection', $4, 'started', 'own_staff', $5::date, $6::date)`,
+        [tenantId, propertyId, areaId, title, today, performedOn],
+      )
+    const planned = await begun('Prüfung Blitzschutz', daysAgo(8))
+
+    await begun('Prüfung Rauchabzug', daysAgo(3))
+    await http()
+      .put(`/activities/${planned}/plan`)
+      .set(testIdentityHeader, by('u-lead'))
+      .send({ dueOn: daysAgo(-7) })
+      .expect(200)
+
+    const inspections = said(
+      await timeline(by('u-lead'), { property: places.property, category: 'inspections' }),
+    )
+
+    // Each on its day and in the order of the days, not of the last change.
+    expect(inspections.filter((line) => /Blitzschutz|Rauchabzug/.test(line))).toEqual([
+      `${daysAgo(3)} Prüfung begonnen: Prüfung Rauchabzug (started)`,
+      `${daysAgo(8)} Prüfung begonnen: Prüfung Blitzschutz (started)`,
+    ])
+
+    // A page that ends before them holds what came later, though both were
+    // changed after it.
+    const later = inspections.findIndex((line) => line.includes('Rauchabzug'))
+    const page = await timeline(by('u-lead'), {
+      property: places.property,
+      category: 'inspections',
+      limit: String(later),
+    })
+
+    expect(later).toBe(3)
+    expect(said(page)).toEqual(inspections.slice(0, later))
+  })
+
   // Every source is read up to the end of the page asked for, so a page far
   // back would have the server read and sort a place's entire history (CWE-400,
   // Strix on #223).

@@ -668,10 +668,23 @@ describe('the plan of an activity', () => {
       expect(written).toHaveLength(1)
     })
     fireEvent.change(performing(), { target: { value: 'u-wendt' } })
+
+    // The day is changed and changed back meanwhile, which is no choice.
+    const due = () => screen.getByLabelText('Fällig am') as HTMLInputElement
+    const before = due().value
+
+    fireEvent.change(due(), { target: { value: '2099-11-02' } })
+    fireEvent.change(due(), { target: { value: before } })
     Object.assign(shown, { performerPerson: { userId: 'u-yilmaz', name: 'Murat Yilmaz' } })
     letGo()
     await screen.findByText('Gespeichert.')
     expect(performing().value).toBe('u-wendt')
+    Object.assign(shown, { dueOn: '2099-12-01' })
+    focusManager.setFocused(false)
+    focusManager.setFocused(true)
+    await waitFor(() => {
+      expect(due().value).toBe('2099-12-01')
+    })
     fireEvent.click(screen.getByRole('button', { name: 'Speichern' }))
     await waitFor(() => {
       expect(
