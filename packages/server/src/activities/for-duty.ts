@@ -67,7 +67,8 @@ export type MadeActivity =
  * None while an activity is under way for the duty, so that a due day that
  * moved adds nothing to what is planned. The duty is held until the activity
  * is written: of the engine and somebody making one by hand at the same
- * time, only one makes it.
+ * time, only one makes it. It is not held for an update of its key, so that a
+ * pass of the deadlines that writes one for it does not wait (#734).
  *
  * What it makes changes nothing of the deadline: the next due day comes of
  * the next evidence and never of an activity (section 4.4).
@@ -81,7 +82,7 @@ export async function makeActivityForDuty(
     .select()
     .from(duties)
     .where(and(eq(duties.id, making.dutyId), isNull(duties.deletedAt)))
-    .for('update')
+    .for('no key update')
 
   if (duty === undefined) {
     return { made: null, because: 'missing' }

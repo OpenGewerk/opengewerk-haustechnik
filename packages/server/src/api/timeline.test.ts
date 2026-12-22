@@ -762,6 +762,81 @@ describe('the timeline of a place', () => {
     ])
   })
 
+  it('says nothing of a defect to who may read none, not even by the moment it was begun (#734)', async () => {
+    const [tenantId, propertyId, areaId] = await keysOf('buildings', places.annex)
+    const building = await added(
+      `insert into buildings (tenant_id, property_id, area_id, name, kinds)
+       values ($1, $2, $3, 'Haus Leserecht', '{school}')`,
+      [tenantId, propertyId, areaId],
+    )
+    const activity = await begunOn('Prüfung Leserecht', daysAgo(12), { building })
+
+    await defectIn(activity, 'Mangel Leserecht', at(daysAgo(12), 8))
+
+    const { rows } = await admin.query<{ updated_at: Date }>(
+      'select updated_at from activities where id = $1',
+      [activity],
+    )
+    const momentFor = async (header: string) =>
+      (await timeline(header, { building })).events.find((event) => event.kind === 'started')?.at
+
+    expect(await momentFor(holding('location.read', 'activity.read', 'defect.read'))).toBe(
+      new Date(Date.parse(at(daysAgo(12), 8)) - 1).toISOString(),
+    )
+    expect(await momentFor(holding('location.read', 'activity.read'))).toBe(
+      rows[0]?.updated_at.toISOString(),
+    )
+  })
+
+  it('has a signature and its countersignature of one moment in one order, page by page (#734)', async () => {
+    const [tenantId, propertyId, areaId] = await keysOf('buildings', places.annex)
+    const building = await added(
+      `insert into buildings (tenant_id, property_id, area_id, name, kinds)
+       values ($1, $2, $3, 'Haus Gegenzeichnung', '{school}')`,
+      [tenantId, propertyId, areaId],
+    )
+    const moment = at(daysAgo(12), 9)
+    const [first = '', second = '', third = '', fourth = ''] = Array.from({ length: 4 }, () =>
+      String(newId()),
+    ).sort()
+    // Neither the ids alone nor the microseconds, which no entry names, are
+    // the order of the page.
+    const order = [
+      { id: third, role: 'countersigner', kind: 'countersigned' },
+      { id: fourth, role: 'countersigner', kind: 'countersigned' },
+      { id: first, role: 'signer', kind: 'signed' },
+      { id: second, role: 'signer', kind: 'signed' },
+    ]
+
+    for (const [index, { id, role }] of order.entries()) {
+      const activity = await begunOn('Prüfung', daysAgo(12), { building })
+
+      await admin.query(
+        `insert into activity_signatures (id, tenant_id, property_id, area_id, activity_id,
+                                          signed_by, role, signed_at, path, page_fingerprint)
+         select $2, tenant_id, property_id, area_id, id, 'u-tech', $3::signature_role,
+                $4::timestamptz + $5 * interval '1 microsecond', 'M1,1L2,2', $6
+           from activities where id = $1`,
+        [activity, id, role, moment, (index + 1) * 100, 'a'.repeat(64)],
+      )
+    }
+
+    const pages: string[] = []
+
+    for (const offset of order.keys()) {
+      const { events } = await timeline(by('u-lead'), {
+        building,
+        category: 'inspections',
+        limit: '1',
+        offset: String(offset),
+      })
+
+      pages.push(...events.map((event) => event.id))
+    }
+
+    expect(pages).toEqual(order.map(({ id, kind }) => `${kind}:${id}`))
+  })
+
   it('reads what was begun on a day in the order it stands in, page by page (#734)', async () => {
     const [tenantId, propertyId, areaId] = await keysOf('buildings', places.annex)
     const building = await added(

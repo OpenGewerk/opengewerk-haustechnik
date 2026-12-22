@@ -388,7 +388,8 @@ export async function composeCollective(
 
   // Held in one order, so that two who compose at once wait and do not lock
   // each other. Not held for an update of their key: the evidence of a
-  // signature names its duty, and whoever writes it is waited for below.
+  // signature names its duty, as a pass of the deadlines does, and neither
+  // may wait for a duty while this waits for what it has written.
   await tx
     .select({ id: duties.id })
     .from(duties)

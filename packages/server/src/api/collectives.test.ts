@@ -22,7 +22,7 @@ import {
   type TenantId,
 } from '@opengewerk/haustechnik-domain'
 import { Database, FileStore, newId } from '@opengewerk/platform-server'
-import { and, eq } from 'drizzle-orm'
+import { and, eq, sql } from 'drizzle-orm'
 import type { Pool } from 'pg'
 import request from 'supertest'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
@@ -30,6 +30,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { dayPerformedOf } from '../activities/closing.js'
 import { holdActivities } from '../activities/holding.js'
 import { pageFingerprint, pageOf, takeSignature } from '../activities/signing.js'
+import { inEveryArea } from '../database/every-area.js'
 import { activities } from '../database/schema/index.js'
 import {
   applicationDatabaseUrl,
@@ -1213,6 +1214,67 @@ describe('the office and a device at the same collective activity at once (#734)
         }),
       ),
     ).resolves.toBeUndefined()
+  })
+
+  /** The deadline of a duty as a pass writes the first one. */
+  const deadlineFor = (duty: string) =>
+    sql`insert into deadlines (tenant_id, property_id, area_id, duty_id, kind, source_id,
+                               source_label, anchor_on, due_on)
+        select tenant_id, property_id, area_id, id, 'duty', id, 'Prüfung', ${today}, ${today}
+          from duties where id = ${duty}`
+
+  it('is composed while a pass of the deadlines writes one for a duty of it', async () => {
+    const { building, duties } = await extinguishersIn('Haus SP10', 2)
+    const [first, last] = [...duties].sort()
+    const holder = await admin.connect()
+
+    try {
+      await holder.query('begin')
+      // Composing stands still at the first of its duties, with the collective
+      // activity written.
+      await holder.query(
+        'select id from assets where id = (select asset_id from duties where id = $1) for update',
+        [first],
+      )
+
+      const composing = compose(planOf(duties, { buildingId: building })).then((answer) => answer)
+
+      await standingInLine(admin, 1)
+
+      // As the pass writes one first of all: it names the duty, and what it
+      // wrote is logged after that.
+      const written = inEveryArea(database, { tenantId: tenant, reason: 'deadline' }, (tx) =>
+        tx.execute(deadlineFor(last as string)),
+      )
+      const both = Promise.allSettled([composing, written])
+
+      await standingInLine(admin, 2)
+      await holder.query('commit')
+
+      const [composed, deadline] = await both
+
+      expect(composed).toMatchObject({ status: 'fulfilled', value: { status: 201 } })
+      expect(deadline).toMatchObject({ status: 'fulfilled', value: { rowCount: 1 } })
+    } finally {
+      await holder.query('rollback')
+      holder.release()
+    }
+  })
+
+  it('is composed while a pass of the deadlines that has written comes to a duty of it', async () => {
+    const { building, duties } = await extinguishersIn('Haus SP11', 2)
+    const elsewhere = await extinguishersIn('Haus SP12', 1)
+    const composing: Promise<Answered>[] = []
+
+    await inEveryArea(database, { tenantId: tenant, reason: 'deadline' }, async (tx) => {
+      // What it wrote first is logged: it holds the counter from here on.
+      await tx.execute(deadlineFor(elsewhere.duties[0] as string))
+      composing.push(compose(planOf(duties, { buildingId: building })).then((answer) => answer))
+      await standingInLine(admin, 1)
+      await tx.execute(deadlineFor(duties[1] as string))
+    })
+
+    expect((await Promise.all(composing)).map(({ status }) => status)).toEqual([201])
   })
 
   it('is signed on one device while another sends the result of one asset', async () => {

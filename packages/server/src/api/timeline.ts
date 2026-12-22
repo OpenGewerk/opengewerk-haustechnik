@@ -291,11 +291,25 @@ async function activityEntries(
   // activity (#734): a work order turned back or a round opened again is begun
   // once more with a change long after its signature. So the moment is the last
   // change, and no later than just before the first signature, service report
-  // or defect of that day; of a collective activity, a defect at its parts.
+  // or defect of that day; of a collective activity, a defect at its parts. A
+  // defect only for who may read them: the moment would tell when one was
+  // entered.
   // This is worked out for every activity begun at the place, before the page
   // is cut, so the activities of the defects are a list the index answers: a
   // join, or a list put together with ||, reads all defects of the operator
   // each time.
+  const firstDefects = isAllowed(identity, 'defect.read')
+    ? sql`union all
+        select defect.created_at, defect.found_on
+          from ${defects} defect
+         where defect.found_in_activity_id = any(array(
+                 select ${activities.id}
+                 union all
+                 select part.id from ${activities} part
+                  where part.collective_id = ${activities.id}
+               ))
+           and defect.deleted_at is null`
+    : sql``
   const changedAt = sql`case
     when ${activities.status} = 'started'
     then least(${activities.updatedAt}, (
@@ -308,16 +322,7 @@ async function activityEntries(
         select report.signed_at, (report.signed_at at time zone 'Europe/Berlin')::date
           from ${serviceReports} report
          where report.activity_id = ${activities.id} and report.deleted_at is null
-        union all
-        select defect.created_at, defect.found_on
-          from ${defects} defect
-         where defect.found_in_activity_id = any(array(
-                 select ${activities.id}
-                 union all
-                 select part.id from ${activities} part
-                  where part.collective_id = ${activities.id}
-               ))
-           and defect.deleted_at is null
+        ${firstDefects}
       ) followed
        where followed.on_day = ${changedOn}
     ) - interval '1 millisecond')
