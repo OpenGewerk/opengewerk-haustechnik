@@ -523,7 +523,7 @@ export class DelegationsController {
   /**
    * The delegations applied to the duties, in the areas of whoever asked. A
    * delegation comes into force with the signature of the person it goes to,
-   * who sees every area it names (`delegateNamed`); the pass of the deadlines
+   * who sees every area it names (`checkDelegate`); the pass of the deadlines
    * applies them in every area each day, when one begins or ends.
    */
   private async apply(identity: Asking, today: IsoDate): Promise<void> {
