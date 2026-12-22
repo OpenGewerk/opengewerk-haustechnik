@@ -183,6 +183,9 @@ export const defects = pgTable(
     }),
     index('defects_property_idx').on(table.tenantId, table.propertyId),
     index('defects_asset_idx').on(table.tenantId, table.assetId),
+    // What was found at an activity: the timeline asks it of every activity
+    // begun at a place, before it cuts its page (#734).
+    index('defects_found_in_activity_idx').on(table.tenantId, table.foundInActivityId),
     // At most one of building, room and asset; none is the property itself.
     check(
       'defects_one_target',

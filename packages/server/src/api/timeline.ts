@@ -13,7 +13,7 @@ import {
   type TimelinePlace,
 } from '@opengewerk/haustechnik-domain'
 import type { TenantTransaction } from '@opengewerk/platform-server'
-import { and, desc, eq, inArray, isNull, or, type SQL, sql } from 'drizzle-orm'
+import { and, asc, desc, eq, inArray, isNull, or, type SQL, sql } from 'drizzle-orm'
 import type { PgColumn, SelectedFields } from 'drizzle-orm/pg-core'
 import { alias } from 'drizzle-orm/pg-core'
 
@@ -91,7 +91,17 @@ function dayOf(moment: PgColumn | SQL): SQL<string> {
 
 /** A moment as an ISO string the screens and the order read alike. */
 function isoOf(moment: PgColumn | SQL): SQL<string> {
-  return sql<string>`to_char(${moment} at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"')`
+  return sql<string>`to_char((${moment}) at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"')`
+}
+
+/**
+ * The order of a source before it is cut to the page, as `inTimelineOrder`
+ * has it: by the moment as an entry names it, and what one transaction wrote
+ * by its ids. Without them the database picks among equals anew for each
+ * page, and one of them would stand on two pages and another on none (#734).
+ */
+function newestFirst(moment: PgColumn, id: PgColumn): SQL[] {
+  return [desc(sql`date_trunc('milliseconds', ${moment})`), asc(id)]
 }
 
 /** One entry before its mark, as a source reads it. */
@@ -256,7 +266,11 @@ async function activityEntries(
   })
     .innerJoin(activitySignatures, eq(activitySignatures.activityId, activities.id))
     .where(and(where, isNull(activitySignatures.deletedAt)))
-    .orderBy(desc(activitySignatures.signedAt))
+    .orderBy(
+      desc(sql`date_trunc('milliseconds', ${activitySignatures.signedAt})`),
+      desc(eq(activitySignatures.role, 'countersigner')),
+      asc(activitySignatures.id),
+    )
     .limit(reach)
   // One begun names the day the device wrote down with the beginning, as the
   // page of the asset on site does: a plan changes the row afterwards, and
@@ -273,14 +287,58 @@ async function activityEntries(
     )
     else (${activities.updatedAt} at time zone 'Europe/Berlin')::date
   end`
+  // Within that day the beginning stands before what followed it at the same
+  // activity (#734): a work order turned back or a round opened again is begun
+  // once more with a change long after its signature. So the moment is the last
+  // change, and no later than just before the first signature, service report
+  // or defect of that day; of a collective activity, a defect at its parts.
+  // This is worked out for every activity begun at the place, before the page
+  // is cut, so the activities of the defects are a list the index answers: a
+  // join, or a list put together with ||, reads all defects of the operator
+  // each time.
+  const changedAt = sql`case
+    when ${activities.status} = 'started'
+    then least(${activities.updatedAt}, (
+      select min(followed.moment) from (
+        select signature.signed_at as moment,
+               (signature.signed_at at time zone 'Europe/Berlin')::date as on_day
+          from ${activitySignatures} signature
+         where signature.activity_id = ${activities.id} and signature.deleted_at is null
+        union all
+        select report.signed_at, (report.signed_at at time zone 'Europe/Berlin')::date
+          from ${serviceReports} report
+         where report.activity_id = ${activities.id} and report.deleted_at is null
+        union all
+        select defect.created_at, defect.found_on
+          from ${defects} defect
+         where defect.found_in_activity_id = any(array(
+                 select ${activities.id}
+                 union all
+                 select part.id from ${activities} part
+                  where part.collective_id = ${activities.id}
+               ))
+           and defect.deleted_at is null
+      ) followed
+       where followed.on_day = ${changedOn}
+    ) - interval '1 millisecond')
+    else ${activities.updatedAt}
+  end`
   const changed = await from({
     key: activities.id,
     role: sql<null>`null`,
-    day: sql<string>`to_char(${changedOn}, 'YYYY-MM-DD')`,
-    at: isoOf(activities.updatedAt),
+    day: sql<string>`to_char(${changedOn}, 'YYYY-MM-DD')`.as('day'),
+    at: isoOf(changedAt).as('at'),
   })
     .where(and(where, inArray(activities.status, ['started', 'not_performed'])))
-    .orderBy(desc(changedOn), desc(activities.updatedAt))
+    // By what it answers, which is the order of the page as well. Written out
+    // once more, the database would plan both with the policies of every table
+    // in them a second time, and that takes longer than reading them.
+    .orderBy(
+      desc(sql`"day"`),
+      desc(sql`"at"`),
+      desc(eq(activities.status, 'not_performed')),
+      asc(activities.id),
+    )
     .limit(reach)
   const made = await from({
     key: activities.id,
@@ -289,7 +347,7 @@ async function activityEntries(
     at: isoOf(activities.createdAt),
   })
     .where(and(where, eq(activities.kind, 'work_order')))
-    .orderBy(desc(activities.createdAt))
+    .orderBy(...newestFirst(activities.createdAt, activities.id))
     .limit(reach)
   const decided = await from({
     key: workOrderDecisions.id,
@@ -299,7 +357,11 @@ async function activityEntries(
   })
     .innerJoin(workOrderDecisions, eq(workOrderDecisions.workOrderId, workOrders.id))
     .where(and(where, isNull(workOrderDecisions.deletedAt)))
-    .orderBy(desc(workOrderDecisions.decidedAt))
+    .orderBy(
+      desc(sql`date_trunc('milliseconds', ${workOrderDecisions.decidedAt})`),
+      desc(eq(workOrderDecisions.decision, 'accepted')),
+      asc(workOrderDecisions.id),
+    )
     .limit(reach)
   // The service report the client signed on site (#324), in the timeline of
   // the place and so in the file of its asset.
@@ -311,7 +373,7 @@ async function activityEntries(
   })
     .innerJoin(serviceReports, eq(serviceReports.activityId, activities.id))
     .where(and(where, isNull(serviceReports.deletedAt)))
-    .orderBy(desc(serviceReports.signedAt))
+    .orderBy(...newestFirst(serviceReports.signedAt, serviceReports.id))
     .limit(reach)
 
   const entry = (row: ActivityRow, kind: TimelineEventKind): Raw => ({
@@ -375,14 +437,14 @@ async function defectEntries(
     isoOf(defects.createdAt),
   )
     .where(where)
-    .orderBy(desc(defects.foundOn), desc(defects.createdAt))
+    .orderBy(desc(defects.foundOn), ...newestFirst(defects.createdAt, defects.id))
     .limit(reach)
   const checked = await read(
     sql<string>`to_char(${defects.checkedOn}, 'YYYY-MM-DD')`,
     isoOf(defects.updatedAt),
   )
     .where(and(where, eq(defects.status, 'verified')))
-    .orderBy(desc(defects.checkedOn), desc(defects.updatedAt))
+    .orderBy(desc(defects.checkedOn), ...newestFirst(defects.updatedAt, defects.id))
     .limit(reach)
 
   const entry = (row: (typeof found)[number], kind: TimelineEventKind): Raw => ({
@@ -449,11 +511,11 @@ async function evidenceEntries(
     at: isoOf(evidence.writtenAt),
   })
     .where(and(where, inArray(evidence.origin, ['report', 'legacy'])))
-    .orderBy(desc(evidence.performedOn), desc(evidence.writtenAt))
+    .orderBy(desc(evidence.performedOn), ...newestFirst(evidence.writtenAt, evidence.id))
     .limit(reach)
   const voided = await read({ day: dayOf(voiding.voidedAt), at: isoOf(voiding.voidedAt) })
     .where(and(where, sql`${voiding.id} is not null`))
-    .orderBy(desc(voiding.voidedAt))
+    .orderBy(...newestFirst(voiding.voidedAt, evidence.id))
     .limit(reach)
 
   const entry = (row: (typeof entered)[number], kind: TimelineEventKind): Raw => ({

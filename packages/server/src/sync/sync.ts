@@ -19,6 +19,7 @@ import { answered } from './answers.js'
 import { contractDocumentKept, contractorDocumentKept } from './contractor-documents.js'
 import { unseenDuplicate } from './duplicates.js'
 import { walkedByItsPerson } from './handed-on.js'
+import { holdTheirActivities } from './holding.js'
 import { assigned } from './labels.js'
 import { placed } from './places.js'
 import { revealedOnSite, writtenOutOfSight } from './place-accesses.js'
@@ -38,8 +39,9 @@ import { handedOut } from './tasks.js'
 // by change sequence and the conflicts. What this application adds is in
 // here: its rules and tables, the questions it asks of an operation before
 // the database does, in the order they are asked, and the numbers the server
-// draws (ADR 0006), and what follows a signature once it is written. The
-// routes a device syncs through are bound in `api/sync-routes.ts`.
+// draws (ADR 0006), and what follows a signature once it is written, and the
+// activities it holds before the first operation. The routes a device syncs
+// through are bound in `api/sync-routes.ts`.
 
 type Check = SyncCheck<Sender>
 
@@ -211,6 +213,8 @@ export function syncFor(catalogue: Catalogue): ServerSync<Sender> {
   return serverSync<Sender>({
     rules: offlineRules,
     tables: syncTables(schema),
+    // The office plans and closes the same activities (#734).
+    beforeOperations: holdTheirActivities,
     checks: [
       offline,
       normalised,

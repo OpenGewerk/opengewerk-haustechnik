@@ -8,7 +8,7 @@ import {
 import type { TenantTransaction } from '@opengewerk/platform-server'
 import { and, eq, inArray, isNull, type SQL, sql } from 'drizzle-orm'
 
-import { activities, activityDuties, evidence } from '../database/schema/index.js'
+import { activities, activityDuties, evidence, evidenceVoidings } from '../database/schema/index.js'
 
 /**
  * An activity closed as not performed, with the reason (section 4.4 of the
@@ -51,8 +51,10 @@ export async function closeAsNotPerformed(
  * contractor, and not before. A device sets the day as soon as somebody
  * begins, and one closed afterwards as not performed was not performed on it;
  * the report of a contractor leaves the same status, and its evidence tells
- * the two apart. A collective activity holds neither itself: both lie at its
- * parts, and its day is the last of theirs.
+ * the two apart. One declared invalid or replaced by its correction tells
+ * nothing: a round opened again and closed then has the evidence of its first
+ * signature still (#734). A collective activity holds neither itself: both lie
+ * at its parts, and its day is the last of theirs.
  *
  * The columns name their table in the text: a select of one table alone
  * would write them without it, and the ones inside would name the parts.
@@ -64,6 +66,10 @@ const dayPerformedWhile = (status: SQL): SQL<IsoDate | null> => sql`case
        where written.activity_id in (
          select reported.id from ${activities} reported
           where reported.id = activities.id or reported.collective_id = activities.id
+       ) and not exists (
+         select 1 from ${evidenceVoidings} voided where voided.evidence_id = written.id
+       ) and not exists (
+         select 1 from ${evidence} correction where correction.replaces_evidence_id = written.id
        )
     )
   ) then case

@@ -16,6 +16,7 @@ import {
   catalogueOf,
   type CollectiveCandidates,
   type DutyDetails,
+  type Operation,
   type RoleKey,
   shippedRoles,
   type TenantId,
@@ -27,15 +28,18 @@ import request from 'supertest'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 
 import { dayPerformedOf } from '../activities/closing.js'
+import { holdActivities } from '../activities/holding.js'
 import { pageFingerprint, pageOf, takeSignature } from '../activities/signing.js'
 import { activities } from '../database/schema/index.js'
 import {
   applicationDatabaseUrl,
   connect,
   resetToMigrated,
+  standingInLine,
   testIdentityHeader,
   waitingForALock,
 } from '../database/test-database.js'
+import { holdTheirActivities } from '../sync/holding.js'
 import { dayInGermany } from '../today.js'
 import { ApiModule } from './api.module.js'
 import { as, testIdentities } from './test-identity.js'
@@ -842,6 +846,423 @@ describe('the one signature', () => {
     expect(await due(k.duties[0] as string)).toBe(addMonths(yesterday, 12))
     expect(await due(k.duties[1] as string)).toBe(addMonths(yesterday, 12))
     expect(await due(k.duties[2] as string)).toBeNull()
+  })
+})
+
+describe('the office and a device at the same collective activity at once (#734)', () => {
+  let recorded = Date.now()
+
+  /** An operation as a device queues it, each recorded after the one before. */
+  function operation(
+    entity: string,
+    kind: 'create' | 'update',
+    recordId: string,
+    values: Readonly<Record<string, unknown>>,
+    seen: Readonly<Record<string, unknown>> = {},
+  ) {
+    recorded += 1000
+
+    return {
+      id: newId<'operation'>(),
+      entity,
+      recordId,
+      kind,
+      baseVersion: null,
+      patches: Object.entries(values).map(([field, to]) => ({
+        field,
+        from: seen[field] ?? null,
+        to,
+      })),
+      recordedAt: new Date(recorded).toISOString(),
+    }
+  }
+
+  type Sent = ReturnType<typeof operation>
+  type Answered = Pick<request.Response, 'status' | 'body'>
+
+  /** A transmission of the device of the technician. */
+  const sent = (deviceId: string, operations: readonly Sent[]) => (): Promise<Answered> =>
+    http()
+      .post('/sync')
+      .set(testIdentityHeader, by('u-tech'))
+      .send({ deviceId, operations })
+      .then((answer) => answer)
+
+  const planned = (collective: string) => (): Promise<Answered> =>
+    http()
+      .put(`/activities/${collective}/plan`)
+      .set(testIdentityHeader, by('u-duties'))
+      .send({ responsibleUserId: 'u-duties' })
+      .then((answer) => answer)
+
+  const closed = (collective: string) => (): Promise<Answered> =>
+    http()
+      .post(`/activities/${collective}/close`)
+      .set(testIdentityHeader, by('u-duties'))
+      .send({ closingReason: 'Das Haus ist gesperrt.' })
+      .then((answer) => answer)
+
+  /**
+   * Two requests that come to the same activity in this order: the row is
+   * held until both stand in line, so chance decides nothing.
+   */
+  async function inThisOrder(
+    held: string,
+    first: () => Promise<Answered>,
+    second: () => Promise<Answered>,
+  ): Promise<readonly [Answered, Answered]> {
+    const holder = await admin.connect()
+
+    try {
+      await holder.query('begin')
+      await holder.query('select id from activities where id = $1 for no key update', [held])
+
+      const one = first()
+
+      await standingInLine(admin, 1)
+
+      const other = second()
+
+      await standingInLine(admin, 2)
+      await holder.query('commit')
+
+      return await Promise.all([one, other])
+    } finally {
+      await holder.query('rollback')
+      holder.release()
+    }
+  }
+
+  const outcomes = (answer: Answered) =>
+    (
+      answer.body as { receipts: { outcome: string; reason: string | null; fields: string[] }[] }
+    ).receipts.map(({ outcome, reason, fields }) => ({ outcome, reason, fields }))
+  const applied = { outcome: 'applied', reason: null, fields: [] }
+
+  /** A collective activity of two assets, as it was composed. */
+  async function composed(name: string, taken = false) {
+    const { building, duties } = await extinguishersIn(name, 2)
+
+    // An activity that is open already is taken in, and is older than what takes it.
+    if (taken) {
+      await singleFor(duties[0] as string)
+    }
+
+    const collective = (await compose(planOf(duties, { buildingId: building })).expect(201)).body
+      .id as string
+    // In the order they are held in.
+    const parts = (await partsOf(collective)).map((part) => part.id).sort()
+    const lines = new Map<string, string>()
+
+    for (const part of parts) {
+      lines.set(
+        part,
+        (await one<{ id: string }>('select id from activity_duties where activity_id = $1', [part]))
+          .id,
+      )
+    }
+
+    return { collective, first: parts[0] as string, last: parts[1] as string, lines }
+  }
+
+  type Composed = Awaited<ReturnType<typeof composed>>
+
+  /** What a device sends when somebody begins the first of the assets. */
+  const begins = ({ collective, first }: Composed) => [
+    operation(
+      'activities',
+      'update',
+      first,
+      { status: 'started', performedOn: today },
+      { status: 'open' },
+    ),
+    operation('activities', 'update', collective, { status: 'started' }, { status: 'open' }),
+  ]
+
+  const resultOf = (part: string, { lines }: Composed) =>
+    operation('activity_duties', 'update', lines.get(part) as string, {
+      result: 'without_defects',
+    })
+
+  /**
+   * What a device sends when it was offline from the last result to the
+   * signature: every asset worked on, the first still without its result on
+   * the server, and the page as the device shows it.
+   */
+  async function signs(at: Composed) {
+    await admin.query(`update activities set status = 'started' where id = $1`, [at.collective])
+    await worked(at.first, 'without_defects', 'ok')
+    await worked(at.last, 'without_defects', 'ok')
+
+    // Queued in this order, the result before the signature.
+    const operations = [resultOf(at.first, at), await signatureFor(at.collective)]
+
+    await admin.query('update activity_duties set result = null where activity_id = $1', [at.first])
+
+    return operations
+  }
+
+  /** The signature of the technician under the page as it stands. */
+  async function signatureFor(activity: string) {
+    const fingerprint = await asPerson('u-tech', async (tx) => {
+      const [row] = await tx
+        .select()
+        .from(activities)
+        .where(eq(activities.id, activity as ActivityId))
+
+      return pageFingerprint(await pageOf(tx, row as NonNullable<typeof row>))
+    })
+
+    return operation('activity_signatures', 'create', newId<'activity-signature'>(), {
+      activityId: activity,
+      role: 'signer',
+      signedAt: new Date().toISOString(),
+      path: 'M10,10L200,300',
+      pageFingerprint: fingerprint,
+    })
+  }
+
+  const statusOf = async (id: string) =>
+    (await one<{ status: string }>('select status::text from activities where id = $1', [id]))
+      .status
+
+  it('is planned while a device begins it', async () => {
+    const at = await composed('Haus SP1')
+    const [plan, begun] = await inThisOrder(
+      at.collective,
+      planned(at.collective),
+      sent('phone', begins(at)),
+    )
+
+    expect([plan.status, begun.status]).toEqual([200, 201])
+    expect(outcomes(begun)).toEqual([applied, applied])
+    expect(await statusOf(at.collective)).toBe('started')
+    expect((await partsOf(at.collective)).map((part) => part.responsible_user_id)).toEqual([
+      'u-duties',
+      'u-duties',
+    ])
+  })
+
+  it('is planned while a device signs it', async () => {
+    const at = await composed('Haus SP2')
+    const [plan, signing] = await inThisOrder(
+      at.collective,
+      planned(at.collective),
+      sent('phone', await signs(at)),
+    )
+
+    expect([plan.status, signing.status]).toEqual([200, 201])
+    expect(outcomes(signing)).toEqual([applied, applied])
+    expect(await statusOf(at.collective)).toBe('done')
+  })
+
+  it('is closed while a device begins it, which is told that it is closed', async () => {
+    const at = await composed('Haus SP3')
+    const [closing, begun] = await inThisOrder(
+      at.collective,
+      closed(at.collective),
+      sent('phone', begins(at)),
+    )
+
+    expect([closing.status, begun.status]).toEqual([201, 201])
+    expect(outcomes(begun).map(({ outcome }) => outcome)).toEqual(['conflict', 'conflict'])
+    expect(await statusOf(at.first)).toBe('not_performed')
+  })
+
+  it('is closed while a device signs it, which is told that it is closed', async () => {
+    const at = await composed('Haus SP4')
+    const [closing, signing] = await inThisOrder(
+      at.collective,
+      closed(at.collective),
+      sent('phone', await signs(at)),
+    )
+
+    expect([closing.status, signing.status]).toEqual([201, 201])
+    expect(outcomes(signing).map(({ outcome }) => outcome)).toEqual(['conflict', 'conflict'])
+    expect(await statusOf(at.collective)).toBe('not_performed')
+  })
+
+  it('is planned and closed while a device sends the result of one asset', async () => {
+    const at = await composed('Haus SP5')
+    const [result, plan] = await inThisOrder(
+      at.last,
+      sent('phone', [resultOf(at.last, at)]),
+      planned(at.collective),
+    )
+
+    expect([result.status, plan.status]).toEqual([201, 200])
+    expect(outcomes(result)).toEqual([applied])
+
+    const [other, closing] = await inThisOrder(
+      at.first,
+      sent('phone', [resultOf(at.first, at)]),
+      closed(at.collective),
+    )
+
+    expect([other.status, closing.status]).toEqual([201, 201])
+    expect(outcomes(other)).toEqual([applied])
+    expect(await statusOf(at.collective)).toBe('not_performed')
+  })
+
+  it('is planned while a device sends what it holds of two assets, whichever it worked on first', async () => {
+    const at = await composed('Haus SP8')
+    const results = [resultOf(at.last, at), resultOf(at.first, at)]
+    const [plan, both] = await inThisOrder(at.first, planned(at.collective), sent('phone', results))
+
+    expect([plan.status, both.status]).toEqual([200, 201])
+    expect(outcomes(both)).toEqual([applied, applied])
+
+    // A defect found at the other asset, after a change of the first result.
+    const [again, found] = await inThisOrder(
+      at.first,
+      planned(at.collective),
+      sent('phone', [
+        operation(
+          'activity_duties',
+          'update',
+          at.lines.get(at.last) as string,
+          { result: 'with_defects' },
+          { result: 'without_defects' },
+        ),
+        operation('defects', 'create', newId<'defect'>(), {
+          description: 'Plombe fehlt',
+          foundOn: today,
+          foundInActivityId: at.first,
+          propertyId: property,
+        }),
+      ]),
+    )
+
+    expect([again.status, found.status]).toEqual([200, 201])
+    expect(outcomes(found)).toEqual([applied, applied])
+  })
+
+  it('is held before its parts, and they in the order of their ids', async () => {
+    const at = await composed('Haus SP9', true)
+    const free = async (id: string) =>
+      (
+        await admin.query('select id from activities where id = $1 for no key update skip locked', [
+          id,
+        ])
+      ).rowCount === 1
+
+    // By its id alone the part taken in would come before it.
+    expect(at.first < at.collective).toBe(true)
+
+    for (const [held, stillFree] of [
+      [at.collective, [at.first, at.last]],
+      [at.first, [at.last]],
+    ] as const) {
+      const holder = await admin.connect()
+
+      try {
+        await holder.query('begin')
+        await holder.query('select id from activities where id = $1 for no key update', [held])
+
+        const holding = asPerson('u-duties', (tx) =>
+          holdActivities(tx, [at.last, at.first, at.collective]),
+        )
+
+        await standingInLine(admin, 1)
+        // How the rows lie in the table is up to the database, so it is the
+        // statement in line that says in which order it takes them.
+        const { rows } = await admin.query<{ query: string }>(
+          `select query from pg_stat_activity
+            where datname = current_database() and wait_event_type = 'Lock'`,
+        )
+
+        expect(rows).toHaveLength(1)
+        expect(rows[0]?.query).toMatch(
+          /order by collective_kind is null, id\s+for no key update\s*$/,
+        )
+
+        for (const id of stillFree) {
+          expect(await free(id)).toBe(true)
+        }
+
+        await holder.query('commit')
+        await holding
+      } finally {
+        await holder.query('rollback')
+        holder.release()
+      }
+    }
+  })
+
+  it('is asked for once by a change that names its activity over and over', async () => {
+    const found = operation('defects', 'create', newId<'defect'>(), {
+      foundInActivityId: newId<'activity'>(),
+    })
+
+    // More than a statement has parameters for. The change is refused after
+    // this for repeating a field, and must come that far.
+    await expect(
+      asPerson('u-tech', (tx) =>
+        holdTheirActivities({
+          tx,
+          operations: [
+            {
+              ...found,
+              patches: Array.from({ length: 40_000 }, () => ({
+                field: 'foundInActivityId',
+                from: null,
+                to: newId<'activity'>(),
+              })),
+            },
+          ] as unknown as Operation[],
+        }),
+      ),
+    ).resolves.toBeUndefined()
+  })
+
+  it('is signed on one device while another sends the result of one asset', async () => {
+    const at = await composed('Haus SP6')
+    const signing = await signs(at)
+
+    await admin.query('update activity_duties set result = null where activity_id = $1', [at.last])
+
+    const [result, signature] = await inThisOrder(
+      at.last,
+      sent('tablet', [resultOf(at.last, at)]),
+      sent('phone', signing),
+    )
+
+    expect([result.status, signature.status]).toEqual([201, 201])
+    expect([outcomes(result), outcomes(signature)]).toEqual([[applied], [applied, applied]])
+    expect(await statusOf(at.collective)).toBe('done')
+  })
+
+  it('is not composed of an activity a device begins and signs at that moment', async () => {
+    const { building, duties } = await extinguishersIn('Haus SP7', 2)
+    const single = await singleFor(duties[1] as string)
+
+    await worked(single, 'without_defects', 'ok')
+
+    const operations = [
+      operation(
+        'activities',
+        'update',
+        single,
+        { status: 'started', performedOn: yesterday },
+        { status: 'open' },
+      ),
+      await signatureFor(single),
+    ]
+
+    await admin.query(`update activities set status = 'open', performed_on = null where id = $1`, [
+      single,
+    ])
+
+    const [done, composing] = await inThisOrder(single, sent('phone', operations), () =>
+      compose(planOf(duties, { buildingId: building })).then((answer) => answer),
+    )
+
+    expect([done.status, composing.status]).toEqual([201, 409])
+    expect(outcomes(done)).toEqual([applied, applied])
+    expect(await statusOf(single)).toBe('done')
+    expect((composing.body as { message: string }).message).toContain(
+      'hat jemand den Vorgang eben begonnen; er bleibt für sich.',
+    )
   })
 })
 

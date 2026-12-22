@@ -6,6 +6,7 @@ import {
   catalogueOf,
   type IsoDate,
   missingRight,
+  rightsOfRoles,
   type RoleKey,
   type TenantId,
   type Timeline,
@@ -13,6 +14,7 @@ import {
   timelinePage,
 } from '@opengewerk/haustechnik-domain'
 import { Database, newId } from '@opengewerk/platform-server'
+import { sql } from 'drizzle-orm'
 import type { Pool } from 'pg'
 import request from 'supertest'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
@@ -30,7 +32,9 @@ import {
 } from '../database/test-evidence.js'
 import { dayInGermany } from '../today.js'
 import { ApiModule } from './api.module.js'
+import type { Asking } from './places.js'
 import { as, testIdentities } from './test-identity.js'
+import { timelineOf } from './timeline.js'
 
 /**
  * The timeline of a place (#123, section 4.1 of the concept): what happened
@@ -649,6 +653,202 @@ describe('the timeline of a place', () => {
 
     expect(later).toBe(3)
     expect(said(page)).toEqual(inspections.slice(0, later))
+  })
+
+  /** An activity begun on a day, changed only now, as one turned back or opened again. */
+  async function begunOn(
+    title: string,
+    performedOn: IsoDate,
+    of: { readonly kind?: string; readonly collective?: string; readonly building?: string } = {},
+  ): Promise<string> {
+    const [tenantId, propertyId, areaId] = await keysOf('buildings', places.annex)
+
+    return added(
+      `insert into activities (tenant_id, property_id, area_id, kind, title, status, performer,
+                               due_on, performed_on, collective_id, building_id, created_at)
+       values ($1, $2, $3, $4, $5, 'started', 'own_staff', $6::date, $6::date, $7, $8, $9)`,
+      [
+        tenantId,
+        propertyId,
+        areaId,
+        of.kind ?? 'inspection',
+        title,
+        performedOn,
+        of.collective ?? null,
+        of.building ?? null,
+        at(daysAgo(40), 6),
+      ],
+    )
+  }
+
+  /** A defect found in an activity on a day, entered at a moment. */
+  async function defectIn(activity: string, description: string, moment: string): Promise<void> {
+    await added(
+      `insert into defects (tenant_id, property_id, area_id, description, found_on, status,
+                            found_in_activity_id, created_at)
+       select tenant_id, property_id, area_id, $2, $3::date, 'found', id, $4
+         from activities where id = $1`,
+      [activity, description, moment.slice(0, 10), moment],
+    )
+  }
+
+  const linesWith = async (words: RegExp) =>
+    said(await timeline(by('u-lead'), { property: places.property, limit: '100' })).filter((line) =>
+      words.test(line),
+    )
+
+  it('has the beginning before what followed it on its day, whatever changed the activity since (#734)', async () => {
+    const day = daysAgo(11)
+    const turnedBack = await begunOn('Prüfung Abzugshaube', day)
+
+    await signatureOf(turnedBack, 'signer', at(day, 12))
+
+    const morning = await begunOn('Prüfung Wallbox', day)
+
+    await signatureOf(morning, 'signer', at(day, 7))
+
+    // Signed on another day as well, before and after: neither says when on
+    // its day it was begun.
+    await signatureOf(turnedBack, 'signer', at(daysAgo(14), 9))
+    await signatureOf(turnedBack, 'signer', at(daysAgo(10), 9))
+
+    expect(await linesWith(/Abzugshaube|Wallbox/)).toEqual([
+      `${daysAgo(10)} Prüfung unterschrieben: Prüfung Abzugshaube (started)`,
+      `${day} Prüfung unterschrieben: Prüfung Abzugshaube (started)`,
+      // Shortly before its signature, not at the foot of the day.
+      `${day} Prüfung begonnen: Prüfung Abzugshaube (started)`,
+      `${day} Prüfung unterschrieben: Prüfung Wallbox (started)`,
+      `${day} Prüfung begonnen: Prüfung Wallbox (started)`,
+      `${daysAgo(14)} Prüfung unterschrieben: Prüfung Abzugshaube (started)`,
+    ])
+  })
+
+  it('has the beginning before the service report and the defects of its day, also of the parts of a collective activity (#734)', async () => {
+    const day = daysAgo(12)
+    const order = await begunOn('Pumpe tauschen', day, { kind: 'work_order' })
+
+    await added(
+      `insert into service_reports (tenant_id, property_id, area_id, activity_id, client_name, path,
+                                    signed_by, signed_at, page_fingerprint)
+       select tenant_id, property_id, area_id, id, 'Petra Lang', 'M10,10L200,300', 'u-tech', $2, $3
+         from activities where id = $1`,
+      [order, at(day, 14), 'd'.repeat(64)],
+    )
+
+    const [tenantId, propertyId, areaId] = await keysOf('buildings', places.annex)
+    const collective = await added(
+      `insert into activities (tenant_id, property_id, area_id, building_id, kind, title, status,
+                               performer, due_on, collective_kind)
+       values ($1, $2, $3, $4, 'inspection', 'Alle Pumpen', 'started', 'own_staff', $5::date,
+               'inspection')`,
+      [tenantId, propertyId, areaId, places.annex, day],
+    )
+    const part = await begunOn('Pumpe im Keller', day, { collective })
+
+    await defectIn(part, 'Pumpe leckt', at(day, 10))
+
+    expect(await linesWith(/Pumpe tauschen/)).toEqual([
+      `${day} Leistungsnachweis unterschrieben: Pumpe tauschen (started)`,
+      `${day} Auftrag begonnen: Pumpe tauschen (started)`,
+      `${daysAgo(40)} Auftrag angelegt: Pumpe tauschen (started)`,
+    ])
+    expect(await linesWith(/leckt|Keller/)).toEqual([
+      `${day} Mangel festgestellt: Pumpe leckt (found)`,
+      `${day} Prüfung begonnen: Pumpe im Keller (started)`,
+    ])
+    expect(await linesWith(/leckt|Alle Pumpen/)).toEqual([
+      `${day} Mangel festgestellt: Pumpe leckt (found)`,
+      `${day} Prüfung begonnen: Alle Pumpen (started)`,
+    ])
+  })
+
+  it('reads what was begun on a day in the order it stands in, page by page (#734)', async () => {
+    const [tenantId, propertyId, areaId] = await keysOf('buildings', places.annex)
+    const building = await added(
+      `insert into buildings (tenant_id, property_id, area_id, name, kinds)
+       values ($1, $2, $3, 'Haus Seiten', '{school}')`,
+      [tenantId, propertyId, areaId],
+    )
+
+    // The one signed first is the one changed last.
+    for (const hour of [13, 11, 9, 7]) {
+      const activity = await begunOn(`Prüfung um ${String(hour)}`, daysAgo(13), { building })
+
+      await signatureOf(activity, 'signer', at(daysAgo(13), hour))
+    }
+
+    expect(said(await timeline(by('u-lead'), { building, limit: '1', offset: '1' }))).toEqual([
+      `${daysAgo(13)} Prüfung begonnen: Prüfung um 13 (started)`,
+    ])
+  })
+
+  it.each(['inspections', 'defects'] as const)(
+    'shows %s of one moment once each, page by page (#734)',
+    async (category) => {
+      const [tenantId, propertyId, areaId] = await keysOf('buildings', places.annex)
+      const building = await added(
+        `insert into buildings (tenant_id, property_id, area_id, name, kinds)
+         values ($1, $2, $3, 'Haus Gleichzeitig', '{school}')`,
+        [tenantId, propertyId, areaId],
+      )
+      const ids = Array.from({ length: 6 }, () => newId()).sort()
+
+      // Written from the last to the first, and read below without an index:
+      // what the database comes to first is what stands last.
+      for (const id of [...ids].reverse()) {
+        await admin.query(
+          `insert into activities (id, tenant_id, property_id, area_id, building_id, kind, title,
+                                   status, performer, due_on, performed_on)
+           values ($1, $2, $3, $4, $5, 'inspection', 'Prüfung', 'started', 'own_staff', $6::date,
+                   $6::date)`,
+          [id, tenantId, propertyId, areaId, building, daysAgo(12)],
+        )
+        await admin.query(
+          `insert into defects (id, tenant_id, property_id, area_id, building_id, description,
+                                found_on, found_in_activity_id, created_at)
+           values ($1, $2, $3, $4, $5, 'Mangel', $6::date, $1, $7)`,
+          [id, tenantId, propertyId, areaId, building, daysAgo(12), at(daysAgo(12), 8)],
+        )
+      }
+
+      const identity: Asking = {
+        tenantId: tenant,
+        userId: 'u-lead',
+        roles: ['management'],
+        rights: [...rightsOfRoles(['management'])],
+        reason: 'activity.read',
+      }
+      const pages = await database.forTenant(identity, async (tx) => {
+        await tx.execute(sql`select set_config('enable_indexscan', 'off', true),
+                                    set_config('enable_indexonlyscan', 'off', true),
+                                    set_config('enable_bitmapscan', 'off', true)`)
+
+        const read: string[] = []
+
+        for (const offset of ids.keys()) {
+          const { events } = await timelineOf(tx, identity, {
+            place: { buildingId: building },
+            category,
+            offset,
+            limit: 1,
+          })
+
+          read.push(...events.map((event) => event.subject.id))
+        }
+
+        return read
+      })
+
+      expect(pages).toEqual(ids)
+    },
+  )
+
+  it('holds one begun no later than its last change, whatever day a device names (#734)', async () => {
+    await begunOn('Prüfung Notlicht', daysAgo(-2))
+
+    expect(await linesWith(/Notlicht/)).toEqual([
+      `${today} Prüfung begonnen: Prüfung Notlicht (started)`,
+    ])
   })
 
   // Every source is read up to the end of the page asked for, so a page far
