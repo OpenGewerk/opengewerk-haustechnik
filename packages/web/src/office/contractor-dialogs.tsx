@@ -628,9 +628,10 @@ export function TakeoverDialog({
   const [chosen, setChosen] = useState<ReadonlySet<string>>(
     () => new Set(names.map((each) => each.name)),
   )
-  const [targets, setTargets] = useState<Readonly<Record<string, string>>>(() =>
-    Object.fromEntries(names.map((each) => [each.name, each.contractorId ?? ''])),
-  )
+  // What nobody has chosen here follows the server: a firm of the same name
+  // made in another tab meanwhile is the one offered, not a second one.
+  const [targets, setTargets] = useState<Readonly<Record<string, string>>>({})
+  const targetOf = (each: ContractorName) => targets[each.name] ?? each.contractorId ?? ''
   const picked = names.filter((each) => chosen.has(each.name))
 
   function send() {
@@ -644,7 +645,7 @@ export function TakeoverDialog({
       askAt(client, 'POST', '/contractors/takeover', 'takeover', {
         items: picked.map((each) => ({
           name: each.name,
-          contractorId: (targets[each.name] ?? '') === '' ? null : targets[each.name],
+          contractorId: targetOf(each) === '' ? null : targetOf(each),
         })),
       }),
     )
@@ -700,7 +701,7 @@ export function TakeoverDialog({
               </label>
               <SelectField
                 label={`Wird zu, für ${each.name}`}
-                value={targets[each.name] ?? ''}
+                value={targetOf(each)}
                 options={[
                   { value: '', label: contractorDialogWords.asNew },
                   ...firms.map((firm) => ({ value: firm.id, label: firm.name })),

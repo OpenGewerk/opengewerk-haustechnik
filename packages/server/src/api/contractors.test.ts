@@ -559,6 +559,15 @@ describe('the names that stand as text at duties', () => {
         ['Notruf prüfen', 'Halle 1', property],
       ],
     })
+    // An asset nobody has numbered yet is still that asset.
+    await admin.query('update assets set number = null where id = $1', [rows[0]?.asset])
+    expect((await offered([])).bearers).toContainEqual([
+      'Notruf prüfen',
+      'Aufzug 1',
+      `${property}, Halle 1`,
+    ])
+    await admin.query(`update assets set number = 'A-9001' where id = $1`, [rows[0]?.asset])
+
     // Whoever does not read assets or places is told what it is, not which.
     expect((await offered(['asset.read'])).bearers?.[0]).toEqual([
       'Notruf prüfen',

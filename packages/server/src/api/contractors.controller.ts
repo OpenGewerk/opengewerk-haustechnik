@@ -285,7 +285,9 @@ export class ContractorsController {
       const rows = await tx
         .select({
           duty: duties,
-          asset: { number: assets.number, name: assets.name, buildingId: assets.buildingId },
+          // The name first: an asset without a number is one all the same, and
+          // a joined record whose first column is empty is read as none.
+          asset: { name: assets.name, number: assets.number, buildingId: assets.buildingId },
         })
         .from(duties)
         .leftJoin(assets, eq(assets.id, duties.assetId))

@@ -1,6 +1,7 @@
 import type { RoleKey } from '@opengewerk/haustechnik-domain'
 import { TestServer } from '@opengewerk/platform-web/testing'
 import { onlineManager } from '@tanstack/react-query'
+import { focusManager } from '@tanstack/react-query'
 import { fireEvent, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, describe, expect, it, vi } from 'vitest'
@@ -403,6 +404,28 @@ describe('the duties that bear a name as text (#732)', () => {
         'listitem',
       ),
     ).toHaveLength(1)
+  })
+
+  it('offer the firm made with that name in another tab meanwhile, and keep what is chosen', async () => {
+    const lift = { name: 'Aufzug Beispiel', duties: 1, bearers: [], contractorId: null }
+    const fire = { name: 'Prüfdienst Weber', duties: 1, bearers: [], contractorId: null }
+    const names: object[] = [lift, fire]
+    const { dialog } = await dialogOver(names)
+    const target = (name: string) =>
+      dialog.getByRole('combobox', { name: `Wird zu, für ${name}` }) as HTMLSelectElement
+
+    expect(target('Aufzug Beispiel').value).toBe('')
+    await userEvent.selectOptions(target('Prüfdienst Weber'), 'c-fire')
+    await userEvent.selectOptions(target('Prüfdienst Weber'), '')
+    names.splice(0, 2, { ...lift, contractorId: 'c-fire' }, { ...fire, contractorId: 'c-fire' })
+    focusManager.setFocused(false)
+    focusManager.setFocused(true)
+
+    await waitFor(() => {
+      expect(target('Aufzug Beispiel').value).toBe('c-fire')
+    })
+    // Chosen here as a new firm, it stays one.
+    expect(target('Prüfdienst Weber').value).toBe('')
   })
 
   it('are three at first, and all the server names once asked for', async () => {
