@@ -60,7 +60,7 @@ import {
 import { and, asc, count, eq, ilike, inArray, isNull, lt, or, type SQL, sql } from 'drizzle-orm'
 
 import { closeAsNotPerformed, dayPerformedOf } from '../activities/closing.js'
-import { collectiveCounts, partLines, partsOf } from '../activities/collectives.js'
+import { collectiveCounts, partLines, holdCollective, partsOf } from '../activities/collectives.js'
 import { makeActivityForDuty } from '../activities/for-duty.js'
 import { CATALOGUE } from '../catalogue.js'
 import { dutiesOnADay, dutyTitle } from '../database/duty-standing.js'
@@ -686,6 +686,13 @@ export class ActivitiesController {
             : undefined,
         ),
       )
+
+      const reachesParts = activity.collectiveKind !== null && Object.keys(people).length > 0
+
+      if (reachesParts) {
+        await holdCollective(tx, activity.id as ActivityId)
+      }
+
       const planned = await this.planned(tx, activity.id, named, takesThePlan)
 
       if (planned === undefined) {
@@ -705,7 +712,7 @@ export class ActivitiesController {
 
       // The parts of a collective activity take the people over (#342), so
       // that one device holds all of it; each keeps the day its duty is due.
-      if (activity.collectiveKind !== null && Object.keys(people).length > 0) {
+      if (reachesParts) {
         await tx
           .update(activities)
           .set({ ...people, updatedAt: new Date() })
@@ -856,6 +863,10 @@ export class ActivitiesController {
         activity,
         'Eine Anlage im Sammelvorgang wird nicht für sich geschlossen. Ist sie nicht erreichbar, bekommt sie vor Ort „nicht durchgeführt“ mit Grund; mit Grund geschlossen wird der ganze Sammelvorgang.',
       )
+
+      if (activity.collectiveKind !== null) {
+        await holdCollective(tx, activity.id as ActivityId)
+      }
 
       // Whoever signed it meanwhile waits for the evidence of the signature.
       if (!(await closeAsNotPerformed(tx, activity.id, closingReason as string))) {

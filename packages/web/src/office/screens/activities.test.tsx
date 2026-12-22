@@ -606,6 +606,40 @@ describe('the plan of an activity', () => {
     })
   })
 
+  it('reads the page again when a plan is refused, and names no day that was none before (#734)', async () => {
+    const shown: Record<string, unknown> = { ...details(own), dueOn: null }
+    const { mounted, written } = mount(
+      '/pruefungen/ac-own',
+      { '/activities/ac-own': shown, '/activities/ac-own/candidates': candidates },
+      'site_management',
+      () => {
+        // Somebody began it on site meanwhile.
+        Object.assign(shown, { status: 'started' })
+
+        return { status: 409, body: { message: 'Diesen hat schon jemand begonnen.' } }
+      },
+    )
+
+    await mounted
+    await untilTheRightsAreKnown()
+    await screen.findByRole('option', { name: 'Murat Yilmaz' })
+    fireEvent.change(screen.getByRole('combobox', { name: 'Ausführend' }), {
+      target: { value: 'u-yilmaz' },
+    })
+    fireEvent.click(screen.getByRole('button', { name: 'Speichern' }))
+    expect(await screen.findByText('Diesen hat schon jemand begonnen.')).toBeTruthy()
+    await waitFor(() => {
+      expect(
+        screen.getByRole('radio', { name: 'Fremde Durchführung' }).closest('fieldset')?.disabled,
+      ).toBe(true)
+    })
+    expect(Object.keys(written[0]?.body as object)).not.toContain('dueOn')
+    // What was chosen is still there to be saved.
+    expect((screen.getByRole('combobox', { name: 'Ausführend' }) as HTMLSelectElement).value).toBe(
+      'u-yilmaz',
+    )
+  })
+
   it('follows the server again once a person is changed back (#731)', async () => {
     const shown: Record<string, unknown> = { ...details(own) }
     const { mounted } = mount(

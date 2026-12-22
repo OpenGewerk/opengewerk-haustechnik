@@ -24,7 +24,7 @@ import { Database, FileStore, newId } from '@opengewerk/platform-server'
 import { and, eq } from 'drizzle-orm'
 import type { Pool } from 'pg'
 import request from 'supertest'
-import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 
 import { dayPerformedOf } from '../activities/closing.js'
 import { pageFingerprint, pageOf, takeSignature } from '../activities/signing.js'
@@ -623,6 +623,76 @@ describe('a collective activity in the office', () => {
       result: null,
     })
   })
+
+  it.each([
+    [
+      'planned',
+      'Haus X',
+      'put',
+      'plan',
+      { performer: 'own_staff', performerUserId: 'u-duties', contractorNote: null },
+      'started',
+    ],
+    ['closed', 'Haus Y', 'post', 'close', { closingReason: 'Kein Zugang.' }, 'not_performed'],
+  ] as const)(
+    'is %s without crossing a device that holds one of its parts (#734)',
+    async (_, house, method, address, body, status) => {
+      const x = await extinguishersIn(house, 2)
+      const collective = (await compose(planOf(x.duties, { buildingId: x.building })).expect(201))
+        .body.id as string
+      const [part] = await partsOf(collective)
+      const device = await admin.connect()
+
+      await admin.query(`update activities set status = 'started' where id = any($1)`, [
+        [collective, part?.id],
+      ])
+
+      try {
+        const { rows: session } = await device.query<{ pid: number }>(
+          'select pg_backend_pid() as pid',
+        )
+
+        await device.query('begin')
+        await device.query('select id from activities where id = $1 for no key update', [part?.id])
+
+        const office = http()
+          [method](`/activities/${collective}/${address}`)
+          .set(testIdentityHeader, by('u-duties'))
+          .send(body)
+          .then((answer) => answer)
+
+        await vi.waitFor(
+          async () => {
+            const { rows } = await admin.query<{ waiting: number }>(
+              'select count(*)::int as waiting from pg_stat_activity where $1 = any(pg_blocking_pids(pid))',
+              [session[0]?.pid],
+            )
+
+            expect(rows).toEqual([{ waiting: 1 }])
+          },
+          { timeout: 10_000, interval: 25 },
+        )
+        // The write of the device takes the counter of the sync.
+        await device.query('update activities set performed_on = $2 where id = $1', [
+          part?.id,
+          yesterday,
+        ])
+        await device.query('commit')
+
+        expect((await office).ok).toBe(true)
+      } finally {
+        await device.query('rollback')
+        device.release()
+      }
+
+      expect(
+        await one('select status, performed_on::text from activities where id = $1', [part?.id]),
+      ).toEqual({
+        status,
+        performed_on: yesterday,
+      })
+    },
+  )
 
   it('closes with the reason, with every part, and no evidence comes of it', async () => {
     const h = await extinguishersIn('Haus H', 2)

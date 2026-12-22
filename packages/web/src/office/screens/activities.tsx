@@ -1353,7 +1353,7 @@ function PlanForm({
             contractorId: performer === 'contractor' && contractorId !== '' ? contractorId : null,
           }
         : {}),
-      ...(dueOn !== '' && dueOn === held.dueOn ? {} : { dueOn: dueOn === '' ? null : dueOn }),
+      ...(dueOn === held.dueOn ? {} : { dueOn: dueOn === '' ? null : dueOn }),
     }
     const found = activityPlanChangeProblems(values)
 
@@ -1376,23 +1376,27 @@ function PlanForm({
         values,
       )
 
-      if (result.outcome === 'refused') {
-        setTrouble(refusalFor(result))
-        setChosen((now) => differing(now, held))
+      const refused = result.outcome === 'refused'
 
-        return
-      }
-
+      setTrouble(refused ? refusalFor(result) : null)
+      // Refused, the page is read again as well: somebody began or signed it
+      // meanwhile, and the form has to say what still can be planned (#734).
       await queries.invalidateQueries({ queryKey: ['activities'] })
+
+      const page = activityQuery(activity.id).queryKey
+      const read = planOf(queries.getQueryData<ActivityDetails>(page) ?? activity)
 
       // Saved and read again, the server says each field from here on; one
       // chosen anew meanwhile, or all where the page could not be read again,
       // stay in the form.
-      const page = activityQuery(activity.id).queryKey
-      const read = queries.getQueryData<ActivityDetails>(page)
+      if (refused) {
+        setChosen((now) => differing(now, read))
 
-      if (read !== undefined && queries.getQueryState(page)?.isInvalidated === false) {
-        setChosen((now) => differing(differing(now, chosen), planOf(read)))
+        return
+      }
+
+      if (queries.getQueryState(page)?.isInvalidated === false) {
+        setChosen((now) => differing(differing(now, chosen), read))
       }
 
       setSaved(true)

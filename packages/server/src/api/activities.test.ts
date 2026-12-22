@@ -776,6 +776,8 @@ describe('the plan of an activity', () => {
         'Ob die eigenen Leute oder eine Fremdfirma ausführen, steht fest, sobald jemand begonnen hat.',
       )
     } finally {
+      // After a failure the row would stay held by a connection of the pool.
+      await holder.query('rollback')
       holder.release()
     }
 
