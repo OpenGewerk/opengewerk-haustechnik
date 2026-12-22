@@ -29,6 +29,9 @@ import {
 } from '../database/test-database.js'
 import { leastState, nextEvidenceNumber } from '../database/test-evidence.js'
 import { runDeadlinesOf } from '../deadlines/engine.js'
+import { activityRetentionSource, defectRetentionSource } from '../deadlines/sources.js'
+import { askedAlone } from '../deadlines/test-sources.js'
+import { dayInGermany } from '../today.js'
 import { stateFingerprint } from '../evidence/fingerprint.js'
 import { removeAfterRetention } from '../retention/removal.js'
 import { deviceScope, pullScope } from '../sync/device-scope.js'
@@ -466,6 +469,29 @@ describe('an activity without evidence', () => {
 })
 
 describe('the deadline of the end', () => {
+  it('is told the engine for one activity or defect alone as among all of them', async () => {
+    const today = () => dayInGermany()
+    const activities = [
+      await closedInspection(place.assetNorth, '2018-09-01', 'Eine'),
+      await closedInspection(place.assetNorth, '2018-10-01', 'Noch eine'),
+    ]
+    const defects = [
+      (await remediedDefect(place.assetNorth, '2019-09-01')).id,
+      (await remediedDefect(place.assetNorth, '2019-10-01')).id,
+    ]
+
+    for (const [ids, source] of [
+      [activities, activityRetentionSource({ today })],
+      [defects, defectRetentionSource({ today })],
+    ] as const) {
+      const { all, alone, unknown } = await askedAlone(database, tenant, source)
+
+      expect(all.map(({ sourceId }) => sourceId)).toEqual(expect.arrayContaining([...ids]))
+      expect(alone).toEqual(all.map((deadline) => [deadline]))
+      expect(unknown).toEqual([])
+    }
+  })
+
   it('stands with whoever leads once an activity or a defect has ended, and is done with the confirmation', async () => {
     const activity = await closedInspection(place.assetNorth, '2018-09-01', 'Mit Frist')
     const young = await closedInspection(place.assetNorth, '2026-01-02', 'Ohne Frist')

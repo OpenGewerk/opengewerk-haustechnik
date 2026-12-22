@@ -24,6 +24,8 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 
 import { activities } from '../database/schema/index.js'
 import { applicationDatabaseUrl, connect, resetToMigrated } from '../database/test-database.js'
+import { sourcesOf } from '../deadlines/engine.js'
+import { askedAlone } from '../deadlines/test-sources.js'
 import { dayInGermany } from '../today.js'
 import {
   defaultPreviewDatabaseUrl,
@@ -306,6 +308,32 @@ describe('a preview started as the Leitung', () => {
       .body as { readonly imprint: string | null; readonly privacy: string | null }
 
     expect([texts.imprint, texts.privacy]).toEqual([...previewLegalTexts])
+  })
+
+  it('is told the same of each of its deadlines asked for alone, from every source', async () => {
+    // The one source the sample names nothing for: the warranty of an asset and of an order.
+    await admin.query(
+      `update assets set warranty_ends_on = '2030-06-30'
+        where id = (select id from assets where tenant_id = $1 and deleted_at is null limit 1)`,
+      [tenantId],
+    )
+    await admin.query(
+      `update work_orders set warranty_ends_on = '2030-07-31'
+        where id = (select work_orders.id from work_orders
+                      join activities on activities.id = work_orders.activity_id
+                     where work_orders.tenant_id = $1 and activities.status = 'done' limit 1)`,
+      [tenantId],
+    )
+
+    for (const [name, source] of Object.entries(
+      sourcesOf({ database, catalogue: previewCatalogue }),
+    )) {
+      const { all, alone, unknown } = await askedAlone(database, tenantId, source)
+
+      expect(all.length, name).toBeGreaterThan(name === 'warranty' ? 1 : 0)
+      expect(alone, name).toEqual(all.map((deadline) => [deadline]))
+      expect(unknown, name).toEqual([])
+    }
   })
 
   it('names the Leitung for no area, as the routes keep whoever holds in every area', async () => {

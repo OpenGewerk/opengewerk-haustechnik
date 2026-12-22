@@ -31,9 +31,9 @@ import {
   applicationDatabaseUrl,
   connect,
   resetToMigrated,
-  standingInLine,
   testIdentityHeader,
 } from '../database/test-database.js'
+import { standingInLine } from '../database/test-line.js'
 import { dayInGermany } from '../today.js'
 import { deviceScope } from './device-scope.js'
 

@@ -29,6 +29,8 @@ import {
   testIdentityHeader,
 } from '../database/test-database.js'
 import { runDeadlinesOf } from '../deadlines/engine.js'
+import { defectSource } from '../deadlines/sources.js'
+import { askedAlone } from '../deadlines/test-sources.js'
 import { dayInGermany } from '../today.js'
 import { ApiModule } from './api.module.js'
 import { as, testIdentities } from './test-identity.js'
@@ -588,6 +590,19 @@ describe('the register of defects', () => {
 })
 
 describe('the deadline of a defect', () => {
+  it('is told the engine for one defect alone as among all of them', async () => {
+    const { asset } = await elevatorIn()
+    const defects = [await defectAt(asset, 'Geländer lose'), await defectAt(asset, 'Tür klemmt')]
+
+    await admin.query('update defects set due_on = $2 where id = any($1)', [defects, daysAgo(1)])
+
+    const { all, alone, unknown } = await askedAlone(database, small, defectSource())
+
+    expect(all.map(({ sourceId }) => sourceId)).toEqual(expect.arrayContaining(defects))
+    expect(alone).toEqual(all.map((deadline) => [deadline]))
+    expect(unknown).toEqual([])
+  })
+
   it('stands in the list of deadlines while the defect waits, and drops once it is remedied', async () => {
     const { asset } = await elevatorIn()
     const defect = await defectAt(asset, 'Geländer lose')

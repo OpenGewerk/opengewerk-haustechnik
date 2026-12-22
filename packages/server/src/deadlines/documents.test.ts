@@ -29,6 +29,8 @@ import {
   testIdentityHeader,
 } from '../database/test-database.js'
 import { runDeadlinesOf } from './engine.js'
+import { documentSource } from './sources.js'
+import { askedAlone } from './test-sources.js'
 
 /**
  * The validity of a document (#327, sections 2.4, 4.3 and 4.10 of the
@@ -289,6 +291,15 @@ describe('the day of a document', () => {
         responsible: expect.objectContaining({ userId: 'u-duties' }) as unknown,
       }),
     ])
+  })
+
+  it('is told the engine for one document alone as among all of them', async () => {
+    const documents = [await filed('2027-03-31'), await filed('2027-04-30')]
+    const { all, alone, unknown } = await askedAlone(database, small, documentSource(false))
+
+    expect(all.map(({ sourceId }) => sourceId)).toEqual(expect.arrayContaining(documents))
+    expect(alone).toEqual(all.map((deadline) => [deadline]))
+    expect(unknown).toEqual([])
   })
 
   it('moves with a new version to its day, and drops with a version without one', async () => {

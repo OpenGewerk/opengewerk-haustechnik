@@ -34,6 +34,8 @@ import {
 } from '../database/test-database.js'
 import { leastState, nextEvidenceNumber } from '../database/test-evidence.js'
 import { runDeadlinesOf } from '../deadlines/engine.js'
+import { evidenceSource } from '../deadlines/sources.js'
+import { askedAlone } from '../deadlines/test-sources.js'
 import { stateFingerprint } from '../evidence/fingerprint.js'
 import { writeEvidence } from '../evidence/write.js'
 import { dayInGermany } from '../today.js'
@@ -332,6 +334,20 @@ describe('the retention of an evidence (#340)', () => {
     await takenBack(earlier)
     await takenBack(later)
     expect((await proposed()).map((each) => each.id)).not.toContain(proof.book1)
+  })
+
+  it('is told the engine for one evidence alone as among all of them', async () => {
+    const { all, alone, unknown } = await askedAlone(
+      database,
+      tenant,
+      evidenceSource({ today: () => today }),
+    )
+
+    expect(all.map(({ sourceId }) => sourceId)).toEqual(
+      expect.arrayContaining([proof.years1, proof.next1]),
+    )
+    expect(alone).toEqual(all.map((deadline) => [deadline]))
+    expect(unknown).toEqual([])
   })
 
   it('lasts longer with the setting of the operator, and never shorter', async () => {

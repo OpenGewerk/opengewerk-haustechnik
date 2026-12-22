@@ -19,7 +19,7 @@ import {
 import { memberships } from '@opengewerk/platform-server/schema'
 import { and, eq, gte, inArray, isNull, or, sql, type SQL } from 'drizzle-orm'
 
-import { asTheDeadlineRun } from '../database/every-area.js'
+import { asTheDeadlineRun, inEveryArea } from '../database/every-area.js'
 import {
   activities,
   buildings,
@@ -251,20 +251,26 @@ async function entriesOf(
 /**
  * Ended addresses go ninety days after their end (#659): long enough for every
  * calendar to have fetched the empty one, which empties it. On the pass of the
- * deadlines, which works for nobody.
+ * deadlines, which works for nobody. Asked first, without the locks of the
+ * tenant (#739), like the days not available.
  */
-export function removeEndedCalendars(
+export async function removeEndedCalendars(
   database: Database,
   tenantId: TenantId,
   now: Date,
 ): Promise<number> {
-  return asTheDeadlineRun(database, { tenantId, reason: 'retention.removal' }, async (tx) => {
-    const gone = await tx
-      .delete(calendarFeeds)
-      .where(
-        sql`${calendarFeeds.endedAt} <= ${now.toISOString()}::timestamptz - make_interval(days => ${endedCalendarDays})`,
-      )
-      .returning({ id: calendarFeeds.id })
+  const actor = { tenantId, reason: 'retention.removal' }
+  const past = sql`${calendarFeeds.endedAt} <= ${now.toISOString()}::timestamptz - make_interval(days => ${endedCalendarDays})`
+  const found = await inEveryArea(database, actor, (tx) =>
+    tx.select({ id: calendarFeeds.id }).from(calendarFeeds).where(past).limit(1),
+  )
+
+  if (found.length === 0) {
+    return 0
+  }
+
+  return asTheDeadlineRun(database, actor, async (tx) => {
+    const gone = await tx.delete(calendarFeeds).where(past).returning({ id: calendarFeeds.id })
 
     return gone.length
   })

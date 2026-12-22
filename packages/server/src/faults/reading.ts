@@ -37,6 +37,7 @@ import {
   rooms,
   workOrders,
 } from '../database/schema/index.js'
+import { holdToWrite } from '../database/tenant-first.js'
 
 // How the fault reports are read (#331, section 4.7 of the concept): the
 // categories with their proposal, the places a person may report at, and the
@@ -44,12 +45,6 @@ import {
 // work order gives them. Every question runs under the policies of the person
 // asking, so a report, a building and a room of another area are not there.
 
-/**
- * The categories of the operator, the proposal of the first start written
- * once when it has none at all (decided 15.10.2026). A category that was
- * removed is a row as well, so an operator that removed all of them gets no
- * proposal again.
- */
 /** The settings of the fault reports of the operator of the transaction, or the shipped ones (#332). */
 export async function faultReportSettingsOf(tx: TenantTransaction): Promise<FaultReportSettings> {
   const [row] = await tx
@@ -59,6 +54,17 @@ export async function faultReportSettingsOf(tx: TenantTransaction): Promise<Faul
   return row ?? defaultFaultReportSettings
 }
 
+/**
+ * The categories of the operator, the proposal of the first start written
+ * once when it has none at all (decided 15.10.2026). A category that was
+ * removed is a row as well, so an operator that removed all of them gets no
+ * proposal again.
+ *
+ * Who only reads comes to write here, so it says so first (`holdToWrite`,
+ * #739): it waits without a connection, and asks once more when it is its
+ * turn. Of several who open the page at once the first writes the proposal,
+ * and the others find it.
+ */
 export async function ensureCategories(tx: TenantTransaction, tenantId: string): Promise<void> {
   const [held] = await tx.select({ n: count() }).from(faultCategories)
 
@@ -66,6 +72,7 @@ export async function ensureCategories(tx: TenantTransaction, tenantId: string):
     return
   }
 
+  await holdToWrite(tx)
   await tx.insert(faultCategories).values(
     proposedFaultCategories.map((name, position) => ({
       tenantId: tenantId as never,

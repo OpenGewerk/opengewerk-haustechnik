@@ -16,12 +16,12 @@ import {
   type ChangedRows,
   type Database,
   type FoundIdentity,
-  holdTenantWrites,
   type SyncRoutes,
 } from '@opengewerk/platform-server'
 import { memberships } from '@opengewerk/platform-server/schema'
 
 import { SigningRefusal } from '../activities/signing.js'
+import { holdToWrite } from '../database/tenant-first.js'
 import { EvidenceRefusal } from '../evidence/write.js'
 import {
   defectsShuttingDown,
@@ -445,7 +445,7 @@ export function syncRoutesFor(
               // A route that reads, and writes here: the operator first, as
               // every request that changes something (`tenantFirst`, #736).
               if (recipient !== null && namesAValue(rows, valued)) {
-                await holdTenantWrites(tx)
+                await holdToWrite(tx)
               }
 
               return placeAccessDelivery.answer(
