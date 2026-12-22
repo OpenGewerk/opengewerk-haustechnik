@@ -743,6 +743,39 @@ describe('a route that reads and writes something down (#736)', () => {
     )
   })
 
+  it('hands out no print of a property that goes out of sight at that moment', async () => {
+    const sees = async (areaIds: readonly string[]) => {
+      const all = areaIds.length === 0
+
+      expect(
+        (await asks('u-lead', 'put', '/areas/members/u-site', { all, areaIds })()).status,
+      ).toBe(200)
+    }
+    const { property, asset } = await place()
+    const { id } = (await reportOn(await dutyAt(asset))()).body as { id: string }
+
+    await sees([home])
+
+    try {
+      const [moved, printed] = await together(
+        movesTo(property),
+        read('u-site', `/evidence/${id}/pdf`),
+      )
+
+      expect(moved.status).toBe(200)
+      expect(printed.status).toBe(404)
+      expect(printed.body).toMatchObject({
+        message: 'Diesen Nachweis gibt es nicht oder nicht in Ihren Bereichen.',
+      })
+    } finally {
+      await sees([])
+    }
+
+    expect(await one('select count(*)::int as n from prints where evidence_id = $1', [id])).toEqual(
+      { n: 0 },
+    )
+  })
+
   it('hands a device the code of a property that goes to another area at that moment', async () => {
     const { property, asset } = await place()
     const access = await made(

@@ -212,7 +212,7 @@ export class Printer {
       const place = await placeNow(tx, of)
 
       if (place === null) {
-        throw new NotFoundException()
+        throw new NotFoundException(missing(of))
       }
 
       await fileRowFor(tx, identity.tenantId, blob, 'application/pdf')
@@ -596,6 +596,15 @@ export class ServiceReportPrintController {
 const missingServiceReport = 'Diesen Leistungsnachweis gibt es nicht oder nicht in Ihren Bereichen.'
 const missingEvidence = 'Diesen Nachweis gibt es nicht oder nicht in Ihren Bereichen.'
 const missingRound = 'Diesen Rundgang gibt es nicht oder nicht in Ihren Bereichen.'
+
+/** What is said of the record of a print the person asking does not see any more. */
+function missing(of: PrintOf): string {
+  if ('evidenceId' in of) {
+    return missingEvidence
+  }
+
+  return 'serviceReportId' in of ? missingServiceReport : missingRound
+}
 
 /** The hash of the print of a record, where one was made. */
 async function keptPrint(tx: TenantTransaction, of: PrintOf): Promise<string | null> {

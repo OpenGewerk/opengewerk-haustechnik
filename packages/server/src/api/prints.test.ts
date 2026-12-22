@@ -4,13 +4,20 @@ import {
   HttpStatus,
   ServiceUnavailableException,
 } from '@nestjs/common'
-import type { EvidenceId, StatedAnswer } from '@opengewerk/haustechnik-domain'
+import type {
+  ActivityId,
+  EvidenceId,
+  RoundRecordId,
+  ServiceReportId,
+  StatedAnswer,
+} from '@opengewerk/haustechnik-domain'
 import {
   type Database,
   type FileStorage,
   noFileStorage,
   type PrintJob,
   RendererBusyError,
+  type TenantTransaction,
   uploadAllowance,
   UploadLimits,
 } from '@opengewerk/platform-server'
@@ -103,6 +110,42 @@ describe('a print when the store is all but full (#588)', () => {
     expect((refused as HttpException).getStatus()).toBe(HttpStatus.INSUFFICIENT_STORAGE)
     expect(put).not.toHaveBeenCalled()
     expect(forTenant).toHaveBeenCalledTimes(1)
+  })
+})
+
+describe('a print of a record that went out of sight while its page was made (#736)', () => {
+  const id = '019a0000-0000-7000-8000-000000000000'
+
+  it.each([
+    ['Diesen Nachweis', of],
+    [
+      'Diesen Rundgang',
+      { activityId: id as ActivityId, roundRecordId: id as RoundRecordId, first: true },
+    ],
+    ['Diesen Leistungsnachweis', { serviceReportId: id as ServiceReportId, voided: false }],
+  ])('says so: %s', async (record, asked) => {
+    const nothing = { execute: () => Promise.resolve({ rows: [] }) } as unknown as TenantTransaction
+    // First whether a print is kept, then keeping the one just made.
+    const forTenant = vi
+      .fn((_actor: unknown, work: (tx: TenantTransaction) => Promise<unknown>) => work(nothing))
+      .mockResolvedValueOnce(null)
+    const store: FileStorage = {
+      ...noFileStorage,
+      put: () => Promise.resolve({ sha256: 'a'.repeat(64), sizeBytes: 8 }),
+      freeBytes: () => Promise.resolve(Number.MAX_SAFE_INTEGER),
+    }
+    const printer = new Printer(
+      { forTenant } as unknown as Database,
+      store,
+      () => Promise.resolve(new Uint8Array(8)),
+      new UploadLimits(store),
+    )
+    const operator = { tenantId: '019a0000-0000-7000-8000-000000000002' } as Asking
+
+    await expect(printer.printed(operator, asked, () => Promise.resolve(job))).rejects.toThrow(
+      `${record} gibt es nicht oder nicht in Ihren Bereichen.`,
+    )
+    expect(forTenant).toHaveBeenCalledTimes(2)
   })
 })
 
