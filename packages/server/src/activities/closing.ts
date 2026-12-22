@@ -1,12 +1,6 @@
-import {
-  type Activity,
-  activityClosable,
-  type ActivityId,
-  type IsoDate,
-  outcomeStands,
-} from '@opengewerk/haustechnik-domain'
+import { activityClosable, type ActivityId, type IsoDate } from '@opengewerk/haustechnik-domain'
 import type { TenantTransaction } from '@opengewerk/platform-server'
-import { and, eq, inArray, isNull, or, type SQL, sql } from 'drizzle-orm'
+import { and, eq, inArray, isNull, type SQL, sql } from 'drizzle-orm'
 
 import { activities, activityDuties, evidence } from '../database/schema/index.js'
 
@@ -46,47 +40,44 @@ export async function closeAsNotPerformed(
 }
 
 /**
- * The day the page of an activity names as the one it was performed on
- * (#731): with its signature or the report of a contractor, and not before. A
- * device sets the day as soon as somebody begins, and one closed afterwards
- * as not performed was not performed on it; the report of a contractor leaves
- * the same status, and its evidence tells the two apart. That of a collective
- * activity lies at its parts.
+ * The day the office names as the one an activity was performed on (#731),
+ * for a query over `activities`: with its signature or the report of a
+ * contractor, and not before. A device sets the day as soon as somebody
+ * begins, and one closed afterwards as not performed was not performed on it;
+ * the report of a contractor leaves the same status, and its evidence tells
+ * the two apart. A collective activity holds neither itself: both lie at its
+ * parts, and its day is the last of theirs.
+ *
+ * The columns name their table in the text: a select of one table alone
+ * would write them without it, and the ones inside would name the parts.
  */
-export async function dayPerformed(
-  tx: TenantTransaction,
-  activity: Pick<Activity, 'id' | 'status' | 'performedOn'>,
-): Promise<IsoDate | null> {
-  if (activity.performedOn === null || !outcomeStands(activity.status)) {
-    return null
-  }
-
-  if (activity.status !== 'not_performed') {
-    return activity.performedOn
-  }
-
-  const [written] = await tx
-    .select({ id: evidence.id })
-    .from(evidence)
-    .innerJoin(activities, eq(activities.id, evidence.activityId))
-    .where(or(eq(activities.id, activity.id), eq(activities.collectiveId, activity.id)))
-    .limit(1)
-
-  return written === undefined ? null : activity.performedOn
-}
-
-/**
- * The same day for a list that is ordered by it, as SQL over `activities`
- * joined with something: a select of one table alone writes its columns
- * without the table, and the ones inside would name those of the evidence.
- */
-export function dayPerformedInList(): SQL<IsoDate | null> {
-  return sql<IsoDate | null>`case
-    when ${activities.status} in ('signed', 'done') then ${activities.performedOn}
-    when ${activities.status} = 'not_performed' and exists (
+export const dayPerformed: SQL<IsoDate | null> = sql`case
+  when activities.status in ('signed', 'done') or (
+    activities.status = 'not_performed' and exists (
       select 1 from ${evidence} written
-        join ${activities} reported on reported.id = written.activity_id
-       where reported.id = ${activities.id} or reported.collective_id = ${activities.id}
-    ) then ${activities.performedOn}
-  end`
+       where written.activity_id in (
+         select reported.id from ${activities} reported
+          where reported.id = activities.id or reported.collective_id = activities.id
+       )
+    )
+  ) then case
+    when activities.collective_kind is null then activities.performed_on
+    else (
+      select max(part.performed_on) from ${activities} part
+       where part.collective_id = activities.id and part.deleted_at is null
+    )
+  end
+end`
+
+/** That day of one activity, for its page. */
+export async function dayPerformedOf(
+  tx: TenantTransaction,
+  activityId: ActivityId,
+): Promise<IsoDate | null> {
+  const [row] = await tx
+    .select({ day: sql<IsoDate | null>`to_char(${dayPerformed}, 'YYYY-MM-DD')` })
+    .from(activities)
+    .where(eq(activities.id, activityId))
+
+  return row?.day ?? null
 }

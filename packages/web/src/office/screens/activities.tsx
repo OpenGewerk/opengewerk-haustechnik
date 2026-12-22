@@ -1258,6 +1258,16 @@ interface PlanChoice {
   readonly dueOn?: string
 }
 
+/** What of a choice is not the same in what stands beside it. */
+function differing(
+  choice: PlanChoice,
+  beside: Partial<Record<keyof PlanChoice, string | null>>,
+): PlanChoice {
+  return Object.fromEntries(
+    Object.entries(choice).filter(([field, value]) => value !== beside[field as keyof PlanChoice]),
+  )
+}
+
 /**
  * The plan of an activity until it is signed, for whoever plans and hands out
  * work: whether the own people or a contractor perform it, who answers for it,
@@ -1301,7 +1311,8 @@ function PlanForm({
     : (chosen.performer ?? held.performer ?? (person === held.person ? null : 'own_staff'))
 
   function choose(choice: PlanChoice) {
-    setChosen((before) => ({ ...before, ...choice }))
+    // Back to what the server holds is no choice of one's own.
+    setChosen((before) => differing({ ...before, ...choice }, held))
   }
 
   /** The people on offer, and the one named before where they are not among them, so that the choice shows who it is. */
@@ -1369,13 +1380,7 @@ function PlanForm({
       // chosen anew meanwhile, or all where the page could not be read again,
       // stay in the form.
       if (queries.getQueryState(activityQuery(activity.id).queryKey)?.isInvalidated === false) {
-        setChosen((now) =>
-          Object.fromEntries(
-            Object.entries(now).filter(
-              ([field, value]) => value !== chosen[field as keyof PlanChoice],
-            ),
-          ),
-        )
+        setChosen((now) => differing(now, chosen))
       }
 
       setSaved(true)

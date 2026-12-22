@@ -59,7 +59,7 @@ import {
 } from '@opengewerk/platform-server'
 import { and, asc, count, eq, ilike, inArray, isNull, lt, or, type SQL, sql } from 'drizzle-orm'
 
-import { closeAsNotPerformed, dayPerformed } from '../activities/closing.js'
+import { closeAsNotPerformed, dayPerformedOf } from '../activities/closing.js'
 import { collectiveCounts, partLines, partsOf } from '../activities/collectives.js'
 import { makeActivityForDuty } from '../activities/for-duty.js'
 import { CATALOGUE } from '../catalogue.js'
@@ -417,7 +417,7 @@ export class ActivitiesController {
 
       return {
         activity,
-        performedOn: await dayPerformed(tx, activity),
+        performedOn: await dayPerformedOf(tx, activity.id),
         lines,
         standing,
         shell,
@@ -686,11 +686,7 @@ export class ActivitiesController {
             : undefined,
         ),
       )
-      const [planned] = await tx
-        .update(activities)
-        .set({ ...named, updatedAt: new Date() })
-        .where(and(eq(activities.id, activity.id), takesThePlan))
-        .returning({ dueOn: activities.dueOn })
+      const planned = await this.planned(tx, activity.id, named, takesThePlan)
 
       if (planned === undefined) {
         const [now] = await tx
@@ -737,6 +733,30 @@ export class ActivitiesController {
     await tellHandedOut(this.database, identity.tenantId, identity.userId, handed)
 
     return this.read(identity, id)
+  }
+
+  /**
+   * Writes what a plan names, where the state of the row takes it. One that
+   * names nothing writes nothing: the database stamps every change, and the
+   * activity would count as changed.
+   */
+  private async planned(
+    tx: TenantTransaction,
+    id: ActivityId,
+    named: Partial<typeof activities.$inferInsert>,
+    takesThePlan: SQL | undefined,
+  ): Promise<{ readonly dueOn: string | null } | undefined> {
+    const where = and(eq(activities.id, id), takesThePlan)
+    const [row] =
+      Object.keys(named).length === 0
+        ? await tx.select({ dueOn: activities.dueOn }).from(activities).where(where)
+        : await tx
+            .update(activities)
+            .set({ ...named, updatedAt: new Date() })
+            .where(where)
+            .returning({ dueOn: activities.dueOn })
+
+    return row
   }
 
   /**

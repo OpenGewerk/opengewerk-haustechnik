@@ -741,10 +741,30 @@ describe('the one signature', () => {
       [met],
     )
 
+    // The one out of reach was tried the day before the others.
+    await admin.query('update activities set performed_on = $2 where id = $1', [
+      unreachable,
+      addDays(yesterday, -1),
+    ])
+
+    const dayOnThePage = async () =>
+      (
+        (
+          await http()
+            .get(`/activities/${collective}`)
+            .set(testIdentityHeader, by('u-site'))
+            .expect(200)
+        ).body as ActivityDetails
+      ).performedOn
+
+    expect(await dayOnThePage()).toBeNull()
+
     const taken = await signed(collective)
 
     expect(taken.status).toBe('done')
     expect(taken.written).toHaveLength(3)
+    // The last day of its parts, as it holds none itself (#731).
+    expect(await dayOnThePage()).toBe(yesterday)
 
     const written = (
       await admin.query<{
@@ -917,12 +937,8 @@ describe('the report of a contractor for all its assets', () => {
         })),
       })
       .expect(201)
-    // The evidence lies at its parts, and none at the collective activity.
-    await admin.query('update activities set performed_on = $2 where id = $1', [
-      q.collective,
-      yesterday,
-    ])
 
+    // The day and the evidence lie at its parts, and none at the collective activity.
     const { body } = await http()
       .get(`/activities/${q.collective}`)
       .set(testIdentityHeader, by('u-site'))

@@ -824,6 +824,15 @@ describe('the plan of an activity', () => {
     })
     await plan({ performerUserId: 'u-tech' }).expect(400, /Die Durchführung ist eigen oder fremd/)
 
+    // Nor is it changed by a plan that names nothing.
+    const changed = async () =>
+      (await admin.query('select updated_at::text as at from activities where id = $1', [id]))
+        .rows[0] as unknown
+    const before = await changed()
+
+    await plan({}).expect(200)
+    expect(await changed()).toEqual(before)
+
     await admin.query("update activities set status = 'signed' where id = $1", [id])
     await plan({ dueOn: '2026-11-03' }).expect(409, /bis er unterschrieben ist/)
   })

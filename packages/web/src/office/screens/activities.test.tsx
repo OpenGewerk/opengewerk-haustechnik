@@ -606,6 +606,31 @@ describe('the plan of an activity', () => {
     })
   })
 
+  it('follows the server again once a person is changed back (#731)', async () => {
+    const shown: Record<string, unknown> = { ...details(own) }
+    const { mounted } = mount(
+      '/pruefungen/ac-own',
+      { '/activities/ac-own': shown, '/activities/ac-own/candidates': candidates },
+      'site_management',
+    )
+    const performing = () =>
+      screen.getByRole('combobox', { name: 'Ausführend' }) as HTMLSelectElement
+
+    await mounted
+    await untilTheRightsAreKnown()
+    await screen.findByRole('option', { name: 'Murat Yilmaz' })
+    fireEvent.change(performing(), { target: { value: 'u-yilmaz' } })
+    fireEvent.change(performing(), { target: { value: 'u-wendt' } })
+
+    // Given to somebody else at another desk meanwhile.
+    Object.assign(shown, { performerPerson: { userId: 'u-yilmaz', name: 'Murat Yilmaz' } })
+    focusManager.setFocused(false)
+    focusManager.setFocused(true)
+    await waitFor(() => {
+      expect(performing().value).toBe('u-yilmaz')
+    })
+  })
+
   it('shows neither way as chosen where none is named, and saves the one picked (#731)', async () => {
     const unnamed = { ...own, performer: null, performerPerson: null }
     const shown: Record<string, unknown> = { ...details(unnamed) }
@@ -616,6 +641,8 @@ describe('the plan of an activity', () => {
       () => ({ status: 200, body: shown }),
     )
     const ownWay = () => screen.getByRole('radio', { name: 'Eigene Durchführung' })
+    const picked = () =>
+      screen.getAllByRole('radio').filter((way) => (way as HTMLInputElement).checked).length
     const ownStaff = {
       performer: 'own_staff',
       performerUserId: null,
@@ -626,7 +653,7 @@ describe('the plan of an activity', () => {
     await mounted
     await untilTheRightsAreKnown()
     await screen.findByRole('option', { name: 'Murat Yilmaz' })
-    expect((ownWay() as HTMLInputElement).checked).toBe(false)
+    expect(picked()).toBe(0)
     fireEvent.click(ownWay())
     fireEvent.click(screen.getByRole('button', { name: 'Speichern' }))
     await waitFor(() => {
@@ -636,7 +663,7 @@ describe('the plan of an activity', () => {
 
     // The server of this test still names none: a person means the own people.
     await waitFor(() => {
-      expect((ownWay() as HTMLInputElement).checked).toBe(false)
+      expect(picked()).toBe(0)
     })
     fireEvent.change(screen.getByRole('combobox', { name: 'Ausführend' }), {
       target: { value: 'u-yilmaz' },

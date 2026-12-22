@@ -30,7 +30,7 @@ import {
   rooms,
   workOrders,
 } from '../database/schema/index.js'
-import { dayPerformedInList } from '../activities/closing.js'
+import { dayPerformed } from '../activities/closing.js'
 import { keyDateDue, operatorKeyDay } from '../database/meter-standing.js'
 import { defectRegister } from '../defects/reading.js'
 import { openFaultsByBuilding } from '../faults/reading.js'
@@ -344,7 +344,7 @@ async function lastActivitiesAt(
   identity: Asking,
   buildingId: string,
 ): Promise<LastActivity[]> {
-  const day = sql<string>`coalesce(${dayPerformedInList()}, (${activities.updatedAt} at time zone 'Europe/Berlin')::date)`
+  const day = sql<string>`coalesce(${dayPerformed}, (${activities.updatedAt} at time zone 'Europe/Berlin')::date)`
   const rows = await tx
     .select({
       id: activities.id,
