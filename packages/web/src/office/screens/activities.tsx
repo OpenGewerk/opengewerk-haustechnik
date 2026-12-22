@@ -1351,6 +1351,9 @@ function PlanForm({
             // What stood as text stays; the firm comes out of the list (#328).
             contractorNote: performer === 'contractor' ? activity.contractorNote : null,
             contractorId: performer === 'contractor' && contractorId !== '' ? contractorId : null,
+            // Begun meanwhile, the server hands it on only from whom this page shows.
+            handedOnFrom:
+              (held.performer === 'contractor' ? held.contractorId : held.person) || null,
           }
         : {}),
       ...(dueOn === held.dueOn ? {} : { dueOn: dueOn === '' ? null : dueOn }),

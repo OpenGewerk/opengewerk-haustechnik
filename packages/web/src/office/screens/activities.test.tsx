@@ -412,6 +412,7 @@ describe('the plan of an activity', () => {
             performerUserId: 'u-yilmaz',
             contractorNote: null,
             contractorId: null,
+            handedOnFrom: 'u-wendt',
             dueOn: '2099-11-02',
           },
         },
@@ -446,6 +447,7 @@ describe('the plan of an activity', () => {
           performerUserId: null,
           contractorNote: null,
           contractorId: 'c-licht',
+          handedOnFrom: 'u-wendt',
         },
       ])
     })
@@ -484,7 +486,41 @@ describe('the plan of an activity', () => {
           performerUserId: 'u-yilmaz',
           contractorNote: null,
           contractorId: null,
+          handedOnFrom: 'u-wendt',
         },
+      ])
+    })
+  })
+
+  it('names the contractor a begun one is handed on from (#731)', async () => {
+    const begun = { ...own, status: 'started' as const, performer: 'contractor' as const }
+    const shown = details(
+      { ...begun, performerPerson: null },
+      { contractorId: 'c-licht' as ActivityDetails['contractorId'] },
+    )
+    const { mounted, written } = mount(
+      '/pruefungen/ac-own',
+      {
+        '/activities/ac-own': shown,
+        '/activities/ac-own/candidates': candidates,
+        '/contractors': [
+          { id: 'c-licht', name: 'Licht Beispiel GmbH', services: ['440'] },
+          { id: 'c-strom', name: 'Strom Beispiel GmbH', services: ['440'] },
+        ],
+      },
+      'site_management',
+      () => ({ status: 200, body: shown }),
+    )
+
+    await mounted
+    await untilTheRightsAreKnown()
+    await screen.findByRole('option', { name: 'Strom Beispiel GmbH' })
+    fireEvent.change(screen.getByLabelText('Fremdfirma'), { target: { value: 'c-strom' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Speichern' }))
+
+    await waitFor(() => {
+      expect(written.map((write) => write.body)).toMatchObject([
+        { performer: 'contractor', contractorId: 'c-strom', handedOnFrom: 'c-licht' },
       ])
     })
   })
@@ -744,6 +780,7 @@ describe('the plan of an activity', () => {
       performerUserId: null,
       contractorNote: null,
       contractorId: null,
+      handedOnFrom: null,
     }
 
     await mounted

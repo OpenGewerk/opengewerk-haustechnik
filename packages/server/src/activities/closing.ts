@@ -57,9 +57,9 @@ export async function closeAsNotPerformed(
  * The columns name their table in the text: a select of one table alone
  * would write them without it, and the ones inside would name the parts.
  */
-export const dayPerformed: SQL<IsoDate | null> = sql`case
-  when activities.status in ('signed', 'done') or (
-    activities.status = 'not_performed' and exists (
+const dayPerformedWhile = (status: SQL): SQL<IsoDate | null> => sql`case
+  when ${status} in ('signed', 'done') or (
+    ${status} = 'not_performed' and exists (
       select 1 from ${evidence} written
        where written.activity_id in (
          select reported.id from ${activities} reported
@@ -75,9 +75,13 @@ export const dayPerformed: SQL<IsoDate | null> = sql`case
   end
 end`
 
+/** That day of each activity a query reads. */
+export const dayPerformed = dayPerformedWhile(sql`activities.status`)
+
 /**
- * That day of one activity, for its page. The status is the one the page has
- * read: signed between the two reads, it would name a day beside "begun".
+ * That day of one activity, for its page, beside the status the page has
+ * read: signed or turned back between the two reads, a day would stand beside
+ * "begun", or none beside "signed".
  */
 export async function dayPerformedOf(
   tx: TenantTransaction,
@@ -88,7 +92,9 @@ export async function dayPerformedOf(
   }
 
   const [row] = await tx
-    .select({ day: sql<IsoDate | null>`to_char(${dayPerformed}, 'YYYY-MM-DD')` })
+    .select({
+      day: sql<IsoDate | null>`to_char(${dayPerformedWhile(sql`${activity.status}::text`)}, 'YYYY-MM-DD')`,
+    })
     .from(activities)
     .where(eq(activities.id, activity.id))
 

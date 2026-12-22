@@ -234,6 +234,7 @@ const planFields = [
   'performerUserId',
   'contractorNote',
   'contractorId',
+  'handedOnFrom',
   'dueOn',
   'plannedFrom',
   'plannedUntil',
@@ -244,6 +245,7 @@ const emptiable = [
   'performerUserId',
   'contractorNote',
   'contractorId',
+  'handedOnFrom',
   'plannedFrom',
   'plannedUntil',
 ] as const
@@ -677,15 +679,26 @@ export class ActivitiesController {
       // its state allows: once begun, the own people or the contractor who
       // carry it out stay.
       const plannedWhile = activityPlannedWhile(activity.kind)
-      const takesThePlan = or(
-        eq(activities.status, 'open'),
-        and(
-          inArray(activities.status, [...plannedWhile]),
-          handsOut
-            ? sql`coalesce(${activities.performer}, 'own_staff') = ${plan.performer}`
-            : undefined,
-        ),
+      const begunTakes = and(
+        inArray(activities.status, [...plannedWhile]),
+        handsOut
+          ? sql`coalesce(${activities.performer}, 'own_staff') = ${plan.performer}`
+          : undefined,
       )
+      // A begun one is handed on from whoever carries it out, named by the
+      // request: a page read before somebody took it over, or one open since
+      // before an update, would take it back from them without a word. One that
+      // names nobody comes from such a page. The parts follow the whole.
+      const from = values.handedOnFrom
+      const fromWhoHasIt = !handsOut
+        ? undefined
+        : from === null || typeof from === 'string'
+          ? sql`case when ${activities.performer} = 'contractor'
+                  then ${activities.contractorId}::text
+                  else ${activities.performerUserId} end is not distinct from ${from}::text`
+          : sql`false`
+      const partTakesThePlan = or(eq(activities.status, 'open'), begunTakes)
+      const takesThePlan = or(eq(activities.status, 'open'), and(begunTakes, fromWhoHasIt))
 
       const reachesParts = activity.collectiveKind !== null && Object.keys(people).length > 0
 
@@ -697,7 +710,7 @@ export class ActivitiesController {
 
       if (planned === undefined) {
         const [now] = await tx
-          .select({ status: activities.status })
+          .select({ status: activities.status, performer: activities.performer })
           .from(activities)
           .where(eq(activities.id, activity.id))
 
@@ -705,7 +718,9 @@ export class ActivitiesController {
           !plannedWhile.includes('started')
             ? 'Geplant wird ein Vorgang, solange er offen ist. Diesen hat schon jemand begonnen.'
             : now?.status === 'started'
-              ? 'Ob die eigenen Leute oder eine Fremdfirma ausführen, steht fest, sobald jemand begonnen hat.'
+              ? (now.performer ?? 'own_staff') === plan.performer
+                ? 'Diesen Vorgang hat inzwischen jemand begonnen oder übernommen. Weitergeben lässt er sich, sobald die Seite neu geladen ist.'
+                : 'Ob die eigenen Leute oder eine Fremdfirma ausführen, steht fest, sobald jemand begonnen hat.'
               : 'Geplant wird ein Vorgang, bis er unterschrieben ist. Dieser ist schon unterschrieben oder geschlossen.',
         )
       }
@@ -719,7 +734,7 @@ export class ActivitiesController {
           .where(
             and(
               eq(activities.collectiveId, activity.id),
-              takesThePlan,
+              partTakesThePlan,
               isNull(activities.deletedAt),
             ),
           )

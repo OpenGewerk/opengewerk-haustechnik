@@ -24,7 +24,7 @@ import { Database, FileStore, newId } from '@opengewerk/platform-server'
 import { and, eq } from 'drizzle-orm'
 import type { Pool } from 'pg'
 import request from 'supertest'
-import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
+import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 
 import { dayPerformedOf } from '../activities/closing.js'
 import { pageFingerprint, pageOf, takeSignature } from '../activities/signing.js'
@@ -598,6 +598,8 @@ describe('a collective activity in the office', () => {
       `update activity_duties set result = 'without_defects' where activity_id = $1`,
       [begun?.id],
     )
+    // A part follows the whole also where it names somebody else than it.
+    await admin.query(`update activities set performer_user_id = null where id = $1`, [begun?.id])
     await http()
       .put(`/activities/${collective}/plan`)
       .set(testIdentityHeader, by('u-duties'))
@@ -606,6 +608,7 @@ describe('a collective activity in the office', () => {
         performer: 'own_staff',
         performerUserId: 'u-duties',
         contractorNote: null,
+        handedOnFrom: 'u-tech',
         dueOn: addDays(today, 20),
       })
       .expect(200)
@@ -630,7 +633,7 @@ describe('a collective activity in the office', () => {
       'Haus X',
       'put',
       'plan',
-      { performer: 'own_staff', performerUserId: 'u-duties', contractorNote: null },
+      { performer: 'own_staff', performerUserId: 'u-duties', handedOnFrom: 'u-tech' },
       'started',
     ],
     ['closed', 'Haus Y', 'post', 'close', { closingReason: 'Kein Zugang.' }, 'not_performed'],
@@ -642,36 +645,23 @@ describe('a collective activity in the office', () => {
         .body.id as string
       const [part] = await partsOf(collective)
       const device = await admin.connect()
+      let office: Promise<request.Response> | undefined
 
       await admin.query(`update activities set status = 'started' where id = any($1)`, [
         [collective, part?.id],
       ])
 
       try {
-        const { rows: session } = await device.query<{ pid: number }>(
-          'select pg_backend_pid() as pid',
-        )
-
         await device.query('begin')
         await device.query('select id from activities where id = $1 for no key update', [part?.id])
 
-        const office = http()
+        office = http()
           [method](`/activities/${collective}/${address}`)
           .set(testIdentityHeader, by('u-duties'))
           .send(body)
           .then((answer) => answer)
 
-        await vi.waitFor(
-          async () => {
-            const { rows } = await admin.query<{ waiting: number }>(
-              'select count(*)::int as waiting from pg_stat_activity where $1 = any(pg_blocking_pids(pid))',
-              [session[0]?.pid],
-            )
-
-            expect(rows).toEqual([{ waiting: 1 }])
-          },
-          { timeout: 10_000, interval: 25 },
-        )
+        await waitingForALock(admin)
         // The write of the device takes the counter of the sync.
         await device.query('update activities set performed_on = $2 where id = $1', [
           part?.id,
@@ -683,6 +673,7 @@ describe('a collective activity in the office', () => {
       } finally {
         await device.query('rollback')
         device.release()
+        await office
       }
 
       expect(
@@ -842,6 +833,14 @@ describe('the one signature', () => {
         dayPerformedOf(tx, { id: collective as ActivityId, status: 'started' }),
       ),
     ).toBeNull()
+    // One read as it stood keeps its day, whatever became of it since.
+    await admin.query(`update activities set status = 'started' where id = $1`, [collective])
+    expect(
+      await asPerson('u-site', (tx) =>
+        dayPerformedOf(tx, { id: collective as ActivityId, status: 'done' }),
+      ),
+    ).toBe(yesterday)
+    await admin.query(`update activities set status = 'done' where id = $1`, [collective])
 
     const written = (
       await admin.query<{
