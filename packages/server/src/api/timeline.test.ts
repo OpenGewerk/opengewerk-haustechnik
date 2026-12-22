@@ -796,19 +796,17 @@ describe('the timeline of a place', () => {
       [tenantId, propertyId, areaId],
     )
     const moment = at(daysAgo(12), 9)
-    const [first = '', second = '', third = '', fourth = ''] = Array.from({ length: 4 }, () =>
-      String(newId()),
-    ).sort()
+    const ids = Array.from({ length: 6 }, () => String(newId())).sort()
     // Neither the ids alone nor the microseconds, which no entry names, are
-    // the order of the page.
+    // the order of the page. Three of each, since a page of one reads two.
     const order = [
-      { id: third, role: 'countersigner', kind: 'countersigned' },
-      { id: fourth, role: 'countersigner', kind: 'countersigned' },
-      { id: first, role: 'signer', kind: 'signed' },
-      { id: second, role: 'signer', kind: 'signed' },
+      ...ids.slice(3).map((id) => ({ id, role: 'countersigner', kind: 'countersigned' })),
+      ...ids.slice(0, 3).map((id) => ({ id, role: 'signer', kind: 'signed' })),
     ]
 
-    for (const [index, { id, role }] of order.entries()) {
+    // Written from the last to the first, so that what the database comes to
+    // first is what stands last.
+    for (const [index, { id, role }] of [...order.entries()].reverse()) {
       const activity = await begunOn('Prüfung', daysAgo(12), { building })
 
       await admin.query(
