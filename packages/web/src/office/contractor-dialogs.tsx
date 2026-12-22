@@ -22,7 +22,7 @@ import {
 } from '@opengewerk/platform-web'
 import { today } from '@opengewerk/platform-web/format'
 import { type EditResult, refusalFor, useSync } from '@opengewerk/platform-web/sync'
-import { useQuery, useQueryClient } from '@tanstack/react-query'
+import { useIsFetching, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Link } from '@tanstack/react-router'
 import { Check, ExternalLink, Plus } from 'lucide-react'
 import { type ReactNode, useMemo, useState } from 'react'
@@ -30,7 +30,7 @@ import { type ReactNode, useMemo, useState } from 'react'
 import { useCatalogue } from '../sync/catalogue.js'
 import { changedFields } from '../app/changed-fields.js'
 import { askAt, makeAt } from '../sync/made-at.js'
-import { contractorKey, contractorListQuery } from './contractor-addresses.js'
+import { contractorKey, contractorListQuery, contractorNamesQuery } from './contractor-addresses.js'
 import { dutyPlaces } from './duty-addresses.js'
 import { factLink } from './links.js'
 
@@ -286,10 +286,13 @@ function Trouble({ children }: { readonly children: ReactNode }) {
 
 function Actions({
   working,
+  waiting = false,
   onClose,
   label,
 }: {
   readonly working: boolean
+  /** Whether what the form stands on is being read again, so that nothing goes out yet. */
+  readonly waiting?: boolean
   readonly onClose: () => void
   readonly label: string
 }) {
@@ -298,7 +301,7 @@ function Actions({
       <Button type="button" disabled={working} onClick={onClose}>
         Abbrechen
       </Button>
-      <Button type="submit" tone="primary" icon={Check} disabled={working}>
+      <Button type="submit" tone="primary" icon={Check} disabled={working || waiting}>
         {working ? 'Einen Moment' : label}
       </Button>
     </DialogActions>
@@ -626,6 +629,11 @@ export function TakeoverDialog({
   const client = useSync()
   // Whoever comes back from another tab may have made a firm there just now.
   const firms = useQuery({ ...contractorListQuery, refetchOnWindowFocus: 'always' }).data ?? []
+  // The names and the firms come one after the other. With only one of them
+  // read again, a firm just made, renamed or removed counts for one and not yet
+  // for the other, so nothing goes out before both are in.
+  const readingFirms = useIsFetching({ queryKey: contractorListQuery.queryKey }) > 0
+  const readingNames = useIsFetching({ queryKey: contractorNamesQuery.queryKey }) > 0
   const { working, trouble, setTrouble, ask } = useAsking(onClose)
   const [chosen, setChosen] = useState<ReadonlySet<string>>(
     () => new Set(names.map((each) => each.name)),
@@ -739,6 +747,7 @@ export function TakeoverDialog({
         <Trouble>{trouble}</Trouble>
         <Actions
           working={working}
+          waiting={readingFirms || readingNames}
           onClose={onClose}
           label={`${String(picked.length)} übernehmen`}
         />

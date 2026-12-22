@@ -198,6 +198,22 @@ afterEach(() => {
 
 const listTable = 'Fremdfirmen mit Ort, Leistungen und offenen Pflichten'
 
+type InDialog = ReturnType<typeof within>
+
+function takingOver(dialog: InDialog, count: number) {
+  return dialog.getByRole('button', {
+    name: `${String(count)} übernehmen`,
+  }) as HTMLButtonElement
+}
+
+/** Nothing goes out while the names or the firms are being read. */
+async function takeOver(dialog: InDialog, count: number) {
+  await waitFor(() => {
+    expect(takingOver(dialog, count).disabled).toBe(false)
+  })
+  await userEvent.click(takingOver(dialog, count))
+}
+
 describe('the list of the contractors', () => {
   it('shows every firm with its place, its services and its open duties', async () => {
     const { done } = mounted('technician')
@@ -353,7 +369,7 @@ describe('the list of the contractors', () => {
       dialog.getByRole('combobox', { name: 'Wird zu, für Prüfdienst Weber' }),
       'c-fire',
     )
-    await userEvent.click(dialog.getByRole('button', { name: '2 übernehmen' }))
+    await takeOver(dialog, 2)
 
     await waitFor(() => {
       expect(written).toEqual([
@@ -395,6 +411,27 @@ describe('the duties that bear a name as text (#732)', () => {
         await screen.findByRole('dialog', { name: 'Namen als Fremdfirmen übernehmen' }),
       ),
     }
+  }
+
+  /** Holds the answers to one address back from here on, until they are let go. */
+  function late(path: string) {
+    const asked = globalThis.fetch
+    let letGo = () => {}
+    const held = new Promise<void>((resolve) => {
+      letGo = resolve
+    })
+
+    vi.stubGlobal('fetch', async (input: string | URL | Request, init?: RequestInit) => {
+      const address = input instanceof Request ? input.url : String(input)
+
+      if (new URL(address, 'http://localhost').pathname.endsWith(path)) {
+        await held
+      }
+
+      return asked(input, init)
+    })
+
+    return letGo
   }
 
   it('stand under it with asset, place and the way to each, in a tab of its own', async () => {
@@ -461,7 +498,7 @@ describe('the duties that bear a name as text (#732)', () => {
     ).toHaveLength(1)
 
     // What is shown is what goes out.
-    await userEvent.click(dialog.getByRole('button', { name: '2 übernehmen' }))
+    await takeOver(dialog, 2)
     await waitFor(() => {
       expect(written.map((write) => write.body)).toEqual([
         {
@@ -481,7 +518,7 @@ describe('the duties that bear a name as text (#732)', () => {
       { name: '__proto__', duties: 1, bearers: [], contractorId: null },
     ])
 
-    await userEvent.click(dialog.getByRole('button', { name: '2 übernehmen' }))
+    await takeOver(dialog, 2)
     await waitFor(() => {
       expect(written.map((write) => write.body)).toEqual([
         {
@@ -522,7 +559,7 @@ describe('the duties that bear a name as text (#732)', () => {
     })
     expect(target('Prüfdienst Weber').selectedOptions[0]?.textContent).toBe('Als neue Fremdfirma')
 
-    await userEvent.click(dialog.getByRole('button', { name: '2 übernehmen' }))
+    await takeOver(dialog, 2)
     await waitFor(() => {
       expect(written.map((write) => write.body)).toEqual([
         {
@@ -531,6 +568,71 @@ describe('the duties that bear a name as text (#732)', () => {
             { name: 'Prüfdienst Weber', contractorId: null },
           ],
         },
+      ])
+    })
+  })
+
+  it('go out only once the names are read again, not with a firm the list no longer holds', async () => {
+    const weber = { name: 'Prüfdienst Weber', duties: 1, bearers: [], contractorId: 'c-fire' }
+    const names: object[] = [weber]
+    const firms: object[] = [...answers['/contractors']]
+    const { dialog, written } = await dialogOver(names, firms)
+    const target = () => dialog.getByRole('combobox') as HTMLSelectElement
+
+    expect(target().value).toBe('c-fire')
+    names.splice(0, 1, { ...weber, contractorId: null })
+    firms.splice(0, firms.length, lift)
+    const letGo = late('/contractors/names')
+
+    focusManager.setFocused(false)
+    focusManager.setFocused(true)
+    // The list is in, the names still speak of the firm removed.
+    await waitFor(() => {
+      expect([...target().options].map((option) => option.textContent)).not.toContain(
+        'Brandschutz Beispiel GmbH',
+      )
+    })
+    expect(target().value).toBe('c-fire')
+    expect(takingOver(dialog, 1).disabled).toBe(true)
+
+    letGo()
+    await takeOver(dialog, 1)
+    await waitFor(() => {
+      expect(written.map((write) => write.body)).toEqual([
+        { items: [{ name: 'Prüfdienst Weber', contractorId: null }] },
+      ])
+    })
+  })
+
+  it('go out only once the list is read again, with the firm chosen by hand and renamed since', async () => {
+    const weber = { name: 'Prüfdienst Weber', duties: 1, bearers: [], contractorId: 'c-new' }
+    const names: object[] = [weber]
+    const firms: object[] = [...answers['/contractors']]
+    const { dialog, written } = await dialogOver(names, firms)
+    const target = () => dialog.getByRole('combobox') as HTMLSelectElement
+
+    await userEvent.selectOptions(target(), '')
+    await userEvent.selectOptions(target(), 'c-new')
+    names.splice(0, 1, { ...weber, contractorId: null })
+    firms.push({ ...lift, id: 'c-new', name: 'Weber Prüftechnik GmbH', openDuties: 0 })
+    const letGo = late('/contractors')
+
+    focusManager.setFocused(false)
+    focusManager.setFocused(true)
+    // The names are in, the list does not hold the firm yet.
+    await waitFor(() => {
+      expect(target().value).toBe('')
+    })
+    expect(takingOver(dialog, 1).disabled).toBe(true)
+
+    letGo()
+    await waitFor(() => {
+      expect(target().selectedOptions[0]?.textContent).toBe('Weber Prüftechnik GmbH')
+    })
+    await takeOver(dialog, 1)
+    await waitFor(() => {
+      expect(written.map((write) => write.body)).toEqual([
+        { items: [{ name: 'Prüfdienst Weber', contractorId: 'c-new' }] },
       ])
     })
   })
