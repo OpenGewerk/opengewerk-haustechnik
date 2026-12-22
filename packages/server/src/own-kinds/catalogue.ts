@@ -9,7 +9,7 @@ import {
   withOwn,
 } from '@opengewerk/haustechnik-domain'
 import type { TenantTransaction } from '@opengewerk/platform-server'
-import { asc, isNull, sql } from 'drizzle-orm'
+import { and, asc, isNull, sql } from 'drizzle-orm'
 
 import { assets, ownAssetFields, ownAssetKinds } from '../database/schema/index.js'
 import { dayInGermany } from '../today.js'
@@ -21,45 +21,36 @@ import { dayInGermany } from '../today.js'
  * tenant: a route that takes an asset in, the sync, an import, a list that
  * names a kind. What asks about duty kinds, forms and rules asks the
  * catalogue of the build, which the operator adds nothing to.
+ *
+ * A change that first counts what assets hold (the sort of a field, a choice,
+ * a field or a kind removed) and an asset written against a field go one
+ * after the other (#529): both hold the operator before they read anything
+ * (`tenantFirst`). So the asset is counted by that change, or written against
+ * the field as changed.
  */
 
 /**
- * The lock of the own kinds of an operator (#529), held until the transaction
- * ends. Whoever reads them shares it, and a change that first counts what
- * assets hold (the sort of a field, a choice, a field or a kind removed) takes
- * it alone. An asset written against a field is then either counted by that
- * change, or written against the field as changed: without it, a change
- * counted nothing while an asset in another transaction took a value of the
- * sort it was leaving.
+ * The own kinds and fields an operator keeps, without those it removed, read
+ * in one statement: a route that only reads waits for no change, and two
+ * statements would give a kind of before one with the fields of after it.
  */
-const ownKindsLock = sql`hashtext('opengewerk.own_asset_kinds'), hashtext(current_setting('app.tenant_id', true))`
-
-/** Waits for a change of the own kinds under way, and holds the next one back. */
-export async function readingOwnKinds(tx: TenantTransaction): Promise<void> {
-  await tx.execute(sql`select pg_advisory_xact_lock_shared(${ownKindsLock})`)
-}
-
-/** Waits for every transaction that read the own kinds, and holds each next one back. */
-export async function changingOwnKinds(tx: TenantTransaction): Promise<void> {
-  await tx.execute(sql`select pg_advisory_xact_lock(${ownKindsLock})`)
-}
-
-/** The own kinds and fields an operator keeps, without those it removed. */
 export async function ownOf(
   tx: TenantTransaction,
 ): Promise<{ readonly kinds: OwnAssetKind[]; readonly fields: OwnAssetField[] }> {
-  await readingOwnKinds(tx)
-
-  const kinds = await tx
-    .select()
+  // Joined on nothing, so that each row is a kind or a field.
+  const rows = await tx
+    .select({ kind: ownAssetKinds, field: ownAssetFields })
     .from(ownAssetKinds)
-    .where(isNull(ownAssetKinds.deletedAt))
-    .orderBy(asc(ownAssetKinds.key))
-  const fields = await tx
-    .select()
-    .from(ownAssetFields)
-    .where(isNull(ownAssetFields.deletedAt))
-    .orderBy(asc(ownAssetFields.assetKind), asc(ownAssetFields.position), asc(ownAssetFields.key))
+    .fullJoin(ownAssetFields, sql`false`)
+    .where(and(isNull(ownAssetKinds.deletedAt), isNull(ownAssetFields.deletedAt)))
+    .orderBy(
+      asc(ownAssetKinds.key),
+      asc(ownAssetFields.assetKind),
+      asc(ownAssetFields.position),
+      asc(ownAssetFields.key),
+    )
+  const kinds = rows.flatMap(({ kind }) => (kind === null ? [] : [kind]))
+  const fields = rows.flatMap(({ field }) => (field === null ? [] : [field]))
 
   return {
     kinds: kinds.map((row) => ({

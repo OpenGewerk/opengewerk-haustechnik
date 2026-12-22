@@ -768,7 +768,7 @@ describe('the retention of an evidence (#340)', () => {
 
     expect(refused.status).toBe(409)
     expect(refused.body.message).toBe(
-      'Dieser Nachweis ist nach Ablauf der Aufbewahrung gelöscht und wird nicht berichtigt.',
+      'Dieser Nachweis ist nach Ablauf seiner Aufbewahrung gelöscht.',
     )
     expect(
       (

@@ -65,7 +65,6 @@ import {
   workOrderMaterials,
   workOrders,
 } from '../database/schema/index.js'
-import { holdTheTenant } from '../database/hold-the-tenant.js'
 import { dayInGermany } from '../today.js'
 import { RequiresPermission } from './authorization.js'
 import { type Asking, fieldsOf, refuse } from './places.js'
@@ -745,8 +744,6 @@ export class StoresController {
     refuse(storeProblems(store))
 
     const row = await this.database.forTenant(identity, async (tx) => {
-      await holdTheTenant(tx, identity.tenantId)
-
       // Held until the change is written, so that a change asked at the same
       // time reads this one and does not write back what it read before.
       const found = await heldStore(tx, id)
@@ -800,8 +797,6 @@ export class StoresController {
   @RequiresPermission('store.write')
   remove(@CurrentIdentity() identity: Asking, @Param('id') id: string): Promise<void> {
     return this.database.forTenant(identity, async (tx) => {
-      await holdTheTenant(tx, identity.tenantId)
-
       const held = await heldStore(tx, id, 'update')
       const carried = (await stockOf(tx, held)).lines.length
 
@@ -839,8 +834,6 @@ export class StoresController {
     refuse(stockMovementProblems({ reason: values.reason ?? null }))
 
     return this.database.forTenant(identity, async (tx) => {
-      await holdTheTenant(tx, identity.tenantId)
-
       const store = await heldStore(tx, id, 'share')
       const article = await heldArticle(tx, articleId)
 
@@ -946,8 +939,6 @@ export class StoresController {
     )
 
     return this.database.forTenant(identity, async (tx) => {
-      await holdTheTenant(tx, identity.tenantId)
-
       const from = await heldStore(tx, id, 'share')
       const article = await heldArticle(tx, String(values.articleId ?? ''))
       const to = await heldStore(tx, String(values.toStoreId ?? ''), 'share')
@@ -1176,8 +1167,6 @@ export class StoresController {
     refuse(storeArticleProblems({ minimumMilli }))
 
     return this.database.forTenant(identity, async (tx) => {
-      await holdTheTenant(tx, identity.tenantId)
-
       const store = await heldStore(tx, id, 'share')
       const article = await heldArticle(tx, articleId)
 
@@ -1217,8 +1206,6 @@ export class StoresController {
     refuse(storeArticleProblems({ bin }))
 
     return this.database.forTenant(identity, async (tx) => {
-      await holdTheTenant(tx, identity.tenantId)
-
       const store = await heldStore(tx, id, 'share')
       const article = await heldArticle(tx, articleId)
 
@@ -1262,8 +1249,6 @@ export class StoresController {
     refuse(stockMovementProblems({ quantityMilli: undefined, ...values }))
 
     return this.database.forTenant(identity, async (tx) => {
-      await holdTheTenant(tx, identity.tenantId)
-
       const store = await heldStore(tx, id, 'share')
       const article = await heldArticle(tx, String(values.articleId ?? ''))
       const supplier =

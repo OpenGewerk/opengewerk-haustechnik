@@ -62,7 +62,6 @@ import { and, asc, count, eq, ilike, inArray, isNull, lt, or, type SQL, sql } fr
 import { closeAsNotPerformed, dayPerformedOf } from '../activities/closing.js'
 import { collectiveCounts, partLines, partsOf } from '../activities/collectives.js'
 import { makeActivityForDuty } from '../activities/for-duty.js'
-import { holdActivities } from '../activities/holding.js'
 import { CATALOGUE } from '../catalogue.js'
 import { dutiesOnADay, dutyTitle } from '../database/duty-standing.js'
 import { tellHandedOut } from '../notifications/tell.js'
@@ -701,12 +700,6 @@ export class ActivitiesController {
       const partTakesThePlan = or(eq(activities.status, 'open'), begunTakes)
       const takesThePlan = or(eq(activities.status, 'open'), and(begunTakes, fromWhoHasIt))
 
-      // A collective activity with its parts, before the first of them is
-      // written: a device may hold one of them (#734).
-      if (activity.collectiveKind !== null) {
-        await holdActivities(tx, [activity.id])
-      }
-
       const planned = await this.planned(tx, activity.id, named, takesThePlan)
 
       if (planned === undefined) {
@@ -879,11 +872,6 @@ export class ActivitiesController {
         activity,
         'Eine Anlage im Sammelvorgang wird nicht für sich geschlossen. Ist sie nicht erreichbar, bekommt sie vor Ort „nicht durchgeführt“ mit Grund; mit Grund geschlossen wird der ganze Sammelvorgang.',
       )
-
-      // Held with its parts before the first of them is written (#734).
-      if (activity.collectiveKind !== null) {
-        await holdActivities(tx, [activity.id])
-      }
 
       // Whoever signed it meanwhile waits for the evidence of the signature.
       if (!(await closeAsNotPerformed(tx, activity.id, closingReason as string))) {

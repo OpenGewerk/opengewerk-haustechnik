@@ -11,8 +11,14 @@ import {
   pushOccasionWords,
   type TenantId,
 } from '@opengewerk/haustechnik-domain'
-import type { Database, PushDraft, PushRules, TenantTransaction } from '@opengewerk/platform-server'
-import { eq } from 'drizzle-orm'
+import {
+  type Database,
+  holdTenantWrites,
+  type PushDraft,
+  type PushRules,
+  type TenantTransaction,
+} from '@opengewerk/platform-server'
+import { asc, eq } from 'drizzle-orm'
 
 import { application } from '../configuration.js'
 import { inEveryArea } from '../database/every-area.js'
@@ -92,8 +98,18 @@ function activityUrls(kind: ActivityKind, id: string): Urls {
 /**
  * Forgets the devices a person took push on at this operator (#356): once the
  * data of an access that ended goes, nothing is to be sent there any more.
+ * The devices are held before the locks of the tenant, as the foundation holds
+ * one it takes off: the messages to them go with them, and a pass over those
+ * holds the tenant first.
  */
 export async function forgetPushDevicesOf(tx: TenantTransaction, userId: string): Promise<void> {
+  await tx
+    .select({ id: pushSubscriptions.id })
+    .from(pushSubscriptions)
+    .where(eq(pushSubscriptions.userId, userId))
+    .orderBy(asc(pushSubscriptions.id))
+    .for('no key update')
+  await holdTenantWrites(tx)
   await tx.delete(pushSubscriptions).where(eq(pushSubscriptions.userId, userId))
 }
 

@@ -53,6 +53,7 @@ import { access } from '../authentication/access.js'
 import { CATALOGUE, shippedCatalogue } from '../catalogue.js'
 import { SEALING, type Sealing } from '../secrets/sealing.js'
 import { changeNumberRange, numberRangesOf } from '../database/number-ranges.js'
+import { TenantFirstInterceptor, tenantFirst } from '../database/tenant-first.js'
 import { deadlineRulesFor } from '../deadlines/routes.js'
 import { namedByImports } from '../imports/first-values.js'
 import { accountMessages } from '../mail/account-messages.js'
@@ -296,10 +297,11 @@ export interface ApiOptions {
 @Module({})
 export class ApiModule {
   static create(
-    database: Database,
+    connected: Database,
     identities: IdentitySource,
     options: ApiOptions = {},
   ): DynamicModule {
+    const database = tenantFirst(connected)
     const {
       authentication,
       setupCode = null,
@@ -344,8 +346,9 @@ export class ApiModule {
     })
     // The routes a device syncs through, with the rules of this application
     // and the catalogue its asset kinds come from: the bar of the sync on
-    // every screen asks them.
-    const syncing = syncParts({ access, routes: syncRoutesFor(catalogue, database, sealing) })
+    // every screen asks them. They read who signed before a transmission is
+    // taken in, which holds nobody up.
+    const syncing = syncParts({ access, routes: syncRoutesFor(catalogue, connected, sealing) })
     // The change log of a tenant for its Leitung, read by the foundation in
     // the words of this application, the keys of its catalogue among them: a
     // duty from the catalogue is named by its kind (#245).
@@ -602,6 +605,18 @@ export class ApiModule {
         // guards, which know the account, before the route writes anything.
         { provide: WriteLimits, useValue: options.writeLimits ?? new WriteLimits() },
         { provide: APP_INTERCEPTOR, useClass: WriteLimitInterceptor },
+        // Whatever a request changes, it holds the tenant first (#736), but
+        // for the accounts, the roles, the mail and the push.
+        {
+          provide: APP_INTERCEPTOR,
+          useValue: new TenantFirstInterceptor([
+            ...signingIn.controllers,
+            ...mailing.controllers,
+            ...pushing.controllers,
+            RolesController,
+            AreasController.prototype.give,
+          ]),
+        },
         // No answer says when a record last changed, who changed it or from
         // which device: that stays on the row and in the change log, which
         // only the Leitung reads (section 9 of the concept).

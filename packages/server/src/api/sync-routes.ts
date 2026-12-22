@@ -13,8 +13,10 @@ import {
 import { BadRequestException, type HttpException } from '@nestjs/common'
 import {
   accountsOf,
+  type ChangedRows,
   type Database,
   type FoundIdentity,
+  holdTenantWrites,
   type SyncRoutes,
 } from '@opengewerk/platform-server'
 import { memberships } from '@opengewerk/platform-server/schema'
@@ -352,6 +354,23 @@ async function senderOf(
   }
 }
 
+/** Whether a pull may hand a device the code of a way in: one that has a code, at a property where its person has open work. */
+function namesAValue(
+  changes: readonly ChangedRows[],
+  properties: ReadonlySet<string> | null,
+): boolean {
+  return changes.some(
+    ({ entity, rows }) =>
+      entity === 'place_accesses' &&
+      rows.some(
+        (row) =>
+          row['deletedAt'] === null &&
+          (row['valueSetAt'] ?? null) !== null &&
+          properties?.has(String(row['propertyId'])) === true,
+      ),
+  )
+}
+
 /**
  * The routes of the sync of this application, with the catalogue the asset
  * and duty kinds come from. A device holds what its person sees, by area, and
@@ -419,15 +438,25 @@ export function syncRoutesFor(
         ? pulled
         : {
             ...pulled,
-            answer: async (changes) =>
-              placeAccessDelivery.answer(
+            answer: async (changes) => {
+              const rows = (await pulled.answer?.(changes)) ?? changes
+
+              // The device may get a code, and who got which is written down.
+              // A route that reads, and writes here: the operator first, as
+              // every request that changes something (`tenantFirst`, #736).
+              if (recipient !== null && namesAValue(rows, valued)) {
+                await holdTenantWrites(tx)
+              }
+
+              return placeAccessDelivery.answer(
                 tx,
                 sealing,
                 identity.tenantId,
-                (await pulled.answer?.(changes)) ?? changes,
+                rows,
                 valued,
                 recipient,
-              ),
+              )
+            },
           }
     },
     senderOf: (identity, operations) => senderOf(database, identity, operations),

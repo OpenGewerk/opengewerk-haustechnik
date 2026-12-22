@@ -81,6 +81,7 @@ import { type Asking, refuse } from './places.js'
 import { pdf, Printer } from './prints.controller.js'
 import { tenantCatalogue } from '../own-kinds/catalogue.js'
 
+const unknownAccount = 'Unbekanntes Konto'
 const missing = 'Diese Pflichtenübertragung gibt es nicht, oder sie ist nicht für Sie.'
 const signedAlready =
   'Eine Pflichtenübertragung mit Unterschrift wird nicht geändert und nicht entfernt. Sie bleibt, wie sie unterschrieben wurde; beenden lässt sie sich mit einem Widerruf.'
@@ -273,22 +274,18 @@ export class DelegationsController {
     refuse(delegationProblems(given))
 
     const terms = delegationTermsOf(given)
+    // On the instance, so before the transaction (#736).
+    const accounts = await accountsOf(this.database, [terms.delegateUserId], identity.userId)
     const id = await this.database.forTenant(identity, async (tx) => {
       await checkAreas(tx, terms.areaIds)
-
-      const delegateName = await this.delegateNamed(
-        tx,
-        identity,
-        terms.delegateUserId,
-        terms.areaIds,
-      )
+      await this.checkDelegate(tx, identity, terms.delegateUserId, terms.areaIds)
 
       const [made] = await tx
         .insert(dutyDelegations)
         .values({
           tenantId: identity.tenantId,
           delegateUserId: terms.delegateUserId,
-          delegateName,
+          delegateName: accounts.get(terms.delegateUserId)?.name ?? unknownAccount,
           scope: terms.scope,
           packages: [...terms.packages],
           costGroups: [...terms.costGroups],
@@ -328,6 +325,13 @@ export class DelegationsController {
     @Param('id') id: string,
     @Body() body: unknown,
   ): Promise<DelegationReading> {
+    // On the instance, so before the transaction (#736).
+    const accounts = await accountsOf(
+      this.database,
+      await this.mayBeDelegate(identity, id, body),
+      identity.userId,
+    )
+
     await this.database.forTenant(identity, async (tx) => {
       const held = await this.draftOf(tx, id)
       const given = changedTermsFrom(body, held)
@@ -337,18 +341,18 @@ export class DelegationsController {
       const terms = delegationTermsOf(given)
 
       await checkAreas(tx, terms.areaIds)
-
-      const delegateName = await this.delegateNamed(
-        tx,
-        identity,
-        terms.delegateUserId,
-        terms.areaIds,
-      )
+      await this.checkDelegate(tx, identity, terms.delegateUserId, terms.areaIds)
       await tx
         .update(dutyDelegations)
         .set({
           delegateUserId: terms.delegateUserId,
-          delegateName,
+          // Missing here only where another change named the person after the
+          // names were read: then the draft holds the name already.
+          delegateName:
+            accounts.get(terms.delegateUserId)?.name ??
+            (terms.delegateUserId === held.delegation.delegateUserId
+              ? held.delegation.delegateName
+              : unknownAccount),
           scope: terms.scope,
           packages: [...terms.packages],
           costGroups: [...terms.costGroups],
@@ -519,7 +523,7 @@ export class DelegationsController {
   /**
    * The delegations applied to the duties, in the areas of whoever asked. A
    * delegation comes into force with the signature of the person it goes to,
-   * who sees every area it names (`delegateNamed`); the pass of the deadlines
+   * who sees every area it names (`checkDelegate`); the pass of the deadlines
    * applies them in every area each day, when one begins or ends.
    */
   private async apply(identity: Asking, today: IsoDate): Promise<void> {
@@ -589,17 +593,43 @@ export class DelegationsController {
     return held
   }
 
+  /** Whom a change may make the delegate: whoever it names, or whoever the draft names. */
+  private async mayBeDelegate(
+    identity: Asking,
+    id: string,
+    body: unknown,
+  ): Promise<readonly string[]> {
+    const named = (body as Readonly<Record<string, unknown>> | null)?.['delegateUserId']
+
+    if (typeof named === 'string') {
+      return [named.trim()]
+    }
+
+    if (!isUuid(id)) {
+      return []
+    }
+
+    const drafts = await this.database.readingTenant(identity, (tx) =>
+      tx
+        .select({ delegateUserId: dutyDelegations.delegateUserId })
+        .from(dutyDelegations)
+        .where(eq(dutyDelegations.id, id as DutyDelegationId)),
+    )
+
+    return drafts.map((draft) => draft.delegateUserId)
+  }
+
   /**
-   * The person a delegation goes to, by the name of their account: somebody
-   * who works for the operator, is not blocked, may read the duties, sees
-   * every area it names, and is not the one who writes it.
+   * The person a delegation goes to: somebody who works for the operator, is
+   * not blocked, may read the duties, sees every area it names, and is not
+   * the one who writes it.
    */
-  private async delegateNamed(
+  private async checkDelegate(
     tx: TenantTransaction,
     identity: Asking,
     userId: string,
     areaIds: readonly string[],
-  ): Promise<string> {
+  ): Promise<void> {
     const [member] = await tx
       .select({ userId: memberships.userId, roles: memberships.roles })
       .from(memberships)
@@ -652,10 +682,6 @@ export class DelegationsController {
         'Beauftragt wird jemand, der jeden Bereich der Übertragung sieht. Geben Sie der Person die Bereiche unter „Zugänge“, oder wählen Sie andere.',
       )
     }
-
-    const accounts = await accountsOf(this.database, [userId], identity.userId)
-
-    return accounts.get(userId)?.name ?? 'Unbekanntes Konto'
   }
 
   /** The page of a delegation, with the names of who signed and revoked it and the duties in its scope. */
@@ -674,7 +700,7 @@ export class DelegationsController {
       ...read.duties.people,
     ]
     const accounts = await accountsOf(this.database, [...new Set(people)], identity.userId)
-    const nameOf = (userId: string) => accounts.get(userId)?.name ?? 'Unbekanntes Konto'
+    const nameOf = (userId: string) => accounts.get(userId)?.name ?? unknownAccount
     const entry = entryOf(held, read.names, today)
 
     return {

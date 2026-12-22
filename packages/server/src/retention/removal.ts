@@ -1,8 +1,8 @@
 import type { RecordRetentionKind, TenantId } from '@opengewerk/haustechnik-domain'
 import type { Database, TenantTransaction } from '@opengewerk/platform-server'
-import { type SQL, and, eq, sql } from 'drizzle-orm'
+import { type SQL, sql } from 'drizzle-orm'
 
-import { asTheDeadlineRun } from '../database/every-area.js'
+import { asTheDeadlineRun, inEveryArea } from '../database/every-area.js'
 import {
   placeAccessDeliveries,
   placeAccessReveals,
@@ -17,6 +17,37 @@ export type Removed = Readonly<
     number
   >
 >
+
+/** What goes, by its table: what its retention has ended for. */
+const ended = {
+  tasks: sql`${tasks.status} = 'done'
+             and public.record_retention_ended('task', coalesce(${tasks.doneOn}, (${tasks.updatedAt} at time zone 'Europe/Berlin')::date))`,
+  readings: sql`recorded_by is not null
+                and public.record_retention_ended('reading_person', read_on)`,
+  bookings: sql`booked_by is not null
+                and public.record_retention_ended('booking_person', (booked_at at time zone 'Europe/Berlin')::date)`,
+  materials: sql`taken_by is not null
+                 and public.record_retention_ended('booking_person', (taken_at at time zone 'Europe/Berlin')::date)`,
+  reveals: sql`public.record_retention_ended('access_reveal', (${placeAccessReveals.createdAt} at time zone 'Europe/Berlin')::date)`,
+  deliveries: sql`public.record_retention_ended('access_reveal', (${placeAccessDeliveries.createdAt} at time zone 'Europe/Berlin')::date)
+                  and not exists (select 1 from place_accesses a
+                                   where a.id = ${placeAccessDeliveries.accessId}
+                                     and a.deleted_at is null
+                                     and a.value_set_at = ${placeAccessDeliveries.valueSetAt})`,
+} as const
+
+/** Whether anything goes. */
+async function anythingEnded(tx: TenantTransaction): Promise<boolean> {
+  const { rows } = await tx.execute<{ anything: boolean }>(sql`
+    select exists (select 1 from ${tasks} where ${ended.tasks})
+        or exists (select 1 from meter_readings where ${ended.readings})
+        or exists (select 1 from stock_movements where ${ended.bookings})
+        or exists (select 1 from work_order_materials where ${ended.materials})
+        or exists (select 1 from ${placeAccessReveals} where ${ended.reveals})
+        or exists (select 1 from ${placeAccessDeliveries} where ${ended.deliveries}) as anything`)
+
+  return rows[0]?.anything === true
+}
 
 /** How many rows a statement that returns its rows touched. */
 async function touched(tx: TenantTransaction, statement: SQL): Promise<number> {
@@ -43,62 +74,48 @@ async function touched(tx: TenantTransaction, statement: SQL): Promise<number> {
  * same statements on every other way, for somebody, or before the end; the
  * conditions here only pick what it lets through. What went is written as a
  * count per kind, nothing of what it was.
+ *
+ * Asks first whether anything goes, and holds nobody for it (#736): the pass
+ * comes every minute, looks through every reading, booking and material, and
+ * hardly ever finds something.
  */
-export function removeAfterRetention(database: Database, tenantId: TenantId): Promise<Removed> {
-  return asTheDeadlineRun(database, { tenantId, reason: 'retention.removal' }, async (tx) => {
+export async function removeAfterRetention(
+  database: Database,
+  tenantId: TenantId,
+): Promise<Removed> {
+  const actor = { tenantId, reason: 'retention.removal' }
+
+  if (!(await inEveryArea(database, actor, anythingEnded))) {
+    return { task: 0, reading_person: 0, booking_person: 0, access_reveal: 0 }
+  }
+
+  return asTheDeadlineRun(database, actor, async (tx) => {
     const removed: Removed = {
-      task: (
-        await tx
-          .delete(tasks)
-          .where(
-            and(
-              eq(tasks.status, 'done'),
-              sql`public.record_retention_ended('task', coalesce(${tasks.doneOn}, (${tasks.updatedAt} at time zone 'Europe/Berlin')::date))`,
-            ),
-          )
-          .returning({ id: tasks.id })
-      ).length,
+      task: (await tx.delete(tasks).where(ended.tasks).returning({ id: tasks.id })).length,
       reading_person: await touched(
         tx,
-        sql`update meter_readings set recorded_by = null
-             where recorded_by is not null
-               and public.record_retention_ended('reading_person', read_on)
-            returning id`,
+        sql`update meter_readings set recorded_by = null where ${ended.readings} returning id`,
       ),
       booking_person:
         (await touched(
           tx,
-          sql`update stock_movements set booked_by = null
-               where booked_by is not null
-                 and public.record_retention_ended('booking_person', (booked_at at time zone 'Europe/Berlin')::date)
-              returning id`,
+          sql`update stock_movements set booked_by = null where ${ended.bookings} returning id`,
         )) +
         (await touched(
           tx,
-          sql`update work_order_materials set taken_by = null
-               where taken_by is not null
-                 and public.record_retention_ended('booking_person', (taken_at at time zone 'Europe/Berlin')::date)
-              returning id`,
+          sql`update work_order_materials set taken_by = null where ${ended.materials} returning id`,
         )),
       access_reveal:
         (
           await tx
             .delete(placeAccessReveals)
-            .where(
-              sql`public.record_retention_ended('access_reveal', (${placeAccessReveals.createdAt} at time zone 'Europe/Berlin')::date)`,
-            )
+            .where(ended.reveals)
             .returning({ id: placeAccessReveals.id })
         ).length +
         (
           await tx
             .delete(placeAccessDeliveries)
-            .where(
-              sql`public.record_retention_ended('access_reveal', (${placeAccessDeliveries.createdAt} at time zone 'Europe/Berlin')::date)
-                  and not exists (select 1 from place_accesses a
-                                   where a.id = ${placeAccessDeliveries.accessId}
-                                     and a.deleted_at is null
-                                     and a.value_set_at = ${placeAccessDeliveries.valueSetAt})`,
-            )
+            .where(ended.deliveries)
             .returning({ id: placeAccessDeliveries.id })
         ).length,
     }

@@ -11,7 +11,7 @@ import {
   roleKeys,
   type TenantId,
 } from '@opengewerk/haustechnik-domain'
-import { Database, newId } from '@opengewerk/platform-server'
+import { Database, holdTenantWrites, newId } from '@opengewerk/platform-server'
 import { sql } from 'drizzle-orm'
 import type { Pool } from 'pg'
 import request from 'supertest'
@@ -22,6 +22,7 @@ import {
   connect,
   resetToMigrated,
   testIdentityHeader,
+  waitingForALock,
 } from '../database/test-database.js'
 import { tenantCatalogue } from '../own-kinds/catalogue.js'
 import { ApiModule } from './api.module.js'
@@ -534,6 +535,8 @@ describe("an asset kind of the operator's own", () => {
     const writing = database.forTenant(
       { tenantId: tenant, userId: people.technician },
       async (tx) => {
+        // As every request that changes something and every transmission does.
+        await holdTenantWrites(tx)
         await tenantCatalogue(tx, catalogueOf(probeCatalogueBundle))
         read()
         await writable
@@ -562,6 +565,37 @@ describe("an asset kind of the operator's own", () => {
 
     // The change waited, and then counted the value the asset took.
     expect((await changing).status).toBe(409)
+  })
+
+  it('reads the kinds and their fields as they were at one moment (#736)', async () => {
+    const tenant = await tenantWith()
+
+    await liftingStation(tenant)
+
+    const holder = await admin.connect()
+
+    try {
+      // Whoever reads the fields waits here, and may have read the kinds.
+      await holder.query('begin')
+      await holder.query('lock table own_asset_fields in access exclusive mode')
+
+      const reading = get('/own-kinds', by('management', tenant)).then((answer) => answer)
+
+      await waitingForALock(admin)
+
+      for (const table of ['own_asset_fields', 'own_asset_kinds']) {
+        await holder.query(`update ${table} set deleted_at = now() where tenant_id = $1`, [tenant])
+      }
+
+      await holder.query('commit')
+
+      const { kinds, fields } = (await reading).body as OwnKindsReading
+
+      expect({ kinds, fields }).toEqual({ kinds: [], fields: [] })
+    } finally {
+      await holder.query('rollback')
+      holder.release()
+    }
   })
 
   it('counts what carries a kind and holds a field past the areas of whoever asks', async () => {
