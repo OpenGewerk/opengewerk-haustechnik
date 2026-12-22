@@ -10,6 +10,7 @@ import {
   contractorServices,
   costGroupWords,
   operatorContacts,
+  sameFirmName,
 } from '@opengewerk/haustechnik-domain'
 import {
   Button,
@@ -629,10 +630,15 @@ export function TakeoverDialog({
   const [chosen, setChosen] = useState<ReadonlySet<string>>(
     () => new Set(names.map((each) => each.name)),
   )
-  // What nobody has chosen here follows the server: a firm of the same name
-  // made in another tab meanwhile is the one offered, not a second one.
-  const [targets, setTargets] = useState<Readonly<Record<string, string>>>({})
-  const targetOf = (each: ContractorName) => targets[each.name] ?? each.contractorId ?? ''
+  // What nobody has chosen here is the firm of the same name, also one made
+  // in another tab meanwhile, so that no second one comes of it: as the server
+  // says it with the names, or as the list of the firms has it already.
+  const [targets, setTargets] = useState<ReadonlyMap<string, string>>(() => new Map())
+  const targetOf = (each: ContractorName) =>
+    targets.get(each.name) ??
+    each.contractorId ??
+    firms.find((firm) => sameFirmName(firm.name, each.name))?.id ??
+    ''
   const picked = names.filter((each) => chosen.has(each.name))
 
   function send() {
@@ -713,7 +719,7 @@ export function TakeoverDialog({
                     : [{ value: each.contractorId, label: each.name }]),
                 ]}
                 onChange={(value) => {
-                  setTargets((held) => ({ ...held, [each.name]: value }))
+                  setTargets((held) => new Map(held).set(each.name, value))
                 }}
               />
               <BearingDuties each={each} />

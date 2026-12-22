@@ -427,7 +427,7 @@ describe('the duties that bear a name as text (#732)', () => {
     const ladders = { name: 'Prüfdienst Weber', duties: 1, bearers: [], contractorId: null }
     const names: object[] = [lifts, ladders]
     const firms: object[] = [...answers['/contractors']]
-    const { dialog } = await dialogOver(names, firms)
+    const { dialog, written } = await dialogOver(names, firms)
     const target = (name: string) =>
       dialog.getByRole('combobox', { name: `Wird zu, für ${name}` }) as HTMLSelectElement
     const shown = (name: string) => target(name).selectedOptions[0]?.textContent
@@ -459,6 +459,39 @@ describe('the duties that bear a name as text (#732)', () => {
     expect(
       [...target('Aufzug Beispiel').options].filter((option) => option.value === 'c-new'),
     ).toHaveLength(1)
+
+    // What is shown is what goes out.
+    await userEvent.click(dialog.getByRole('button', { name: '2 übernehmen' }))
+    await waitFor(() => {
+      expect(written.map((write) => write.body)).toEqual([
+        {
+          items: [
+            { name: 'Aufzug Beispiel', contractorId: 'c-new' },
+            { name: 'Prüfdienst Weber', contractorId: null },
+          ],
+        },
+      ])
+    })
+  })
+
+  it('offer the firm of that name out of the list where the names came first, and none for any other', async () => {
+    const { dialog, written } = await dialogOver([
+      { name: 'aufzugsdienst  rhein-neckar gmbh', duties: 1, bearers: [], contractorId: null },
+      // A name every object answers to on its own.
+      { name: '__proto__', duties: 1, bearers: [], contractorId: null },
+    ])
+
+    await userEvent.click(dialog.getByRole('button', { name: '2 übernehmen' }))
+    await waitFor(() => {
+      expect(written.map((write) => write.body)).toEqual([
+        {
+          items: [
+            { name: 'aufzugsdienst  rhein-neckar gmbh', contractorId: 'c-lift' },
+            { name: '__proto__', contractorId: null },
+          ],
+        },
+      ])
+    })
   })
 
   it('are three at first, and all the server names once asked for', async () => {
