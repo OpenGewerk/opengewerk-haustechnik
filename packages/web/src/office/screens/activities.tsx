@@ -1256,6 +1256,8 @@ interface PlanChoice {
   readonly person?: string
   readonly contractorId?: string
   readonly dueOn?: string
+  /** Who carried it out when somebody else was chosen for it, null for nobody. */
+  readonly from?: string | null
 }
 
 /** The plan as the server holds it, in the fields of the form. */
@@ -1269,14 +1271,35 @@ function planOf(activity: ActivityDetails) {
   }
 }
 
+/** Who carries it out in a plan: the contractor out of the list, or the person. */
+function carrierOf({
+  performer,
+  person,
+  contractorId,
+}: Pick<ReturnType<typeof planOf>, 'performer' | 'person' | 'contractorId'>): string | null {
+  return (performer === 'contractor' ? contractorId : person) || null
+}
+
+/** A choice without who carries it out. */
+function withoutCarrier({ responsible, dueOn }: PlanChoice): PlanChoice {
+  return {
+    ...(responsible === undefined ? {} : { responsible }),
+    ...(dueOn === undefined ? {} : { dueOn }),
+  }
+}
+
 /** What of a choice is not the same in what stands beside it. */
 function differing(
-  choice: PlanChoice,
+  { from, ...choice }: PlanChoice,
   beside: Partial<Record<keyof PlanChoice, string | null>>,
 ): PlanChoice {
-  return Object.fromEntries(
+  const left: PlanChoice = Object.fromEntries(
     Object.entries(choice).filter(([field, value]) => value !== beside[field as keyof PlanChoice]),
   )
+  const handsOn =
+    left.performer !== undefined || left.person !== undefined || left.contractorId !== undefined
+
+  return handsOn && from !== undefined ? { ...left, from } : left
 }
 
 /**
@@ -1318,9 +1341,11 @@ function PlanForm({
   function choose(choice: PlanChoice) {
     // Back to what the server holds is no choice of one's own, except while
     // something else is being saved, which it takes back.
-    setChosen((before) =>
-      working ? { ...before, ...choice } : differing({ ...before, ...choice }, held),
-    )
+    setChosen((before) => {
+      const now = { from: carrierOf(held), ...before, ...choice }
+
+      return working ? now : differing(now, held)
+    })
   }
 
   /** The people on offer, and the one named before where they are not among them, so that the choice shows who it is. */
@@ -1351,9 +1376,9 @@ function PlanForm({
             // What stood as text stays; the firm comes out of the list (#328).
             contractorNote: performer === 'contractor' ? activity.contractorNote : null,
             contractorId: performer === 'contractor' && contractorId !== '' ? contractorId : null,
-            // Begun meanwhile, the server hands it on only from whom this page shows.
-            handedOnFrom:
-              (held.performer === 'contractor' ? held.contractorId : held.person) || null,
+            // Once begun, the server hands it on only from whom the page named
+            // when somebody was chosen here, and not from who has it since.
+            handedOnFrom: chosen.from ?? null,
           }
         : {}),
       ...(dueOn === held.dueOn ? {} : { dueOn: dueOn === '' ? null : dueOn }),
@@ -1389,18 +1414,30 @@ function PlanForm({
       const page = activityQuery(activity.id).queryKey
       const read = planOf(queries.getQueryData<ActivityDetails>(page) ?? activity)
 
-      // Saved and read again, the server says each field from here on; one
-      // chosen anew meanwhile, or all where the page could not be read again,
-      // stay in the form.
       if (refused) {
-        setChosen((now) => differing(now, read))
+        // Where somebody else has it by now, the form names them, and who is
+        // to have it next is chosen anew.
+        setChosen((now) =>
+          differing(
+            now.from === undefined || now.from === carrierOf(read) ? now : withoutCarrier(now),
+            read,
+          ),
+        )
 
         return
       }
 
-      if (queries.getQueryState(page)?.isInvalidated === false) {
-        setChosen((now) => differing(differing(now, chosen), read))
-      }
+      // Saved and read again, the server says each field from here on; one
+      // chosen anew meanwhile, or all where the page could not be read again,
+      // stay in the form. Who was saved has it now, and it goes on from them.
+      const again = queries.getQueryState(page)?.isInvalidated === false
+      const saved = handsOut ? { from: carrierOf({ performer, person, contractorId }) } : {}
+
+      setChosen((now) => {
+        const left = { ...now, ...saved }
+
+        return again ? differing(differing(left, chosen), read) : left
+      })
 
       setSaved(true)
     } finally {

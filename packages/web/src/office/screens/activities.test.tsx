@@ -676,6 +676,97 @@ describe('the plan of an activity', () => {
     )
   })
 
+  it('takes a begun one from nobody the page did not name when somebody was chosen (#731)', async () => {
+    const shown: Record<string, unknown> = { ...details({ ...own, status: 'started' }) }
+    const lindner = { userId: 'u-lindner', name: 'Petra Lindner' }
+    const { mounted, written } = mount(
+      '/pruefungen/ac-own',
+      { '/activities/ac-own': shown, '/activities/ac-own/candidates': candidates },
+      'site_management',
+      () =>
+        written.length === 1
+          ? { status: 409, body: { message: 'Diesen hat inzwischen jemand übernommen.' } }
+          : { status: 200, body: shown },
+    )
+    const performing = () =>
+      (screen.getByRole('combobox', { name: 'Ausführend' }) as HTMLSelectElement).value
+    const handedOn = () =>
+      written.map(({ body }) => {
+        const { performerUserId, handedOnFrom } = body as Record<string, unknown>
+
+        return [handedOnFrom, performerUserId]
+      })
+
+    await mounted
+    await untilTheRightsAreKnown()
+    await screen.findByRole('option', { name: 'Murat Yilmaz' })
+    fireEvent.change(screen.getByRole('combobox', { name: 'Ausführend' }), {
+      target: { value: 'u-yilmaz' },
+    })
+
+    // Handed on at another desk, and this page reads it again on its own.
+    Object.assign(shown, { performerPerson: lindner })
+    focusManager.setFocused(false)
+    focusManager.setFocused(true)
+    await screen.findByRole('option', { name: 'Petra Lindner', selected: false })
+    await waitFor(() => {
+      expect(screen.getAllByRole('option', { name: 'Petra Lindner' })).toHaveLength(2)
+    })
+    expect(performing()).toBe('u-yilmaz')
+    fireEvent.click(screen.getByRole('button', { name: 'Speichern' }))
+
+    // The form names who has it now, and who comes next is chosen anew.
+    expect(await screen.findByText('Diesen hat inzwischen jemand übernommen.')).toBeTruthy()
+    await waitFor(() => {
+      expect(performing()).toBe('u-lindner')
+    })
+    fireEvent.change(screen.getByRole('combobox', { name: 'Ausführend' }), {
+      target: { value: 'u-yilmaz' },
+    })
+    fireEvent.click(screen.getByRole('button', { name: 'Speichern' }))
+    await waitFor(() => {
+      expect(handedOn()).toEqual([
+        ['u-wendt', 'u-yilmaz'],
+        ['u-lindner', 'u-yilmaz'],
+      ])
+    })
+  })
+
+  it('goes on from whoever was saved where somebody else is chosen meanwhile (#731)', async () => {
+    const shown: Record<string, unknown> = { ...details({ ...own, status: 'started' }) }
+    const { mounted, written } = mount(
+      '/pruefungen/ac-own',
+      { '/activities/ac-own': shown, '/activities/ac-own/candidates': candidates },
+      'site_management',
+      () => {
+        if (written.length === 1) {
+          fireEvent.change(screen.getByRole('combobox', { name: 'Ausführend' }), {
+            target: { value: 'u-roth' },
+          })
+          Object.assign(shown, { performerPerson: { userId: 'u-yilmaz', name: 'Murat Yilmaz' } })
+        }
+
+        return { status: 200, body: shown }
+      },
+    )
+
+    await mounted
+    await untilTheRightsAreKnown()
+    await screen.findByRole('option', { name: 'Murat Yilmaz' })
+    fireEvent.change(screen.getByRole('combobox', { name: 'Ausführend' }), {
+      target: { value: 'u-yilmaz' },
+    })
+    fireEvent.click(screen.getByRole('button', { name: 'Speichern' }))
+    await screen.findByText('Gespeichert.')
+    fireEvent.click(screen.getByRole('button', { name: 'Speichern' }))
+    await waitFor(() => {
+      expect(written.map((write) => write.body)).toMatchObject([
+        { performerUserId: 'u-yilmaz', handedOnFrom: 'u-wendt' },
+        { performerUserId: 'u-roth', handedOnFrom: 'u-yilmaz' },
+      ])
+    })
+  })
+
   it('follows the server again once a person is changed back (#731)', async () => {
     const shown: Record<string, unknown> = { ...details(own) }
     const { mounted } = mount(

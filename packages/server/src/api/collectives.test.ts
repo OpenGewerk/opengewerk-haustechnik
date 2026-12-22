@@ -627,64 +627,6 @@ describe('a collective activity in the office', () => {
     })
   })
 
-  it.each([
-    [
-      'planned',
-      'Haus X',
-      'put',
-      'plan',
-      { performer: 'own_staff', performerUserId: 'u-duties', handedOnFrom: 'u-tech' },
-      'started',
-    ],
-    ['closed', 'Haus Y', 'post', 'close', { closingReason: 'Kein Zugang.' }, 'not_performed'],
-  ] as const)(
-    'is %s without crossing a device that holds one of its parts (#734)',
-    async (_, house, method, address, body, status) => {
-      const x = await extinguishersIn(house, 2)
-      const collective = (await compose(planOf(x.duties, { buildingId: x.building })).expect(201))
-        .body.id as string
-      const [part] = await partsOf(collective)
-      const device = await admin.connect()
-      let office: Promise<request.Response> | undefined
-
-      await admin.query(`update activities set status = 'started' where id = any($1)`, [
-        [collective, part?.id],
-      ])
-
-      try {
-        await device.query('begin')
-        await device.query('select id from activities where id = $1 for no key update', [part?.id])
-
-        office = http()
-          [method](`/activities/${collective}/${address}`)
-          .set(testIdentityHeader, by('u-duties'))
-          .send(body)
-          .then((answer) => answer)
-
-        await waitingForALock(admin)
-        // The write of the device takes the counter of the sync.
-        await device.query('update activities set performed_on = $2 where id = $1', [
-          part?.id,
-          yesterday,
-        ])
-        await device.query('commit')
-
-        expect((await office).ok).toBe(true)
-      } finally {
-        await device.query('rollback')
-        device.release()
-        await office
-      }
-
-      expect(
-        await one('select status, performed_on::text from activities where id = $1', [part?.id]),
-      ).toEqual({
-        status,
-        performed_on: yesterday,
-      })
-    },
-  )
-
   it('closes with the reason, with every part, and no evidence comes of it', async () => {
     const h = await extinguishersIn('Haus H', 2)
     const collective = (await compose(planOf(h.duties, { buildingId: h.building })).expect(201))

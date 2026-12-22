@@ -539,23 +539,6 @@ export async function partsOf(
 }
 
 /**
- * Holds a collective activity and then its parts, as its signature does (#734),
- * before anything of them is written: a write takes the counter of the sync,
- * and a device that holds a part waits for that one.
- */
-export async function holdCollective(
-  tx: TenantTransaction,
-  collectiveId: ActivityId,
-): Promise<void> {
-  await tx
-    .select({ id: activities.id })
-    .from(activities)
-    .where(eq(activities.id, collectiveId))
-    .for('no key update')
-  await partsOf(tx, collectiveId, true)
-}
-
-/**
  * The parts of a collective activity as its page in the office shows them:
  * the asset of each with where it is, its duty with the day it is due on, the
  * result and the evidence once it is written.

@@ -273,21 +273,14 @@ async function activityEntries(
     )
     else (${activities.updatedAt} at time zone 'Europe/Berlin')::date
   end`
-  // Changed on a later day, it stands at the start of the day it was begun
-  // on, below what followed there (#734).
-  const changedAt = sql`case
-    when (${changedOn}) = (${activities.updatedAt} at time zone 'Europe/Berlin')::date
-    then ${activities.updatedAt}
-    else (${changedOn})::timestamp at time zone 'Europe/Berlin'
-  end`
   const changed = await from({
     key: activities.id,
     role: sql<null>`null`,
     day: sql<string>`to_char(${changedOn}, 'YYYY-MM-DD')`,
-    at: isoOf(changedAt),
+    at: isoOf(activities.updatedAt),
   })
     .where(and(where, inArray(activities.status, ['started', 'not_performed'])))
-    .orderBy(desc(changedOn), desc(changedAt))
+    .orderBy(desc(changedOn), desc(activities.updatedAt))
     .limit(reach)
   const made = await from({
     key: activities.id,

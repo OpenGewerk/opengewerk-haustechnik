@@ -651,29 +651,6 @@ describe('the timeline of a place', () => {
     expect(said(page)).toEqual(inspections.slice(0, later))
   })
 
-  it('puts the beginning below what followed on its day, once changed later (#734)', async () => {
-    const [tenantId, propertyId, areaId] = await keysOf('buildings', places.annex)
-    const order = await added(
-      `insert into activities (tenant_id, property_id, area_id, kind, title, status, performed_on,
-                               created_at)
-       values ($1, $2, $3, 'work_order', 'Türschließer einstellen', 'started', $4::date, $5)`,
-      [tenantId, propertyId, areaId, daysAgo(12), at(daysAgo(13), 8)],
-    )
-
-    // Signed on the day it was begun on, and rejected since.
-    await signatureOf(order, 'signer', at(daysAgo(12), 15))
-
-    const orders = said(
-      await timeline(by('u-lead'), { property: places.property, category: 'work_orders' }),
-    )
-
-    expect(orders.filter((line) => line.includes('Türschließer'))).toEqual([
-      `${daysAgo(12)} Auftrag unterschrieben: Türschließer einstellen (started)`,
-      `${daysAgo(12)} Auftrag begonnen: Türschließer einstellen (started)`,
-      `${daysAgo(13)} Auftrag angelegt: Türschließer einstellen (started)`,
-    ])
-  })
-
   // Every source is read up to the end of the page asked for, so a page far
   // back would have the server read and sort a place's entire history (CWE-400,
   // Strix on #223).

@@ -60,7 +60,7 @@ import {
 import { and, asc, count, eq, ilike, inArray, isNull, lt, or, type SQL, sql } from 'drizzle-orm'
 
 import { closeAsNotPerformed, dayPerformedOf } from '../activities/closing.js'
-import { collectiveCounts, partLines, holdCollective, partsOf } from '../activities/collectives.js'
+import { collectiveCounts, partLines, partsOf } from '../activities/collectives.js'
 import { makeActivityForDuty } from '../activities/for-duty.js'
 import { CATALOGUE } from '../catalogue.js'
 import { dutiesOnADay, dutyTitle } from '../database/duty-standing.js'
@@ -700,12 +700,6 @@ export class ActivitiesController {
       const partTakesThePlan = or(eq(activities.status, 'open'), begunTakes)
       const takesThePlan = or(eq(activities.status, 'open'), and(begunTakes, fromWhoHasIt))
 
-      const reachesParts = activity.collectiveKind !== null && Object.keys(people).length > 0
-
-      if (reachesParts) {
-        await holdCollective(tx, activity.id as ActivityId)
-      }
-
       const planned = await this.planned(tx, activity.id, named, takesThePlan)
 
       if (planned === undefined) {
@@ -719,7 +713,7 @@ export class ActivitiesController {
             ? 'Geplant wird ein Vorgang, solange er offen ist. Diesen hat schon jemand begonnen.'
             : now?.status === 'started'
               ? (now.performer ?? 'own_staff') === plan.performer
-                ? 'Diesen Vorgang hat inzwischen jemand begonnen oder übernommen. Weitergeben lässt er sich, sobald die Seite neu geladen ist.'
+                ? 'Diesen Vorgang hat inzwischen jemand begonnen oder übernommen. Die neu geladene Seite nennt, wer ihn jetzt hat; danach lässt er sich weitergeben.'
                 : 'Ob die eigenen Leute oder eine Fremdfirma ausführen, steht fest, sobald jemand begonnen hat.'
               : 'Geplant wird ein Vorgang, bis er unterschrieben ist. Dieser ist schon unterschrieben oder geschlossen.',
         )
@@ -727,7 +721,7 @@ export class ActivitiesController {
 
       // The parts of a collective activity take the people over (#342), so
       // that one device holds all of it; each keeps the day its duty is due.
-      if (reachesParts) {
+      if (activity.collectiveKind !== null && Object.keys(people).length > 0) {
         await tx
           .update(activities)
           .set({ ...people, updatedAt: new Date() })
@@ -878,10 +872,6 @@ export class ActivitiesController {
         activity,
         'Eine Anlage im Sammelvorgang wird nicht für sich geschlossen. Ist sie nicht erreichbar, bekommt sie vor Ort „nicht durchgeführt“ mit Grund; mit Grund geschlossen wird der ganze Sammelvorgang.',
       )
-
-      if (activity.collectiveKind !== null) {
-        await holdCollective(tx, activity.id as ActivityId)
-      }
 
       // Whoever signed it meanwhile waits for the evidence of the signature.
       if (!(await closeAsNotPerformed(tx, activity.id, closingReason as string))) {
