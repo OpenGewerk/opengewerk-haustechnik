@@ -343,6 +343,27 @@ export function deadlineWhere(
       : { name: facts.contract.title, sub: 'Vertrag' }
   }
 
+  return assetAndPlace(facts, names, readsAssets)
+}
+
+/** What a record hangs on: an asset, a room, a building or the property, by its ids. */
+export interface HangsOn {
+  readonly propertyId: string | null
+  readonly buildingId: string | null
+  readonly roomId: string | null
+  readonly asset: { readonly number: string | null; readonly name: string | null } | null
+}
+
+/**
+ * The asset or the place a record hangs on, and where that stands, as
+ * `deadlineWhere` says it: what the person does not read is named by what it
+ * is.
+ */
+export function assetAndPlace(
+  facts: HangsOn,
+  names: PlaceNames | null,
+  readsAssets = true,
+): { readonly name: string; readonly sub: string } {
   const property =
     facts.propertyId === null
       ? 'Liegenschaft'

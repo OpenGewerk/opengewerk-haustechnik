@@ -4,7 +4,7 @@ Fremdfirmen sind die Firmen, die Pflichten für den Betreiber ausführen: Prüfu
 
 Eine Pflicht und ein Vorgang wählen ihre Fremdfirma aus dieser Liste, ebenso der Bericht einer Fremdfirma; der Bericht füllt damit die Organisation aus. Ein Nachweis behält seine Organisation, wie sie geschrieben wurde, auch wenn die Firma später umbenannt oder entfernt wird.
 
-Steht an Pflichten noch ein Name als Text, aus der Zeit vor der Liste, bietet die Liste an, ihn zu übernehmen: als neue Firma oder als eine, die schon in der Liste steht. Die Pflichten nennen die Firma danach aus der Liste.
+Steht an Pflichten noch ein Name als Text, aus der Zeit vor der Liste, bietet die Liste an, ihn zu übernehmen: als neue Firma oder als eine, die schon in der Liste steht. Unter jedem Namen stehen seine Pflichten mit Anlage und Ort; „Pflicht ansehen“ öffnet eine davon in einem neuen Tab, und was Sie im Dialog gewählt haben, bleibt stehen. Wird eine gewählte Firma inzwischen entfernt, steht dort wieder der Vorschlag. Nach der Übernahme nennen die Pflichten die Firma aus der Liste.
 
 Auf der Seite einer Firma stehen ihre Ansprechpartner und ihre Dokumente: Zertifikate, Versicherung, Nachweise als Fachbetrieb. Das Datum „Gültig bis“ eines Dokuments wird eine Frist in „Fristen“, wie bei jedem Dokument. Ansprechpartner und Dokumente einer Firma sieht jeder, der für den Betreiber arbeitet, unabhängig vom Bereich.
 
@@ -14,7 +14,7 @@ Eine Firma, die nicht mehr für den Betreiber arbeitet, wird entfernt. Sie steht
 
 ## Kurzanleitung
 
-1. „Namen übernehmen“, wenn die Liste es anbietet: die Namen an den Pflichten werden Fremdfirmen.
+1. „Namen übernehmen“, wenn die Liste es anbietet: an den Pflichten nachsehen, wer gemeint ist, und jeden Namen als neue Fremdfirma übernehmen oder einer aus der Liste zuordnen.
 2. „Fremdfirma anlegen“: Name, Anschrift, Telefon, E-Mail und die Kostengruppen eintragen, in denen die Firma arbeitet. Unter „Ansprechpartner“ gleich die Leute der Firma dazu, jeden mit Nachnamen; ein leerer bleibt weg.
 3. An einer Pflicht unter „Ausgeführt von“ die Fremdfirma wählen.
 4. Den Bericht einer Fremdfirma an der Pflicht eintragen und die Firma aus der Liste wählen.

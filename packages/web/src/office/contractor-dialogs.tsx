@@ -5,10 +5,12 @@ import {
   type Contractor,
   contractorLimits,
   type ContractorName,
+  type ContractorNameDuty,
   contractorProblems,
   contractorServices,
   costGroupWords,
   operatorContacts,
+  sameFirmName,
 } from '@opengewerk/haustechnik-domain'
 import {
   Button,
@@ -20,20 +22,24 @@ import {
 } from '@opengewerk/platform-web'
 import { today } from '@opengewerk/platform-web/format'
 import { type EditResult, refusalFor, useSync } from '@opengewerk/platform-web/sync'
-import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { Check, Plus } from 'lucide-react'
+import { useIsFetching, useQuery, useQueryClient } from '@tanstack/react-query'
+import { Link } from '@tanstack/react-router'
+import { Check, ExternalLink, Plus } from 'lucide-react'
 import { type ReactNode, useMemo, useState } from 'react'
 
 import { useCatalogue } from '../sync/catalogue.js'
 import { changedFields } from '../app/changed-fields.js'
 import { askAt, makeAt } from '../sync/made-at.js'
-import { contractorKey, contractorListQuery } from './contractor-addresses.js'
+import { contractorKey, contractorListQuery, contractorNamesQuery } from './contractor-addresses.js'
+import { dutyPlaces } from './duty-addresses.js'
+import { factLink } from './links.js'
 
 /**
  * The dialogs of the contractors (#328, the boards "Fremdfirma anlegen" and
  * "Namen an Pflichten als Fremdfirmen übernehmen"): a firm with its address,
  * the cost groups it works in and a note, and the names that stand as text
- * at duties, each taken over as a new firm or matched to one of the list.
+ * at duties, each with the duties that bear it (#732) and taken over as a new
+ * firm or matched to one of the list.
  */
 
 export const contractorDialogWords = {
@@ -44,6 +50,8 @@ export const contractorDialogWords = {
   takeoverKeeps: 'Nachweise behalten ihre Organisation, wie sie geschrieben wurde.',
   asNew: 'Als neue Fremdfirma',
   noneChosen: 'Wählen Sie mindestens einen Namen.',
+  noneLeft: 'An keiner Pflicht steht noch eine Fremdfirma als Text.',
+  seeDuty: 'Pflicht ansehen',
   contacts: 'Ansprechpartner',
   contactsOpen: 'einklappen',
   contactsClosed: 'aufklappen',
@@ -278,10 +286,13 @@ function Trouble({ children }: { readonly children: ReactNode }) {
 
 function Actions({
   working,
+  waiting = false,
   onClose,
   label,
 }: {
   readonly working: boolean
+  /** Whether what the form stands on is being read again, so that nothing goes out yet. */
+  readonly waiting?: boolean
   readonly onClose: () => void
   readonly label: string
 }) {
@@ -290,7 +301,7 @@ function Actions({
       <Button type="button" disabled={working} onClick={onClose}>
         Abbrechen
       </Button>
-      <Button type="submit" tone="primary" icon={Check} disabled={working}>
+      <Button type="submit" tone="primary" icon={Check} disabled={working || waiting}>
         {working ? 'Einen Moment' : label}
       </Button>
     </DialogActions>
@@ -533,6 +544,76 @@ export function ContractorDialog({
   )
 }
 
+/** How many duties a name shows before the rest is asked for. */
+const dutiesShown = 3
+
+/**
+ * The duties that bear a name (#732), each with its asset or place and the
+ * way to its page: which duty it is decides whether the name is a new firm or
+ * one of the list. The page opens in a tab of its own, so that what is chosen
+ * in the dialog stays.
+ */
+function BearingDuties({ each }: { readonly each: ContractorName }) {
+  const [every, setEvery] = useState(false)
+  const shown = every ? each.bearers : each.bearers.slice(0, dutiesShown)
+  const beyond = each.duties - each.bearers.length
+
+  if (each.bearers.length === 0) {
+    return null
+  }
+
+  return (
+    <div className="flex flex-col items-start gap-1.5 pl-[23px] max-lg:pl-7 sm:col-span-2">
+      <ul aria-label={`Pflichten mit ${each.name}`} className="flex w-full flex-col gap-1.5">
+        {shown.map((duty) => (
+          <li
+            key={duty.id}
+            className="flex flex-wrap items-baseline justify-between gap-x-3 text-[13px] leading-[1.35]"
+          >
+            <span className="min-w-0 [overflow-wrap:anywhere]">
+              {duty.title}
+              <span className="block text-[12px] text-ink-faint">{dutyWhere(duty)}</span>
+            </span>
+            <Link
+              to={dutyPlaces.duty(duty.id)}
+              target="_blank"
+              rel="noopener"
+              aria-label={`${contractorDialogWords.seeDuty}: ${duty.title}, ${dutyWhere(duty)}, in neuem Tab`}
+              className={`inline-flex items-center gap-1 max-lg:min-h-tap ${factLink}`}
+            >
+              {contractorDialogWords.seeDuty}
+              <ExternalLink size={12} aria-hidden="true" className="shrink-0" />
+            </Link>
+          </li>
+        ))}
+      </ul>
+      {each.bearers.length > dutiesShown ? (
+        <Button
+          size="small"
+          aria-expanded={every}
+          onClick={() => {
+            setEvery((held) => !held)
+          }}
+        >
+          {every ? 'Weniger zeigen' : `${String(each.bearers.length)} Pflichten zeigen`}
+        </Button>
+      ) : null}
+      {every && beyond > 0 ? (
+        <p className="text-[12px] text-ink-faint">
+          {beyond === 1
+            ? 'Dazu kommt eine weitere Pflicht.'
+            : `Dazu kommen ${String(beyond)} weitere Pflichten.`}
+        </p>
+      ) : null}
+    </div>
+  )
+}
+
+/** "A-0007 Aufzug 1, Schulzentrum Am Lindenhain, Schulhaus". */
+export function dutyWhere(duty: ContractorNameDuty): string {
+  return `${duty.hangsOn}, ${duty.place}`
+}
+
 /**
  * "Namen übernehmen" (decided 15.10.2026): the names that stand as text at
  * open duties, each chosen or not, and for each whether it becomes a new
@@ -546,14 +627,35 @@ export function TakeoverDialog({
   readonly onClose: () => void
 }) {
   const client = useSync()
-  const firms = useQuery(contractorListQuery).data ?? []
+  // Whoever comes back from another tab may have made a firm there just now.
+  const firms = useQuery({ ...contractorListQuery, refetchOnWindowFocus: 'always' }).data ?? []
+  // The names and the firms come one after the other. With only one of them
+  // read again, a firm just made, renamed or removed counts for one and not yet
+  // for the other, so nothing goes out before both are in.
+  const readingFirms = useIsFetching({ queryKey: contractorListQuery.queryKey }) > 0
+  const readingNames = useIsFetching({ queryKey: contractorNamesQuery.queryKey }) > 0
   const { working, trouble, setTrouble, ask } = useAsking(onClose)
   const [chosen, setChosen] = useState<ReadonlySet<string>>(
     () => new Set(names.map((each) => each.name)),
   )
-  const [targets, setTargets] = useState<Readonly<Record<string, string>>>(() =>
-    Object.fromEntries(names.map((each) => [each.name, each.contractorId ?? ''])),
-  )
+  // What nobody has chosen here is the firm of the same name, also one made
+  // in another tab meanwhile, so that no second one comes of it: as the server
+  // says it with the names, or as the list of the firms has it already.
+  const [targets, setTargets] = useState<ReadonlyMap<string, string>>(() => new Map())
+  const targetOf = (each: ContractorName) => {
+    const own = targets.get(each.name)
+
+    // A firm removed since it was chosen is no longer offered, so it does not
+    // go out either: what the field shows is what is sent.
+    if (
+      own !== undefined &&
+      (own === '' || own === each.contractorId || firms.some((firm) => firm.id === own))
+    ) {
+      return own
+    }
+
+    return each.contractorId ?? firms.find((firm) => sameFirmName(firm.name, each.name))?.id ?? ''
+  }
   const picked = names.filter((each) => chosen.has(each.name))
 
   function send() {
@@ -567,7 +669,7 @@ export function TakeoverDialog({
       askAt(client, 'POST', '/contractors/takeover', 'takeover', {
         items: picked.map((each) => ({
           name: each.name,
-          contractorId: (targets[each.name] ?? '') === '' ? null : targets[each.name],
+          contractorId: targetOf(each) === '' ? null : targetOf(each),
         })),
       }),
     )
@@ -584,7 +686,10 @@ export function TakeoverDialog({
         }}
       >
         <p className="text-[13px]">{contractorDialogWords.takeoverLead}</p>
-        <ul className="flex flex-col divide-y divide-row rounded-control border border-line">
+        {names.length === 0 ? (
+          <p className="text-[13px] text-ink-faint">{contractorDialogWords.noneLeft}</p>
+        ) : null}
+        <ul className="flex flex-col divide-y divide-row rounded-control border border-line empty:hidden">
           {names.map((each) => (
             <li
               key={each.name}
@@ -620,15 +725,21 @@ export function TakeoverDialog({
               </label>
               <SelectField
                 label={`Wird zu, für ${each.name}`}
-                value={targets[each.name] ?? ''}
+                value={targetOf(each)}
                 options={[
                   { value: '', label: contractorDialogWords.asNew },
                   ...firms.map((firm) => ({ value: firm.id, label: firm.name })),
+                  // The firm of this very name, where the names came before the firms.
+                  ...(each.contractorId === null ||
+                  firms.some((firm) => firm.id === each.contractorId)
+                    ? []
+                    : [{ value: each.contractorId, label: each.name }]),
                 ]}
                 onChange={(value) => {
-                  setTargets((held) => ({ ...held, [each.name]: value }))
+                  setTargets((held) => new Map(held).set(each.name, value))
                 }}
               />
+              <BearingDuties each={each} />
             </li>
           ))}
         </ul>
@@ -636,6 +747,7 @@ export function TakeoverDialog({
         <Trouble>{trouble}</Trouble>
         <Actions
           working={working}
+          waiting={readingFirms || readingNames}
           onClose={onClose}
           label={`${String(picked.length)} übernehmen`}
         />

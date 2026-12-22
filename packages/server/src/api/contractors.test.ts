@@ -2,6 +2,7 @@ import type { INestApplication } from '@nestjs/common'
 import { Test } from '@nestjs/testing'
 import { probeCatalogueBundle } from '@opengewerk/haustechnik-catalogue/testing'
 import {
+  contractorBounds,
   catalogueOf,
   type Contractor,
   type ContractorEntry,
@@ -454,17 +455,24 @@ describe('the names that stand as text at duties', () => {
   it('are offered with how many duties bear each, and taken over into the list', async () => {
     const before = await made({ name: 'Heizungsbau Beispiel GmbH' })
 
+    const borne: string[] = []
+
     for (const name of ['Kälte Klima Süd', 'Kälte Klima Süd', 'heizungsbau  beispiel gmbh']) {
-      await duty({ performer: 'contractor', performerNote: name }, 201)
+      borne.push((await duty({ performer: 'contractor', performerNote: name }, 201)).body.id)
     }
 
     const names = (
       await http().get('/contractors/names').set(testIdentityHeader, by('u-duties')).expect(200)
     ).body as ContractorName[]
 
-    expect(names).toEqual([
+    expect(names).toMatchObject([
       { name: 'heizungsbau  beispiel gmbh', duties: 1, contractorId: before.id },
       { name: 'Kälte Klima Süd', duties: 2, contractorId: null },
+    ])
+    // Each with the duties that bear it, and no duty of the other name (#732).
+    expect(names.map((each) => each.bearers.map((bearer) => bearer.id).sort())).toEqual([
+      [borne[2]],
+      [borne[0], borne[1]].sort(),
     ])
 
     const taken = await http()
@@ -497,6 +505,96 @@ describe('the names that stand as text at duties', () => {
     )
 
     expect(rows).toEqual([{ note: 'heizungsbau  beispiel gmbh' }])
+  })
+
+  it('come with the asset and the place of each duty, as the person reads them (#732)', async () => {
+    const name = 'Aufzug Beispiel Kundendienst'
+    const buildingId = await building()
+    const { rows } = await admin.query<{ asset: string; property: string }>(
+      `insert into assets (tenant_id, property_id, area_id, building_id, number, name, kind)
+       select tenant_id, property_id, area_id, id, 'A-9001', 'Aufzug 1', 'passenger_lift'
+         from buildings where id = $1
+       returning id as asset, (select name from properties where id = property_id) as property`,
+      [buildingId],
+    )
+    const property = rows[0]?.property ?? ''
+    const own = {
+      label: 'Notruf prüfen',
+      basis: 'insurer',
+      sourceNote: 'Gebäudeversicherung, Vertrag 4711',
+      task: 'inspection',
+      intervalMonths: 24,
+      performer: 'contractor',
+      performerNote: name,
+    }
+
+    for (const at of [{ assetId: rows[0]?.asset }, { buildingId }]) {
+      await http()
+        .post('/duties')
+        .set(testIdentityHeader, by('u-duties'))
+        .send({ ...own, ...at })
+        .expect(201)
+    }
+
+    const offered = async (withhold: readonly string[]) => {
+      const somebody = JSON.parse(by('u-duties')) as object
+      const rights = [...rightsOfRoles(['technical_management'])].filter(
+        (right) => !withhold.includes(right),
+      )
+      const { body } = await http()
+        .get('/contractors/names')
+        .set(testIdentityHeader, JSON.stringify({ ...somebody, rights }))
+        .expect(200)
+      const found = (body as ContractorName[]).find((each) => each.name === name)
+
+      return {
+        duties: found?.duties,
+        bearers: found?.bearers.map((each) => [each.title, each.hangsOn, each.place]),
+      }
+    }
+
+    expect(await offered([])).toEqual({
+      duties: 2,
+      bearers: [
+        ['Notruf prüfen', 'A-9001 Aufzug 1', `${property}, Halle 1`],
+        ['Notruf prüfen', 'Halle 1', property],
+      ],
+    })
+    // An asset nobody has numbered yet is still that asset.
+    await admin.query('update assets set number = null where id = $1', [rows[0]?.asset])
+    expect((await offered([])).bearers).toContainEqual([
+      'Notruf prüfen',
+      'Aufzug 1',
+      `${property}, Halle 1`,
+    ])
+    await admin.query(`update assets set number = 'A-9001' where id = $1`, [rows[0]?.asset])
+
+    // Whoever does not read assets or places is told what it is, not which.
+    expect((await offered(['asset.read'])).bearers?.[0]).toEqual([
+      'Notruf prüfen',
+      'Anlage',
+      `${property}, Halle 1`,
+    ])
+    expect((await offered(['location.read'])).bearers).toEqual([
+      ['Notruf prüfen', 'A-9001 Aufzug 1', 'Liegenschaft'],
+      ['Notruf prüfen', 'Gebäude', 'Liegenschaft'],
+    ])
+    // Whoever does not read duties gets how many there are and none of them.
+    expect(await offered(['duty.read'])).toEqual({ duties: 2, bearers: [] })
+
+    // However many there are, all are counted, and so many are named.
+    for (let made = 2; made <= contractorBounds.namedDuties; made += 1) {
+      await http()
+        .post('/duties')
+        .set(testIdentityHeader, by('u-duties'))
+        .send({ ...own, buildingId })
+        .expect(201)
+    }
+
+    const many = await offered([])
+
+    expect(many.duties).toBe(contractorBounds.namedDuties + 1)
+    expect(many.bearers).toHaveLength(contractorBounds.namedDuties)
   })
 
   it('are taken over only by whoever keeps the firms', async () => {
