@@ -300,6 +300,12 @@ function operation(
 const sends = (...operations: readonly ReturnType<typeof operation>[]): Asked =>
   asks('u-tech', 'post', '/sync', { deviceId: 'phone', operations })
 
+/** What became of each operation of a transmission, and nothing for any other change. */
+const outcomesOf = (answer: Answered): string[] =>
+  ((answer.body as { receipts?: { outcome: string }[] }).receipts ?? []).map(
+    ({ outcome }) => outcome,
+  )
+
 const begins = (activity: string) =>
   operation(
     'activities',
@@ -494,6 +500,12 @@ interface Pair {
   readonly answers: readonly [number, number]
   /** The answers where the other one was first, unless they are the same. */
   readonly turned?: readonly [number, number]
+  /**
+   * What becomes of each operation of the device where the office was first.
+   * Where the device was, all of them are applied. An answer to a
+   * transmission is 201 either way.
+   */
+  readonly afterTheOffice?: readonly ('applied' | 'conflict')[]
 }
 
 /** What somebody changes of a defect in the office. */
@@ -504,6 +516,7 @@ const pairs: readonly Pair[] = [
   {
     name: 'a defect changed and its work order signed on a device',
     answers: [200, 201],
+    afterTheOffice: ['applied', 'applied'],
     prepare: async () => {
       const defect = await defectAt((await place()).asset)
 
@@ -545,6 +558,7 @@ const pairs: readonly Pair[] = [
   {
     name: 'the plan of a round put to rest and two of its rounds begun',
     answers: [200, 201],
+    afterTheOffice: ['conflict', 'conflict'],
     prepare: async () => {
       const { plan, rounds } = await roundsAt(await place())
 
@@ -557,6 +571,7 @@ const pairs: readonly Pair[] = [
   {
     name: 'a building closed and two of its rounds begun',
     answers: [201, 201],
+    afterTheOffice: ['conflict', 'conflict'],
     prepare: async () => {
       const at = await place()
       const { rounds } = await roundsAt(at)
@@ -576,6 +591,7 @@ const pairs: readonly Pair[] = [
     answers: [201, 201],
     // Somebody has begun it: the report is not taken for it any more.
     turned: [409, 201],
+    afterTheOffice: ['conflict'],
     prepare: async () => {
       const at = await place()
       const activity = await activityAt(at.asset)
@@ -590,6 +606,7 @@ const pairs: readonly Pair[] = [
   {
     name: 'an asset removed and a defect reported at it',
     answers: [200, 201],
+    afterTheOffice: ['applied', 'conflict'],
     prepare: async () => {
       const at = await place()
 
@@ -602,6 +619,7 @@ const pairs: readonly Pair[] = [
   {
     name: 'an asset changed and a defect reported at it',
     answers: [200, 201],
+    afterTheOffice: ['applied', 'applied'],
     prepare: async () => {
       const at = await place()
 
@@ -614,6 +632,7 @@ const pairs: readonly Pair[] = [
   {
     name: 'an asset exchanged and a defect reported at it',
     answers: [201, 201],
+    afterTheOffice: ['applied', 'applied'],
     prepare: async () => {
       const at = await place()
 
@@ -629,6 +648,7 @@ const pairs: readonly Pair[] = [
   {
     name: 'a room removed and a defect reported in it',
     answers: [200, 201],
+    afterTheOffice: ['applied', 'conflict'],
     prepare: async () => {
       const at = await place()
 
@@ -641,6 +661,7 @@ const pairs: readonly Pair[] = [
   {
     name: 'a building removed and a defect reported at it',
     answers: [200, 201],
+    afterTheOffice: ['applied', 'conflict'],
     prepare: async () => {
       const at = await place()
 
@@ -653,6 +674,7 @@ const pairs: readonly Pair[] = [
   {
     name: 'a property removed and a defect reported at it',
     answers: [200, 201],
+    afterTheOffice: ['conflict', 'conflict'],
     prepare: async () => {
       const at = await place()
 
@@ -673,6 +695,9 @@ describe('two changes of an operator at the same moment (#736)', () => {
     const statuses = turned ? [second.status, first.status] : [first.status, second.status]
 
     expect(statuses).toEqual((turned ? pair.turned : undefined) ?? pair.answers)
+    expect(outcomesOf(turned ? first : second)).toEqual(
+      (pair.afterTheOffice ?? []).map((outcome) => (turned ? 'applied' : outcome)),
+    )
   })
 
   it('leave a request that only reads alone', async () => {
@@ -913,9 +938,7 @@ describe('a pass of the deadlines beside a change (#736)', () => {
         : (await together(pass('09:00'), device))[1]
 
       expect(answer.status).toBe(201)
-      expect(
-        (answer.body as { receipts: { outcome: string }[] }).receipts.map(({ outcome }) => outcome),
-      ).toEqual(['applied', 'applied'])
+      expect(outcomesOf(answer)).toEqual(['applied', 'applied'])
       expect(
         (
           await admin.query(
