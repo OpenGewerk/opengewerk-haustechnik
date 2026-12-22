@@ -712,6 +712,7 @@ describe('a route that reads and writes something down (#736)', () => {
     )
 
     expect([moved.status, printed.status]).toEqual([200, 200])
+    expect((printed.body as Buffer).subarray(0, 5).toString()).toBe('%PDF-')
     expect(await one('select count(*)::int as n from prints where evidence_id = $1', [id])).toEqual(
       { n: 1 },
     )
@@ -742,6 +743,8 @@ describe('a route that reads and writes something down (#736)', () => {
         access,
       ]),
     ).toEqual({ user_id: 'u-tech', device_id: 'phone' })
+    // It has the code, and not only the line that says so.
+    expect(JSON.stringify(pulled.body)).toContain('"4712"')
   })
 })
 
