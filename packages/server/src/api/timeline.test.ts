@@ -596,6 +596,48 @@ describe('the timeline of a place', () => {
       `${daysAgo(8)} Prüfung begonnen: Prüfung Blitzschutz (started)`,
     ])
 
+    // A collective activity holds no day itself: begun with the first of its parts.
+    const collective = await added(
+      `insert into activities (tenant_id, property_id, area_id, building_id, kind, title, status,
+                               performer, due_on, collective_kind)
+       values ($1, $2, $3, $4, 'inspection', 'Prüfung der Feuerlöscher', 'started', 'own_staff',
+               $5::date, 'inspection')`,
+      [tenantId, propertyId, areaId, places.annex, today],
+    )
+
+    for (const [title, performedOn] of [
+      ['Feuerlöscher 1', daysAgo(9)],
+      ['Feuerlöscher 2', daysAgo(4)],
+      ['Feuerlöscher 3', null],
+    ] as const) {
+      await added(
+        `insert into activities (tenant_id, property_id, area_id, kind, title, status, performer,
+                                 due_on, performed_on, collective_id)
+         values ($1, $2, $3, 'inspection', $4, $5, 'own_staff', $6::date, $7::date, $8)`,
+        [
+          tenantId,
+          propertyId,
+          areaId,
+          title,
+          performedOn === null ? 'open' : 'started',
+          today,
+          performedOn,
+          collective,
+        ],
+      )
+    }
+
+    await http()
+      .put(`/activities/${collective}/plan`)
+      .set(testIdentityHeader, by('u-lead'))
+      .send({ dueOn: daysAgo(-7) })
+      .expect(200)
+    expect(
+      said(
+        await timeline(by('u-lead'), { property: places.property, category: 'inspections' }),
+      ).filter((line) => line.includes('Prüfung der Feuerlöscher')),
+    ).toEqual([`${daysAgo(9)} Prüfung begonnen: Prüfung der Feuerlöscher (started)`])
+
     // A page that ends before them holds what came later, though both were
     // changed after it.
     const later = inspections.findIndex((line) => line.includes('Rauchabzug'))

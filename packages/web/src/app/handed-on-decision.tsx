@@ -89,6 +89,17 @@ export function roundOf(conflict: SyncConflict): string | null {
     : maybeText(conflict.wanted, 'activityId')
 }
 
+/**
+ * Whether two conflicts of that kind stand on one card: those of one activity,
+ * and of those that name none only what the card can say of both.
+ */
+export function onOneCard(one: SyncConflict, other: SyncConflict): boolean {
+  return (
+    roundOf(one) === roundOf(other) &&
+    (roundOf(one) !== null || saysHandedOn(one) === saysHandedOn(other))
+  )
+}
+
 export function HandedOnDecision({ conflicts }: { readonly conflicts: readonly SyncConflict[] }) {
   const client = useSync()
   const wide = useEntry() === 'site'

@@ -260,10 +260,17 @@ async function activityEntries(
     .limit(reach)
   // One begun names the day the device wrote down with the beginning, as the
   // page of the asset on site does: a plan changes the row afterwards, and
-  // was not when somebody began (#731).
+  // was not when somebody began (#731). A collective activity holds no day
+  // itself and was begun with the first of its parts.
   const changedOn = sql`case
     when ${activities.status} = 'started'
-    then least(${activities.performedOn}, (${activities.updatedAt} at time zone 'Europe/Berlin')::date)
+    then least(
+      coalesce(${activities.performedOn}, (
+        select min(part.performed_on) from ${activities} part
+         where part.collective_id = ${activities.id} and part.deleted_at is null
+      )),
+      (${activities.updatedAt} at time zone 'Europe/Berlin')::date
+    )
     else (${activities.updatedAt} at time zone 'Europe/Berlin')::date
   end`
   const changed = await from({

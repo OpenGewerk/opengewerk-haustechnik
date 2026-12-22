@@ -133,6 +133,10 @@ describe('a round given to another person while the device was away (#559)', () 
         fields: [],
         wanted: {},
       }),
+      // An answer removed of a round another person has now, which names no
+      // round either: not on the card of the results, which nobody gave away
+      // for certain.
+      conflict({ id: 'k-given', recordId: 'aa-5' }),
       // A defect missing its record is no activity: the card of the foundation.
       missing({ id: 'k-defect', entity: 'defects', recordId: 'df-1', fields: [], wanted: {} }),
       // Nor an answer already sent and removed, which names no activity.
@@ -158,10 +162,11 @@ describe('a round given to another person while the device was away (#559)', () 
       expect(screen.getAllByText(handedOnWords.reason)).toHaveLength(2)
     })
     expect(screen.getAllByText(handedOnWords.unnamed)).toHaveLength(1)
-    expect(screen.getAllByRole('button', { name: handedOnWords.noted })).toHaveLength(3)
+    expect(screen.getAllByText(handedOnWords.handedOn)).toHaveLength(1)
+    expect(screen.getAllByRole('button', { name: handedOnWords.noted })).toHaveLength(4)
     // Neither activity is on the device any more: no kind and no title it
     // does not know.
-    expect(screen.getAllByText(handedOnWords.title)).toHaveLength(3)
+    expect(screen.getAllByText(handedOnWords.title)).toHaveLength(4)
     // The card of the foundation is left for the defect, and for no result.
     expect(screen.getAllByText('Nicht mehr sichtbar')).toHaveLength(1)
     expect(screen.queryByText(signatureDecisionWords.gone)).toBeNull()
