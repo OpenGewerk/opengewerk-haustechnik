@@ -71,6 +71,14 @@ export async function recordInputsOf(tx: TenantTransaction): Promise<ProcessingR
  */
 export type InstanceStatements = Awaited<ReturnType<typeof readMeasures>>
 
+/** A document to make: the record rests on nothing the instance says, the other two do. */
+export type AskedDocument =
+  | { readonly kind: Extract<PrivacyDocumentKind, 'record'> }
+  | {
+      readonly kind: Exclude<PrivacyDocumentKind, 'record'>
+      readonly instance: InstanceStatements
+    }
+
 /** What the rules of the deletion concept take from the operator, the instance and the code. */
 export async function deletionFactsOf(
   instance: InstanceStatements,
@@ -95,14 +103,13 @@ export const holdsFor = () => processingHoldsFor(processingTemplate())
 
 /** A document of the kind as it would be made now, at the moment given in words. */
 export async function madePrivacyDocument(
-  instance: InstanceStatements,
+  asked: AskedDocument,
   tx: TenantTransaction,
-  kind: PrivacyDocumentKind,
   at: string,
 ): Promise<string> {
   const operator = await keeperOf(tx)
 
-  switch (kind) {
+  switch (asked.kind) {
     case 'record':
       return describeRecord({
         operator,
@@ -111,21 +118,24 @@ export async function madePrivacyDocument(
         inputs: await recordInputsOf(tx),
         ruleNumbers: deletionRuleNumbers(),
       })
-    case 'measures':
+    case 'measures': {
+      const { measures, subprocessors, changedAt } = asked.instance
+
       return describeMeasures(measuresTemplate(), {
         operator,
         at,
         holdsFor: holdsFor(),
-        measures: instance.measures,
-        subprocessors: instance.subprocessors,
-        changedAt: instance.changedAt === null ? null : madeAtInWords(new Date(instance.changedAt)),
+        measures,
+        subprocessors,
+        changedAt: changedAt === null ? null : madeAtInWords(new Date(changedAt)),
       })
+    }
     case 'deletion':
       return describeDeletion({
         operator,
         at,
         holdsFor: holdsFor(),
-        facts: await deletionFactsOf(instance, tx),
+        facts: await deletionFactsOf(asked.instance, tx),
       })
   }
 }

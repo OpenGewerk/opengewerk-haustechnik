@@ -29,6 +29,7 @@ import { and, desc, eq } from 'drizzle-orm'
 import { privacyDocuments } from '../database/schema/index.js'
 import { keeperOf } from '../labels/faces.js'
 import {
+  type AskedDocument,
   documentFacts,
   holdsFor as versionOfTheDocuments,
   madePrivacyDocument,
@@ -98,7 +99,7 @@ export class PrivacyDocumentsController {
           const now =
             newest === null
               ? null
-              : await madePrivacyDocument(instance, tx, kind, madeAtInWords(new Date()))
+              : await madePrivacyDocument({ kind, instance }, tx, madeAtInWords(new Date()))
 
           return {
             kind,
@@ -149,11 +150,12 @@ export class PrivacyDocumentsController {
     @Param('kind') asked: string,
   ): Promise<PrivacyDocumentVersion> {
     const kind = kindOf(asked)
-    const instance = await readMeasures(this.database)
+    const document: AskedDocument =
+      kind === 'record' ? { kind } : { kind, instance: await readMeasures(this.database) }
 
     return this.database.forTenant(identity, async (tx) => {
       const madeAt = new Date()
-      const text = await madePrivacyDocument(instance, tx, kind, madeAtInWords(madeAt))
+      const text = await madePrivacyDocument(document, tx, madeAtInWords(madeAt))
       const newest = await newestOf(tx, kind)
       const changed = newest === null ? null : [...changedSections(newest.text, text)]
       const holdsFor = versionOfTheDocuments()

@@ -14,7 +14,7 @@ import {
 import { Database, newId, type PrintJob } from '@opengewerk/platform-server'
 import type { Pool } from 'pg'
 import request from 'supertest'
-import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 
 import {
   applicationDatabaseUrl,
@@ -278,6 +278,23 @@ describe('the documents on data protection an operator makes (#358)', () => {
 
     for (const person of Object.values(people)) {
       expect(text).not.toContain(person.name)
+    }
+  })
+
+  it('make the record while what the instance says cannot be read, and not the other two', async () => {
+    const asks = (kind: string) =>
+      http()
+        .post(`/settings/privacy-documents/${kind}`)
+        .set(testIdentityHeader, by('u-lead'))
+        .then(({ status }) => status)
+    const reads = vi.spyOn(database, 'forInstance').mockRejectedValue(new Error('unreachable'))
+
+    try {
+      expect([await asks('record'), await asks('measures'), await asks('deletion')]).toEqual([
+        201, 500, 500,
+      ])
+    } finally {
+      reads.mockRestore()
     }
   })
 
