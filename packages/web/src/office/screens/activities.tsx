@@ -1250,7 +1250,7 @@ function CloseActivityDialog({
 }
 
 /**
- * The plan of an open activity, for whoever plans and hands out work: whether
+ * The plan of an activity until it is signed, for whoever plans and hands out work: whether
  * the own people or a contractor perform it, who answers for it, who performs
  * it or which contractor, and the day it is due on. The people to choose from
  * see the area of the activity; the server hands them out and asks again.
@@ -1265,7 +1265,8 @@ function PlanForm({
   const client = useSync()
   const queries = useQueryClient()
   const candidates = useQuery(candidatesQuery(activity.id))
-  const [chosenPerformer, setPerformer] = useState<DutyPerformer>(activity.performer ?? 'own_staff')
+  const settled = activity.performer ?? 'own_staff'
+  const [performer, setPerformer] = useState<DutyPerformer>(settled)
   const [responsible, setResponsible] = useState(activity.responsible?.userId ?? '')
   const [person, setPerson] = useState(activity.performerPerson?.userId ?? '')
   const [contractorId, setContractorId] = useState(activity.contractorId ?? '')
@@ -1276,9 +1277,15 @@ function PlanForm({
   const [working, setWorking] = useState(false)
   // Whether the own people or a contractor perform it is settled once begun (#731).
   const begun = activity.status !== 'open'
-  // One begun on site while the form was open: what was chosen here and not
-  // saved is no choice any more.
-  const performer = begun ? (activity.performer ?? 'own_staff') : chosenPerformer
+
+  // One begun while the form was open and the other choice stood in it, not
+  // saved or from before somebody else planned it: what the server holds
+  // counts, with the person or the firm it names.
+  if (begun && performer !== settled) {
+    setPerformer(settled)
+    setPerson(activity.performerPerson?.userId ?? '')
+    setContractorId(activity.contractorId ?? '')
+  }
 
   /** The people on offer, and the one named before where they are not among them, so that the choice shows who it is. */
   const options = (

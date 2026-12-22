@@ -109,8 +109,8 @@ export function activityPlannedWhile(kind: ActivityKind): readonly ActivityStatu
 /**
  * Whether what came of an activity stands: its results and the day it was
  * performed on. Before the signature, the sync brings what somebody has
- * entered on site so far, and they may still change it; nothing in the office
- * says it as what came of the activity (#731).
+ * entered on site so far, and they may still change it; the pages of the
+ * office do not say it as what came of the activity (#731).
  */
 export function outcomeStands(status: ActivityStatus): boolean {
   return !(activityClosable as readonly ActivityStatus[]).includes(status)

@@ -56,7 +56,8 @@ function saysHandedOn(conflict: SyncConflict): boolean {
  * card could name, and stays with the card of the foundation. The result of a
  * duty is the exception (#731): its change never names the activity, an
  * inspection handed on comes back with one for each duty, and the foundation
- * would only say that the record is gone.
+ * would only say that the record is gone. A result sent before and changed
+ * since comes back without the field it lacks, as the activity itself does.
  */
 export function isHandedOnConflict(conflict: SyncConflict): boolean {
   if (conflict.reason === 'changed_elsewhere') {
@@ -68,7 +69,7 @@ export function isHandedOnConflict(conflict: SyncConflict): boolean {
   }
 
   if (conflict.entity === 'activity_duties') {
-    return conflict.fields.length === 1 && conflict.fields[0] === 'activityId'
+    return conflict.fields.every((field) => field === 'activityId')
   }
 
   return conflict.entity === 'activities'

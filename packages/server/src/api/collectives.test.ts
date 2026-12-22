@@ -899,6 +899,37 @@ describe('the report of a contractor for all its assets', () => {
     ).toEqual(['done', 'done', 'done'])
   })
 
+  it('keeps its day on the page where it says that none was performed (#731)', async () => {
+    const q = await byAContractor('Haus Q')
+    const report = reportOf(q.parts)
+
+    await http()
+      .post(`/collectives/${q.collective}/report`)
+      .set(testIdentityHeader, by('u-site'))
+      .send({
+        ...report,
+        parts: q.parts.map((activityId) => ({
+          activityId,
+          result: 'not_performed',
+          resultReason: 'Kein Zugang.',
+          defects: [],
+        })),
+      })
+      .expect(201)
+    // The evidence lies at its parts, and none at the collective activity.
+    await admin.query('update activities set performed_on = $2 where id = $1', [
+      q.collective,
+      yesterday,
+    ])
+
+    const { body } = await http()
+      .get(`/activities/${q.collective}`)
+      .set(testIdentityHeader, by('u-site'))
+      .expect(200)
+
+    expect(body).toMatchObject({ status: 'not_performed', performedOn: yesterday })
+  })
+
   it('is refused once somebody began an asset on site, and the report of one of its duties alone is refused', async () => {
     const n = await byAContractor('Haus N')
 

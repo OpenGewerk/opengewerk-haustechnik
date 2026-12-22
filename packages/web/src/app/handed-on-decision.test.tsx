@@ -118,7 +118,8 @@ describe('a round given to another person while the device was away (#559)', () 
         wanted: { activityId: 'ac-gone', role: 'signer' },
       }),
       // The results of its duties, which never name the inspection (#731): one
-      // card for them, not one for each duty.
+      // card for them, not one for each duty. The second was sent before and
+      // changed since, which the server lists without a field and a value.
       missing({
         id: 'k-result',
         entity: 'activity_duties',
@@ -129,7 +130,8 @@ describe('a round given to another person while the device was away (#559)', () 
         id: 'k-result-2',
         entity: 'activity_duties',
         recordId: 'ad-2',
-        wanted: { result: 'with_defects' },
+        fields: [],
+        wanted: {},
       }),
       // A defect missing its record is no activity: the card of the foundation.
       missing({ id: 'k-defect', entity: 'defects', recordId: 'df-1', fields: [], wanted: {} }),
@@ -159,6 +161,8 @@ describe('a round given to another person while the device was away (#559)', () 
     // Neither activity is on the device any more: no kind and no title it
     // does not know.
     expect(screen.getAllByText(handedOnWords.title)).toHaveLength(3)
+    // The card of the foundation is left for the defect, and for no result.
+    expect(screen.getAllByText('Nicht mehr sichtbar')).toHaveLength(1)
     expect(screen.queryByText(signatureDecisionWords.gone)).toBeNull()
   })
 })

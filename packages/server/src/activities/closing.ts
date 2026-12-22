@@ -6,7 +6,7 @@ import {
   outcomeStands,
 } from '@opengewerk/haustechnik-domain'
 import type { TenantTransaction } from '@opengewerk/platform-server'
-import { and, eq, inArray, isNull } from 'drizzle-orm'
+import { and, eq, inArray, isNull, or, type SQL, sql } from 'drizzle-orm'
 
 import { activities, activityDuties, evidence } from '../database/schema/index.js'
 
@@ -50,7 +50,8 @@ export async function closeAsNotPerformed(
  * (#731): with its signature or the report of a contractor, and not before. A
  * device sets the day as soon as somebody begins, and one closed afterwards
  * as not performed was not performed on it; the report of a contractor leaves
- * the same status, and its evidence tells the two apart.
+ * the same status, and its evidence tells the two apart. That of a collective
+ * activity lies at its parts.
  */
 export async function dayPerformed(
   tx: TenantTransaction,
@@ -67,8 +68,25 @@ export async function dayPerformed(
   const [written] = await tx
     .select({ id: evidence.id })
     .from(evidence)
-    .where(eq(evidence.activityId, activity.id))
+    .innerJoin(activities, eq(activities.id, evidence.activityId))
+    .where(or(eq(activities.id, activity.id), eq(activities.collectiveId, activity.id)))
     .limit(1)
 
   return written === undefined ? null : activity.performedOn
+}
+
+/**
+ * The same day for a list that is ordered by it, as SQL over `activities`
+ * joined with something: a select of one table alone writes its columns
+ * without the table, and the ones inside would name those of the evidence.
+ */
+export function dayPerformedInList(): SQL<IsoDate | null> {
+  return sql<IsoDate | null>`case
+    when ${activities.status} in ('signed', 'done') then ${activities.performedOn}
+    when ${activities.status} = 'not_performed' and exists (
+      select 1 from ${evidence} written
+        join ${activities} reported on reported.id = written.activity_id
+       where reported.id = ${activities.id} or reported.collective_id = ${activities.id}
+    ) then ${activities.performedOn}
+  end`
 }

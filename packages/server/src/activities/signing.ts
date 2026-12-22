@@ -1382,9 +1382,9 @@ async function writeDown(
     // The moment of the device beside the one of the server (#79).
     receivedAt: signature.createdAt.toISOString(),
   }))
-  // Whoever did the work signs it (ADR 0004, point 7). The office may have
-  // given it to somebody else after it was signed on a device without a
-  // network, and the person planned since did none of it (#731).
+  // Whoever did the work signs it. The office may have given it to somebody
+  // else after it was signed on a device without a network, and the person
+  // planned since did none of it (ADR 0004, supplement of 22.12.2026, #731).
   const performedBy = signer?.signedBy ?? activity.performerUserId ?? context.writtenBy
   const written: WrittenEvidence[] = []
   const form = formOfActivity(await formsFor(tx, context.catalogue, activity), activity)

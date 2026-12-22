@@ -30,6 +30,7 @@ import {
   rooms,
   workOrders,
 } from '../database/schema/index.js'
+import { dayPerformedInList } from '../activities/closing.js'
 import { keyDateDue, operatorKeyDay } from '../database/meter-standing.js'
 import { defectRegister } from '../defects/reading.js'
 import { openFaultsByBuilding } from '../faults/reading.js'
@@ -335,14 +336,15 @@ const happened = ['started', 'signed', 'done', 'not_performed'] as const satisfi
  * The last activities at a building, at its rooms and at the assets in it,
  * the newest first: those begun, signed, done or not performed, as far as the
  * person asking is shown them (`inSight`). The day is the one it was
- * performed on, or for one begun the day it was last changed.
+ * performed on, or for one begun, or closed by the office with a reason, the
+ * day it was last changed (#731).
  */
 async function lastActivitiesAt(
   tx: TenantTransaction,
   identity: Asking,
   buildingId: string,
 ): Promise<LastActivity[]> {
-  const day = sql<string>`coalesce(${activities.performedOn}, (${activities.updatedAt} at time zone 'Europe/Berlin')::date)`
+  const day = sql<string>`coalesce(${dayPerformedInList()}, (${activities.updatedAt} at time zone 'Europe/Berlin')::date)`
   const rows = await tx
     .select({
       id: activities.id,

@@ -523,6 +523,53 @@ describe('the plan of an activity', () => {
     })
   })
 
+  it('keeps the person somebody else named and who began while the form was open (#731)', async () => {
+    const shown: Record<string, unknown> = {
+      ...details({
+        ...own,
+        performer: 'contractor',
+        performerPerson: null,
+        contractorId: 'c-licht',
+      }),
+    }
+    const { mounted, written } = mount(
+      '/pruefungen/ac-own',
+      { '/activities/ac-own': shown, '/activities/ac-own/candidates': candidates },
+      'site_management',
+      () => ({ status: 200, body: shown }),
+    )
+
+    await mounted
+    await untilTheRightsAreKnown()
+    await waitFor(() => {
+      expect(
+        (screen.getByRole('radio', { name: 'Fremde Durchführung' }) as HTMLInputElement).checked,
+      ).toBe(true)
+    })
+
+    // Planned for the own people elsewhere and begun by one of them.
+    Object.assign(shown, details({ ...own, status: 'started' }), {
+      performer: 'own_staff',
+      performerPerson: own.performerPerson,
+      contractorId: null,
+    })
+    focusManager.setFocused(false)
+    focusManager.setFocused(true)
+
+    expect(await screen.findByRole('combobox', { name: 'Ausführend' })).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: 'Speichern' }))
+
+    await waitFor(() => {
+      expect(written.map((write) => write.body)).toMatchObject([
+        {
+          performer: 'own_staff',
+          performerUserId: own.performerPerson?.userId,
+          contractorId: null,
+        },
+      ])
+    })
+  })
+
   it.each([
     ['technician', 'open'],
     ['technician', 'started'],

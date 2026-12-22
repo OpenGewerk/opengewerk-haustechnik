@@ -17,7 +17,7 @@ import {
 import { Database, newId } from '@opengewerk/platform-server'
 import type { Pool } from 'pg'
 import request from 'supertest'
-import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 
 import {
   applicationDatabaseUrl,
@@ -732,6 +732,10 @@ describe('the plan of an activity', () => {
     try {
       // Somebody gives it to the own people, and it is begun, while the plan
       // of the contractor read before that waits for the row.
+      const { rows: session } = await holder.query<{ pid: number }>(
+        'select pg_backend_pid() as pid',
+      )
+
       await holder.query('begin')
       await holder.query(
         `update activities set performer = 'own_staff', performer_user_id = 'u-tech',
@@ -750,19 +754,19 @@ describe('the plan of an activity', () => {
         })
         .then((answer) => answer)
 
-      for (let tries = 0; tries < 400; tries += 1) {
-        const { rows } = await admin.query<{ waiting: number }>(
-          `select count(*)::int as waiting from pg_stat_activity
-            where datname = current_database() and wait_event_type = 'Lock'`,
-        )
+      // The plan has to wait for this very row: one that read it after the
+      // commit would be refused all the same, and the test show nothing.
+      await vi.waitFor(
+        async () => {
+          const { rows } = await admin.query<{ waiting: number }>(
+            'select count(*)::int as waiting from pg_stat_activity where $1 = any(pg_blocking_pids(pid))',
+            [session[0]?.pid],
+          )
 
-        if ((rows[0]?.waiting ?? 0) > 0) {
-          break
-        }
-
-        await new Promise((resolve) => setTimeout(resolve, 25))
-      }
-
+          expect(rows).toEqual([{ waiting: 1 }])
+        },
+        { timeout: 10_000, interval: 25 },
+      )
       await holder.query('commit')
 
       const answer = await late

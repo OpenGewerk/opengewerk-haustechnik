@@ -2558,7 +2558,7 @@ describe('a signature from a device', () => {
       ])
     })
 
-    it('takes no result, no answer and no signature of an inspection handed on from the device of the person before, a defect and a document still, and the signature of the person after (#731)', async () => {
+    it('takes no result, no answer and no signature of an inspection handed on from the device of the person before, a document still and a defect until the signature of the person after (#731)', async () => {
       const toSign = await activityToSign()
 
       await admin.query(
@@ -2600,8 +2600,29 @@ describe('a signature from a device', () => {
       ).toEqual([applied])
       expect(await signaturesOf(toSign.activity)).toHaveLength(1)
 
-      // What was found and photographed there is not lost: both lie at the
-      // asset, whoever has the inspection now.
+      // A defect found there comes too late now, as it would change what is
+      // signed (ADR 0006); a document does not.
+      const found = (of: ToSign) => [
+        operation('defects', 'create', newId<'defect'>(), {
+          description: 'Tür schließt nicht',
+          foundOn: '2026-10-01',
+          propertyId: place.property,
+          assetId: of.asset,
+          foundInActivityId: of.activity,
+        }),
+        operation('attachments', 'create', newId<'attachment'>(), {
+          title: 'Foto der Tür',
+          propertyId: place.property,
+          activityId: of.activity,
+        }),
+      ]
+
+      expect(await outcomes('u-tech', found(toSign))).toEqual([
+        { outcome: 'conflict', reason: 'record_is_fixed', fields: ['foundInActivityId'] },
+        applied,
+      ])
+
+      // Before the signature both arrive, whoever has the inspection now.
       const other = await activityToSign()
 
       await admin.query(
@@ -2609,22 +2630,7 @@ describe('a signature from a device', () => {
                 performer_user_id = 'u-site' where id = $1`,
         [other.activity],
       )
-      expect(
-        await outcomes('u-tech', [
-          operation('defects', 'create', newId<'defect'>(), {
-            description: 'Tür schließt nicht',
-            foundOn: '2026-10-01',
-            propertyId: place.property,
-            assetId: other.asset,
-            foundInActivityId: other.activity,
-          }),
-          operation('attachments', 'create', newId<'attachment'>(), {
-            title: 'Foto der Tür',
-            propertyId: place.property,
-            activityId: other.activity,
-          }),
-        ]),
-      ).toEqual([applied, applied])
+      expect(await outcomes('u-tech', found(other))).toEqual([applied, applied])
     })
 
     it('names whoever signed as the one who did the work, and not who was planned since (#731)', async () => {
