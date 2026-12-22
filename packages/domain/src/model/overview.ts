@@ -142,7 +142,10 @@ export interface LastActivity {
   readonly title: string
   /** The number of a work order, `AU-2026-0031`; none for the other kinds. */
   readonly number: string | null
-  /** The day it was performed on, or for one begun the day it was last changed. */
+  /**
+   * The day it was performed on, or for one begun, or closed by the office
+   * with a reason, the day it was last changed (#731).
+   */
   readonly day: IsoDate
   readonly outcome: ActivityOutcome
 }

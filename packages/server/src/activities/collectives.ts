@@ -637,7 +637,6 @@ export async function partLines(
         dutyId: entry.duty.id as DutyId,
         dutyTitle: dutyTitle(entry.duty as Duty, catalogue),
         appointment: standing[index]?.standing.appointment?.dueOn ?? null,
-        performedOn: part.performedOn,
         result: entry.line.result,
         resultReason: entry.line.resultReason,
         evidence: its === undefined ? null : { id: its.id as EvidenceId, number: its.number },

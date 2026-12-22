@@ -606,6 +606,94 @@ describe('the plan of an activity', () => {
     })
   })
 
+  it('shows neither way as chosen where none is named, and saves the one picked (#731)', async () => {
+    const unnamed = { ...own, performer: null, performerPerson: null }
+    const shown: Record<string, unknown> = { ...details(unnamed) }
+    const { mounted, written } = mount(
+      '/pruefungen/ac-own',
+      { '/activities/ac-own': shown, '/activities/ac-own/candidates': candidates },
+      'site_management',
+      () => ({ status: 200, body: shown }),
+    )
+    const ownWay = () => screen.getByRole('radio', { name: 'Eigene Durchführung' })
+    const ownStaff = {
+      performer: 'own_staff',
+      performerUserId: null,
+      contractorNote: null,
+      contractorId: null,
+    }
+
+    await mounted
+    await untilTheRightsAreKnown()
+    await screen.findByRole('option', { name: 'Murat Yilmaz' })
+    expect((ownWay() as HTMLInputElement).checked).toBe(false)
+    fireEvent.click(ownWay())
+    fireEvent.click(screen.getByRole('button', { name: 'Speichern' }))
+    await waitFor(() => {
+      expect(written.map((write) => write.body)).toEqual([ownStaff])
+    })
+    await screen.findByText('Gespeichert.')
+
+    // The server of this test still names none: a person means the own people.
+    await waitFor(() => {
+      expect((ownWay() as HTMLInputElement).checked).toBe(false)
+    })
+    fireEvent.change(screen.getByRole('combobox', { name: 'Ausführend' }), {
+      target: { value: 'u-yilmaz' },
+    })
+    expect((ownWay() as HTMLInputElement).checked).toBe(true)
+    fireEvent.click(screen.getByRole('button', { name: 'Speichern' }))
+    await waitFor(() => {
+      expect(written.map((write) => write.body)).toEqual([
+        ownStaff,
+        { ...ownStaff, performerUserId: 'u-yilmaz' },
+      ])
+    })
+  })
+
+  it('keeps what is chosen while the rest is being saved, and only that (#731)', async () => {
+    const shown: Record<string, unknown> = { ...details(own) }
+    const { mounted, written } = mount(
+      '/pruefungen/ac-own',
+      { '/activities/ac-own': shown, '/activities/ac-own/candidates': candidates },
+      'site_management',
+      (write) => {
+        // Somebody goes on in the form before the answer is there.
+        if (written.length === 1) {
+          fireEvent.change(screen.getByRole('combobox', { name: 'Verantwortlich' }), {
+            target: { value: 'u-lindner' },
+          })
+        }
+
+        Object.assign(shown, write.body)
+
+        return { status: 200, body: shown }
+      },
+    )
+
+    await mounted
+    await untilTheRightsAreKnown()
+    await screen.findByRole('option', { name: 'Murat Yilmaz' })
+    fireEvent.change(screen.getByLabelText('Fällig am'), { target: { value: '2099-11-02' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Speichern' }))
+    await screen.findByText('Gespeichert.')
+
+    // The day is planned anew elsewhere, and the form says so.
+    Object.assign(shown, { dueOn: '2099-12-01' })
+    focusManager.setFocused(false)
+    focusManager.setFocused(true)
+    await waitFor(() => {
+      expect((screen.getByLabelText('Fällig am') as HTMLInputElement).value).toBe('2099-12-01')
+    })
+    fireEvent.click(screen.getByRole('button', { name: 'Speichern' }))
+    await waitFor(() => {
+      expect(written.map((write) => write.body)).toEqual([
+        { dueOn: '2099-11-02' },
+        { responsibleUserId: 'u-lindner' },
+      ])
+    })
+  })
+
   it.each([
     ['technician', 'open'],
     ['technician', 'started'],

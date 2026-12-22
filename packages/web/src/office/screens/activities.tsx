@@ -1287,17 +1287,18 @@ function PlanForm({
   // Whether the own people or a contractor perform it is settled once begun (#731).
   const begun = activity.status !== 'open'
   const held = {
-    performer: activity.performer ?? 'own_staff',
+    performer: activity.performer,
     responsible: activity.responsible?.userId ?? '',
     person: activity.performerPerson?.userId ?? '',
     contractorId: activity.contractorId ?? '',
     dueOn: activity.dueOn ?? '',
   }
-  const { performer, responsible, person, contractorId, dueOn } = {
-    ...held,
-    ...chosen,
-    ...(begun ? { performer: held.performer } : {}),
-  }
+  const { responsible, person, contractorId, dueOn } = { ...held, ...chosen }
+  // Neither is picked where the duty names none, so that the form shows as
+  // chosen only what it saves; who names a person names the own people with it.
+  const performer = begun
+    ? (held.performer ?? 'own_staff')
+    : (chosen.performer ?? held.performer ?? (person === held.person ? null : 'own_staff'))
 
   function choose(choice: PlanChoice) {
     setChosen((before) => ({ ...before, ...choice }))
@@ -1318,16 +1319,16 @@ function PlanForm({
 
   async function save() {
     const handsOut =
-      performer !== held.performer ||
-      (performer === 'own_staff' ? person !== held.person : contractorId !== held.contractorId)
+      (!begun && performer !== held.performer) ||
+      (performer === 'contractor' ? contractorId !== held.contractorId : person !== held.person)
     const values = {
       ...(responsible === held.responsible
         ? {}
         : { responsibleUserId: responsible === '' ? null : responsible }),
       ...(handsOut
         ? {
-            performer,
-            performerUserId: performer === 'own_staff' && person !== '' ? person : null,
+            performer: performer ?? 'own_staff',
+            performerUserId: performer !== 'contractor' && person !== '' ? person : null,
             // What stood as text stays; the firm comes out of the list (#328).
             contractorNote: performer === 'contractor' ? activity.contractorNote : null,
             contractorId: performer === 'contractor' && contractorId !== '' ? contractorId : null,
@@ -1364,10 +1365,17 @@ function PlanForm({
 
       await queries.invalidateQueries({ queryKey: ['activities'] })
 
-      // Saved and read again, the server says it from here on; what was chosen
-      // meanwhile, or could not be read again, stays in the form.
+      // Saved and read again, the server says each field from here on; one
+      // chosen anew meanwhile, or all where the page could not be read again,
+      // stay in the form.
       if (queries.getQueryState(activityQuery(activity.id).queryKey)?.isInvalidated === false) {
-        setChosen((now) => (now === chosen ? {} : now))
+        setChosen((now) =>
+          Object.fromEntries(
+            Object.entries(now).filter(
+              ([field, value]) => value !== chosen[field as keyof PlanChoice],
+            ),
+          ),
+        )
       }
 
       setSaved(true)
@@ -1429,7 +1437,7 @@ function PlanForm({
             )}
             {...(problems['responsibleUserId'] ? { problem: problems['responsibleUserId'] } : {})}
           />
-          {performer === 'own_staff' ? (
+          {performer !== 'contractor' ? (
             <SelectField
               label="Ausführend"
               value={person}
@@ -1470,7 +1478,7 @@ function PlanForm({
           </NoteBox>
         ) : null}
         {/* The person chosen lacks the kind the duty asks for (#337): a note, not a refusal. */}
-        {performer === 'own_staff' ? (
+        {performer !== 'contractor' ? (
           <QualificationNotes
             hints={candidates.data?.hints}
             chosen={[person]}
