@@ -897,10 +897,12 @@ describe('the plan of an activity', () => {
         .rows
 
     await admin.query("update activities set status = 'started' where id = $1", [id])
-    await plan({ ...ownPlan, performer: 'contractor', performerUserId: null }).expect(
-      409,
-      /steht fest, sobald jemand begonnen hat/,
-    )
+    await plan({
+      ...ownPlan,
+      performer: 'contractor',
+      performerUserId: null,
+      handedOnFrom: 'u-tech',
+    }).expect(409, /steht fest, sobald jemand begonnen hat/)
 
     for (const [status, reason] of [
       ['signed', null],
