@@ -14,8 +14,7 @@ import {
   processingHoldsFor,
 } from '@opengewerk/haustechnik-domain'
 import {
-  type Database,
-  readMeasures,
+  type readMeasures,
   sessionLifetimes,
   type TenantTransaction,
 } from '@opengewerk/platform-server'
@@ -66,12 +65,17 @@ export async function recordInputsOf(tx: TenantTransaction): Promise<ProcessingR
   }
 }
 
+/**
+ * What the instance says for the documents, read by `readMeasures` before the
+ * transaction that makes one: it stands on the instance (#736).
+ */
+export type InstanceStatements = Awaited<ReturnType<typeof readMeasures>>
+
 /** What the rules of the deletion concept take from the operator, the instance and the code. */
 export async function deletionFactsOf(
-  database: Database,
+  instance: InstanceStatements,
   tx: TenantTransaction,
 ): Promise<DeletionFacts> {
-  const instance = await readMeasures(database)
   const generations = instance.measures.backupGenerations
 
   return {
@@ -91,7 +95,7 @@ export const holdsFor = () => processingHoldsFor(processingTemplate())
 
 /** A document of the kind as it would be made now, at the moment given in words. */
 export async function madePrivacyDocument(
-  database: Database,
+  instance: InstanceStatements,
   tx: TenantTransaction,
   kind: PrivacyDocumentKind,
   at: string,
@@ -107,9 +111,7 @@ export async function madePrivacyDocument(
         inputs: await recordInputsOf(tx),
         ruleNumbers: deletionRuleNumbers(),
       })
-    case 'measures': {
-      const instance = await readMeasures(database)
-
+    case 'measures':
       return describeMeasures(measuresTemplate(), {
         operator,
         at,
@@ -118,20 +120,19 @@ export async function madePrivacyDocument(
         subprocessors: instance.subprocessors,
         changedAt: instance.changedAt === null ? null : madeAtInWords(new Date(instance.changedAt)),
       })
-    }
     case 'deletion':
       return describeDeletion({
         operator,
         at,
         holdsFor: holdsFor(),
-        facts: await deletionFactsOf(database, tx),
+        facts: await deletionFactsOf(instance, tx),
       })
   }
 }
 
 /** What the screen says of each kind, as label and value. */
 export async function documentFacts(
-  database: Database,
+  instance: InstanceStatements,
   tx: TenantTransaction,
   kind: PrivacyDocumentKind,
 ): Promise<readonly { readonly label: string; readonly value: string }[]> {
@@ -157,9 +158,7 @@ export async function documentFacts(
         },
       ]
     }
-    case 'measures': {
-      const instance = await readMeasures(database)
-
+    case 'measures':
       return [
         { label: 'Teil A', value: `aus der Anwendung, ${holdsForInWords(holdsFor())}` },
         {
@@ -177,9 +176,8 @@ export async function documentFacts(
               : String(instance.subprocessors.length),
         },
       ]
-    }
     case 'deletion': {
-      const facts = await deletionFactsOf(database, tx)
+      const facts = await deletionFactsOf(instance, tx)
 
       return [
         {

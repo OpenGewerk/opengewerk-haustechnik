@@ -2,7 +2,7 @@ import { mkdtempSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
-import type { INestApplication } from '@nestjs/common'
+import type { ExecutionContext, INestApplication } from '@nestjs/common'
 import { Test } from '@nestjs/testing'
 import { probeCatalogueBundle } from '@opengewerk/haustechnik-catalogue/testing'
 import {
@@ -23,6 +23,7 @@ import {
 } from '@opengewerk/platform-server'
 import { eq } from 'drizzle-orm'
 import type { Pool, PoolClient } from 'pg'
+import { lastValueFrom, of } from 'rxjs'
 import request from 'supertest'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 
@@ -35,9 +36,11 @@ import {
   standingInLine,
   testIdentityHeader,
 } from '../database/test-database.js'
+import { TenantFirstInterceptor, tenantFirst } from '../database/tenant-first.js'
 import { runDeadlinesOf } from '../deadlines/engine.js'
 import { forgetPushDevicesOf } from '../notifications/push.js'
 import { removePastUnavailabilities } from '../planning/removal.js'
+import { removeAfterRetention } from '../retention/removal.js'
 import { dayInGermany } from '../today.js'
 import { ApiModule } from './api.module.js'
 import { as, onDevice, testIdentities } from './test-identity.js'
@@ -742,6 +745,114 @@ describe('a route that reads and writes something down (#736)', () => {
   })
 })
 
+// Whoever waits for the operator has a connection already, and the pool has
+// ten: a change that holds the operator and asks for one more would wait for
+// those behind it, and they for the operator.
+describe('a change that asks the instance as well (#736)', () => {
+  const terms = () => ({
+    delegateUserId: 'u-duties',
+    areaIds: [home],
+    scope: 'all',
+    tasks: 'Organisation der Prüfungen im Bereich.',
+    powers: 'Weisungsbefugnis gegenüber der Haustechnik im Bereich.',
+    startsOn: today,
+    endsOn: addDays(today, 365),
+  })
+
+  it.each<readonly [string, () => Promise<Asked>]>([
+    ['hands duties on', () => Promise.resolve(asks('u-lead', 'post', '/delegations', terms()))],
+    [
+      'hands them on to somebody else',
+      async () => {
+        const draft = await made('/delegations', terms(), 'u-lead')
+
+        return asks('u-lead', 'patch', `/delegations/${draft}`, { delegateUserId: 'u-site' })
+      },
+    ],
+    [
+      'changes what is handed on, and to nobody else',
+      async () => {
+        const draft = await made('/delegations', terms(), 'u-lead')
+
+        return asks('u-lead', 'patch', `/delegations/${draft}`, { tasks: 'Prüfungen planen.' })
+      },
+    ],
+    [
+      'makes the measures',
+      () => Promise.resolve(asks('u-lead', 'post', '/settings/privacy-documents/measures')),
+    ],
+    [
+      'makes the deletion concept',
+      () => Promise.resolve(asks('u-lead', 'post', '/settings/privacy-documents/deletion')),
+    ],
+  ])('%s with nine others behind it', async (_what, prepare) => {
+    const first = await prepare()
+    const other = changesDefect(await defectAt((await place()).asset))
+    const { all } = await whileHeld(async () => {
+      const asked = [first()]
+
+      await standingInLine(admin, 1)
+      asked.push(...Array.from({ length: 9 }, other))
+      await standingInLine(admin, 10)
+
+      return { all: Promise.all(asked) }
+    })
+    const [answer, ...others] = (await all).map(({ status }) => status)
+
+    expect([200, 201]).toContain(answer)
+    expect(others).toEqual(Array.from({ length: 9 }, () => 200))
+  })
+
+  it('writes the name of the account into the draft, whoever the change names', async () => {
+    const draft = await made('/delegations', terms(), 'u-lead')
+    const named = async () =>
+      (
+        await one<{ name: string }>(
+          'select delegate_name as name from duty_delegations where id = $1',
+          [draft],
+        )
+      ).name
+    const changes = (what: object) => asks('u-lead', 'patch', `/delegations/${draft}`, what)()
+
+    expect(await named()).toBe('Person u-duties')
+    await admin.query("update auth_users set name = 'Jörg Neu' where id = 'u-duties'")
+    expect((await changes({ tasks: 'Prüfungen planen.' })).status).toBe(200)
+    expect(await named()).toBe('Jörg Neu')
+    expect((await changes({ delegateUserId: 'u-site' })).status).toBe(200)
+    expect(await named()).toBe('Person u-site')
+  })
+})
+
+describe('what a request leaves running after its answer (#736)', () => {
+  it('holds nobody that only reads', async () => {
+    const first = tenantFirst(database)
+    const reads = () => first.forTenant({ tenantId: tenant }, (tx) => tx.select().from(activities))
+    let answered = (): void => undefined
+    const after = new Promise<void>((resolve) => {
+      answered = resolve
+    })
+    let later: Promise<unknown> = Promise.resolve()
+    const context = {
+      getType: () => 'http',
+      getClass: () => Object,
+      getHandler: () => Object,
+      switchToHttp: () => ({ getRequest: () => ({ method: 'POST' }) }),
+    } as unknown as ExecutionContext
+
+    await lastValueFrom(
+      new TenantFirstInterceptor([]).intercept(context, {
+        handle: () => {
+          later = after.then(reads)
+
+          return of('answer')
+        },
+      }),
+    )
+    answered()
+    await whileHeld(() => later)
+  })
+})
+
 describe('a pass of the deadlines beside a change (#736)', () => {
   /** A pass over the operator: by day it makes what is due, at night it only follows the sources. */
   const pass =
@@ -856,6 +967,15 @@ describe('a pass of the deadlines beside a change (#736)', () => {
         duty,
       ]),
     ).toEqual({ claimed: true })
+  })
+
+  it('waits for nobody while the retention of nothing has ended', async () => {
+    expect(await whileHeld(() => removeAfterRetention(database, tenant))).toEqual({
+      task: 0,
+      reading_person: 0,
+      booking_person: 0,
+      access_reveal: 0,
+    })
   })
 
   it('holds the operator before what it removes', async () => {

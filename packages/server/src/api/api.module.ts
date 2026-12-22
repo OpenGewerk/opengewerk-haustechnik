@@ -346,8 +346,9 @@ export class ApiModule {
     })
     // The routes a device syncs through, with the rules of this application
     // and the catalogue its asset kinds come from: the bar of the sync on
-    // every screen asks them.
-    const syncing = syncParts({ access, routes: syncRoutesFor(catalogue, database, sealing) })
+    // every screen asks them. They read who signed before a transmission is
+    // taken in, which holds nobody up.
+    const syncing = syncParts({ access, routes: syncRoutesFor(catalogue, connected, sealing) })
     // The change log of a tenant for its Leitung, read by the foundation in
     // the words of this application, the keys of its catalogue among them: a
     // duty from the catalogue is named by its kind (#245).

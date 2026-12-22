@@ -7,7 +7,7 @@ import {
   holdTenantWrites,
   type TenantTransaction,
 } from '@opengewerk/platform-server'
-import { Observable } from 'rxjs'
+import { finalize, Observable } from 'rxjs'
 
 // One order for everything a request changes (#736): the locks of the tenant
 // first, its counter of the sync and its chain of the change log, then every
@@ -23,11 +23,19 @@ import { Observable } from 'rxjs'
 // Whoever writes held them already, from the first write to the end; now it
 // holds them from its beginning on.
 //
+// Whoever holds the tenant asks for no second connection: nine others may
+// wait for the tenant with one each, and the pool has ten. So the names of
+// accounts and what the instance says are read before or after.
+//
 // A route that reads and writes something down on the way, the print it keeps
 // or who got a code, holds the tenant itself before it writes.
 
-/** Set while a request runs that changes something and holds the tenant first. */
-const changing = new AsyncLocalStorage<true>()
+/**
+ * The request that changes something and holds the tenant first, while it
+ * runs. What it leaves running after its answer, a message to somebody, is a
+ * background run like any other and keeps their order.
+ */
+const changing = new AsyncLocalStorage<{ answered: boolean }>()
 
 /** The database of the routes: a transaction of a request that changes something holds the tenant before anything else. */
 export function tenantFirst(database: Database): Database {
@@ -35,7 +43,7 @@ export function tenantFirst(database: Database): Database {
     actor: Actor,
     work: (tx: TenantTransaction) => Promise<Result>,
   ): Promise<Result> =>
-    changing.getStore() === undefined
+    changing.getStore()?.answered !== false
       ? database.forTenant(actor, work)
       : database.forTenant(actor, async (tx) => {
           await holdTenantWrites(tx)
@@ -77,8 +85,19 @@ export class TenantFirstInterceptor implements NestInterceptor {
       return next.handle()
     }
 
-    return new Observable((subscriber) =>
-      changing.run(true, () => next.handle().subscribe(subscriber)),
-    )
+    return new Observable((subscriber) => {
+      const request = { answered: false }
+
+      return changing.run(request, () =>
+        next
+          .handle()
+          .pipe(
+            finalize(() => {
+              request.answered = true
+            }),
+          )
+          .subscribe(subscriber),
+      )
+    })
   }
 }

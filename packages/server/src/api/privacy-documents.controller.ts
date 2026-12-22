@@ -21,6 +21,7 @@ import {
   accountsOf,
   CurrentIdentity,
   Database,
+  readMeasures,
   type TenantTransaction,
 } from '@opengewerk/platform-server'
 import { and, desc, eq } from 'drizzle-orm'
@@ -89,6 +90,7 @@ export class PrivacyDocumentsController {
   @Get()
   @RequiresPermission('privacy.generate')
   async list(@CurrentIdentity() identity: Asking): Promise<PrivacyDocuments> {
+    const instance = await readMeasures(this.database)
     const read = await this.database.forTenant(identity, async (tx) => {
       const kinds = await Promise.all(
         privacyDocumentKinds.map(async (kind) => {
@@ -96,11 +98,11 @@ export class PrivacyDocumentsController {
           const now =
             newest === null
               ? null
-              : await madePrivacyDocument(this.database, tx, kind, madeAtInWords(new Date()))
+              : await madePrivacyDocument(instance, tx, kind, madeAtInWords(new Date()))
 
           return {
             kind,
-            facts: await documentFacts(this.database, tx, kind),
+            facts: await documentFacts(instance, tx, kind),
             changedSinceNewest:
               newest === null || now === null ? null : changedSections(newest.text, now),
           }
@@ -142,15 +144,16 @@ export class PrivacyDocumentsController {
   /** A document of the kind made now and kept, with the sections that differ from the newest of its kind before it. */
   @Post(':kind')
   @RequiresPermission('privacy.generate')
-  make(
+  async make(
     @CurrentIdentity() identity: Asking,
     @Param('kind') asked: string,
   ): Promise<PrivacyDocumentVersion> {
     const kind = kindOf(asked)
+    const instance = await readMeasures(this.database)
 
     return this.database.forTenant(identity, async (tx) => {
       const madeAt = new Date()
-      const text = await madePrivacyDocument(this.database, tx, kind, madeAtInWords(madeAt))
+      const text = await madePrivacyDocument(instance, tx, kind, madeAtInWords(madeAt))
       const newest = await newestOf(tx, kind)
       const changed = newest === null ? null : [...changedSections(newest.text, text)]
       const holdsFor = versionOfTheDocuments()

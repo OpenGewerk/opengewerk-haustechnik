@@ -9,7 +9,7 @@ import {
   withOwn,
 } from '@opengewerk/haustechnik-domain'
 import type { TenantTransaction } from '@opengewerk/platform-server'
-import { asc, isNull } from 'drizzle-orm'
+import { and, asc, isNull, sql } from 'drizzle-orm'
 
 import { assets, ownAssetFields, ownAssetKinds } from '../database/schema/index.js'
 import { dayInGermany } from '../today.js'
@@ -29,20 +29,28 @@ import { dayInGermany } from '../today.js'
  * the field as changed.
  */
 
-/** The own kinds and fields an operator keeps, without those it removed. */
+/**
+ * The own kinds and fields an operator keeps, without those it removed, read
+ * in one statement: a route that only reads waits for no change, and two
+ * statements would give a kind of before one with the fields of after it.
+ */
 export async function ownOf(
   tx: TenantTransaction,
 ): Promise<{ readonly kinds: OwnAssetKind[]; readonly fields: OwnAssetField[] }> {
-  const kinds = await tx
-    .select()
+  // Joined on nothing, so that each row is a kind or a field.
+  const rows = await tx
+    .select({ kind: ownAssetKinds, field: ownAssetFields })
     .from(ownAssetKinds)
-    .where(isNull(ownAssetKinds.deletedAt))
-    .orderBy(asc(ownAssetKinds.key))
-  const fields = await tx
-    .select()
-    .from(ownAssetFields)
-    .where(isNull(ownAssetFields.deletedAt))
-    .orderBy(asc(ownAssetFields.assetKind), asc(ownAssetFields.position), asc(ownAssetFields.key))
+    .fullJoin(ownAssetFields, sql`false`)
+    .where(and(isNull(ownAssetKinds.deletedAt), isNull(ownAssetFields.deletedAt)))
+    .orderBy(
+      asc(ownAssetKinds.key),
+      asc(ownAssetFields.assetKind),
+      asc(ownAssetFields.position),
+      asc(ownAssetFields.key),
+    )
+  const kinds = rows.flatMap(({ kind }) => (kind === null ? [] : [kind]))
+  const fields = rows.flatMap(({ field }) => (field === null ? [] : [field]))
 
   return {
     kinds: kinds.map((row) => ({
