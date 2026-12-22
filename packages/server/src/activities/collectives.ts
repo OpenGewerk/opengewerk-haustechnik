@@ -38,6 +38,7 @@ import {
   rooms,
 } from '../database/schema/index.js'
 import { makeActivityForDuty, underWayFor } from './for-duty.js'
+import { holdActivities } from './holding.js'
 
 /**
  * Collective activities in the office (section 4.4 of the concept, #342):
@@ -371,7 +372,8 @@ export type CollectivePeople = Pick<
  * place, one in another area, and one with an activity somebody began, that
  * is signed or that is a part already. The duties are held until it is
  * written, so that the engine makes no second activity for one of them
- * meanwhile.
+ * meanwhile, and so are the activities that become its parts: a device that
+ * begins or signs one of them goes first or waits (#734).
  */
 export async function composeCollective(
   tx: TenantTransaction,
@@ -384,13 +386,16 @@ export async function composeCollective(
 ): Promise<ActivityId> {
   const ids = [...plan.dutyIds].sort() as DutyId[]
 
-  // Held in one order, so that two who compose at once wait and do not lock each other.
+  // Held in one order, so that two who compose at once wait and do not lock
+  // each other. Not held for an update of their key: the evidence of a
+  // signature names its duty, as a pass of the deadlines does, and neither
+  // may wait for a duty while this waits for what it has written.
   await tx
     .select({ id: duties.id })
     .from(duties)
     .where(inArray(duties.id, ids))
     .orderBy(asc(duties.id))
-    .for('update')
+    .for('no key update')
 
   const there = new Map(
     (await dutiesAt(tx, catalogue, place, null, today)).map((each) => [
@@ -440,6 +445,13 @@ export async function composeCollective(
       )
     }
   }
+
+  // Before the collective activity is written: one of them that a device has
+  // begun meanwhile is refused below.
+  await holdActivities(
+    tx,
+    [...underWay.values()].map((activity) => activity.id),
+  )
 
   const first = chosenDuties[0] as DutyThere
   const definition =

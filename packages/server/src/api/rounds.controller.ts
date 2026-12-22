@@ -412,6 +412,8 @@ export class RoundsController {
             inArray(activities.id, [...wanted.keys()] as (typeof activities.$inferSelect)['id'][]),
           ),
         )
+        // In the order `holdActivities` takes them in (#734).
+        .orderBy(asc(activities.id))
         .for('no key update')
 
       if (rounds.length !== wanted.size) {
@@ -506,6 +508,8 @@ export class RoundsController {
             between(activities.dueOn, monday, addDays(monday, 6)),
           ),
         )
+        // In the order `holdActivities` takes them in (#734).
+        .orderBy(asc(activities.id))
         .for('no key update')
       const lastWeek = await tx
         .select({

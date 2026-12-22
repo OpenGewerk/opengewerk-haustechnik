@@ -974,6 +974,13 @@
       "when": 1797365510035,
       "tag": "0138_infected_file_marks",
       "breakpoints": true
+    },
+    {
+      "idx": 139,
+      "version": "7",
+      "when": 1797927276887,
+      "tag": "0139_defects_found_in_activity",
+      "breakpoints": true
     }
   ]
 }

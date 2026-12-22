@@ -31,7 +31,7 @@ import {
   tableFormatOf,
   type TenantTransaction,
 } from '@opengewerk/platform-server'
-import { and, eq, isNull } from 'drizzle-orm'
+import { and, asc, eq, isNull } from 'drizzle-orm'
 
 import { CATALOGUE } from '../catalogue.js'
 import {
@@ -412,6 +412,8 @@ export class RoundPlansController {
         .select({ id: activities.id, status: activities.status })
         .from(activities)
         .where(and(eq(activities.roundPlanId, plan.id), isNull(activities.deletedAt)))
+        // In the order `holdActivities` takes them in (#734).
+        .orderBy(asc(activities.id))
         .for('update')
 
       if (rounds.some((round) => round.status !== 'open')) {
