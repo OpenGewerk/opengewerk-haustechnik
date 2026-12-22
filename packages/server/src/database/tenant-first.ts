@@ -59,7 +59,7 @@ const reads: ReadonlySet<string> = new Set(['GET', 'HEAD', 'OPTIONS'])
 
 /**
  * Says of a request that it changes something, for `tenantFirst`. A request
- * that only reads waits for nobody.
+ * that only reads takes none of the locks.
  *
  * `rowsFirst` names the controllers and handlers that keep the other order,
  * their rows before the locks of the tenant: those of the accounts, the

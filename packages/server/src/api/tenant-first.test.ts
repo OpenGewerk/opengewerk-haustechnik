@@ -848,8 +848,12 @@ describe('what a request leaves running after its answer (#736)', () => {
         },
       }),
     )
-    answered()
-    await whileHeld(() => later)
+    // Begun while the operator is held, so that it would have to wait.
+    await whileHeld(() => {
+      answered()
+
+      return later
+    })
   })
 })
 
