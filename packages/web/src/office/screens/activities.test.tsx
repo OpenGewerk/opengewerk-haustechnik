@@ -902,6 +902,79 @@ describe('the plan of an activity', () => {
     })
   })
 
+  it('sends nothing a second time where the page cannot be read again after saving (#731)', async () => {
+    const shown: Record<string, unknown> = { ...details(own) }
+    const { mounted, written } = mount(
+      '/pruefungen/ac-own',
+      { '/activities/ac-own': shown, '/activities/ac-own/candidates': candidates },
+      'site_management',
+      (write) => {
+        const { dueOn = shown.dueOn } = write.body as Record<string, unknown>
+
+        // The answer is what stands there now, and the way back is cut after it.
+        return { status: 200, body: { ...shown, dueOn } }
+      },
+    )
+
+    await mounted
+    await untilTheRightsAreKnown()
+    await screen.findByRole('option', { name: 'Murat Yilmaz' })
+
+    const reached = globalThis.fetch
+    const asked: string[] = []
+
+    vi.stubGlobal('fetch', (path: string, init?: RequestInit) => {
+      if (path !== '/activities/ac-own') {
+        return reached(path, init)
+      }
+
+      asked.push(path)
+
+      return Promise.reject(new TypeError('Failed to fetch'))
+    })
+    fireEvent.change(screen.getByLabelText('Fällig am'), { target: { value: '2099-11-02' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Speichern' }))
+    await screen.findByText('Gespeichert.')
+    expect(asked).toEqual(['/activities/ac-own'])
+    expect((screen.getByLabelText('Fällig am') as HTMLInputElement).value).toBe('2099-11-02')
+
+    // Whoever planned the day anew elsewhere keeps it when a person is changed here.
+    fireEvent.change(screen.getByRole('combobox', { name: 'Ausführend' }), {
+      target: { value: 'u-yilmaz' },
+    })
+    fireEvent.click(screen.getByRole('button', { name: 'Speichern' }))
+    await waitFor(() => {
+      expect(written).toHaveLength(2)
+    })
+    expect(written[1]?.body).toMatchObject({ performerUserId: 'u-yilmaz' })
+    expect(Object.keys(written[1]?.body as object)).not.toContain('dueOn')
+  })
+
+  it('follows what somebody planned elsewhere right after it was saved here (#731)', async () => {
+    const shown: Record<string, unknown> = { ...details(own) }
+    const { mounted } = mount(
+      '/pruefungen/ac-own',
+      { '/activities/ac-own': shown, '/activities/ac-own/candidates': candidates },
+      'site_management',
+      (write) => {
+        const answer = { ...shown, ...(write.body as object) }
+
+        // Before this page reads it again, the day is another one.
+        Object.assign(shown, { dueOn: '2099-12-01' })
+
+        return { status: 200, body: answer }
+      },
+    )
+
+    await mounted
+    await untilTheRightsAreKnown()
+    await screen.findByRole('option', { name: 'Murat Yilmaz' })
+    fireEvent.change(screen.getByLabelText('Fällig am'), { target: { value: '2099-11-02' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Speichern' }))
+    await screen.findByText('Gespeichert.')
+    expect((screen.getByLabelText('Fällig am') as HTMLInputElement).value).toBe('2099-12-01')
+  })
+
   it('keeps what is chosen while the rest is being saved, and only that (#731)', async () => {
     const shown: Record<string, unknown> = { ...details(own) }
     const { mounted, written } = mount(

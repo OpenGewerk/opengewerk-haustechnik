@@ -1396,22 +1396,32 @@ function PlanForm({
     setWorking(true)
 
     try {
+      const page = activityQuery(activity.id).queryKey
+      const written: ActivityDetails[] = []
       const result = await askAt(
         client,
         'PUT',
         `/activities/${activity.id}/plan`,
         activity.id,
         values,
+        (answer) => written.push(answer as ActivityDetails),
       )
 
       const refused = result.outcome === 'refused'
 
       setTrouble(refused ? refusalFor(result) : null)
+
+      // The answer is the page as it was saved. It holds where the page cannot
+      // be read again, so that nothing saved here is sent a second time, over
+      // what somebody else has planned since.
+      if (written[0] !== undefined) {
+        queries.setQueryData(page, written[0])
+      }
+
       // Refused, the page is read again as well: somebody began or signed it
       // meanwhile, and the form has to say what still can be planned (#734).
       await queries.invalidateQueries({ queryKey: ['activities'] })
 
-      const page = activityQuery(activity.id).queryKey
       const read = planOf(queries.getQueryData<ActivityDetails>(page) ?? activity)
 
       if (refused) {
@@ -1427,17 +1437,12 @@ function PlanForm({
         return
       }
 
-      // Saved and read again, the server says each field from here on; one
-      // chosen anew meanwhile, or all where the page could not be read again,
-      // stay in the form. Who was saved has it now, and it goes on from them.
-      const again = queries.getQueryState(page)?.isInvalidated === false
+      // Once saved, the server says each field from here on, and only one
+      // chosen anew meanwhile stays in the form. Who was saved has it now, and
+      // it goes on from them.
       const saved = handsOut ? { from: carrierOf({ performer, person, contractorId }) } : {}
 
-      setChosen((now) => {
-        const left = { ...now, ...saved }
-
-        return again ? differing(differing(left, chosen), read) : left
-      })
+      setChosen((now) => differing(differing({ ...now, ...saved }, chosen), read))
 
       setSaved(true)
     } finally {
