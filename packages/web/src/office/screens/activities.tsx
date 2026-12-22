@@ -62,10 +62,12 @@ import {
 } from '@opengewerk/platform-web/office'
 import { useRight } from '@opengewerk/platform-web/session'
 import {
+  accountTurn,
   maybeText,
   refusalFor,
   request,
   RequestRefused,
+  stillTurn,
   useRecords,
   useSync,
 } from '@opengewerk/platform-web/sync'
@@ -1397,6 +1399,7 @@ function PlanForm({
 
     try {
       const page = activityQuery(activity.id).queryKey
+      const turn = accountTurn()
       const written: ActivityDetails[] = []
       const result = await askAt(
         client,
@@ -1413,8 +1416,9 @@ function PlanForm({
 
       // The answer is the page as it was saved. It holds where the page cannot
       // be read again, so that nothing saved here is sent a second time, over
-      // what somebody else has planned since.
-      if (written[0] !== undefined) {
+      // what somebody else has planned since. The exchange ran in between:
+      // whoever signed in on this page meanwhile gets nothing of it.
+      if (written[0] !== undefined && stillTurn(turn)) {
         queries.setQueryData(page, written[0])
       }
 

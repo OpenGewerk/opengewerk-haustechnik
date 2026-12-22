@@ -5,9 +5,10 @@ import type {
   ActivityList,
   RoleKey,
 } from '@opengewerk/haustechnik-domain'
+import { accountQuery, QueryProvider } from '@opengewerk/platform-web/session'
 import { TestServer } from '@opengewerk/platform-web/testing'
-import { focusManager, onlineManager } from '@tanstack/react-query'
-import { fireEvent, screen, waitFor, within } from '@testing-library/react'
+import { focusManager, onlineManager, QueryClient } from '@tanstack/react-query'
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { servingCatalogue } from '../../app/test-catalogue.js'
@@ -948,6 +949,68 @@ describe('the plan of an activity', () => {
     })
     expect(written[1]?.body).toMatchObject({ performerUserId: 'u-yilmaz' })
     expect(Object.keys(written[1]?.body as object)).not.toContain('dueOn')
+  })
+
+  it('leaves nothing of what was saved to an account that signed in meanwhile (#731)', async () => {
+    const queries = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    const page = ['activities', 'page', 'ac-own']
+    const title = 'Prüfung der Sicherheitsbeleuchtung'
+
+    signedInOffice(
+      'site_management',
+      [sued],
+      {
+        ...servingCatalogue(),
+        '/activities/ac-own': details(own),
+        '/activities/ac-own/candidates': candidates,
+      },
+      () => ({ status: 200, body: details({ ...own, dueOn: '2099-11-02' }) }),
+    )
+    // What empties the cache for another account, as the application has it.
+    render(<QueryProvider client={queries}>{null}</QueryProvider>)
+    await mountOffice('/pruefungen/ac-own', server, everything, queries)
+    await untilTheRightsAreKnown()
+    await screen.findByRole('option', { name: 'Murat Yilmaz' })
+
+    const reached = globalThis.fetch
+    const pull = server.pull.bind(server)
+    const asked: string[] = []
+    let goOn = () => {}
+
+    // The page is not to be had for whoever signs in while the exchange runs.
+    vi.stubGlobal('fetch', (path: string, init?: RequestInit) => {
+      if (path !== '/activities/ac-own') {
+        return reached(path, init)
+      }
+
+      asked.push(path)
+
+      return Promise.reject(new TypeError('Failed to fetch'))
+    })
+    server.pull = async () => {
+      await new Promise<void>((resolve) => {
+        goOn = resolve
+        queries.setQueryData(accountQuery.queryKey, (account) =>
+          account ? { ...account, userId: 'u-2' } : account,
+        )
+      })
+
+      return pull()
+    }
+    fireEvent.change(screen.getByLabelText('Fällig am'), { target: { value: '2099-11-02' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Speichern' }))
+    await waitFor(() => {
+      expect(screen.queryByRole('heading', { level: 1, name: title })).toBeNull()
+    })
+
+    const before = asked.length
+
+    goOn()
+    await waitFor(() => {
+      expect(asked.length).toBeGreaterThan(before)
+    })
+    expect(queries.getQueryData(page)).toBeUndefined()
+    expect(screen.queryByRole('heading', { level: 1, name: title })).toBeNull()
   })
 
   it('follows what somebody planned elsewhere right after it was saved here (#731)', async () => {
