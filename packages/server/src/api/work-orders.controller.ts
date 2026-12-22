@@ -602,7 +602,7 @@ export class WorkOrdersController {
       return {
         activity,
         order,
-        performedOn: await dayPerformedOf(tx, activity.id),
+        performedOn: await dayPerformedOf(tx, activity),
         participants: participants.map((row) => row.userId),
         origin: await originOf(tx, this.catalogue, activity, order),
         notes,

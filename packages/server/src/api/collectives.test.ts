@@ -26,6 +26,7 @@ import type { Pool } from 'pg'
 import request from 'supertest'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 
+import { dayPerformedOf } from '../activities/closing.js'
 import { pageFingerprint, pageOf, takeSignature } from '../activities/signing.js'
 import { activities } from '../database/schema/index.js'
 import {
@@ -765,6 +766,12 @@ describe('the one signature', () => {
     expect(taken.written).toHaveLength(3)
     // The last day of its parts, as it holds none itself (#731).
     expect(await dayOnThePage()).toBe(yesterday)
+    // A page read before the signature names no day beside "begun".
+    expect(
+      await asPerson('u-site', (tx) =>
+        dayPerformedOf(tx, { id: collective as ActivityId, status: 'started' }),
+      ),
+    ).toBeNull()
 
     const written = (
       await admin.query<{

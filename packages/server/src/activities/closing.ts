@@ -1,4 +1,10 @@
-import { activityClosable, type ActivityId, type IsoDate } from '@opengewerk/haustechnik-domain'
+import {
+  type Activity,
+  activityClosable,
+  type ActivityId,
+  type IsoDate,
+  outcomeStands,
+} from '@opengewerk/haustechnik-domain'
 import type { TenantTransaction } from '@opengewerk/platform-server'
 import { and, eq, inArray, isNull, type SQL, sql } from 'drizzle-orm'
 
@@ -69,15 +75,22 @@ export const dayPerformed: SQL<IsoDate | null> = sql`case
   end
 end`
 
-/** That day of one activity, for its page. */
+/**
+ * That day of one activity, for its page. The status is the one the page has
+ * read: signed between the two reads, it would name a day beside "begun".
+ */
 export async function dayPerformedOf(
   tx: TenantTransaction,
-  activityId: ActivityId,
+  activity: Pick<Activity, 'id' | 'status'>,
 ): Promise<IsoDate | null> {
+  if (!outcomeStands(activity.status)) {
+    return null
+  }
+
   const [row] = await tx
     .select({ day: sql<IsoDate | null>`to_char(${dayPerformed}, 'YYYY-MM-DD')` })
     .from(activities)
-    .where(eq(activities.id, activityId))
+    .where(eq(activities.id, activity.id))
 
   return row?.day ?? null
 }

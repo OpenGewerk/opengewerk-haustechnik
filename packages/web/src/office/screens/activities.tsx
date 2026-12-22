@@ -1311,8 +1311,11 @@ function PlanForm({
     : (chosen.performer ?? held.performer ?? (person === held.person ? null : 'own_staff'))
 
   function choose(choice: PlanChoice) {
-    // Back to what the server holds is no choice of one's own.
-    setChosen((before) => differing({ ...before, ...choice }, held))
+    // Back to what the server holds is no choice of one's own, except while
+    // something else is being saved, which it takes back.
+    setChosen((before) =>
+      working ? { ...before, ...choice } : differing({ ...before, ...choice }, held),
+    )
   }
 
   /** The people on offer, and the one named before where they are not among them, so that the choice shows who it is. */

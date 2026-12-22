@@ -153,10 +153,11 @@ describe('a round given to another person while the device was away (#559)', () 
 
     // One card for the round, with all three that came back of it, one for the
     // inspection and one for the results, under the words for an activity the
-    // device holds no more.
+    // device holds no more. That of the results may stand for several.
     await waitFor(() => {
-      expect(screen.getAllByText(handedOnWords.reason)).toHaveLength(3)
+      expect(screen.getAllByText(handedOnWords.reason)).toHaveLength(2)
     })
+    expect(screen.getAllByText(handedOnWords.unnamed)).toHaveLength(1)
     expect(screen.getAllByRole('button', { name: handedOnWords.noted })).toHaveLength(3)
     // Neither activity is on the device any more: no kind and no title it
     // does not know.

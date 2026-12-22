@@ -417,7 +417,7 @@ export class ActivitiesController {
 
       return {
         activity,
-        performedOn: await dayPerformedOf(tx, activity.id),
+        performedOn: await dayPerformedOf(tx, activity),
         lines,
         standing,
         shell,

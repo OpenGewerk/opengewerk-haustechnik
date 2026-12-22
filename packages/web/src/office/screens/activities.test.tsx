@@ -631,6 +631,55 @@ describe('the plan of an activity', () => {
     })
   })
 
+  it('keeps the person changed back while the other one is being saved (#731)', async () => {
+    const shown: Record<string, unknown> = { ...details(own) }
+    const { mounted, written } = mount(
+      '/pruefungen/ac-own',
+      { '/activities/ac-own': shown, '/activities/ac-own/candidates': candidates },
+      'site_management',
+      () => ({ status: 200, body: shown }),
+    )
+    // The answer to a write waits until it is let go.
+    const answering = globalThis.fetch
+    let letGo = () => {}
+    const held = new Promise<void>((resolve) => {
+      letGo = resolve
+    })
+
+    vi.stubGlobal('fetch', async (path: string, init?: RequestInit) => {
+      const answer = await answering(path, init)
+
+      if (init?.method === 'PUT') {
+        await held
+      }
+
+      return answer
+    })
+
+    const performing = () =>
+      screen.getByRole('combobox', { name: 'Ausführend' }) as HTMLSelectElement
+
+    await mounted
+    await untilTheRightsAreKnown()
+    await screen.findByRole('option', { name: 'Murat Yilmaz' })
+    fireEvent.change(performing(), { target: { value: 'u-yilmaz' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Speichern' }))
+    await waitFor(() => {
+      expect(written).toHaveLength(1)
+    })
+    fireEvent.change(performing(), { target: { value: 'u-wendt' } })
+    Object.assign(shown, { performerPerson: { userId: 'u-yilmaz', name: 'Murat Yilmaz' } })
+    letGo()
+    await screen.findByText('Gespeichert.')
+    expect(performing().value).toBe('u-wendt')
+    fireEvent.click(screen.getByRole('button', { name: 'Speichern' }))
+    await waitFor(() => {
+      expect(
+        written.map((write) => (write.body as { performerUserId?: string }).performerUserId),
+      ).toEqual(['u-yilmaz', 'u-wendt'])
+    })
+  })
+
   it('shows neither way as chosen where none is named, and saves the one picked (#731)', async () => {
     const unnamed = { ...own, performer: null, performerPerson: null }
     const shown: Record<string, unknown> = { ...details(unnamed) }

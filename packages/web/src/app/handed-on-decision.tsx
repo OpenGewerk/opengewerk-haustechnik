@@ -26,6 +26,8 @@ export const handedOnWords = {
   title: 'Nicht mehr auf diesem Gerät',
   reason:
     'Dieses Gerät hält diesen Vorgang nicht mehr, etwa weil das Büro ihn einer anderen Person gegeben oder entfernt hat. Was hier noch nicht übertragen war, hat der Server nicht angenommen.',
+  unnamed:
+    'Dieses Gerät hält einen oder mehrere Vorgänge nicht mehr, etwa weil das Büro sie einer anderen Person gegeben oder entfernt hat. Was hier noch nicht übertragen war, hat der Server nicht angenommen.',
   handedOn:
     'Das Büro hat diesen Rundgang einer anderen Person gegeben, bevor das Gerät übertragen hat. Was hier noch nicht übertragen war, hat der Server nicht angenommen.',
   noted: 'Zur Kenntnis genommen',
@@ -116,7 +118,14 @@ export function HandedOnDecision({ conflicts }: { readonly conflicts: readonly S
         round === undefined ? handedOnWords.kind : activityKindLabel[round['kind'] as ActivityKind]
       }
       title={maybeText(round ?? null, 'title') ?? handedOnWords.title}
-      reason={conflicts.some(saysHandedOn) ? handedOnWords.handedOn : handedOnWords.reason}
+      reason={
+        conflicts.some(saysHandedOn)
+          ? handedOnWords.handedOn
+          : // Results name no activity, and those of several stand on one card.
+            roundId === null
+            ? handedOnWords.unnamed
+            : handedOnWords.reason
+      }
     >
       {trouble ? (
         <p role="alert" className="font-semibold text-conflict">
