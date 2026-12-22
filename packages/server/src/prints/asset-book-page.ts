@@ -9,7 +9,7 @@ import {
 } from '@opengewerk/haustechnik-domain'
 import { fontFaces, type PrintJob, text, typeface } from '@opengewerk/platform-server'
 
-import type { AttachedPages } from './evidence-bundle.js'
+import { type AttachedPages, goneFrom } from './evidence-bundle.js'
 
 // The book of an asset as a PDF (#437, the board "Betriebstagebuch einer
 // Verdunstungskühlanlage als PDF, A4 quer"): the head with what the file
@@ -47,14 +47,16 @@ function behind(attached: BookPages | null): string {
 
   const follows =
     attached.pages.size === 0
-      ? ' Kein Nachweis hat einen Stand, der folgen könnte.'
+      ? attached.gone > 0
+        ? ''
+        : ' Kein Nachweis hat einen Stand, der folgen könnte.'
       : ` Die Nachweise folgen ab Seite ${String(attached.from)}.`
   const missing =
     attached.unattached === 0
       ? ''
       : ` ${String(attached.unattached)} ${attached.unattached === 1 ? 'Datei ließ' : 'Dateien ließen'} sich nicht anhängen; der Nachweis gibt sie selbst heraus.`
 
-  return follows + missing
+  return follows + goneFrom(attached) + missing
 }
 
 /**

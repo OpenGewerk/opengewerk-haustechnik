@@ -23,6 +23,17 @@ export interface AttachedPages<Key> {
   readonly total: number
   /** The files that could not be taken over: encrypted, broken, or of a type no page shows. */
   readonly unattached: number
+  /** The evidence the list names and the person no longer sees: it went out of sight since (#740). */
+  readonly gone: number
+}
+
+/** What the line under the head says of the evidence that went out of sight. */
+export function goneFrom(attached: { readonly gone: number }): string {
+  return attached.gone === 0
+    ? ''
+    : attached.gone === 1
+      ? ' Ein Nachweis der Liste ist für Sie inzwischen nicht mehr sichtbar und folgt nicht.'
+      : ` ${String(attached.gone)} Nachweise der Liste sind für Sie inzwischen nicht mehr sichtbar und folgen nicht.`
 }
 
 /**
@@ -141,6 +152,7 @@ function pagesOf(parts: readonly Part[]): number {
 export async function withEvidenceBehind<Key>(
   attachments: readonly EvidenceAttachment<Key>[],
   list: (attached: AttachedPages<Key>) => Promise<Uint8Array>,
+  gone = 0,
 ): Promise<Uint8Array> {
   const whole = await PDFDocument.create()
   const read: { readonly key: Key; readonly parts: readonly Part[] }[] = []
@@ -165,7 +177,7 @@ export async function withEvidenceBehind<Key>(
       }
     }
 
-    return { pages, from: listPages + 1, total: listPages + behind, unattached }
+    return { pages, from: listPages + 1, total: listPages + behind, unattached, gone }
   }
 
   let listPages = 1

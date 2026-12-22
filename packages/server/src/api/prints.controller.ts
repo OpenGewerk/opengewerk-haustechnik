@@ -10,6 +10,7 @@ import {
   Res,
   ServiceUnavailableException,
   StreamableFile,
+  UnprocessableEntityException,
 } from '@nestjs/common'
 import {
   type ActivityId,
@@ -28,7 +29,6 @@ import {
   FILE_STORE,
   type FileStorage,
   fileRowFor,
-  holdTenantWrites,
   isUuid,
   type PrintJob,
   RENDERER,
@@ -53,10 +53,12 @@ import {
   serviceReportRecords,
   serviceReports,
 } from '../database/schema/index.js'
+import { holdToWrite } from '../database/tenant-first.js'
 import { serviceReportsOf } from '../activities/service-reports.js'
 import { signPdf } from '../prints/pades.js'
 import { photoForPrint } from '../prints/print-photo.js'
 import { dayInGermany } from '../today.js'
+import { carriedWith, type EvidenceAttachment } from '../prints/evidence-bundle.js'
 import {
   evidencePrintJob,
   type PrintedPhoto,
@@ -104,6 +106,15 @@ async function placeNow(tx: TenantTransaction, of: PrintOf) {
 
   return rows[0] ?? null
 }
+
+/**
+ * Why nothing stands behind an evidence a list names: it was emptied after its
+ * retention (#340) and only its line is left, or the person does not see it.
+ */
+export type NothingBehind = 'emptied' | 'out_of_sight'
+
+/** The answer where what is printed left the sight of the person while its print was made. */
+class OutOfSight extends NotFoundException {}
 
 /** The sentence when the instance has no renderer: the page says so instead of failing. */
 export const noRenderer =
@@ -207,12 +218,12 @@ export class Printer {
     const sha256 = await this.database.forTenant(identity, async (tx) => {
       // A route that reads, and writes here: the operator first, as every
       // request that changes something holds it (`tenantFirst`, #736).
-      await holdTenantWrites(tx)
+      await holdToWrite(tx)
 
       const place = await placeNow(tx, of)
 
       if (place === null) {
-        throw new NotFoundException(missing(of))
+        throw new OutOfSight(missing(of))
       }
 
       await fileRowFor(tx, identity.tenantId, blob, 'application/pdf')
@@ -266,18 +277,23 @@ export class Printer {
 
   /**
    * The PDF of an evidence, as it is or declared invalid, kept the first time
-   * it is asked for; null where the person does not see the evidence.
+   * it is asked for; or why there is none. Out of sight is also what goes
+   * there while its print is made (#740).
    */
   async evidencePrint(
     identity: Asking,
     id: EvidenceId,
-  ): Promise<{ readonly number: string; readonly bytes: Uint8Array } | null> {
+  ): Promise<{ readonly number: string; readonly bytes: Uint8Array } | NothingBehind> {
     const held = await this.database.forTenant(identity, async (tx) => {
       const [row] = await tx.select().from(evidence).where(eq(evidence.id, id))
 
+      if (row === undefined) {
+        return 'out_of_sight'
+      }
+
       // The shell after the end of the retention has no print any more (#340).
-      if (row === undefined || row.emptiedAt !== null) {
-        return null
+      if (row.emptiedAt !== null) {
+        return 'emptied'
       }
 
       const [voiding] = await tx
@@ -288,13 +304,13 @@ export class Printer {
       return { row, voiding: voiding ?? null }
     })
 
-    if (held === null) {
-      return null
+    if (typeof held === 'string') {
+      return held
     }
 
     const { row, voiding } = held
     const state = readEvidenceState(row.state)
-    const bytes = await this.printed(
+    const printed = this.printed(
       identity,
       { evidenceId: row.id, voided: voiding !== null },
       async () =>
@@ -311,28 +327,101 @@ export class Printer {
         ),
     )
 
-    return { number: state.number, bytes }
+    try {
+      return { number: state.number, bytes: await printed }
+    } catch (error) {
+      if (error instanceof OutOfSight) {
+        return 'out_of_sight'
+      }
+
+      throw error
+    }
+  }
+
+  /**
+   * What stands behind an evidence in a document over many of them: its print
+   * and the files it rests on, read as the person, or why there is nothing.
+   * The same where it went out of their sight between the two (#740): a print
+   * without its files would look complete.
+   */
+  private async evidenceBehind(
+    identity: Asking,
+    id: EvidenceId,
+  ): Promise<EvidenceAttachment<EvidenceId> | NothingBehind> {
+    const printed = await this.evidencePrint(identity, id)
+
+    if (typeof printed === 'string') {
+      return printed
+    }
+
+    const behind = await this.evidenceFiles(identity, id)
+
+    return typeof behind === 'string' ? behind : { key: id, print: printed.bytes, files: behind }
+  }
+
+  /**
+   * What follows a list for the evidences it names, in their order and each
+   * once, and how many of them the person sees no more: the list named them,
+   * so they went out of sight since (#740). One emptied is not among those,
+   * the person still sees its line. A document past the limit is refused with
+   * `tooLarge` rather than read whole into memory.
+   */
+  async behindTheList(
+    identity: Asking,
+    named: Iterable<EvidenceId | null>,
+    tooLarge: string,
+  ): Promise<{ readonly attachments: EvidenceAttachment<EvidenceId>[]; readonly gone: number }> {
+    const attachments: EvidenceAttachment<EvidenceId>[] = []
+    let carried = 0
+    let gone = 0
+
+    for (const id of new Set(named)) {
+      if (id === null) {
+        continue
+      }
+
+      const attachment = await this.evidenceBehind(identity, id)
+
+      if (typeof attachment === 'string') {
+        gone += attachment === 'out_of_sight' ? 1 : 0
+        continue
+      }
+
+      const next = carriedWith(carried, attachment)
+
+      if (next === null) {
+        throw new UnprocessableEntityException(tooLarge)
+      }
+
+      carried = next
+      attachments.push(attachment)
+    }
+
+    return { attachments, gone }
   }
 
   /**
    * The files an evidence rests on, in the order its frozen state names them,
    * with the type the server read off their first bytes: the report of a
    * contractor, for one (#110). Only those still stored for the tenant, as
-   * the evidence hands them out itself; none where the person does not see
-   * the evidence.
+   * the evidence hands them out itself; or why there are none to ask for.
    */
-  async evidenceFiles(
+  private async evidenceFiles(
     identity: Asking,
     id: EvidenceId,
-  ): Promise<readonly { readonly mediaType: string; readonly bytes: Uint8Array }[]> {
+  ): Promise<EvidenceAttachment<EvidenceId>['files'] | NothingBehind> {
     const named = await this.database.forTenant(identity, async (tx) => {
       const [row] = await tx
         .select({ state: evidence.state, emptiedAt: evidence.emptiedAt })
         .from(evidence)
         .where(eq(evidence.id, id))
 
-      if (row === undefined || row.emptiedAt !== null) {
-        return []
+      if (row === undefined) {
+        return 'out_of_sight'
+      }
+
+      if (row.emptiedAt !== null) {
+        return 'emptied'
       }
 
       const stated = readEvidenceState(row.state).files
@@ -359,6 +448,11 @@ export class Printer {
         return mediaType === undefined ? [] : [{ sha256: file.sha256, mediaType }]
       })
     })
+
+    if (typeof named === 'string') {
+      return named
+    }
+
     const read: { mediaType: string; bytes: Uint8Array }[] = []
 
     for (const file of named) {
@@ -427,7 +521,7 @@ export class EvidencePrintController {
 
     const printed = await this.printer.evidencePrint(identity, id as EvidenceId)
 
-    if (printed === null) {
+    if (typeof printed === 'string') {
       throw new NotFoundException(missingEvidence)
     }
 

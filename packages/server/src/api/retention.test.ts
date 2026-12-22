@@ -4,6 +4,7 @@ import { join } from 'node:path'
 
 import type { INestApplication } from '@nestjs/common'
 import { Test } from '@nestjs/testing'
+import { PDFDocument } from '@cantoo/pdf-lib'
 import { probeCatalogueBundle } from '@opengewerk/haustechnik-catalogue/testing'
 import {
   addDays,
@@ -64,6 +65,8 @@ const today = dayInGermany()
 let admin: Pool
 let database: Database
 let app: INestApplication
+/** Every page the renderer was asked for, the last one last. */
+const printed: string[] = []
 const folder = mkdtempSync(join(tmpdir(), 'retention-'))
 
 /** One duty for each form of the rule, each at an asset of its own. */
@@ -102,6 +105,14 @@ const fiveYearsAfter: StatedRetention = {
   on: '2018-05-02' as IsoDate,
   yearsAfter: 5,
   rule: 'probe_book_retention',
+}
+
+async function onePage(): Promise<Uint8Array> {
+  const made = await PDFDocument.create()
+
+  made.addPage([200, 300])
+
+  return made.save()
 }
 
 function http() {
@@ -192,7 +203,15 @@ beforeAll(async () => {
 
   const built = await Test.createTestingModule({
     imports: [
-      ApiModule.create(database, testIdentities, { catalogue, files: new FileStore(folder) }),
+      ApiModule.create(database, testIdentities, {
+        catalogue,
+        files: new FileStore(folder),
+        renderer: async ({ html }) => {
+          printed.push(html)
+
+          return onePage()
+        },
+      }),
     ],
   }).compile()
 
@@ -596,6 +615,26 @@ describe('the retention of an evidence (#340)', () => {
           .expect(409)
       ).body.message,
     ).toBe('Dieser Nachweis ist schon gelöscht.')
+  })
+
+  it('follows neither the register nor the book of its asset, and neither says it went out of sight (#740)', async () => {
+    const { rows } = await admin.query<{ asset_id: string }>(
+      'select asset_id from duties where id = $1',
+      [duty.years],
+    )
+
+    for (const path of [
+      '/duties/evidence-register/pdf?attach=1',
+      `/assets/${rows[0]?.asset_id ?? ''}/book/pdf?attach=1`,
+    ]) {
+      await http().get(path).set(testIdentityHeader, by('u-duties')).expect(200)
+      // The later evidence of the duty stands and follows the list.
+      expect(printed.at(-1)).toContain('Die Nachweise folgen ab Seite 2.')
+      expect(printed.at(-1)).not.toContain('nicht mehr sichtbar')
+    }
+
+    // The book is the one that lists it.
+    expect(printed.at(-1)).toContain('Nach Ablauf der Aufbewahrung geleert')
   })
 
   it('takes the files of its prints, its signed PDF and its certificate along, unless something else names them (#522, #552)', async () => {

@@ -4,6 +4,7 @@ import { describe, expect, it } from 'vitest'
 import { makeSigner } from '../evidence/test-signed-pdf.js'
 import {
   type AttachedPages,
+  goneFrom,
   attachmentLimit,
   carriedWith,
   type EvidenceAttachment,
@@ -63,6 +64,7 @@ describe('the evidence behind the register (#338)', () => {
       from: 2,
       total: 8,
       unattached: 0,
+      gone: 0,
     })
   })
 
@@ -140,5 +142,17 @@ describe('the weight of the evidence behind the register (#338)', () => {
   it('holds 200 MB unless a request says otherwise', () => {
     expect(attachmentLimit).toBe(200 * 1024 * 1024)
     expect(carriedWith(attachmentLimit, of(1))).toBeNull()
+  })
+})
+
+describe('the evidence that went out of sight since the list was read (#740)', () => {
+  it('is counted under the head, and not named where there is none', () => {
+    expect(goneFrom({ gone: 0 })).toBe('')
+    expect(goneFrom({ gone: 1 })).toBe(
+      ' Ein Nachweis der Liste ist für Sie inzwischen nicht mehr sichtbar und folgt nicht.',
+    )
+    expect(goneFrom({ gone: 2 })).toBe(
+      ' 2 Nachweise der Liste sind für Sie inzwischen nicht mehr sichtbar und folgen nicht.',
+    )
   })
 })

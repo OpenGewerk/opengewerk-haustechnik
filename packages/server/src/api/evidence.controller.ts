@@ -70,11 +70,7 @@ import {
 } from '../database/schema/index.js'
 import { checkSignedPdf, SignedPdfRefusal } from '../evidence/signed-pdf.js'
 import { assetBookPrintJob, type BookPages } from '../prints/asset-book-page.js'
-import {
-  carriedWith,
-  type EvidenceAttachment,
-  withEvidenceBehind,
-} from '../prints/evidence-bundle.js'
+import { withEvidenceBehind } from '../prints/evidence-bundle.js'
 import { voidEvidence } from '../evidence/voiding.js'
 import { EvidenceRefusal, writeEvidence } from '../evidence/write.js'
 import { dayInGermany } from '../today.js'
@@ -747,36 +743,15 @@ export class AssetEvidenceController {
       return pdf(response, await listed(null), name)
     }
 
-    const attachments: EvidenceAttachment<EvidenceId>[] = []
-    let carried = 0
-
-    for (const line of book.lines) {
-      const printed =
-        line.evidenceId === null
-          ? null
-          : await this.printer.evidencePrint(identity, line.evidenceId)
-
-      if (line.evidenceId !== null && printed !== null) {
-        const attachment = {
-          key: line.evidenceId,
-          print: printed.bytes,
-          files: await this.printer.evidenceFiles(identity, line.evidenceId),
-        }
-        const next = carriedWith(carried, attachment)
-
-        // A book past the limit is refused rather than read whole into memory.
-        if (next === null) {
-          throw new UnprocessableEntityException(assetBookWords.tooLarge)
-        }
-
-        carried = next
-        attachments.push(attachment)
-      }
-    }
+    const { attachments, gone } = await this.printer.behindTheList(
+      identity,
+      book.lines.map((line) => line.evidenceId),
+      assetBookWords.tooLarge,
+    )
 
     return pdf(
       response,
-      await this.printer.sign(await withEvidenceBehind(attachments, listed)),
+      await this.printer.sign(await withEvidenceBehind(attachments, listed, gone)),
       `${name} mit Nachweisen`,
     )
   }
