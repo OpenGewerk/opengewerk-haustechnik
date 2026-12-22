@@ -136,19 +136,39 @@ export interface ContractorPage {
   readonly evidence: readonly ContractorEvidence[]
 }
 
+/** A duty that bears a name as text (#732): what it is called, what it hangs on and where that stands. */
+export interface ContractorNameDuty {
+  readonly id: string
+  readonly title: string
+  readonly hangsOn: string
+  readonly place: string
+}
+
 /**
  * A name that stands as text at duties a contractor performs, which the
  * office is offered to take over (decided 15.10.2026): how many duties bear
  * it, and the live firm of the list with the same name where there is one.
+ * Which duties these are decides whether the name is a new firm or one of
+ * the list (#732): up to `contractorBounds.namedDuties` of them, and none
+ * for whoever does not read duties.
  */
 export interface ContractorName {
   readonly name: string
   readonly duties: number
+  readonly bearers: readonly ContractorNameDuty[]
   readonly contractorId: ContractorId | null
 }
 
-/** The most names one take-over names, and the most evidence the page of a firm lists. */
-export const contractorBounds = { takeover: 200, evidence: 20, visits: 50 } as const
+/**
+ * The most names one take-over names, the most evidence the page of a firm
+ * lists, and the most duties a name at duties is offered with.
+ */
+export const contractorBounds = {
+  takeover: 200,
+  evidence: 20,
+  visits: 50,
+  namedDuties: 50,
+} as const
 
 /** Whether two names of a firm are the same, as a person reads them: case and spaces aside. */
 export function sameFirmName(left: string, right: string): boolean {

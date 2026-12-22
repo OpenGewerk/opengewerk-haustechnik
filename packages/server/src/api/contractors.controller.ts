@@ -16,6 +16,7 @@ import {
   StreamableFile,
 } from '@nestjs/common'
 import {
+  assetAndPlace,
   byNameIn,
   type Catalogue,
   type Contractor,
@@ -26,6 +27,7 @@ import {
   type ContractorEntry,
   type ContractorId,
   type ContractorName,
+  type ContractorNameDuty,
   type ContractorPage,
   type ContractorVisits,
   contractorProblems,
@@ -50,9 +52,17 @@ import { and, count, desc, eq, gt, inArray, isNull, or, type SQL } from 'drizzle
 import { visitAccounts, visitRowsOf, visitsOf } from '../activities/visits.js'
 import { CATALOGUE } from '../catalogue.js'
 import { dutyTitle } from '../database/duty-standing.js'
-import { activities, contacts, contractors, duties, evidence } from '../database/schema/index.js'
+import {
+  activities,
+  assets,
+  contacts,
+  contractors,
+  duties,
+  evidence,
+} from '../database/schema/index.js'
 import { dayInGermany } from '../today.js'
 import { RequiresPermission } from './authorization.js'
+import { placeNamesFor } from './office-tables.js'
 import { type Asking, fieldsOf, refuse, seesEveryAreaNow } from './places.js'
 import { ordersInSight } from './work-orders.controller.js'
 
@@ -261,7 +271,10 @@ export class ContractorsController {
   /**
    * The names that stand as text at duties a contractor performs and that
    * name no firm of the list, with how many duties bear each, and the firm of
-   * the list with the same name where there is one (decided 15.10.2026).
+   * the list with the same name where there is one (decided 15.10.2026). For
+   * whoever reads duties, each comes with the duties that bear it (#732); the
+   * asset and the place of a duty are named as `asset.read` and
+   * `location.read` let them.
    */
   @Get('names')
   @RequiresPermission('contractor.write')
@@ -270,30 +283,80 @@ export class ContractorsController {
 
     return this.database.forTenant(identity, async (tx) => {
       const rows = await tx
-        .select({ name: duties.performerNote, duties: count() })
+        .select({
+          duty: duties,
+          asset: { number: assets.number, name: assets.name, buildingId: assets.buildingId },
+        })
         .from(duties)
+        .leftJoin(assets, eq(assets.id, duties.assetId))
         .where(
           and(openDuty(today), eq(duties.performer, 'contractor'), isNull(duties.contractorId)),
         )
-        .groupBy(duties.performerNote)
+
+      if (rows.length === 0) {
+        return []
+      }
+
       const live = await tx
         .select({ id: contractors.id, name: contractors.name })
         .from(contractors)
         .where(isNull(contractors.deletedAt))
+      const readsDuties = isAllowed(identity, 'duty.read')
+      const readsAssets = isAllowed(identity, 'asset.read')
+      const places = readsDuties ? await placeNamesFor(tx, identity) : null
+      const bearing = new Map<string, typeof rows>()
 
-      return rows
-        .flatMap((row) =>
-          row.name === null
-            ? []
-            : [
-                {
-                  name: row.name,
-                  duties: row.duties,
-                  contractorId:
-                    live.find((firm) => sameFirmName(firm.name, row.name as string))?.id ?? null,
-                },
-              ],
-        )
+      for (const row of rows) {
+        const name = row.duty.performerNote
+
+        if (name === null) {
+          continue
+        }
+
+        const borne = bearing.get(name)
+
+        if (borne === undefined) {
+          bearing.set(name, [row])
+        } else {
+          borne.push(row)
+        }
+      }
+
+      return [...bearing]
+        .map(([name, borne]) => ({
+          name,
+          duties: borne.length,
+          bearers: readsDuties
+            ? borne
+                .map(({ duty, asset }): ContractorNameDuty => {
+                  const where = assetAndPlace(
+                    {
+                      propertyId: duty.propertyId,
+                      buildingId: asset?.buildingId ?? duty.buildingId,
+                      roomId: duty.roomId,
+                      asset,
+                    },
+                    places,
+                    readsAssets,
+                  )
+
+                  return {
+                    id: duty.id,
+                    title: dutyTitle(duty, this.catalogue),
+                    hangsOn: where.name,
+                    place: where.sub,
+                  }
+                })
+                .sort(
+                  (left, right) =>
+                    byNameIn(left.title, right.title) ||
+                    byNameIn(left.hangsOn, right.hangsOn) ||
+                    byNameIn(left.place, right.place),
+                )
+                .slice(0, contractorBounds.namedDuties)
+            : [],
+          contractorId: live.find((firm) => sameFirmName(firm.name, name))?.id ?? null,
+        }))
         .sort((left, right) => byNameIn(left.name, right.name))
     })
   }

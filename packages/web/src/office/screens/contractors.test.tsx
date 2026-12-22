@@ -13,6 +13,7 @@ import {
   untilTheRightsAreKnown,
   type Written,
 } from '../test-office.js'
+import { takeoverSentence } from './contractors.js'
 
 /**
  * "Fremdfirmen" (#328, 4.11 of the concept, the boards of that name): the
@@ -59,14 +60,35 @@ const lift = {
   note: null,
 }
 
+/** A duty that bears a name as text, as the server names it (#732). */
+const bearer = (id: string, title: string, hangsOn: string) => ({
+  id,
+  title,
+  hangsOn,
+  place: 'Schulzentrum Am Lindenhain',
+})
+
 const answers = {
   '/contractors': [
     { ...lift, openDuties: 3 },
     { ...fire, openDuties: 0 },
   ],
   '/contractors/names': [
-    { name: 'Kälte Klima Süd', duties: 2, contractorId: null },
-    { name: 'Prüfdienst Weber', duties: 1, contractorId: null },
+    {
+      name: 'Kälte Klima Süd',
+      duties: 2,
+      bearers: [
+        bearer('d-1', 'Wartung der Klimaanlage', 'A-0031 Klimaanlage Serverraum'),
+        bearer('d-2', 'Dichtheitsprüfung', 'A-0031 Klimaanlage Serverraum'),
+      ],
+      contractorId: null,
+    },
+    {
+      name: 'Prüfdienst Weber',
+      duties: 1,
+      bearers: [bearer('d-3', 'Prüfung der Leitern', 'Schulhaus')],
+      contractorId: null,
+    },
   ],
   '/contractors/c-fire': {
     contractor: fire,
@@ -154,8 +176,8 @@ const answers = {
   },
 }
 
-function mounted(role: RoleKey, at = '/fremdfirmen') {
-  const written = signedInOffice(role, [nord], answers, (write: Written) => ({
+function mounted(role: RoleKey, at = '/fremdfirmen', further: Record<string, unknown> = {}) {
+  const written = signedInOffice(role, [nord], { ...answers, ...further }, (write: Written) => ({
     status: write.method === 'POST' ? 201 : 200,
     body: write.path === '/contractors/takeover' ? { firms: 2, duties: 3 } : { id: 'made' },
   }))
@@ -341,6 +363,84 @@ describe('the list of the contractors', () => {
         },
       ])
     })
+  })
+})
+
+describe('the duties that bear a name as text (#732)', () => {
+  /** The dialog with these names on offer. */
+  async function dialogOver(names: readonly object[]) {
+    const { written, done } = mounted('technical_management', '/fremdfirmen', {
+      '/contractors/names': names,
+    })
+
+    await done
+    await untilTheRightsAreKnown()
+    await userEvent.click(await screen.findByRole('button', { name: 'Namen übernehmen' }))
+
+    return {
+      written,
+      dialog: within(
+        await screen.findByRole('dialog', { name: 'Namen als Fremdfirmen übernehmen' }),
+      ),
+    }
+  }
+
+  it('stand under it with asset, place and the way to each, in a tab of its own', async () => {
+    const { dialog } = await dialogOver(answers['/contractors/names'])
+    const ofTheFirst = within(dialog.getByRole('list', { name: 'Pflichten mit Kälte Klima Süd' }))
+
+    expect(ofTheFirst.getAllByRole('listitem').map((item) => item.textContent)).toEqual([
+      'Wartung der KlimaanlageA-0031 Klimaanlage Serverraum, Schulzentrum Am LindenhainPflicht ansehen',
+      'DichtheitsprüfungA-0031 Klimaanlage Serverraum, Schulzentrum Am LindenhainPflicht ansehen',
+    ])
+
+    const way = ofTheFirst.getAllByRole('link')[1]
+
+    expect(way?.getAttribute('href')).toBe('/pflichten/d-2')
+    expect(way?.getAttribute('target')).toBe('_blank')
+    expect(
+      within(dialog.getByRole('list', { name: 'Pflichten mit Prüfdienst Weber' })).getAllByRole(
+        'listitem',
+      ),
+    ).toHaveLength(1)
+  })
+
+  it('are three at first, and all the server names once asked for', async () => {
+    const { dialog } = await dialogOver([
+      {
+        name: 'Kälte Klima Süd',
+        duties: 7,
+        bearers: ['1', '2', '3', '4', '5'].map((n) => bearer(`d-${n}`, `Pflicht ${n}`, 'Halle')),
+        contractorId: null,
+      },
+    ])
+
+    expect(dialog.getAllByRole('link')).toHaveLength(3)
+    await userEvent.click(dialog.getByRole('button', { name: '5 Pflichten zeigen' }))
+    expect(dialog.getAllByRole('link')).toHaveLength(5)
+    expect(dialog.getByText('Dazu kommen 2 weitere Pflichten.')).toBeTruthy()
+  })
+
+  it('are only counted where the server names none, as to whoever does not read duties', async () => {
+    const { dialog } = await dialogOver([
+      { name: 'Kälte Klima Süd', duties: 1, bearers: [], contractorId: null },
+    ])
+
+    expect(dialog.getByText('1 Pflicht')).toBeTruthy()
+    expect(dialog.queryByRole('link')).toBeNull()
+  })
+
+  it('are named in the note over the list where there is a single one', () => {
+    const only = {
+      name: 'Aufzug Beispiel',
+      duties: 1,
+      bearers: [bearer('d-9', 'Notruf prüfen', 'A-0001 Aufzug 1')],
+    }
+
+    expect(takeoverSentence([only])).toBe(
+      'An der Pflicht „Notruf prüfen“ (A-0001 Aufzug 1, Schulzentrum Am Lindenhain) steht eine Fremdfirma noch als Text: „Aufzug Beispiel“. Übernehmen Sie sie in die Liste, dann wählt die Pflicht sie aus.',
+    )
+    expect(takeoverSentence([{ ...only, bearers: [] }])).toContain('An einer Pflicht steht')
   })
 })
 

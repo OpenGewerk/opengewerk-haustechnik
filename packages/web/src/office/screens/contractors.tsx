@@ -3,6 +3,7 @@ import {
   activityStatusLabel,
   type ContractEntry,
   contractorServices,
+  type ContractorName,
   contractorServicesWords,
   contractStandingLabel,
   type DutyRegister,
@@ -52,7 +53,12 @@ import {
   contractorQuery,
 } from '../contractor-addresses.js'
 import { ContractorContacts } from '../contractor-contacts.js'
-import { ContractorDialog, TakeoverDialog, useServiceWords } from '../contractor-dialogs.js'
+import {
+  ContractorDialog,
+  dutyWhere,
+  TakeoverDialog,
+  useServiceWords,
+} from '../contractor-dialogs.js'
 import { contractPlaces, firmContractsQuery } from '../contract-addresses.js'
 import { DocumentsCard } from '../documents.js'
 import { factLink } from '../links.js'
@@ -100,9 +106,20 @@ export const contractorWords = {
   noAddress: 'nicht angegeben',
 } as const
 
-/** "An 3 Pflichten steht eine Fremdfirma noch als Text: „A“ (2 Pflichten) und „B“ (1 Pflicht)." */
-export function takeoverSentence(names: readonly { name: string; duties: number }[]): string {
+/**
+ * "An 3 Pflichten steht eine Fremdfirma noch als Text: „A“ (2 Pflichten) und
+ * „B“ (1 Pflicht)." Where it is a single duty, the sentence names it (#732).
+ */
+export function takeoverSentence(
+  names: readonly Pick<ContractorName, 'name' | 'duties' | 'bearers'>[],
+): string {
   const total = names.reduce((sum, each) => sum + each.duties, 0)
+  const only = total === 1 ? names[0]?.bearers[0] : undefined
+
+  if (only !== undefined) {
+    return `An der Pflicht „${only.title}“ (${dutyWhere(only)}) steht eine Fremdfirma noch als Text: „${names[0]?.name ?? ''}“. Übernehmen Sie sie in die Liste, dann wählt die Pflicht sie aus.`
+  }
+
   const parts = names.map(
     (each) =>
       `„${each.name}“ (${each.duties === 1 ? '1 Pflicht' : `${String(each.duties)} Pflichten`})`,
