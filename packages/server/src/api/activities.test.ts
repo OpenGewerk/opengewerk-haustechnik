@@ -24,6 +24,7 @@ import {
   connect,
   resetToMigrated,
   testIdentityHeader,
+  waitingForALock,
 } from '../database/test-database.js'
 import {
   writtenColumnNames,
@@ -486,10 +487,19 @@ describe('the page of an activity', () => {
         where activity_id = $1`,
       [id],
     )
+    await admin.query("update activities set status = 'signed', performed_on = $2 where id = $1", [
+      id,
+      inDays(0),
+    ])
 
     const page = await pageOf(id)
 
-    expect(page).toMatchObject({ id, kind: 'inspection', status: 'open', performedOn: null })
+    expect(page).toMatchObject({
+      id,
+      kind: 'inspection',
+      status: 'signed',
+      performedOn: inDays(0),
+    })
     expect(Date.parse(page.createdAt)).not.toBeNaN()
     expect(page.duties).toEqual([
       {
@@ -507,6 +517,36 @@ describe('the page of an activity', () => {
         result: 'not_performed',
         resultReason: 'Anlage abgeschaltet',
       },
+    ])
+  })
+
+  it('names no result and no day of performance before the signature, only what is begun (#731)', async () => {
+    const id = await activityFor(await mainTestAt(await elevatorIn()))
+
+    // What the sync brings from a device whose person has chosen a result and not signed.
+    await admin.query(
+      `update activity_duties set result = 'not_performed', result_reason = 'Anlage abgeschaltet'
+        where activity_id = $1`,
+      [id],
+    )
+    await admin.query('update activities set performed_on = $2 where id = $1', [id, inDays(0)])
+
+    for (const status of ['open', 'started']) {
+      await admin.query('update activities set status = $2 where id = $1', [id, status])
+
+      const page = await pageOf(id)
+
+      expect(page).toMatchObject({ status, performedOn: null })
+      expect(page.duties.map((line) => [line.result, line.resultReason])).toEqual([[null, null]])
+    }
+
+    await admin.query("update activities set status = 'signed' where id = $1", [id])
+
+    const signed = await pageOf(id)
+
+    expect(signed.performedOn).toBe(inDays(0))
+    expect(signed.duties.map((line) => [line.result, line.resultReason])).toEqual([
+      ['not_performed', 'Anlage abgeschaltet'],
     ])
   })
 })
@@ -626,7 +666,7 @@ describe('the plan of an activity', () => {
     expect(rows).toEqual([{ performer_user_id: null }])
   })
 
-  it('keeps who was named before, and stays as it is once the work has begun', async () => {
+  it('keeps who was named before', async () => {
     const id = await activityFor(await mainTestAt(await elevatorIn(large, north)), {
       performerUserId: 'u-gone',
     })
@@ -636,13 +676,265 @@ describe('the plan of an activity', () => {
       .set(testIdentityHeader, by('u-site', large))
       .send({ ...ownPlan, performerUserId: 'u-gone', responsibleUserId: 'u-duties' })
       .expect(200)
+  })
+
+  it('hands a begun one to somebody else with what was entered, and moves it to their device (#731)', async () => {
+    const id = await activityFor(await mainTestAt(await elevatorIn(large, north)), {
+      performerUserId: 'u-tech',
+      responsible: 'u-duties',
+    })
+    const heldBy = async (userId: string) =>
+      (await pulled(by(userId, large), 'activity_duties'))
+        .filter((row) => row['activityId'] === id)
+        .map((row) => row['result'])
+    const dayHeldBy = async (userId: string) =>
+      (await pulled(by(userId, large), 'activities'))
+        .filter((row) => row['id'] === id)
+        .map((row) => row['performedOn'])
+
+    await admin.query("update activities set status = 'started', performed_on = $2 where id = $1", [
+      id,
+      inDays(0),
+    ])
+    await admin.query(
+      "update activity_duties set result = 'without_defects' where activity_id = $1",
+      [id],
+    )
+    expect(await heldBy('u-tech')).toEqual(['without_defects'])
+
+    const planned = (
+      await http()
+        .put(`/activities/${id}/plan`)
+        .set(testIdentityHeader, by('u-site', large))
+        .send({ ...ownPlan, performerUserId: 'u-site', handedOnFrom: 'u-tech' })
+        .expect(200)
+    ).body as ActivityDetails
+
+    expect(planned).toMatchObject({
+      status: 'started',
+      responsible: { userId: 'u-site' },
+      performerPerson: { userId: 'u-site' },
+      dueOn: inDays(30),
+    })
+    // The person before holds it no more, so the server takes nothing more of
+    // it from their device; the person after goes on from what was entered.
+    expect(await heldBy('u-tech')).toEqual([])
+    expect(await heldBy('u-site')).toEqual(['without_defects'])
+    expect(await dayHeldBy('u-tech')).toEqual([])
+    expect(await dayHeldBy('u-site')).toEqual([inDays(0)])
+  })
+
+  it('takes no plan made for a contractor over one the own people began meanwhile (#731)', async () => {
+    const id = await activityFor(await mainTestAt(await elevatorIn(large, north)), {
+      contractor: 'Aufzug Beispiel GmbH',
+    })
+    const holder = await admin.connect()
+    let late: Promise<request.Response> | undefined
+
+    try {
+      // Somebody gives it to the own people, and it is begun, while the plan
+      // of the contractor read before that waits for the row.
+      await holder.query('begin')
+      await holder.query(
+        `update activities set performer = 'own_staff', performer_user_id = 'u-tech',
+                contractor_note = null, status = 'started' where id = $1`,
+        [id],
+      )
+
+      late = http()
+        .put(`/activities/${id}/plan`)
+        .set(testIdentityHeader, by('u-site', large))
+        .send({
+          ...ownPlan,
+          performer: 'contractor',
+          performerUserId: null,
+          contractorNote: 'Aufzug Beispiel GmbH',
+        })
+        .then((answer) => answer)
+
+      // The plan has to wait for this very row: one that read it after the
+      // commit would be refused all the same, and the test show nothing.
+      await waitingForALock(admin)
+      await holder.query('commit')
+
+      const answer = await late
+
+      expect(answer.status).toBe(409)
+      expect(answer.body.message).toBe(
+        'Ob die eigenen Leute oder eine Fremdfirma ausführen, steht fest, sobald jemand begonnen hat.',
+      )
+    } finally {
+      // After a failure the row would stay held by a connection of the pool,
+      // and the plan go on into the next test.
+      await holder.query('rollback')
+      holder.release()
+      await late
+    }
+
+    const { rows } = await admin.query(
+      'select performer, performer_user_id from activities where id = $1',
+      [id],
+    )
+
+    expect(rows).toEqual([{ performer: 'own_staff', performer_user_id: 'u-tech' }])
+  })
+
+  it('is handed on, once begun, only from whoever has it now (#731)', async () => {
+    const id = await activityFor(await mainTestAt(await elevatorIn(large, north)), {
+      performerUserId: 'u-tech',
+    })
+    const plan = (body: object) =>
+      http().put(`/activities/${id}/plan`).set(testIdentityHeader, by('u-site', large)).send(body)
+    const stands = async () =>
+      (
+        await admin.query(
+          `select performer_user_id, contractor_id, responsible_user_id, due_on::text as due_on
+             from activities where id = $1`,
+          [id],
+        )
+      ).rows[0] as unknown
+    const before = await stands()
+    const refusal = /inzwischen jemand begonnen oder übernommen/
 
     await admin.query("update activities set status = 'started' where id = $1", [id])
-    await http()
-      .put(`/activities/${id}/plan`)
-      .set(testIdentityHeader, by('u-site', large))
-      .send({ ...ownPlan, responsibleUserId: 'u-duties' })
-      .expect(409, /Geplant wird ein Vorgang, solange er offen ist/)
+    // A page from before the update sends all it shows, and names nobody.
+    await plan({ ...ownPlan, performerUserId: 'u-site' }).expect(409, refusal)
+    await plan(ownPlan).expect(409, refusal)
+    // A page read before somebody else took it over names the one before.
+    await plan({ ...ownPlan, performerUserId: 'u-site', handedOnFrom: 'u-duties' }).expect(
+      409,
+      refusal,
+    )
+    await plan({ ...ownPlan, performerUserId: 'u-site', handedOnFrom: null }).expect(409, refusal)
+    expect(await stands()).toEqual(before)
+
+    await plan({ ...ownPlan, performerUserId: 'u-site', handedOnFrom: 'u-tech' }).expect(200)
+    expect(await stands()).toMatchObject({ performer_user_id: 'u-site', due_on: ownPlan.dueOn })
+
+    // The same between two contractors, and from one that stands there as text.
+    const { rows: firms } = await admin.query<{ id: string }>(
+      `insert into contractors (tenant_id, name)
+       select tenant_id, name from activities, unnest(array['Aufzug Nord', 'Aufzug Süd']) name
+        where id = $1 returning id`,
+      [id],
+    )
+    const [north1, south] = firms.map((firm) => firm.id)
+    const foreign = { performer: 'contractor', performerUserId: null }
+
+    await admin.query(
+      `update activities set performer = 'contractor', performer_user_id = null,
+              contractor_note = 'Aufzug Beispiel GmbH' where id = $1`,
+      [id],
+    )
+    await plan({ ...foreign, contractorId: north1, handedOnFrom: null }).expect(200)
+    await plan({ ...foreign, contractorId: south, handedOnFrom: null }).expect(409, refusal)
+    await plan({ ...foreign, contractorId: south, handedOnFrom: north1 }).expect(200)
+    expect(await stands()).toMatchObject({ contractor_id: south })
+  })
+
+  it('leaves everything as it is that a plan does not name, begun or not (#731)', async () => {
+    const id = await activityFor(await mainTestAt(await elevatorIn(large, north)), {
+      performerUserId: 'u-tech',
+    })
+    const stands = async () =>
+      (
+        await admin.query(
+          `select responsible_user_id, performer, performer_user_id, due_on::text as due_on
+             from activities where id = $1`,
+          [id],
+        )
+      ).rows[0] as unknown
+    const plan = (body: object) =>
+      http().put(`/activities/${id}/plan`).set(testIdentityHeader, by('u-site', large)).send(body)
+
+    await admin.query(
+      `update activities set status = 'started', responsible_user_id = 'u-site',
+              due_on = '2026-10-12' where id = $1`,
+      [id],
+    )
+    // A page read before somebody else was named and began changes the day alone.
+    await plan({ dueOn: '2026-11-02' }).expect(200)
+    expect(await stands()).toEqual({
+      responsible_user_id: 'u-site',
+      performer: 'own_staff',
+      performer_user_id: 'u-tech',
+      due_on: '2026-11-02',
+    })
+    await plan({
+      performer: 'own_staff',
+      performerUserId: null,
+      handedOnFrom: 'u-tech',
+    }).expect(200)
+    expect(await stands()).toEqual({
+      responsible_user_id: 'u-site',
+      performer: 'own_staff',
+      performer_user_id: null,
+      due_on: '2026-11-02',
+    })
+    await plan({ performerUserId: 'u-tech' }).expect(400, /Die Durchführung ist eigen oder fremd/)
+
+    // Nor is it changed by a plan that names nothing.
+    const changed = async () =>
+      (await admin.query('select updated_at::text as at from activities where id = $1', [id]))
+        .rows[0] as unknown
+    const before = await changed()
+
+    await plan({}).expect(200)
+    expect(await changed()).toEqual(before)
+
+    await admin.query("update activities set status = 'signed' where id = $1", [id])
+    await plan({ dueOn: '2026-11-03' }).expect(409, /bis er unterschrieben ist/)
+  })
+
+  it('stays with the own people once begun, and as it is once signed or closed (#731)', async () => {
+    const id = await activityFor(await mainTestAt(await elevatorIn(large, north)), {
+      performerUserId: 'u-tech',
+    })
+    const plan = (body: object) =>
+      http().put(`/activities/${id}/plan`).set(testIdentityHeader, by('u-site', large)).send(body)
+    const stands = async () =>
+      (await admin.query('select performer, performer_user_id from activities where id = $1', [id]))
+        .rows
+
+    await admin.query("update activities set status = 'started' where id = $1", [id])
+    await plan({
+      ...ownPlan,
+      performer: 'contractor',
+      performerUserId: null,
+      handedOnFrom: 'u-tech',
+    }).expect(409, /steht fest, sobald jemand begonnen hat/)
+
+    for (const [status, reason] of [
+      ['signed', null],
+      ['done', null],
+      ['not_performed', 'Der Aufzug stand still.'],
+    ]) {
+      await admin.query('update activities set status = $2, closing_reason = $3 where id = $1', [
+        id,
+        status,
+        reason,
+      ])
+      await plan({ ...ownPlan, performerUserId: 'u-site' }).expect(
+        409,
+        /Geplant wird ein Vorgang, bis er unterschrieben ist/,
+      )
+    }
+
+    expect(await stands()).toEqual([{ performer: 'own_staff', performer_user_id: 'u-tech' }])
+  })
+
+  it('plans no begun round and no begun work order here, which are handed on elsewhere', async () => {
+    const duty = await mainTestAt(await elevatorIn(large, north))
+
+    for (const kind of ['round', 'work_order']) {
+      const id = await activityFor(duty, { kind, status: 'started', performerUserId: 'u-tech' })
+
+      await http()
+        .put(`/activities/${id}/plan`)
+        .set(testIdentityHeader, by('u-site', large))
+        .send({ ...ownPlan, performerUserId: 'u-site' })
+        .expect(409, /Geplant wird ein Vorgang, solange er offen ist/)
+    }
   })
 
   it('brings the inspection onto the device of whoever performs it with the next sync', async () => {
@@ -706,13 +998,16 @@ describe('closing an activity with the reason (#183)', () => {
 
     const begun = await activityFor(duty, { status: 'started' })
 
+    // The device sets the day as somebody begins; nobody signed it, so the
+    // page of one that was not performed names none (#731).
+    await admin.query('update activities set performed_on = $2 where id = $1', [begun, today])
     await http()
       .post(`/activities/${begun}/close`)
       .set(testIdentityHeader, by('u-duties'))
       .send({ closingReason: reason })
       .expect(201)
 
-    expect((await pageOf(begun)).status).toBe('not_performed')
+    expect(await pageOf(begun)).toMatchObject({ status: 'not_performed', performedOn: null })
   })
 
   it('asks for the reason, of at most 500 characters', async () => {

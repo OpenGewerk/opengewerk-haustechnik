@@ -789,6 +789,8 @@ describe('the defect of a work order follows it', () => {
     expect(turned).toMatchObject({
       status: 'started',
       rejected: true,
+      // Turned back it is worked on again, so no day stands as the one it was performed on (#731).
+      performedOn: null,
       signatures: [{ name: 'Tobias Wendt', role: 'signer', valid: false }],
       decisions: [
         { decision: 'rejected', reason: 'Die Tür schleift noch.', name: 'Petra Lindner' },
@@ -812,6 +814,37 @@ describe('the defect of a work order follows it', () => {
     expect(accepted).toMatchObject({ status: 'done', rejected: false })
     expect(accepted.signatures.map((signature) => signature.valid)).toEqual([false, true])
     expect((await defectRow(defect)).status).toBe('remedied')
+  })
+})
+
+describe('the day a work order was performed on', () => {
+  it('names its day at the defect it sets right with the signature, and none before or once closed (#731)', async () => {
+    const { asset } = await elevatorIn()
+    const defect = await defectAt(asset)
+    const page = await made({ ...plan, origin: 'defect', defectId: defect })
+    const stand = async (status: string) => {
+      await admin.query(
+        `update activities set status = $2::activity_status, performed_on = '2026-10-01',
+                closing_reason = case when $2 = 'not_performed' then 'Kein Zugang.' end
+          where id = $1`,
+        [page.id, status],
+      )
+
+      const { body } = await http()
+        .get(`/defects/${defect}`)
+        .set(testIdentityHeader, by('u-site'))
+        .expect(200)
+
+      return body.workOrder as unknown
+    }
+
+    expect(await stand('started')).toMatchObject({ status: 'started', performedOn: null })
+    expect(await stand('not_performed')).toMatchObject({
+      status: 'not_performed',
+      performedOn: null,
+    })
+    expect(await stand('signed')).toMatchObject({ status: 'signed', performedOn: '2026-10-01' })
+    expect(await stand('done')).toMatchObject({ status: 'done', performedOn: '2026-10-01' })
   })
 })
 
@@ -854,11 +887,21 @@ describe('closing a work order with the reason', () => {
     const duty = await ownDutyAt(asset)
     const page = await made({ ...plan, kind: 'inspection', origin: 'duty', dutyId: duty })
 
-    await http()
-      .post(`/work-orders/${page.id}/close`)
-      .set(testIdentityHeader, by('u-site'))
-      .send({ closingReason: 'Die Anlage ist stillgelegt.' })
-      .expect(201)
+    await admin.query(
+      "update activities set status = 'started', performed_on = current_date where id = $1",
+      [page.id],
+    )
+
+    const closed = (
+      await http()
+        .post(`/work-orders/${page.id}/close`)
+        .set(testIdentityHeader, by('u-site'))
+        .send({ closingReason: 'Die Anlage ist stillgelegt.' })
+        .expect(201)
+    ).body as WorkOrderDetails
+
+    // Begun and never signed, it names no day it was performed on (#731).
+    expect(closed).toMatchObject({ status: 'not_performed', performedOn: null })
 
     const { rows } = await admin.query<{ result: string; result_reason: string }>(
       'select result, result_reason from activity_duties where activity_id = $1',

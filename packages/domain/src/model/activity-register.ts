@@ -152,6 +152,7 @@ export interface ActivityDutyLine {
   readonly qualificationKind: string | null
   /** Whether the report of a contractor is evidence of it, as its kind says (#110). */
   readonly takesReport: boolean
+  /** What came of it, once the activity is signed or closed (`outcomeStands`); nothing before. */
   readonly result: EvidenceResult | null
   readonly resultReason: string | null
 }
@@ -170,6 +171,7 @@ export interface EmptiedActivity {
 /** The page of an activity: what the list says, with the duties it meets and when it came about. */
 export interface ActivityDetails extends ActivityEntry {
   readonly createdAt: string
+  /** The day it was performed on, once it is signed or closed (`outcomeStands`); nothing before. */
   readonly performedOn: IsoDate | null
   readonly closingReason: string | null
   readonly duties: readonly ActivityDutyLine[]

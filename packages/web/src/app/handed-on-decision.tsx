@@ -26,13 +26,15 @@ export const handedOnWords = {
   title: 'Nicht mehr auf diesem Gerät',
   reason:
     'Dieses Gerät hält diesen Vorgang nicht mehr, etwa weil das Büro ihn einer anderen Person gegeben oder entfernt hat. Was hier noch nicht übertragen war, hat der Server nicht angenommen.',
+  unnamed:
+    'Dieses Gerät hält einen oder mehrere Vorgänge nicht mehr, etwa weil das Büro sie einer anderen Person gegeben oder entfernt hat. Was hier noch nicht übertragen war, hat der Server nicht angenommen.',
   handedOn:
     'Das Büro hat diesen Rundgang einer anderen Person gegeben, bevor das Gerät übertragen hat. Was hier noch nicht übertragen war, hat der Server nicht angenommen.',
   noted: 'Zur Kenntnis genommen',
   notDecided: 'Die Entscheidung ließ sich nicht übertragen. Ohne Verbindung geht das nicht.',
 } as const
 
-/** What of an activity comes back missing: the activity itself, and what hangs on it. */
+/** What of an activity comes back missing and names it: what hangs on it, beside the activity itself. */
 const partsOfARound = ['activity_answers', 'activity_signatures'] as const
 
 /**
@@ -53,7 +55,11 @@ function saysHandedOn(conflict: SyncConflict): boolean {
  * now, or because the device holds the activity no more: the activity itself
  * missing, or what hangs on it missing the activity it names. One that names
  * none, as a removal of an answer already sent, is no part of an activity the
- * card could name, and stays with the card of the foundation.
+ * card could name, and stays with the card of the foundation. The result of a
+ * duty is the exception (#731): its change never names the activity, an
+ * inspection handed on comes back with one for each duty, and the foundation
+ * would only say that the record is gone. A result sent before and changed
+ * since comes back without the field it lacks, as the activity itself does.
  */
 export function isHandedOnConflict(conflict: SyncConflict): boolean {
   if (conflict.reason === 'changed_elsewhere') {
@@ -64,6 +70,10 @@ export function isHandedOnConflict(conflict: SyncConflict): boolean {
     return false
   }
 
+  if (conflict.entity === 'activity_duties') {
+    return conflict.fields.every((field) => field === 'activityId')
+  }
+
   return conflict.entity === 'activities'
     ? conflict.fields.length === 0
     : (partsOfARound as readonly string[]).includes(conflict.entity) &&
@@ -72,11 +82,22 @@ export function isHandedOnConflict(conflict: SyncConflict): boolean {
         roundOf(conflict) !== null
 }
 
-/** The round a conflict of that kind is about. */
+/** The activity a conflict of that kind is about; none where it does not say, as the result of a duty. */
 export function roundOf(conflict: SyncConflict): string | null {
   return conflict.entity === 'activities'
     ? conflict.recordId
     : maybeText(conflict.wanted, 'activityId')
+}
+
+/**
+ * Whether two conflicts of that kind stand on one card: those of one activity,
+ * and of those that name none only what the card can say of both.
+ */
+export function onOneCard(one: SyncConflict, other: SyncConflict): boolean {
+  return (
+    roundOf(one) === roundOf(other) &&
+    (roundOf(one) !== null || saysHandedOn(one) === saysHandedOn(other))
+  )
 }
 
 export function HandedOnDecision({ conflicts }: { readonly conflicts: readonly SyncConflict[] }) {
@@ -108,7 +129,14 @@ export function HandedOnDecision({ conflicts }: { readonly conflicts: readonly S
         round === undefined ? handedOnWords.kind : activityKindLabel[round['kind'] as ActivityKind]
       }
       title={maybeText(round ?? null, 'title') ?? handedOnWords.title}
-      reason={conflicts.some(saysHandedOn) ? handedOnWords.handedOn : handedOnWords.reason}
+      reason={
+        conflicts.some(saysHandedOn)
+          ? handedOnWords.handedOn
+          : // Results name no activity, and those of several stand on one card.
+            roundId === null
+            ? handedOnWords.unnamed
+            : handedOnWords.reason
+      }
     >
       {trouble ? (
         <p role="alert" className="font-semibold text-conflict">

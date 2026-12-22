@@ -23,6 +23,7 @@ async function atRoute(
   path: string,
   values: Draft | undefined,
   idOf: (answer: { readonly id?: unknown }) => string,
+  answered?: (answer: unknown) => void,
 ): Promise<EditResult> {
   let answer: { readonly id?: unknown }
 
@@ -46,6 +47,7 @@ async function atRoute(
       : { outcome: 'refused', reason: 'online_only', fields: [] }
   }
 
+  answered?.(answer)
   await client.synchronise()
 
   return { outcome: 'queued', id: idOf(answer) }
@@ -78,6 +80,9 @@ export function makeAt(
  * removing a room is for whoever keeps the places, with a connection). And a
  * record below another one is removed at an address the sync client does not
  * know. The answer names the record that was asked about.
+ *
+ * What the route says once it has written goes to `answered`, for a page that
+ * is to show it without reading it again.
  */
 export function askAt(
   client: Pick<SyncClient, 'synchronise'>,
@@ -85,6 +90,7 @@ export function askAt(
   path: string,
   id: string,
   values?: Draft,
+  answered?: (answer: unknown) => void,
 ): Promise<EditResult> {
-  return atRoute(client, method, path, values, () => id)
+  return atRoute(client, method, path, values, () => id, answered)
 }

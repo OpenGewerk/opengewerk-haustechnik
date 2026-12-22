@@ -27,7 +27,9 @@ import {
   activityListPage,
   activityListStates,
   activityListStatuses,
-  activityPlanProblems,
+  activityPlannedWhile,
+  activityPerformerFields,
+  activityPlanChangeProblems,
   activityProblems,
   activityUnderWay,
   byNameIn,
@@ -41,6 +43,7 @@ import {
   type DutyPerson,
   isAllowed,
   type IsoDate,
+  outcomeStands,
   type Right,
   takesAReport,
 } from '@opengewerk/haustechnik-domain'
@@ -56,7 +59,7 @@ import {
 } from '@opengewerk/platform-server'
 import { and, asc, count, eq, ilike, inArray, isNull, lt, or, type SQL, sql } from 'drizzle-orm'
 
-import { closeAsNotPerformed } from '../activities/closing.js'
+import { closeAsNotPerformed, dayPerformedOf } from '../activities/closing.js'
 import { collectiveCounts, partLines, partsOf } from '../activities/collectives.js'
 import { makeActivityForDuty } from '../activities/for-duty.js'
 import { CATALOGUE } from '../catalogue.js'
@@ -231,6 +234,7 @@ const planFields = [
   'performerUserId',
   'contractorNote',
   'contractorId',
+  'handedOnFrom',
   'dueOn',
   'plannedFrom',
   'plannedUntil',
@@ -241,6 +245,7 @@ const emptiable = [
   'performerUserId',
   'contractorNote',
   'contractorId',
+  'handedOnFrom',
   'plannedFrom',
   'plannedUntil',
 ] as const
@@ -412,9 +417,20 @@ export class ActivitiesController {
                 .where(eq(activities.id, activity.collectiveId))
             )[0] ?? null)
 
-      return { activity, lines, standing, shell, parts, counts, partOf }
+      return {
+        activity,
+        performedOn: await dayPerformedOf(tx, activity),
+        lines,
+        standing,
+        shell,
+        parts,
+        counts,
+        partOf,
+      }
     })
     const named = await this.named(identity, [read.activity])
+    // What a device brought of one begun is still being entered (#731).
+    const stands = outcomeStands(read.activity.status)
     const lines = read.lines.map(({ line, duty }, index): ActivityDutyLine => {
       const registered = read.standing[index]
       const kind =
@@ -439,15 +455,15 @@ export class ActivitiesController {
             ? null
             : (this.catalogue.qualificationFor(duty.kind)?.qualification.label ?? null),
         takesReport: takesAReport(duty, kind),
-        result: line.result,
-        resultReason: line.resultReason,
+        result: stands ? line.result : null,
+        resultReason: stands ? line.resultReason : null,
       }
     })
 
     return {
       ...entryOf(read.activity, named, read.counts, read.partOf, this.kindLabel, this.kindSource),
       createdAt: read.activity.createdAt.toISOString(),
-      performedOn: read.activity.performedOn,
+      performedOn: read.performedOn,
       closingReason: read.activity.closingReason,
       duties: lines,
       shell: read.shell,
@@ -516,11 +532,20 @@ export class ActivitiesController {
   }
 
   /**
-   * The plan of an activity, while it is open: who answers for it, whether
-   * the own people or a contractor perform it, which person or contractor,
-   * and the day it is due on. A person named anew is one of the candidates;
-   * one named before stays named, also when they could not be named anew.
-   * Once somebody has begun the work, the plan stays as it is.
+   * The plan of an activity: who answers for it, whether the own people or a
+   * contractor perform it, which person or contractor, and the day it is due
+   * on. A person named anew is one of the candidates; one named before stays
+   * named, also when they could not be named anew.
+   *
+   * An inspection or a maintenance is planned until its signature (#731): one
+   * begun goes to somebody else with what the server holds of it, and the
+   * device of whoever no longer sees it holds it no more. Only whether the
+   * own people or a contractor perform it is settled once somebody has begun,
+   * because the report of a contractor takes none that was (section 4.4).
+   * Everything else is planned here while it is open (`activityPlannedWhile`).
+   *
+   * What the request leaves out stays as it is (#731): who changes the day on
+   * a page read before somebody else was named and began takes it from nobody.
    */
   @Put(':id/plan')
   @RequiresPermission('activity.write')
@@ -530,21 +555,28 @@ export class ActivitiesController {
     @Body() body: unknown,
   ): Promise<ActivityDetails> {
     const values = fieldsOf(body, planFields, emptiable)
+    // Who carries it out is named as a whole: one field of it empties the
+    // others that are left out.
+    const handsOut = activityPerformerFields.some((field) => values[field] !== undefined)
     const plan = {
       // Who answers for it (#658): left out, it stays as it is, also against
-      // a change made meanwhile.
+      // a change made meanwhile. The same for the rest since #731.
       responsibleUserId: values.responsibleUserId,
-      performer: values.performer ?? null,
-      performerUserId: values.performerUserId ?? null,
-      contractorNote: values.contractorNote ?? null,
-      contractorId: values.contractorId ?? null,
-      dueOn: values.dueOn ?? null,
+      ...(handsOut
+        ? {
+            performer: values.performer ?? null,
+            performerUserId: values.performerUserId ?? null,
+            contractorNote: values.contractorNote ?? null,
+            contractorId: values.contractorId ?? null,
+          }
+        : {}),
+      dueOn: values.dueOn,
       // The time of a work order (#658): left out, it stays as it is.
       plannedFrom: values.plannedFrom,
       plannedUntil: values.plannedUntil,
     }
 
-    refuse(activityPlanProblems(plan))
+    refuse(activityPlanChangeProblems(plan))
 
     const handed = await this.database.forTenant(identity, async (tx) => {
       const activity = await this.activityOf(tx, identity, id)
@@ -568,8 +600,20 @@ export class ActivitiesController {
           : (plan.responsibleUserId as string | null)
       // Only what the request names is written: what it leaves out stays as
       // the database holds it, also where somebody changed it meanwhile.
-      const named = {
+      const people = {
         ...(plan.responsibleUserId === undefined ? {} : { responsibleUserId }),
+        ...(handsOut
+          ? {
+              performer: plan.performer as Activity['performer'],
+              performerUserId: plan.performerUserId as string | null,
+              contractorNote: plan.contractorNote as string | null,
+              contractorId: plan.contractorId as ContractorId | null,
+            }
+          : {}),
+      }
+      const named = {
+        ...people,
+        ...(plan.dueOn === undefined ? {} : { dueOn: plan.dueOn as string }),
         ...(timed ? { plannedFrom, plannedUntil } : {}),
       }
 
@@ -630,44 +674,61 @@ export class ActivitiesController {
         )
       }
 
-      const [planned] = await tx
-        .update(activities)
-        .set({
-          ...named,
-          performer: plan.performer as Activity['performer'],
-          performerUserId: plan.performerUserId as string | null,
-          contractorNote: plan.contractorNote as string | null,
-          contractorId: plan.contractorId as ContractorId | null,
-          dueOn: plan.dueOn as string,
-          updatedAt: new Date(),
-        })
-        .where(and(eq(activities.id, activity.id), eq(activities.status, 'open')))
-        .returning({ id: activities.id })
+      // Asked of the row as it is written, so that one begun, signed or
+      // planned by somebody else at the same moment is not planned past what
+      // its state allows: once begun, the own people or the contractor who
+      // carry it out stay.
+      const plannedWhile = activityPlannedWhile(activity.kind)
+      const begunTakes = and(
+        inArray(activities.status, [...plannedWhile]),
+        handsOut
+          ? sql`coalesce(${activities.performer}, 'own_staff') = ${plan.performer}`
+          : undefined,
+      )
+      // A begun one is handed on from whoever carries it out, named by the
+      // request: a page read before somebody took it over, or one open since
+      // before an update, would take it back from them without a word. One that
+      // names nobody comes from such a page. The parts follow the whole.
+      const from = values.handedOnFrom
+      const fromWhoHasIt = !handsOut
+        ? undefined
+        : from === null || typeof from === 'string'
+          ? sql`case when ${activities.performer} = 'contractor'
+                  then ${activities.contractorId}::text
+                  else ${activities.performerUserId} end is not distinct from ${from}::text`
+          : sql`false`
+      const partTakesThePlan = or(eq(activities.status, 'open'), begunTakes)
+      const takesThePlan = or(eq(activities.status, 'open'), and(begunTakes, fromWhoHasIt))
 
-      // Whoever began the work meanwhile keeps the plan as it was.
+      const planned = await this.planned(tx, activity.id, named, takesThePlan)
+
       if (planned === undefined) {
+        const [now] = await tx
+          .select({ status: activities.status, performer: activities.performer })
+          .from(activities)
+          .where(eq(activities.id, activity.id))
+
         throw new ConflictException(
-          'Geplant wird ein Vorgang, solange er offen ist. Diesen hat schon jemand begonnen.',
+          !plannedWhile.includes('started')
+            ? 'Geplant wird ein Vorgang, solange er offen ist. Diesen hat schon jemand begonnen.'
+            : now?.status === 'started'
+              ? (now.performer ?? 'own_staff') === plan.performer
+                ? 'Diesen Vorgang hat inzwischen jemand begonnen oder übernommen. Die neu geladene Seite nennt, wer ihn jetzt hat; danach lässt er sich weitergeben.'
+                : 'Ob die eigenen Leute oder eine Fremdfirma ausführen, steht fest, sobald jemand begonnen hat.'
+              : 'Geplant wird ein Vorgang, bis er unterschrieben ist. Dieser ist schon unterschrieben oder geschlossen.',
         )
       }
 
       // The parts of a collective activity take the people over (#342), so
       // that one device holds all of it; each keeps the day its duty is due.
-      if (activity.collectiveKind !== null) {
+      if (activity.collectiveKind !== null && Object.keys(people).length > 0) {
         await tx
           .update(activities)
-          .set({
-            ...(plan.responsibleUserId === undefined ? {} : { responsibleUserId }),
-            performer: plan.performer as Activity['performer'],
-            performerUserId: plan.performerUserId as string | null,
-            contractorNote: plan.contractorNote as string | null,
-            contractorId: plan.contractorId as ContractorId | null,
-            updatedAt: new Date(),
-          })
+          .set({ ...people, updatedAt: new Date() })
           .where(
             and(
               eq(activities.collectiveId, activity.id),
-              eq(activities.status, 'open'),
+              partTakesThePlan,
               isNull(activities.deletedAt),
             ),
           )
@@ -681,13 +742,37 @@ export class ActivitiesController {
         .map((userId) => ({
           activityId: activity.id,
           userId: userId as string,
-          dueOn: plan.dueOn as string | null,
+          dueOn: planned.dueOn,
         }))
     })
 
     await tellHandedOut(this.database, identity.tenantId, identity.userId, handed)
 
     return this.read(identity, id)
+  }
+
+  /**
+   * Writes what a plan names, where the state of the row takes it. One that
+   * names nothing writes nothing: the database stamps every change, and the
+   * activity would count as changed.
+   */
+  private async planned(
+    tx: TenantTransaction,
+    id: ActivityId,
+    named: Partial<typeof activities.$inferInsert>,
+    takesThePlan: SQL | undefined,
+  ): Promise<{ readonly dueOn: string | null } | undefined> {
+    const where = and(eq(activities.id, id), takesThePlan)
+    const [row] =
+      Object.keys(named).length === 0
+        ? await tx.select({ dueOn: activities.dueOn }).from(activities).where(where)
+        : await tx
+            .update(activities)
+            .set({ ...named, updatedAt: new Date() })
+            .where(where)
+            .returning({ dueOn: activities.dueOn })
+
+    return row
   }
 
   /**

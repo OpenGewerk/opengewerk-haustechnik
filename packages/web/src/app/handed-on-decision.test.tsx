@@ -117,6 +117,26 @@ describe('a round given to another person while the device was away (#559)', () 
         recordId: 'as-2',
         wanted: { activityId: 'ac-gone', role: 'signer' },
       }),
+      // The results of its duties, which never name the inspection (#731): one
+      // card for them, not one for each duty. The second was sent before and
+      // changed since, which the server lists without a field and a value.
+      missing({
+        id: 'k-result',
+        entity: 'activity_duties',
+        recordId: 'ad-1',
+        wanted: { result: 'without_defects' },
+      }),
+      missing({
+        id: 'k-result-2',
+        entity: 'activity_duties',
+        recordId: 'ad-2',
+        fields: [],
+        wanted: {},
+      }),
+      // An answer removed of a round another person has now, which names no
+      // round either: not on the card of the results, which nobody gave away
+      // for certain.
+      conflict({ id: 'k-given', recordId: 'aa-5' }),
       // A defect missing its record is no activity: the card of the foundation.
       missing({ id: 'k-defect', entity: 'defects', recordId: 'df-1', fields: [], wanted: {} }),
       // Nor an answer already sent and removed, which names no activity.
@@ -135,15 +155,20 @@ describe('a round given to another person while the device was away (#559)', () 
 
     await mountSite('/konflikte', { server })
 
-    // One card for the round, with all three that came back of it, and one for
-    // the inspection, under the words for an activity the device holds no more.
+    // One card for the round, with all three that came back of it, one for the
+    // inspection and one for the results, under the words for an activity the
+    // device holds no more. That of the results may stand for several.
     await waitFor(() => {
       expect(screen.getAllByText(handedOnWords.reason)).toHaveLength(2)
     })
-    expect(screen.getAllByRole('button', { name: handedOnWords.noted })).toHaveLength(2)
+    expect(screen.getAllByText(handedOnWords.unnamed)).toHaveLength(1)
+    expect(screen.getAllByText(handedOnWords.handedOn)).toHaveLength(1)
+    expect(screen.getAllByRole('button', { name: handedOnWords.noted })).toHaveLength(4)
     // Neither activity is on the device any more: no kind and no title it
     // does not know.
-    expect(screen.getAllByText(handedOnWords.title)).toHaveLength(2)
+    expect(screen.getAllByText(handedOnWords.title)).toHaveLength(4)
+    // The card of the foundation is left for the defect, and for no result.
+    expect(screen.getAllByText('Nicht mehr sichtbar')).toHaveLength(1)
     expect(screen.queryByText(signatureDecisionWords.gone)).toBeNull()
   })
 })

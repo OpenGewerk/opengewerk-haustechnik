@@ -13,7 +13,8 @@ import {
   type ActivityListState,
   activityListStateLabel,
   activityListStates,
-  activityPlanProblems,
+  activityPlannedWhile,
+  activityPlanChangeProblems,
   activityProblems,
   type ActivityStatus,
   activityStatusLabel,
@@ -61,10 +62,12 @@ import {
 } from '@opengewerk/platform-web/office'
 import { useRight } from '@opengewerk/platform-web/session'
 import {
+  accountTurn,
   maybeText,
   refusalFor,
   request,
   RequestRefused,
+  stillTurn,
   useRecords,
   useSync,
 } from '@opengewerk/platform-web/sync'
@@ -132,7 +135,7 @@ export const activityWords = {
   foreignNote:
     'Termin mit einer Fremdfirma, danach Bericht oder Prüfbescheinigung im Büro eintragen',
   stepDevice:
-    'Wer ausführt, hat die Prüfung nach dem nächsten Abgleich auf dem Gerät, solange sie offen ist.',
+    'Wer ausführt, hat die Prüfung nach dem nächsten Abgleich auf dem Gerät, bis sie unterschrieben ist.',
   stepSignature:
     'Mit der Unterschrift entsteht der Nachweis, der Vorgang ist erledigt und der Termin rückt weiter.',
   stepContractor: 'Die Fremdfirma prüft an dem Tag, der mit ihr vereinbart ist.',
@@ -142,6 +145,10 @@ export const activityWords = {
     'Der Termin rückt erst mit dem Nachweis weiter und nie mit dem Anlegen des Vorgangs: eine Prüfung, die geplant und nicht durchgeführt wurde, bleibt überfällig.',
   peopleFailed: 'Wer zur Wahl steht, ließ sich nicht laden. Das braucht eine Verbindung.',
   noneYet: 'noch keines',
+  begunNote:
+    'Was vor Ort schon eingetragen ist, bleibt am Vorgang; wer jetzt als ausführend gewählt wird, macht nach dem nächsten Abgleich dort weiter. Ob die eigenen Leute oder eine Fremdfirma ausführen, steht mit dem Beginn fest.',
+  begunForeignNote:
+    'Was vor Ort schon eingetragen ist, bleibt am Vorgang. Ob die eigenen Leute oder eine Fremdfirma ausführen, steht mit dem Beginn fest.',
   closingHint: 'Der Grund steht am Vorgang und bleibt lesbar.',
   whatClosingDoes:
     'Der Vorgang ist damit geschlossen, auch auf den Geräten, und lässt sich nicht wieder öffnen. Der Termin der Pflicht bleibt, wie er ist: ohne Nachweis wird sie überfällig. Einen neuen Vorgang legt an, wer plant und verteilt, auf der Seite der Pflicht.',
@@ -647,8 +654,8 @@ export function ActivityListScreen() {
  * The page of an activity, `pruefung()` of the boards (4.4 of the concept,
  * #105): the duties it is to meet with how each stands and what came of it,
  * how it is performed and by whom, the day it is due on, and where it came
- * from. Whoever plans and hands out work changes the plan while the activity
- * is open; anybody else reads it. Planning moves no due day.
+ * from. Whoever plans and hands out work changes the plan until the activity
+ * is signed (#731); anybody else reads it. Planning moves no due day.
  */
 export function ActivityScreen() {
   const { activityId } = useParams({ strict: false }) as { activityId?: string }
@@ -705,7 +712,8 @@ export function ActivityScreen() {
   const collective = shown.collective
   // A part is planned, closed and signed with its collective activity (#342).
   const withItsCollective = shown.partOf?.underWay === true
-  const planning = plans && shown.status === 'open' && !withItsCollective
+  const planning =
+    plans && activityPlannedWhile(shown.kind).includes(shown.status) && !withItsCollective
   // Closed with the reason before its signature, by whoever plans (#183).
   const closable =
     plans &&
@@ -1243,11 +1251,69 @@ function CloseActivityDialog({
   )
 }
 
+/** What somebody has chosen in the plan and not saved yet. */
+interface PlanChoice {
+  readonly performer?: DutyPerformer
+  readonly responsible?: string
+  readonly person?: string
+  readonly contractorId?: string
+  readonly dueOn?: string
+  /** Who carried it out when somebody else was chosen for it, null for nobody. */
+  readonly from?: string | null
+}
+
+/** The plan as the server holds it, in the fields of the form. */
+function planOf(activity: ActivityDetails) {
+  return {
+    performer: activity.performer,
+    responsible: activity.responsible?.userId ?? '',
+    person: activity.performerPerson?.userId ?? '',
+    contractorId: activity.contractorId ?? '',
+    dueOn: activity.dueOn ?? '',
+  }
+}
+
+/** Who carries it out in a plan: the contractor out of the list, or the person. */
+function carrierOf({
+  performer,
+  person,
+  contractorId,
+}: Pick<ReturnType<typeof planOf>, 'performer' | 'person' | 'contractorId'>): string | null {
+  return (performer === 'contractor' ? contractorId : person) || null
+}
+
+/** A choice without who carries it out. */
+function withoutCarrier({ responsible, dueOn }: PlanChoice): PlanChoice {
+  return {
+    ...(responsible === undefined ? {} : { responsible }),
+    ...(dueOn === undefined ? {} : { dueOn }),
+  }
+}
+
+/** What of a choice is not the same in what stands beside it. */
+function differing(
+  { from, ...choice }: PlanChoice,
+  beside: Partial<Record<keyof PlanChoice, string | null>>,
+): PlanChoice {
+  const left: PlanChoice = Object.fromEntries(
+    Object.entries(choice).filter(([field, value]) => value !== beside[field as keyof PlanChoice]),
+  )
+  const handsOn =
+    left.performer !== undefined || left.person !== undefined || left.contractorId !== undefined
+
+  return handsOn && from !== undefined ? { ...left, from } : left
+}
+
 /**
- * The plan of an open activity, for whoever plans and hands out work: whether
- * the own people or a contractor perform it, who answers for it, who performs
- * it or which contractor, and the day it is due on. The people to choose from
- * see the area of the activity; the server hands them out and asks again.
+ * The plan of an activity until it is signed, for whoever plans and hands out
+ * work: whether the own people or a contractor perform it, who answers for it,
+ * who performs it or which contractor, and the day it is due on. The people to
+ * choose from see the area of the activity; the server hands them out and asks
+ * again.
+ *
+ * What nobody has chosen here follows the server, and only what differs from
+ * it is sent (#731): who changes the day while somebody else hands the
+ * activity on and it is begun takes it from nobody.
  */
 function PlanForm({
   activity,
@@ -1259,15 +1325,30 @@ function PlanForm({
   const client = useSync()
   const queries = useQueryClient()
   const candidates = useQuery(candidatesQuery(activity.id))
-  const [performer, setPerformer] = useState<DutyPerformer>(activity.performer ?? 'own_staff')
-  const [responsible, setResponsible] = useState(activity.responsible?.userId ?? '')
-  const [person, setPerson] = useState(activity.performerPerson?.userId ?? '')
-  const [contractorId, setContractorId] = useState(activity.contractorId ?? '')
-  const [dueOn, setDueOn] = useState<string>(activity.dueOn ?? '')
+  const [chosen, setChosen] = useState<PlanChoice>({})
   const [problems, setProblems] = useState<Readonly<Record<string, string>>>({})
   const [trouble, setTrouble] = useState<string | null>(null)
   const [saved, setSaved] = useState(false)
   const [working, setWorking] = useState(false)
+  // Whether the own people or a contractor perform it is settled once begun (#731).
+  const begun = activity.status !== 'open'
+  const held = planOf(activity)
+  const { responsible, person, contractorId, dueOn } = { ...held, ...chosen }
+  // Neither is picked where the duty names none, so that the form shows as
+  // chosen only what it saves; who names a person names the own people with it.
+  const performer = begun
+    ? (held.performer ?? 'own_staff')
+    : (chosen.performer ?? held.performer ?? (person === held.person ? null : 'own_staff'))
+
+  function choose(choice: PlanChoice) {
+    // Back to what the server holds is no choice of one's own, except while
+    // something else is being saved, which it takes back.
+    setChosen((before) => {
+      const now = { from: carrierOf(held), ...before, ...choice }
+
+      return working ? now : differing(now, held)
+    })
+  }
 
   /** The people on offer, and the one named before where they are not among them, so that the choice shows who it is. */
   const options = (
@@ -1283,16 +1364,28 @@ function PlanForm({
   ]
 
   async function save() {
+    const handsOut =
+      (!begun && performer !== held.performer) ||
+      (performer === 'contractor' ? contractorId !== held.contractorId : person !== held.person)
     const values = {
-      responsibleUserId: responsible === '' ? null : responsible,
-      performer,
-      performerUserId: performer === 'own_staff' && person !== '' ? person : null,
-      // What stood as text stays; the firm comes out of the list (#328).
-      contractorNote: performer === 'contractor' ? activity.contractorNote : null,
-      contractorId: performer === 'contractor' && contractorId !== '' ? contractorId : null,
-      dueOn: dueOn === '' ? null : dueOn,
+      ...(responsible === held.responsible
+        ? {}
+        : { responsibleUserId: responsible === '' ? null : responsible }),
+      ...(handsOut
+        ? {
+            performer: performer ?? 'own_staff',
+            performerUserId: performer !== 'contractor' && person !== '' ? person : null,
+            // What stood as text stays; the firm comes out of the list (#328).
+            contractorNote: performer === 'contractor' ? activity.contractorNote : null,
+            contractorId: performer === 'contractor' && contractorId !== '' ? contractorId : null,
+            // Once begun, the server hands it on only from whom the page named
+            // when somebody was chosen here, and not from who has it since.
+            handedOnFrom: chosen.from ?? null,
+          }
+        : {}),
+      ...(dueOn === held.dueOn ? {} : { dueOn: dueOn === '' ? null : dueOn }),
     }
-    const found = activityPlanProblems(values)
+    const found = activityPlanChangeProblems(values)
 
     setProblems(found)
     setTrouble(null)
@@ -1305,21 +1398,56 @@ function PlanForm({
     setWorking(true)
 
     try {
+      const page = activityQuery(activity.id).queryKey
+      const turn = accountTurn()
+      const written: ActivityDetails[] = []
       const result = await askAt(
         client,
         'PUT',
         `/activities/${activity.id}/plan`,
         activity.id,
         values,
+        (answer) => written.push(answer as ActivityDetails),
       )
 
-      if (result.outcome === 'refused') {
-        setTrouble(refusalFor(result))
+      const refused = result.outcome === 'refused'
+
+      setTrouble(refused ? refusalFor(result) : null)
+
+      // The answer is the page as it was saved. It holds where the page cannot
+      // be read again, so that nothing saved here is sent a second time, over
+      // what somebody else has planned since. The exchange ran in between:
+      // whoever signed in on this page meanwhile gets nothing of it.
+      if (written[0] !== undefined && stillTurn(turn)) {
+        queries.setQueryData(page, written[0])
+      }
+
+      // Refused, the page is read again as well: somebody began or signed it
+      // meanwhile, and the form has to say what still can be planned (#734).
+      await queries.invalidateQueries({ queryKey: ['activities'] })
+
+      const read = planOf(queries.getQueryData<ActivityDetails>(page) ?? activity)
+
+      if (refused) {
+        // Where somebody else has it by now, the form names them, and who is
+        // to have it next is chosen anew.
+        setChosen((now) =>
+          differing(
+            now.from === undefined || now.from === carrierOf(read) ? now : withoutCarrier(now),
+            read,
+          ),
+        )
 
         return
       }
 
-      await queries.invalidateQueries({ queryKey: ['activities'] })
+      // Once saved, the server says each field from here on, and only one
+      // chosen anew meanwhile stays in the form. Who was saved has it now, and
+      // it goes on from them.
+      const saved = handsOut ? { from: carrierOf({ performer, person, contractorId }) } : {}
+
+      setChosen((now) => differing(differing({ ...now, ...saved }, chosen), read))
+
       setSaved(true)
     } finally {
       setWorking(false)
@@ -1342,8 +1470,10 @@ function PlanForm({
         <Choice<DutyPerformer>
           label="Durchführung"
           value={performer}
-          onChange={setPerformer}
-          disabled={working}
+          onChange={(value) => {
+            choose({ performer: value })
+          }}
+          disabled={working || begun}
           options={[
             {
               value: 'own_staff',
@@ -1367,7 +1497,9 @@ function PlanForm({
           <SelectField
             label="Verantwortlich"
             value={responsible}
-            onChange={setResponsible}
+            onChange={(value) => {
+              choose({ responsible: value })
+            }}
             options={options(
               candidates.data?.responsible,
               activity.responsible,
@@ -1375,11 +1507,13 @@ function PlanForm({
             )}
             {...(problems['responsibleUserId'] ? { problem: problems['responsibleUserId'] } : {})}
           />
-          {performer === 'own_staff' ? (
+          {performer !== 'contractor' ? (
             <SelectField
               label="Ausführend"
               value={person}
-              onChange={setPerson}
+              onChange={(value) => {
+                choose({ person: value })
+              }}
               options={options(
                 candidates.data?.performers,
                 activity.performerPerson,
@@ -1393,7 +1527,9 @@ function PlanForm({
               note={activity.contractorNote}
               noneLabel={contractorFieldWords.none}
               problem={problems['contractorId'] ?? problems['contractorNote']}
-              onChange={setContractorId}
+              onChange={(value) => {
+                choose({ contractorId: value })
+              }}
             />
           )}
           <Field
@@ -1401,13 +1537,18 @@ function PlanForm({
             type="date"
             value={dueOn}
             onChange={(event) => {
-              setDueOn(event.target.value)
+              choose({ dueOn: event.target.value })
             }}
             {...(problems['dueOn'] ? { problem: problems['dueOn'] } : {})}
           />
         </div>
+        {begun ? (
+          <NoteBox>
+            {performer === 'own_staff' ? activityWords.begunNote : activityWords.begunForeignNote}
+          </NoteBox>
+        ) : null}
         {/* The person chosen lacks the kind the duty asks for (#337): a note, not a refusal. */}
-        {performer === 'own_staff' ? (
+        {performer !== 'contractor' ? (
           <QualificationNotes
             hints={candidates.data?.hints}
             chosen={[person]}

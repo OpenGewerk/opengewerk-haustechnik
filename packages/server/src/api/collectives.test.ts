@@ -11,6 +11,7 @@ import {
   type ActivityList,
   addDays,
   addMonths,
+  type BuildingSituation,
   type CatalogueBundle,
   catalogueOf,
   type CollectiveCandidates,
@@ -25,6 +26,7 @@ import type { Pool } from 'pg'
 import request from 'supertest'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 
+import { dayPerformedOf } from '../activities/closing.js'
 import { pageFingerprint, pageOf, takeSignature } from '../activities/signing.js'
 import { activities } from '../database/schema/index.js'
 import {
@@ -583,6 +585,48 @@ describe('a collective activity in the office', () => {
     ).toMatch(/^Eine Anlage im Sammelvorgang wird nicht für sich geschlossen\./)
   })
 
+  it('goes to somebody else once begun, with the parts begun and the parts still open (#731)', async () => {
+    const w = await extinguishersIn('Haus W', 2)
+    const collective = (await compose(planOf(w.duties, { buildingId: w.building })).expect(201))
+      .body.id as string
+    const [begun, untouched] = await partsOf(collective)
+
+    await admin.query(`update activities set status = 'started' where id = any($1)`, [
+      [collective, begun?.id],
+    ])
+    await admin.query(
+      `update activity_duties set result = 'without_defects' where activity_id = $1`,
+      [begun?.id],
+    )
+    // A part follows the whole also where it names somebody else than it.
+    await admin.query(`update activities set performer_user_id = null where id = $1`, [begun?.id])
+    await http()
+      .put(`/activities/${collective}/plan`)
+      .set(testIdentityHeader, by('u-duties'))
+      .send({
+        responsibleUserId: 'u-duties',
+        performer: 'own_staff',
+        performerUserId: 'u-duties',
+        contractorNote: null,
+        handedOnFrom: 'u-tech',
+        dueOn: addDays(today, 20),
+      })
+      .expect(200)
+
+    const after = new Map((await partsOf(collective)).map((part) => [part.id, part]))
+
+    expect(after.get(begun?.id ?? '')).toMatchObject({
+      status: 'started',
+      performer_user_id: 'u-duties',
+      result: 'without_defects',
+    })
+    expect(after.get(untouched?.id ?? '')).toMatchObject({
+      status: 'open',
+      performer_user_id: 'u-duties',
+      result: null,
+    })
+  })
+
   it('closes with the reason, with every part, and no evidence comes of it', async () => {
     const h = await extinguishersIn('Haus H', 2)
     const collective = (await compose(planOf(h.duties, { buildingId: h.building })).expect(201))
@@ -701,10 +745,44 @@ describe('the one signature', () => {
       [met],
     )
 
+    // The one out of reach was tried the day before the others.
+    await admin.query('update activities set performed_on = $2 where id = $1', [
+      unreachable,
+      addDays(yesterday, -1),
+    ])
+
+    const dayOnThePage = async () =>
+      (
+        (
+          await http()
+            .get(`/activities/${collective}`)
+            .set(testIdentityHeader, by('u-site'))
+            .expect(200)
+        ).body as ActivityDetails
+      ).performedOn
+
+    expect(await dayOnThePage()).toBeNull()
+
     const taken = await signed(collective)
 
     expect(taken.status).toBe('done')
     expect(taken.written).toHaveLength(3)
+    // The last day of its parts, as it holds none itself (#731).
+    expect(await dayOnThePage()).toBe(yesterday)
+    // A page read before the signature names no day beside "begun".
+    expect(
+      await asPerson('u-site', (tx) =>
+        dayPerformedOf(tx, { id: collective as ActivityId, status: 'started' }),
+      ),
+    ).toBeNull()
+    // One read as it stood keeps its day, whatever became of it since.
+    await admin.query(`update activities set status = 'started' where id = $1`, [collective])
+    expect(
+      await asPerson('u-site', (tx) =>
+        dayPerformedOf(tx, { id: collective as ActivityId, status: 'done' }),
+      ),
+    ).toBe(yesterday)
+    await admin.query(`update activities set status = 'done' where id = $1`, [collective])
 
     const written = (
       await admin.query<{
@@ -858,6 +936,45 @@ describe('the report of a contractor for all its assets', () => {
         )
       ).statuses,
     ).toEqual(['done', 'done', 'done'])
+  })
+
+  it('keeps its day on the page where it says that none was performed (#731)', async () => {
+    const q = await byAContractor('Haus Q')
+    const report = reportOf(q.parts)
+
+    await http()
+      .post(`/collectives/${q.collective}/report`)
+      .set(testIdentityHeader, by('u-site'))
+      .send({
+        ...report,
+        parts: q.parts.map((activityId) => ({
+          activityId,
+          result: 'not_performed',
+          resultReason: 'Kein Zugang.',
+          defects: [],
+        })),
+      })
+      .expect(201)
+
+    // The day and the evidence lie at its parts, and none at the collective activity.
+    const { body } = await http()
+      .get(`/activities/${q.collective}`)
+      .set(testIdentityHeader, by('u-site'))
+      .expect(200)
+
+    expect(body).toMatchObject({ status: 'not_performed', performedOn: yesterday })
+
+    // The last activities at its building name the same day for all of it.
+    const { body: situation } = await http()
+      .get(`/overview/buildings/${q.building}`)
+      .set(testIdentityHeader, by('u-site'))
+      .expect(200)
+
+    expect(
+      (situation as BuildingSituation).lastActivities?.map(({ id, day }) => ({ id, day })),
+    ).toEqual(
+      expect.arrayContaining([q.collective, ...q.parts].map((id) => ({ id, day: yesterday }))),
+    )
   })
 
   it('is refused once somebody began an asset on site, and the report of one of its duties alone is refused', async () => {

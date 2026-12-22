@@ -268,7 +268,12 @@ function entryOf(row: Row, today: IsoDate): DefectEntry {
             number: row.orderNumber,
             title: row.orderTitle ?? '',
             status: row.orderStatus as ActivityStatus,
-            performedOn: row.orderPerformedOn,
+            // An order made of a defect has no duty and so no report of a
+            // contractor: not performed is closed by the office, on no day.
+            performedOn:
+              row.orderStatus === 'signed' || row.orderStatus === 'done'
+                ? row.orderPerformedOn
+                : null,
           },
   }
 }

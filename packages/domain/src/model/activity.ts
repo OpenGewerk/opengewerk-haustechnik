@@ -95,6 +95,28 @@ export const dueActivityKinds = [
 export type DueActivityKind = (typeof dueActivityKinds)[number]
 
 /**
+ * The states in which an activity is planned: who answers for it, who
+ * performs it and the day it is due on. An inspection or a maintenance, a
+ * collective one among them, until its signature, so that somebody else goes
+ * on with it when the person who began falls ill (#731). A round begun is
+ * handed on in its week (#559) and a work order has a page of its own; here
+ * both are planned while they are open.
+ */
+export function activityPlannedWhile(kind: ActivityKind): readonly ActivityStatus[] {
+  return (dueActivityKinds as readonly ActivityKind[]).includes(kind) ? activityClosable : ['open']
+}
+
+/**
+ * Whether what came of an activity stands: its results and the day it was
+ * performed on. Before the signature, the sync brings what somebody has
+ * entered on site so far, and they may still change it; the pages of the
+ * office do not say it as what came of the activity (#731).
+ */
+export function outcomeStands(status: ActivityStatus): boolean {
+  return !(activityClosable as readonly ActivityStatus[]).includes(status)
+}
+
+/**
  * What the due day of a duty becomes, by what the duty has somebody do: a
  * maintenance for a maintenance, an inspection for everything else that is
  * looked at, tested, checked or sampled. A duty of the operator's own that was
@@ -723,6 +745,35 @@ export function workOrderPlanProblems(plan: Readonly<Record<string, unknown>>): 
 
   if (firm !== undefined && firm !== null && (typeof firm !== 'string' || firm === '')) {
     problems['contractorId'] = 'Die Fremdfirma ist eine aus der Liste, oder keine.'
+  }
+
+  return problems
+}
+
+/** What says who carries an activity out: these come together in a plan. */
+export const activityPerformerFields = [
+  'performer',
+  'performerUserId',
+  'contractorNote',
+  'contractorId',
+] as const
+
+/**
+ * What is wrong with a change of a plan (#731): as `activityPlanProblems`,
+ * except that what it leaves out stays as the server holds it, namely the day
+ * and who carries it out, which is named as a whole or not at all.
+ */
+export function activityPlanChangeProblems(
+  change: Readonly<Record<string, unknown>>,
+): Readonly<Problems> {
+  const problems: Problems = { ...activityPlanProblems(change) }
+
+  if (activityPerformerFields.every((field) => change[field] === undefined)) {
+    delete problems['performer']
+  }
+
+  if (change['dueOn'] === undefined) {
+    delete problems['dueOn']
   }
 
   return problems

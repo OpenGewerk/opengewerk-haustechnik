@@ -541,6 +541,14 @@ describe('the report of a contractor', () => {
         result_reason: 'Der Raum war verschlossen.',
       },
     ])
+
+    // The report stands behind the day, unlike one the office closed (#731).
+    const { body: page } = await http()
+      .get(`/activities/${activity}`)
+      .set(testIdentityHeader, by('u-site'))
+      .expect(200)
+
+    expect(page.performedOn).toEqual(expect.any(String))
   })
 
   it('takes no inspection from whoever began it, nor one that waits for its evidence, and writes nothing then', async () => {

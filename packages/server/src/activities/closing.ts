@@ -1,8 +1,14 @@
-import { activityClosable, type ActivityId } from '@opengewerk/haustechnik-domain'
+import {
+  type Activity,
+  activityClosable,
+  type ActivityId,
+  type IsoDate,
+  outcomeStands,
+} from '@opengewerk/haustechnik-domain'
 import type { TenantTransaction } from '@opengewerk/platform-server'
-import { and, eq, inArray, isNull } from 'drizzle-orm'
+import { and, eq, inArray, isNull, type SQL, sql } from 'drizzle-orm'
 
-import { activities, activityDuties } from '../database/schema/index.js'
+import { activities, activityDuties, evidence } from '../database/schema/index.js'
 
 /**
  * An activity closed as not performed, with the reason (section 4.4 of the
@@ -37,4 +43,60 @@ export async function closeAsNotPerformed(
     .where(and(eq(activityDuties.activityId, activityId), isNull(activityDuties.deletedAt)))
 
   return true
+}
+
+/**
+ * The day the office names as the one an activity was performed on (#731),
+ * for a query over `activities`: with its signature or the report of a
+ * contractor, and not before. A device sets the day as soon as somebody
+ * begins, and one closed afterwards as not performed was not performed on it;
+ * the report of a contractor leaves the same status, and its evidence tells
+ * the two apart. A collective activity holds neither itself: both lie at its
+ * parts, and its day is the last of theirs.
+ *
+ * The columns name their table in the text: a select of one table alone
+ * would write them without it, and the ones inside would name the parts.
+ */
+const dayPerformedWhile = (status: SQL): SQL<IsoDate | null> => sql`case
+  when ${status} in ('signed', 'done') or (
+    ${status} = 'not_performed' and exists (
+      select 1 from ${evidence} written
+       where written.activity_id in (
+         select reported.id from ${activities} reported
+          where reported.id = activities.id or reported.collective_id = activities.id
+       )
+    )
+  ) then case
+    when activities.collective_kind is null then activities.performed_on
+    else (
+      select max(part.performed_on) from ${activities} part
+       where part.collective_id = activities.id and part.deleted_at is null
+    )
+  end
+end`
+
+/** That day of each activity a query reads. */
+export const dayPerformed = dayPerformedWhile(sql`activities.status`)
+
+/**
+ * That day of one activity, for its page, beside the status the page has
+ * read: signed or turned back between the two reads, a day would stand beside
+ * "begun", or none beside "signed".
+ */
+export async function dayPerformedOf(
+  tx: TenantTransaction,
+  activity: Pick<Activity, 'id' | 'status'>,
+): Promise<IsoDate | null> {
+  if (!outcomeStands(activity.status)) {
+    return null
+  }
+
+  const [row] = await tx
+    .select({
+      day: sql<IsoDate | null>`to_char(${dayPerformedWhile(sql`${activity.status}::text`)}, 'YYYY-MM-DD')`,
+    })
+    .from(activities)
+    .where(eq(activities.id, activity.id))
+
+  return row?.day ?? null
 }

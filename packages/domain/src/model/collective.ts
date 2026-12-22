@@ -216,7 +216,6 @@ export interface CollectivePart {
   readonly dutyId: DutyId
   readonly dutyTitle: string
   readonly appointment: IsoDate | null
-  readonly performedOn: IsoDate | null
   readonly result: EvidenceResult | null
   readonly resultReason: string | null
   readonly evidence: { readonly id: EvidenceId; readonly number: string } | null

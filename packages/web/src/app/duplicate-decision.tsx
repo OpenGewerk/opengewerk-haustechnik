@@ -21,7 +21,7 @@ import { Link } from '@tanstack/react-router'
 import { useState } from 'react'
 
 import { makeAt } from '../sync/made-at.js'
-import { HandedOnDecision, isHandedOnConflict, roundOf } from './handed-on-decision.js'
+import { HandedOnDecision, isHandedOnConflict, onOneCard } from './handed-on-decision.js'
 import { titleOfRoom } from './place-records.js'
 import { isSignatureConflict, SignatureDecision } from './signature-decision.js'
 
@@ -139,7 +139,7 @@ export function followersOf(
 export const ownDecision: NonNullable<RecordWords['ownDecision']> = (conflict, conflicts) => {
   if (isHandedOnConflict(conflict)) {
     const ofTheRound = conflicts.filter(
-      (other) => isHandedOnConflict(other) && roundOf(other) === roundOf(conflict),
+      (other) => isHandedOnConflict(other) && onOneCard(other, conflict),
     )
 
     return ofTheRound[0]?.id === conflict.id ? <HandedOnDecision conflicts={ofTheRound} /> : null

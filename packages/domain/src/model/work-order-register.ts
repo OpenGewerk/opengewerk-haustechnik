@@ -177,6 +177,7 @@ export interface WorkOrderNoteLine {
  */
 export interface WorkOrderDetails extends WorkOrderEntry {
   readonly createdAt: string
+  /** The day it was performed on, once it is signed or closed (`outcomeStands`); nothing before. */
   readonly performedOn: IsoDate | null
   /** Why it was not performed; only an order closed with the reason (v0.19 of the concept). */
   readonly closingReason: string | null

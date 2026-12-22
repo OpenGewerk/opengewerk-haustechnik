@@ -95,7 +95,7 @@ export interface DefectWorkOrder {
   readonly number: string | null
   readonly title: string
   readonly status: ActivityStatus
-  /** The day it was performed, once it is signed. */
+  /** The day it was performed, once it is signed, as the page of the order names it (#731). */
   readonly performedOn: IsoDate | null
 }
 

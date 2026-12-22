@@ -152,9 +152,10 @@ async function defectAt(
 }
 
 /**
- * An activity at an asset, in a state, due on a day and performed on it where
- * it was performed, with what came of its duty. One begun or closed was last
- * changed when it is made, which the database says, today.
+ * An activity at an asset, in a state, due on a day and with the same as the
+ * day it was performed on, with what came of its duty. One begun carries the
+ * day as well, which a device sets as somebody begins, and one closed since;
+ * both were last changed when they are made, which the database says, today.
  */
 async function activityAt(
   asset: string,
@@ -168,7 +169,7 @@ async function activityAt(
     readonly closingReason?: string
   },
 ): Promise<string> {
-  const performed = made.status === 'done' || made.status === 'signed'
+  const performed = made.status !== 'open'
   const { rows } = await admin.query<{ id: string }>(
     `insert into activities (tenant_id, property_id, area_id, asset_id, kind, title, status,
                              due_on, performed_on, closing_reason, responsible_user_id,
@@ -467,7 +468,8 @@ describe('the Lagebild of a building', () => {
     const north = stocked.north as Stocked
     const read = await situation(by('u-lead'), north.house)
 
-    // Begun and closed today, the day they were last changed; the newer change first.
+    // Begun and closed today, the day they were last changed and not the one the
+    // device set (#731); the newer change first.
     expect(
       read.lastActivities?.map((each) => [each.title, each.kind, each.outcome, each.day]),
     ).toEqual([

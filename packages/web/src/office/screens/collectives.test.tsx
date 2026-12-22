@@ -93,7 +93,6 @@ function part(id: string, number: string, further: Partial<CollectivePart> = {})
     dutyId: `d-${id}` as CollectivePart['dutyId'],
     dutyTitle: 'Prüfung der Feuerlöscher',
     appointment: '2099-10-12',
-    performedOn: null,
     result: null,
     resultReason: null,
     evidence: null,
