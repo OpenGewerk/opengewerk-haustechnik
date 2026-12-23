@@ -800,6 +800,154 @@ describe('the task of a due reading', () => {
     expect((await tasksAt(at.property)).map((task) => task.status)).toEqual(['done'])
   })
 
+  describe('whose deadline comes back to its day (#742)', () => {
+    const lockOf = async (meter: string) => {
+      await admin.query(
+        `insert into meter_points (tenant_id, property_id, area_id, asset_id, lock_reason, locked_on)
+         select tenant_id, property_id, area_id, id, 'Schacht überflutet', '2026-10-02'
+           from assets where id = $1`,
+        [meter],
+      )
+    }
+
+    const unlock = async (meter: string) => {
+      await admin.query(
+        'update meter_points set lock_reason = null, locked_on = null where asset_id = $1',
+        [meter],
+      )
+    }
+
+    /** A change of a task as its person makes it on their device. */
+    const changedByHand = async (id: string, from: string, to: string) => {
+      const { rows } = await admin.query<{ version: number }>(
+        'select version from tasks where id = $1',
+        [id],
+      )
+
+      expect(
+        await outcomes('u-lead', [
+          operation('update', id, { status: to }, { status: from }, rows[0]?.version ?? null),
+        ]),
+      ).toEqual([applied])
+    }
+
+    it('is open again for a meter that has no reading for it yet, and done with that reading', async () => {
+      const at = await assetIn(north)
+
+      await readingOf(await meterAt(at, 'WZ-82'), '2026-10-01')
+      await run()
+
+      // Its lead has not begun: no task before the first meter without a reading.
+      const second = await meterAt(at, 'WZ-83')
+
+      await run()
+      await readingOf(second, '2026-10-01')
+      await run()
+      expect(await tasksAt(at.property)).toMatchObject([{ due_on: '2026-10-01', status: 'done' }])
+
+      const third = await meterAt(at, 'WZ-84')
+
+      await run()
+      expect(await deadlineOf(at.property)).toMatchObject({
+        status: 'open',
+        due_on: '2026-10-01',
+        reminded_for: '2026-10-01',
+      })
+
+      const [task, ...more] = await tasksAt(at.property)
+
+      expect(more).toEqual([])
+      expect(task).toMatchObject({ due_on: '2026-10-01', status: 'open' })
+      expect(
+        (await admin.query('select done_on from tasks where id = $1', [task?.id])).rows,
+      ).toEqual([{ done_on: null }])
+
+      // It stays open while the deadline waits, and is done as before.
+      await run()
+      expect((await tasksAt(at.property)).map((each) => each.status)).toEqual(['open'])
+      await readingOf(third, '2026-10-01')
+      await run()
+      expect((await tasksAt(at.property)).map((each) => each.status)).toEqual(['done'])
+    })
+
+    it('is open again once a locked meter is unlocked, also where its property went to another area since', async () => {
+      const at = await assetIn(north)
+      const meter = await meterAt(at, 'WZ-85')
+
+      await run()
+      await lockOf(meter)
+      await run()
+      expect((await tasksAt(at.property)).map((task) => task.status)).toEqual(['done'])
+
+      // The task follows its property in the name of whoever moved it.
+      await database.forTenant({ tenantId: operator, userId: 'u-duties' }, (tx) =>
+        tx.execute(sql`update properties set area_id = ${south} where id = ${at.property}`),
+      )
+      expect(
+        (await admin.query('select updated_by from tasks where property_id = $1', [at.property]))
+          .rows,
+      ).toEqual([{ updated_by: 'u-duties' }])
+
+      await unlock(meter)
+      await run()
+      expect(await deadlineOf(at.property)).toMatchObject({ status: 'open', due_on: '2026-10-01' })
+      expect(await tasksAt(at.property)).toMatchObject([{ due_on: '2026-10-01', status: 'open' }])
+    })
+
+    it('stays done where its person did it, before the deadline moved and after a pass had opened it', async () => {
+      const at = await assetIn(north)
+      const meter = await meterAt(at, 'WZ-86')
+
+      await run()
+
+      const id = (await tasksAt(at.property))[0]?.id ?? ''
+
+      await changedByHand(id, 'open', 'done')
+      // Its deadline still waits for the day.
+      await run()
+      expect((await tasksAt(at.property)).map((task) => task.status)).toEqual(['done'])
+
+      await lockOf(meter)
+      await run()
+      await unlock(meter)
+      await run()
+      expect(await deadlineOf(at.property)).toMatchObject({ status: 'open', due_on: '2026-10-01' })
+      expect((await tasksAt(at.property)).map((task) => task.status)).toEqual(['done'])
+
+      // Open again by hand, done and opened by a pass, and then done by hand:
+      // the last one counts.
+      await changedByHand(id, 'done', 'open')
+      await admin.query(
+        'update meter_points set lock_reason = $2, locked_on = $3 where asset_id = $1',
+        [meter, 'Schacht überflutet', '2026-10-02'],
+      )
+      await run()
+      await unlock(meter)
+      await run()
+      expect((await tasksAt(at.property)).map((task) => task.status)).toEqual(['open'])
+      await changedByHand(id, 'open', 'done')
+      await run()
+      expect((await tasksAt(at.property)).map((task) => task.status)).toEqual(['done'])
+    })
+
+    it('stays away where it was removed', async () => {
+      const at = await assetIn(north)
+      const meter = await meterAt(at, 'WZ-87')
+
+      await run()
+      await lockOf(meter)
+      await run()
+      await admin.query('update tasks set deleted_at = now() where property_id = $1', [at.property])
+      await unlock(meter)
+      await run()
+
+      expect(
+        (await admin.query('select status::text from tasks where property_id = $1', [at.property]))
+          .rows,
+      ).toEqual([{ status: 'done' }])
+    })
+  })
+
   it('follows its deadline to an earlier day and gets no second one beside it', async () => {
     const at = await assetIn(north)
     const read = await meterAt(at, 'WZ-67')

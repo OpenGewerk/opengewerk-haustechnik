@@ -1,6 +1,12 @@
 import { rmSync } from 'node:fs'
 
-import { firstAreaName, rights, shippedRoles, type TenantId } from '@opengewerk/haustechnik-domain'
+import {
+  firstAreaName,
+  type IsoDate,
+  rights,
+  shippedRoles,
+  type TenantId,
+} from '@opengewerk/haustechnik-domain'
 import { Database, newId } from '@opengewerk/platform-server'
 import type { Pool } from 'pg'
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest'
@@ -5721,5 +5727,171 @@ describe('the rounds from before they know their pass, from before 0133', () => 
       rounds.find((row) => row.due_on === '2027-03-08')?.id,
     ])
     expect((await stamped())[1]?.pass).toBe('2027-03-08')
+  })
+})
+
+/**
+ * The prints of an evidence that was emptied while they were made (#743). The
+ * emptying took the prints there were, and before 0140 a later one stayed: the
+ * update takes it, with its file.
+ */
+describe('the prints of an evidence emptied, from before 0140', () => {
+  /** The migrations an installation carried before 0140. */
+  const before = 140
+
+  it('go with the update, their files with them, and every other print stays', async () => {
+    await runMigrations(ownerDatabaseUrl(), kept(migrationsFolderUpTo(before)))
+
+    const tenant = { id: newId<'tenant'>() }
+
+    await admin.query('insert into tenants (id, name) values ($1, $2)', [
+      tenant.id,
+      'Wohnbau Nord eG',
+    ])
+    await members(tenant, { 'user-lead': { roles: ['management'] } })
+
+    const { rows: made } = await admin.query<{ id: string; area_id: string }>(
+      `insert into properties (tenant_id, area_id, name, street, postal_code, city, federal_state)
+       select $1, id, 'Schulzentrum', 'Musterweg 1', '00001', 'Beispielstadt', 'DE-BW'
+         from areas where tenant_id = $1
+       returning id, area_id`,
+      [tenant.id],
+    )
+    const property = made[0]
+    const { rows: built } = await admin.query<{ id: string }>(
+      `insert into buildings (tenant_id, property_id, area_id, name, kinds)
+       values ($1, $2, $3, 'Schulhaus', '{school}') returning id`,
+      [tenant.id, property?.id, property?.area_id],
+    )
+    const { rows: stood } = await admin.query<{ id: string }>(
+      `insert into assets (tenant_id, property_id, area_id, building_id, kind, name)
+       values ($1, $2, $3, $4, 'probe.elevator', 'Aufzug') returning id`,
+      [tenant.id, property?.id, property?.area_id, built[0]?.id],
+    )
+    const { rows: duties } = await admin.query<{ id: string }>(
+      `insert into duties (tenant_id, property_id, area_id, asset_id, label, basis, source_note,
+                           counting, interval_months, confirmed_by)
+       values ($1, $2, $3, $4, 'Sichtkontrolle', 'own_decision', 'Hausordnung', 'from_performance',
+               12, 'user-lead')
+       returning id`,
+      [tenant.id, property?.id, property?.area_id, stood[0]?.id],
+    )
+    // Without a rule in its state an evidence is kept until the next one.
+    const evidenceOn = async (day: IsoDate) =>
+      (
+        await admin.query<{ id: string }>(
+          `insert into evidence (tenant_id, property_id, area_id, duty_id, performed_on, result,
+                                 ${writtenColumnNames})
+           values ($1, $2, $3, $4, '${day}', 'without_defects', ${writtenPlaceholders(5)})
+           returning id`,
+          [
+            tenant.id,
+            property?.id,
+            property?.area_id,
+            duties[0]?.id,
+            ...writtenValues('user-lead', day, 'without_defects'),
+          ],
+        )
+      ).rows[0]?.id as string
+    const emptied = await evidenceOn('2019-05-04' as IsoDate)
+    const stays = await evidenceOn('2025-05-04' as IsoDate)
+
+    await admin.query(
+      `insert into evidence_emptyings (tenant_id, property_id, area_id, evidence_id, confirmed_by)
+       values ($1, $2, $3, $4, 'user-lead')`,
+      [tenant.id, property?.id, property?.area_id, emptied],
+    )
+
+    const digest = { late: '1', signed: '2', shared: '3', kept: '4', keptSigned: '5' }
+    const sha = (mark: string) => mark.repeat(64)
+
+    for (const mark of Object.values(digest)) {
+      await admin.query(
+        `insert into files (tenant_id, sha256, size_bytes, media_type) values ($1, $2, 2048, 'application/pdf')`,
+        [tenant.id, sha(mark)],
+      )
+    }
+
+    const print = async (evidenceId: string, mark: string, voided = false) => {
+      await admin.query(
+        `insert into prints (tenant_id, property_id, area_id, evidence_id, sha256, voided)
+         values ($1, $2, $3, $4, $5, $6)`,
+        [tenant.id, property?.id, property?.area_id, evidenceId, sha(mark), voided],
+      )
+    }
+    const signedPrint = async (evidenceId: string, mark: string) => {
+      await admin.query(
+        `insert into evidence_signed_prints
+           (tenant_id, property_id, area_id, evidence_id, sha256, signer, issuer, signed_at,
+            valid_from, valid_to, filed_by)
+         values ($1, $2, $3, $4, $5, 'Erika Muster', 'Probe', now(), now(), now(), 'user-lead')`,
+        [tenant.id, property?.id, property?.area_id, evidenceId, sha(mark)],
+      )
+    }
+
+    // What came after the emptying: a print, one whose bytes another print
+    // names as well, and a signed one.
+    await print(emptied, digest.late)
+    await print(emptied, digest.shared, true)
+    await signedPrint(emptied, digest.signed)
+    await print(stays, digest.kept)
+    await print(stays, digest.shared, true)
+    await signedPrint(stays, digest.keptSigned)
+
+    await runMigrations(ownerDatabaseUrl())
+
+    const named = async (table: string) =>
+      (
+        await admin.query<{ evidence_id: string; sha256: string }>(
+          `select evidence_id, sha256 from ${table} where tenant_id = $1 order by sha256`,
+          [tenant.id],
+        )
+      ).rows
+
+    expect(await named('prints')).toEqual([
+      { evidence_id: stays, sha256: sha(digest.shared) },
+      { evidence_id: stays, sha256: sha(digest.kept) },
+    ])
+    expect(await named('evidence_signed_prints')).toEqual([
+      { evidence_id: stays, sha256: sha(digest.keptSigned) },
+    ])
+    expect(
+      (
+        await admin.query<{ sha256: string }>(
+          'select sha256 from files where tenant_id = $1 order by sha256',
+          [tenant.id],
+        )
+      ).rows.map((row) => row.sha256),
+    ).toEqual([sha(digest.shared), sha(digest.kept), sha(digest.keptSigned)])
+
+    // The log says what the update took, and the locks stand as before.
+    const { rows: logged } = await admin.query<{ table_name: string; reason: string | null }>(
+      `select distinct table_name, reason from audit_entries
+        where tenant_id = $1 and operation = 'delete'
+          and table_name in ('prints', 'evidence_signed_prints')
+        order by table_name`,
+      [tenant.id],
+    )
+
+    expect(logged).toEqual([
+      { table_name: 'evidence_signed_prints', reason: 'migration' },
+      { table_name: 'prints', reason: 'migration' },
+    ])
+
+    for (const table of ['prints', 'evidence_signed_prints']) {
+      await expect(
+        admin.query(`delete from ${table} where tenant_id = $1`, [tenant.id]),
+      ).rejects.toMatchObject({ code: 'HT005' })
+    }
+
+    expect(
+      (
+        await admin.query<{ relname: string; relforcerowsecurity: boolean }>(
+          `select relname, relforcerowsecurity from pg_class
+            where relname in ('evidence', 'prints', 'evidence_signed_prints') and relkind = 'r'
+            order by relname`,
+        )
+      ).rows.map((row) => row.relforcerowsecurity),
+    ).toEqual([true, true, true])
   })
 })

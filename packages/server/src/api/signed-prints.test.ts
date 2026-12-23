@@ -19,7 +19,7 @@ import { Database, FileStore, newId } from '@opengewerk/platform-server'
 import { sql } from 'drizzle-orm'
 import type { Pool } from 'pg'
 import request from 'supertest'
-import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 
 import {
   applicationDatabaseUrl,
@@ -356,5 +356,75 @@ describe('a PDF with a higher signature (#341)', () => {
         ).expect(409)
       ).body.message,
     ).toBe('Dieser Nachweis ist nach Ablauf seiner Aufbewahrung gelöscht.')
+  })
+
+  describe('whose evidence changes while the file is read (#743)', () => {
+    /** Files the PDF, and does something once its bytes are asked for, after the first look at the evidence. */
+    async function filedWhile(id: string, sha256: string, work: () => Promise<unknown>) {
+      const read = store.get.bind(store)
+      const reading = vi.spyOn(store, 'get').mockImplementationOnce(async (asked) => {
+        await work()
+
+        return read(asked)
+      })
+
+      try {
+        const answer = await filing(id, sha256)
+
+        expect(reading).toHaveBeenCalled()
+
+        return answer
+      } finally {
+        reading.mockRestore()
+      }
+    }
+
+    const filedAt = async (id: string) =>
+      (
+        await admin.query<{ area_id: string }>(
+          'select area_id from evidence_signed_prints where evidence_id = $1',
+          [id],
+        )
+      ).rows
+
+    const dutyOf = async (id: string) =>
+      (await admin.query<{ duty_id: string }>('select duty_id from evidence where id = $1', [id]))
+        .rows[0]?.duty_id ?? ''
+
+    it('is not filed where the evidence was emptied', async () => {
+      const id = await evidenceOf(await dutyOf(proof.other), '2020-05-03')
+      const sha256 = await uploaded(signedPdf(await printed(id, 'NW D'), makeSigner('rsa')))
+      const answer = await filedWhile(id, sha256, () =>
+        http()
+          .post('/settings/evidence-retention/emptyings')
+          .set(testIdentityHeader, by('u-lead'))
+          .send({ evidenceIds: [id] })
+          .expect(201),
+      )
+
+      expect(answer.status).toBe(409)
+      expect(answer.body.message).toBe(
+        'Dieser Nachweis ist nach Ablauf seiner Aufbewahrung gelöscht.',
+      )
+      expect(await filedAt(id)).toEqual([])
+    })
+
+    it('is filed where the evidence lies now, once its property went to another area', async () => {
+      const id = await evidenceOf(await dutyOf(proof.other), '2025-07-03')
+      const sha256 = await uploaded(signedPdf(await printed(id, 'NW E'), makeSigner('rsa')))
+      const south = (
+        await http()
+          .post('/areas')
+          .set(testIdentityHeader, by('u-lead'))
+          .send({ name: 'Süd' })
+          .expect(201)
+      ).body.id as string
+      const answer = await filedWhile(id, sha256, () =>
+        admin.query('update properties set area_id = $1 where tenant_id = $2', [south, tenant]),
+      )
+
+      expect(answer.status).toBe(201)
+      expect(await filedAt(id)).toEqual([{ area_id: south }])
+    })
   })
 })

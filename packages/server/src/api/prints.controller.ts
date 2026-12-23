@@ -91,7 +91,9 @@ type PrintOf =
 /**
  * Where the record of a print lies when it is kept: its property may have
  * gone to another area while the page was made. Null once the person asking
- * no longer sees it.
+ * no longer sees it, and once it was emptied after its retention (#743): the
+ * emptying took the prints there were and does not come for a later one. A
+ * service report goes as a whole with its activity.
  */
 async function placeNow(tx: TenantTransaction, of: PrintOf) {
   const [table, id] =
@@ -101,13 +103,15 @@ async function placeNow(tx: TenantTransaction, of: PrintOf) {
         ? [serviceReports, of.serviceReportId]
         : [activities, of.activityId]
   const { rows } = await tx.execute<{ property_id: string; area_id: string }>(
-    sql`select property_id, area_id from ${table} where id = ${id}`,
+    'serviceReportId' in of
+      ? sql`select property_id, area_id from ${table} where id = ${id}`
+      : sql`select property_id, area_id from ${table} where id = ${id} and emptied_at is null`,
   )
 
   return rows[0] ?? null
 }
 
-/** The answer where what is printed left the sight of the person while its print was made. */
+/** The answer where what is printed left the sight of the person or was emptied while its print was made. */
 class OutOfSight extends NotFoundException {}
 
 /** The sentence when the instance has no renderer: the page says so instead of failing. */
@@ -271,8 +275,8 @@ export class Printer {
 
   /**
    * The PDF of an evidence, as it is or declared invalid, kept the first time
-   * it is asked for; null where the person does not see it, which may begin
-   * while its print is made (#740), or where it was emptied.
+   * it is asked for; null where the person does not see it or where it was
+   * emptied, either of which may begin while its print is made (#740, #743).
    */
   async evidencePrint(
     identity: Asking,

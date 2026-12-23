@@ -981,6 +981,13 @@
       "when": 1797927276887,
       "tag": "0139_defects_found_in_activity",
       "breakpoints": true
+    },
+    {
+      "idx": 140,
+      "version": "7",
+      "when": 1797999193909,
+      "tag": "0140_no_print_of_emptied_evidence",
+      "breakpoints": true
     }
   ]
 }
