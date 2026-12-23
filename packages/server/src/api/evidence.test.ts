@@ -690,6 +690,7 @@ describe('a correction and a declaration of invalidity at the same moment', () =
 
       return [await one, await two]
     } finally {
+      await holder.query('rollback')
       holder.release()
     }
   }

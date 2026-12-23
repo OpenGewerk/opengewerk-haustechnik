@@ -745,7 +745,7 @@ export class AssetEvidenceController {
 
     const { attachments, gone } = await this.printer.behindTheList(
       identity,
-      book.lines.map((line) => line.evidenceId),
+      book.lines,
       assetBookWords.tooLarge,
     )
 

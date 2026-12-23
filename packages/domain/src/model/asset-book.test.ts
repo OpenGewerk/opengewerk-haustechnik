@@ -157,6 +157,7 @@ describe('the book of an asset (#437)', () => {
       performer: 'Mara Roth, Labor Beispiel GmbH',
       mark: null,
       evidenceId: 'e-1',
+      emptied: false,
     })
   })
 
@@ -191,7 +192,7 @@ describe('the book of an asset (#437)', () => {
         evidence({ id: 'e-4' as EvidenceId, number: 'NW-2026-00129', state: null }),
       ],
       classes,
-    ).map((line) => [line.number, line.mark, line.entry, line.said])
+    ).map((line) => [line.number, line.mark, line.entry, line.said, line.emptied])
 
     expect(marks).toEqual([
       [
@@ -199,19 +200,28 @@ describe('the book of an asset (#437)', () => {
         'Für ungültig erklärt: An der falschen Anlage erfasst',
         'Nutzwasser im Labor untersuchen lassen',
         expect.any(String),
+        false,
       ],
-      ['NW-2026-00127', 'Ersetzt', 'Nutzwasser im Labor untersuchen lassen', expect.any(String)],
+      [
+        'NW-2026-00127',
+        'Ersetzt',
+        'Nutzwasser im Labor untersuchen lassen',
+        expect.any(String),
+        false,
+      ],
       [
         'NW-2026-00128',
         'Altbestand, ohne Unterschrift',
         'Nutzwasser im Labor untersuchen lassen',
         expect.any(String),
+        false,
       ],
       [
         'NW-2026-00129',
         'Nach Ablauf der Aufbewahrung geleert',
         'Nutzwasser im Labor untersuchen lassen',
         null,
+        true,
       ],
     ])
   })

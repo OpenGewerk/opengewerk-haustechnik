@@ -1533,7 +1533,7 @@ export class DutiesController {
     // nothing beyond their areas follows the list either.
     const { attachments, gone } = await this.printer.behindTheList(
       identity,
-      made.blocks.flatMap((block) => block.lines.map((line) => line.evidenceId)),
+      made.blocks.flatMap((block) => block.lines),
       evidenceRegisterWords.tooLarge,
     )
 

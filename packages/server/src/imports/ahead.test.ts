@@ -43,6 +43,7 @@ beforeAll(async () => {
     "insert into memberships (tenant_id, user_id, roles) values ($1, 'u-lead', '{management}')",
     [tenant],
   )
+  await property(admin, 'Schule')
   database = Database.connect(applicationDatabaseUrl())
   holdsFirst = Object.create(database, {
     forTenant: {
@@ -116,8 +117,6 @@ describe('the plan of an import', () => {
   }
 
   it('stands where nothing changed while the import waited', async () => {
-    await property(admin, 'Schule')
-
     const { run, plans } = importing()
     const plan = await whileHeld(async () => {
       const begun = run()

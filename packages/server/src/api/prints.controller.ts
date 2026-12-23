@@ -107,12 +107,6 @@ async function placeNow(tx: TenantTransaction, of: PrintOf) {
   return rows[0] ?? null
 }
 
-/**
- * Why nothing stands behind an evidence a list names: it was emptied after its
- * retention (#340) and only its line is left, or the person does not see it.
- */
-export type NothingBehind = 'emptied' | 'out_of_sight'
-
 /** The answer where what is printed left the sight of the person while its print was made. */
 class OutOfSight extends NotFoundException {}
 
@@ -277,23 +271,19 @@ export class Printer {
 
   /**
    * The PDF of an evidence, as it is or declared invalid, kept the first time
-   * it is asked for; or why there is none. Out of sight is also what goes
-   * there while its print is made (#740).
+   * it is asked for; null where the person does not see it, which may begin
+   * while its print is made (#740), or where it was emptied.
    */
   async evidencePrint(
     identity: Asking,
     id: EvidenceId,
-  ): Promise<{ readonly number: string; readonly bytes: Uint8Array } | NothingBehind> {
+  ): Promise<{ readonly number: string; readonly bytes: Uint8Array } | null> {
     const held = await this.database.forTenant(identity, async (tx) => {
       const [row] = await tx.select().from(evidence).where(eq(evidence.id, id))
 
-      if (row === undefined) {
-        return 'out_of_sight'
-      }
-
       // The shell after the end of the retention has no print any more (#340).
-      if (row.emptiedAt !== null) {
-        return 'emptied'
+      if (row === undefined || row.emptiedAt !== null) {
+        return null
       }
 
       const [voiding] = await tx
@@ -304,8 +294,8 @@ export class Printer {
       return { row, voiding: voiding ?? null }
     })
 
-    if (typeof held === 'string') {
-      return held
+    if (held === null) {
+      return null
     }
 
     const { row, voiding } = held
@@ -331,7 +321,7 @@ export class Printer {
       return { number: state.number, bytes: await printed }
     } catch (error) {
       if (error instanceof OutOfSight) {
-        return 'out_of_sight'
+        return null
       }
 
       throw error
@@ -340,50 +330,55 @@ export class Printer {
 
   /**
    * What stands behind an evidence in a document over many of them: its print
-   * and the files it rests on, read as the person, or why there is nothing.
-   * The same where it went out of their sight between the two (#740): a print
-   * without its files would look complete.
+   * and the files it rests on, read as the person; null where there is
+   * nothing. The same where it went out of their sight between the two
+   * (#740): a print without its files would look complete.
    */
   private async evidenceBehind(
     identity: Asking,
     id: EvidenceId,
-  ): Promise<EvidenceAttachment<EvidenceId> | NothingBehind> {
+  ): Promise<EvidenceAttachment<EvidenceId> | null> {
     const printed = await this.evidencePrint(identity, id)
 
-    if (typeof printed === 'string') {
-      return printed
+    if (printed === null) {
+      return null
     }
 
     const behind = await this.evidenceFiles(identity, id)
 
-    return typeof behind === 'string' ? behind : { key: id, print: printed.bytes, files: behind }
+    return behind === null ? null : { key: id, print: printed.bytes, files: behind }
   }
 
   /**
-   * What follows a list for the evidences it names, in their order and each
-   * once, and how many of them the person sees no more: the list named them,
-   * so they went out of sight since (#740). One emptied is not among those,
-   * the person still sees its line. A document past the limit is refused with
-   * `tooLarge` rather than read whole into memory.
+   * What follows a list for the evidences its lines name, in their order and
+   * each once, and how many of them do not since the person sees them no more
+   * (#740): the list named them, so they went out of sight since. Asked once
+   * everything is read, which takes its time, so that nothing goes out that
+   * was still in sight when its turn came and is not at the end. One emptied
+   * after its retention follows nowhere and is not counted, whether the list
+   * found it so or it was emptied meanwhile. A document past the limit is
+   * refused with `tooLarge` rather than read whole into memory.
    */
   async behindTheList(
     identity: Asking,
-    named: Iterable<EvidenceId | null>,
+    lines: Iterable<{ readonly evidenceId: EvidenceId | null; readonly emptied: boolean }>,
     tooLarge: string,
   ): Promise<{ readonly attachments: EvidenceAttachment<EvidenceId>[]; readonly gone: number }> {
-    const attachments: EvidenceAttachment<EvidenceId>[] = []
-    let carried = 0
-    let gone = 0
+    const named = new Set<EvidenceId>()
 
-    for (const id of new Set(named)) {
-      if (id === null) {
-        continue
+    for (const { evidenceId, emptied } of lines) {
+      if (evidenceId !== null && !emptied) {
+        named.add(evidenceId)
       }
+    }
 
+    const read: EvidenceAttachment<EvidenceId>[] = []
+    let carried = 0
+
+    for (const id of named) {
       const attachment = await this.evidenceBehind(identity, id)
 
-      if (typeof attachment === 'string') {
-        gone += attachment === 'out_of_sight' ? 1 : 0
+      if (attachment === null) {
         continue
       }
 
@@ -394,34 +389,54 @@ export class Printer {
       }
 
       carried = next
-      attachments.push(attachment)
+      read.push(attachment)
     }
 
+    const emptied = await this.emptiedAmong(identity, named)
+    const attachments = read.filter(({ key }) => emptied.get(key) === false)
+    const follow = new Set(attachments.map(({ key }) => key))
+    const gone = [...named].filter((id) => !follow.has(id) && emptied.get(id) !== true).length
+
     return { attachments, gone }
+  }
+
+  /** Which of these evidences the person sees now, each with whether it was emptied. */
+  private async emptiedAmong(
+    identity: Asking,
+    ids: ReadonlySet<EvidenceId>,
+  ): Promise<ReadonlyMap<EvidenceId, boolean>> {
+    if (ids.size === 0) {
+      return new Map()
+    }
+
+    const rows = await this.database.forTenant(identity, (tx) =>
+      tx
+        .select({ id: evidence.id, emptiedAt: evidence.emptiedAt })
+        .from(evidence)
+        .where(inArray(evidence.id, [...ids])),
+    )
+
+    return new Map(rows.map((row) => [row.id, row.emptiedAt !== null]))
   }
 
   /**
    * The files an evidence rests on, in the order its frozen state names them,
    * with the type the server read off their first bytes: the report of a
    * contractor, for one (#110). Only those still stored for the tenant, as
-   * the evidence hands them out itself; or why there are none to ask for.
+   * the evidence hands them out itself; null where it has none to ask for.
    */
   private async evidenceFiles(
     identity: Asking,
     id: EvidenceId,
-  ): Promise<EvidenceAttachment<EvidenceId>['files'] | NothingBehind> {
+  ): Promise<EvidenceAttachment<EvidenceId>['files'] | null> {
     const named = await this.database.forTenant(identity, async (tx) => {
       const [row] = await tx
         .select({ state: evidence.state, emptiedAt: evidence.emptiedAt })
         .from(evidence)
         .where(eq(evidence.id, id))
 
-      if (row === undefined) {
-        return 'out_of_sight'
-      }
-
-      if (row.emptiedAt !== null) {
-        return 'emptied'
+      if (row === undefined || row.emptiedAt !== null) {
+        return null
       }
 
       const stated = readEvidenceState(row.state).files
@@ -449,8 +464,8 @@ export class Printer {
       })
     })
 
-    if (typeof named === 'string') {
-      return named
+    if (named === null) {
+      return null
     }
 
     const read: { mediaType: string; bytes: Uint8Array }[] = []
@@ -521,7 +536,7 @@ export class EvidencePrintController {
 
     const printed = await this.printer.evidencePrint(identity, id as EvidenceId)
 
-    if (typeof printed === 'string') {
+    if (printed === null) {
       throw new NotFoundException(missingEvidence)
     }
 

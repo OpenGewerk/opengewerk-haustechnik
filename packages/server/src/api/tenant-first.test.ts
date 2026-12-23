@@ -1428,6 +1428,48 @@ describe('a document with an evidence that goes out of sight while it is made (#
       await sees([])
     }
   })
+
+  it('leaves out what it read already, once it is out of sight at the end', async () => {
+    const at = await reported()
+    const nameOf = async (id: string) =>
+      (await one<{ name: string }>('select name from properties where id = $1', [id])).name
+    const goesBy = await nameOf(at.goes.property)
+    const staysBy = await nameOf(at.stays.property)
+    const order: (keyof typeof widths)[] = []
+    let list = ''
+
+    try {
+      await sees([at.area])
+      renders = async (html) => {
+        const of = html.includes(goesBy) ? (html.includes(staysBy) ? 'both' : 'goes') : 'stays'
+
+        order.push(of)
+        list = html
+
+        // The one is read whole by now, and the other is being printed.
+        if (of === 'stays') {
+          expect(
+            (await asks('u-lead', 'patch', `/properties/${at.goes.property}`, { areaId: south })())
+              .status,
+          ).toBe(200)
+        }
+
+        return pdfOf(1, of)
+      }
+
+      expect(await pages(`/duties/evidence-register/pdf?areaId=${at.area}&attach=1`)).toEqual([
+        'both',
+        'stays',
+        'report',
+        'report',
+      ])
+      expect(order.slice(0, 2)).toEqual(['goes', 'stays'])
+      expect(list).toContain(goneFrom({ gone: 1 }))
+    } finally {
+      renders = somePdf
+      await sees([])
+    }
+  })
 })
 
 describe('what a request leaves running after its answer (#736)', () => {
