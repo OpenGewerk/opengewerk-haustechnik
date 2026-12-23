@@ -31,9 +31,9 @@ import {
   applicationDatabaseUrl,
   connect,
   resetToMigrated,
-  standingInLine,
   testIdentityHeader,
 } from '../database/test-database.js'
+import { standingInLine } from '../database/test-line.js'
 import { dayInGermany } from '../today.js'
 import { deviceScope } from './device-scope.js'
 
@@ -625,6 +625,7 @@ describe('taking stock without a connection', () => {
         { outcome: 'conflict', reason: 'record_missing', fields: ['floorId'] },
       ])
     } finally {
+      await other.query('rollback')
       other.release()
     }
   })
@@ -1832,6 +1833,7 @@ describe('a signature from a device', () => {
         { outcome: 'conflict', reason: 'record_is_fixed', fields: ['foundInActivityId'] },
       ])
     } finally {
+      await signing.query('rollback')
       signing.release()
     }
   })
@@ -1871,6 +1873,7 @@ describe('a signature from a device', () => {
         { outcome: 'conflict', reason: 'record_is_fixed', fields: ['status'] },
       ])
     } finally {
+      await signing.query('rollback')
       signing.release()
     }
   })
@@ -1900,6 +1903,7 @@ describe('a signature from a device', () => {
       await holder.query('commit')
       settled = await Promise.allSettled(both)
     } finally {
+      await holder.query('rollback')
       holder.release()
     }
 
@@ -1953,6 +1957,7 @@ describe('a signature from a device', () => {
       await holder.query('commit')
       settled = await Promise.allSettled(both)
     } finally {
+      await holder.query('rollback')
       holder.release()
     }
 

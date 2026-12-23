@@ -183,7 +183,7 @@ export class PlanningController {
 
   @Get()
   @RequiresMembership()
-  board(
+  async board(
     @CurrentIdentity() identity: Asking,
     @Query() query: Record<string, unknown>,
   ): Promise<PlanningBoard> {
@@ -200,10 +200,9 @@ export class PlanningController {
 
     const days = workingDaysFrom(mondayOf(typeof week === 'string' ? week : dayInGermany()))
 
-    return this.database.readingTenant(identity, async (tx) => {
+    const { userIds, ...board } = await this.database.readingTenant(identity, async (tx) => {
       // Whoever gives out no work sees their own week, nothing of the others.
       if (!isAllowed(identity, 'activity.write')) {
-        const accounts = await accountsOf(this.database, [identity.userId], identity.userId)
         const items = await itemsOf(tx, days, { performerUserId: identity.userId })
 
         return {
@@ -211,12 +210,7 @@ export class PlanningController {
           areaId: null,
           areas: [],
           days,
-          people: [
-            {
-              userId: identity.userId,
-              name: accounts.get(identity.userId)?.name ?? unknownAccount,
-            },
-          ],
+          userIds: [identity.userId],
           items: items.map(({ byFirm: _byFirm, ...item }) => item),
           unassigned: [],
           unavailable: await unavailableOf(tx, [identity.userId], days),
@@ -237,7 +231,7 @@ export class PlanningController {
           areaId: null,
           areas: inSight,
           days,
-          people: [],
+          userIds: [],
           items: [],
           unassigned: [],
           unavailable: [],
@@ -245,10 +239,6 @@ export class PlanningController {
       }
 
       const performers = (await candidatesIn(tx, area.id)).performers
-      const accounts = await accountsOf(this.database, performers, identity.userId)
-      const people = performers
-        .map((userId) => ({ userId, name: accounts.get(userId)?.name ?? unknownAccount }))
-        .sort((left, right) => byNameIn(left.name, right.name))
       const all = await itemsOf(tx, days, { areaId: area.id })
       const strip = ({ byFirm: _byFirm, ...item }: PlanningItem & { readonly byFirm: boolean }) =>
         item
@@ -258,7 +248,7 @@ export class PlanningController {
         areaId: area.id,
         areas: inSight,
         days,
-        people,
+        userIds: performers,
         items: all.filter((item) => performers.includes(item.performerUserId ?? '')).map(strip),
         // Done by nobody on this board, and no firm: to give out. One given
         // to somebody who no longer performs here stands here too, a begun
@@ -269,6 +259,19 @@ export class PlanningController {
         unavailable: await unavailableOf(tx, performers, days),
       }
     })
+    // The names belong to the instance, and asking for them takes a
+    // connection: once the board has given its own back.
+    const accounts =
+      userIds.length === 0
+        ? new Map<string, { readonly name: string }>()
+        : await accountsOf(this.database, userIds, identity.userId)
+
+    return {
+      ...board,
+      people: userIds
+        .map((userId) => ({ userId, name: accounts.get(userId)?.name ?? unknownAccount }))
+        .sort((left, right) => byNameIn(left.name, right.name)),
+    }
   }
 
   /**

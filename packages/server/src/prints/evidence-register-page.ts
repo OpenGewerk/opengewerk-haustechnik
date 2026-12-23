@@ -8,7 +8,7 @@ import {
 } from '@opengewerk/haustechnik-domain'
 import { fontFaces, type PrintJob, text, typeface } from '@opengewerk/platform-server'
 
-import type { AttachedPages } from './evidence-bundle.js'
+import { type AttachedPages, goneFrom } from './evidence-bundle.js'
 
 // The register of evidence as a PDF (#338, the board "Nachweisverzeichnis
 // als PDF, A4 quer"): a block per asset, a line per duty, on A4 turned on
@@ -58,14 +58,16 @@ function behind(attached: EvidencePages | null): string {
 
   const follows =
     attached.pages.size === 0
-      ? ' Keine Pflicht hat einen Nachweis, der folgen könnte.'
+      ? attached.gone > 0
+        ? ''
+        : ' Keine Pflicht hat einen Nachweis, der folgen könnte.'
       : ` Die Nachweise folgen ab Seite ${String(attached.from)}.`
   const missing =
     attached.unattached === 0
       ? ''
       : ` ${String(attached.unattached)} ${attached.unattached === 1 ? 'Datei ließ' : 'Dateien ließen'} sich nicht anhängen; der Nachweis gibt sie selbst heraus.`
 
-  return follows + missing
+  return follows + goneFrom(attached) + missing
 }
 
 function counted(count: EvidenceRegisterCount): string {

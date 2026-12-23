@@ -68,6 +68,7 @@ const entry = (
   duty: duty(other),
   source: 'TrinkwV § 31',
   lastResult: 'without_defects',
+  lastEmptied: false,
   intervalDocument: null,
   ...more,
 })
@@ -87,6 +88,7 @@ describe('a line of the register of evidence (#338)', () => {
       evidenceId: 'e-1',
       evidenceNumber: 'NW-2026-00088',
       mark: null,
+      emptied: false,
       nextDue: '2027-03-14',
     })
   })
@@ -105,6 +107,33 @@ describe('a line of the register of evidence (#338)', () => {
 
     expect(legacy.mark).toBe(evidenceRegisterWords.legacy)
     expect(legacy.mark).toBe('Altbestand, ohne Unterschrift')
+  })
+
+  it('says of evidence emptied after its retention that it is, beside its day and result (#744)', () => {
+    const emptied = evidenceRegisterLine(entry({}, { lastEmptied: true }))
+
+    expect([emptied.last, emptied.evidenceNumber, emptied.mark, emptied.emptied]).toEqual([
+      '14.03.2026, Ohne Mangel',
+      'NW-2026-00088',
+      'Nach Ablauf der Aufbewahrung geleert',
+      true,
+    ])
+    // From the old stock it stays, emptied or not.
+    expect(
+      evidenceRegisterLine(
+        entry(
+          {
+            lastEvidence: {
+              id: 'e-2' as EvidenceId,
+              number: 'NW-2025-00410',
+              performedOn: '2025-05-12',
+              origin: 'legacy',
+            },
+          },
+          { lastEmptied: true },
+        ),
+      ).mark,
+    ).toBe('Altbestand, ohne Unterschrift; Nach Ablauf der Aufbewahrung geleert')
   })
 
   it('says "Nie erfasst" of a duty without evidence, with no day and no result', () => {

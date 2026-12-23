@@ -66,7 +66,7 @@ import { pointAssetNames } from '../rounds/point-assets.js'
 import { dayInGermany } from '../today.js'
 import { candidatesIn, inSight } from './activities.controller.js'
 import { RequiresPermission } from './authorization.js'
-import { roundWeekTable } from './office-tables.js'
+import { namedAfterwards, roundWeekTable } from './office-tables.js'
 import { roundTable } from './round-tables.js'
 import { type Asking, fieldsOf, refuse } from './places.js'
 import { said } from './register-question.js'
@@ -164,9 +164,11 @@ export class RoundsController {
 
     const week = await this.readWeek(identity, mondayOf(said(query, 'of') ?? today))
 
-    return this.database.forTenant(identity, async (tx) =>
-      tableAnswer(await roundWeekTable(this.database, tx, identity, week, area), format, today),
+    const table = await namedAfterwards(this.database, identity, (tx) =>
+      roundWeekTable(tx, identity, week, area),
     )
+
+    return tableAnswer(table, format, today)
   }
 
   /**

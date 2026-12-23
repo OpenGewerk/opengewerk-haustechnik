@@ -73,6 +73,7 @@ import {
   mayNameFile,
   newId,
   tableBodyOf,
+  type TenantTransaction,
   uploadedTable,
 } from '@opengewerk/platform-server'
 import { files } from '@opengewerk/platform-server/schema'
@@ -105,6 +106,7 @@ import {
   writeEvidence,
   type WritingContext,
 } from '../evidence/write.js'
+import { takenOver } from '../imports/ahead.js'
 import {
   assetImportStock,
   beginImport,
@@ -289,9 +291,9 @@ function kindCellsOf(given: Given, catalogue: Catalogue): KindCells {
  * Reading a file and the preview write nothing. Both work a plan out
  * (`planStructure`, `planAssets` in `domain`) from the table and from what
  * the person asking can see. Taking over works the same plan out once more
- * inside the transaction that writes, refuses one with a problem and one
- * that is no longer what the page was shown, and writes the rest behind one
- * row in `imports`, which is the one entry of the change log.
+ * (`takenOver`), refuses one with a problem and one that is no longer what
+ * the page was shown, and writes the rest behind one row in `imports`, which
+ * is the one entry of the change log.
  *
  * Places are imported by whoever keeps them (`location.write`), assets by
  * whoever keeps assets (`asset.write`), and both only into what they see: the
@@ -352,7 +354,7 @@ export class ImportsController {
     const { given, records } = recordsOf(await tableBodyOf(request), structureFieldsFor)
     const defaults = structureDefaultsOf(given['defaults'])
 
-    return this.database.forTenant(identity, async (tx) => {
+    const planned = async (tx: TenantTransaction) => {
       const plan = planStructure(records, defaults, await structureStock(tx), newId)
 
       if (plan.problems.length > 0) {
@@ -369,6 +371,10 @@ export class ImportsController {
 
       await this.areaInSight(tx, defaults.areaId, plan.counts.properties)
 
+      return plan
+    }
+
+    return takenOver(this.database, identity, planned, async (tx, plan) => {
       const summary = structureSummary(plan.counts)
       const id = await beginImport(tx, identity.tenantId, {
         kind: 'structure',
@@ -447,7 +453,7 @@ export class ImportsController {
     const { given, records } = recordsOf(await tableBodyOf(request), assetFieldsFor)
     const chosen = chosenPlaceOf(given['place'])
 
-    return this.database.forTenant(identity, async (tx) => {
+    const planned = async (tx: TenantTransaction) => {
       const cells = kindCellsOf(given, await tenantCatalogue(tx, this.catalogue))
       const plan = planAssets(
         records,
@@ -475,6 +481,10 @@ export class ImportsController {
         throw new ConflictException(planChanged)
       }
 
+      return plan
+    }
+
+    return takenOver(this.database, identity, planned, async (tx, plan) => {
       const summary = assetImportSummary(plan.counts)
       const id = await beginImport(tx, identity.tenantId, {
         kind: 'assets',
@@ -594,7 +604,7 @@ export class ImportsController {
     const accounts = await accountsOf(this.database, [identity.userId], identity.userId)
     const tenantId = identity.tenantId
 
-    return this.database.forTenant(identity, async (tx) => {
+    const planned = async (tx: TenantTransaction) => {
       const { stock, places } = await deadlineImportStock(
         tx,
         this.catalogue,
@@ -615,6 +625,10 @@ export class ImportsController {
         throw new ConflictException(planChanged)
       }
 
+      return { plan, places }
+    }
+
+    return takenOver(this.database, identity, planned, async (tx, { plan, places }) => {
       // What a line names lies on the server, with the size the page saw,
       // sent by the person importing (#360): a hash of a file of another area
       // is answered like a file never sent. An evidence names its file in its
@@ -892,7 +906,7 @@ export class ImportsController {
     const { given, records } = recordsOf(await tableBodyOf(request), meterImportFields)
     const tenantId = identity.tenantId
 
-    return this.database.forTenant(identity, async (tx) => {
+    const planned = async (tx: TenantTransaction) => {
       const { stock, places } = await meterImportStock(tx, dayInGermany())
       const plan = planMeters(records, stock)
 
@@ -908,6 +922,10 @@ export class ImportsController {
         throw new ConflictException(planChanged)
       }
 
+      return { plan, places }
+    }
+
+    return takenOver(this.database, identity, planned, async (tx, { plan, places }) => {
       const summary = meterImportSummary(plan.counts)
       const id = await beginImport(tx, tenantId, {
         kind: 'meters',
@@ -1010,7 +1028,7 @@ export class ImportsController {
     const { given, records } = recordsOf(await tableBodyOf(request), templateImportFields)
     const tenantId = identity.tenantId
 
-    return this.database.forTenant(identity, async (tx) => {
+    const planned = async (tx: TenantTransaction) => {
       const plan = planTemplates(records, await templateImportStock(tx))
 
       if (plan.problems.length > 0) {
@@ -1025,6 +1043,10 @@ export class ImportsController {
         throw new ConflictException(planChanged)
       }
 
+      return plan
+    }
+
+    return takenOver(this.database, identity, planned, async (tx, plan) => {
       const summary = templateImportSummary(plan.counts)
       const id = await beginImport(tx, tenantId, {
         kind: 'templates',

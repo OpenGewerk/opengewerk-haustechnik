@@ -10,7 +10,10 @@ import {
   writtenPlaceholders,
   writtenValues,
 } from '../database/test-evidence.js'
+import { inEveryArea } from '../database/every-area.js'
 import { runDeadlineCycle, runDeadlinesOf } from './engine.js'
+import { dutySource } from './sources.js'
+import { askedAlone } from './test-sources.js'
 
 /**
  * The appointments of the duties as the deadline engine keeps them (#25,
@@ -825,6 +828,53 @@ describe('the deadline of the meters of a property (#120)', () => {
 })
 
 describe('a pass of the engine', () => {
+  it('is told the same of one duty asked for alone', async () => {
+    const kept: string[] = []
+
+    for (const day of ['2025-03-14', '2025-05-02']) {
+      const at = await placeIn(small)
+      const duty = await mainTestAt(at)
+
+      await evidenceOf(at, duty, day)
+      kept.push(duty)
+    }
+
+    // One that falls due once has its deadline before anything was done.
+    for (const day of ['2027-04-30', '2027-05-31']) {
+      const at = await placeIn(small)
+      const { rows } = await admin.query<{ id: string }>(
+        `insert into duties (tenant_id, property_id, area_id, building_id, label, basis, source_note, task,
+                             counting, due_on, counted_from, responsible_user_id, confirmed_by)
+         values ($1, $2, $3, $4, 'Einmal', 'manufacturer', 'Betriebsanleitung', 'maintenance', 'once', $5,
+                 '2026-04-30', 'u-site', 'u-duties')
+         returning id`,
+        [small, at.property, at.area, at.building, day],
+      )
+
+      kept.push((rows[0] as { id: string }).id)
+    }
+
+    const source = dutySource({ catalogue, today: () => '2026-10-05' })
+    const { all, alone, unknown } = await askedAlone(database, small, source)
+
+    expect(all.map(({ sourceId }) => sourceId)).toEqual(expect.arrayContaining(kept))
+    expect(alone).toEqual(all.map((deadline) => [deadline]))
+    expect(unknown).toEqual([])
+  })
+
+  it('is told of none for a duty asked for alone whose asset rests', async () => {
+    const at = await placeIn(small)
+    const duty = await mainTestAt(at)
+    const source = dutySource({ catalogue, today: () => '2026-10-05' })
+    const asked = () =>
+      inEveryArea(database, { tenantId: small, reason: 'deadline' }, (tx) => source(tx, duty))
+
+    await evidenceOf(at, duty, '2025-03-14')
+    expect(await asked()).toHaveLength(1)
+    await lifeOf(at, 'out_of_service', '2026-09-01')
+    expect(await asked()).toEqual([])
+  })
+
   it('goes through every area of an operator, for nobody in particular', async () => {
     const inNorth = await placeIn(large, north)
     const inSouth = await placeIn(large, south)

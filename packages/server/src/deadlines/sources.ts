@@ -45,7 +45,8 @@ import {
 } from '@opengewerk/haustechnik-domain'
 import type { ExpectedDeadline, SourceQuery } from '@opengewerk/platform-server'
 import { memberships } from '@opengewerk/platform-server/schema'
-import { and, eq, gte, inArray, isNotNull, isNull, or, sql } from 'drizzle-orm'
+import { and, eq, gte, inArray, isNotNull, isNull, or, sql, type SQL } from 'drizzle-orm'
+import type { AnyPgColumn } from 'drizzle-orm/pg-core'
 
 import {
   ceilingsOf,
@@ -173,6 +174,15 @@ function labelOf(duty: DutyRow, catalogue: Catalogue): string {
 }
 
 /**
+ * Narrows a source to the one the engine asks about. It
+ * asks once more before each reminder, holding the operator, and everybody
+ * who changes something waits for that.
+ */
+function alone(id: AnyPgColumn, only: string | undefined): SQL | undefined {
+  return only === undefined ? undefined : eq(id, only)
+}
+
+/**
  * The source `duty` (ADR 0002, point 12): one deadline for every duty that
  * has an appointment, due on the day `nextAppointment` names from the
  * evidence that met it, its interval and its counting.
@@ -194,7 +204,7 @@ export function dutySource(options: {
   readonly catalogue: Catalogue
   readonly today: () => IsoDate
 }): SourceQuery<DeadlineValues> {
-  return async (tx) => {
+  return async (tx, only) => {
     const today = options.today()
     const rows: DutyRow[] = await tx
       .select({
@@ -226,10 +236,13 @@ export function dutySource(options: {
       .leftJoin(assets, eq(assets.id, duties.assetId))
       .leftJoin(rooms, eq(rooms.id, duties.roomId))
       .leftJoin(buildings, eq(buildings.id, duties.buildingId))
-      .where(isNull(duties.deletedAt))
+      .where(and(isNull(duties.deletedAt), alone(duties.id, only)))
 
-    const performances = await meetingEvidenceByDuty(tx)
-    const lives = await lifecyclesByAsset(tx)
+    const performances = await meetingEvidenceByDuty(tx, only === undefined ? undefined : [only])
+    const lives = await lifecyclesByAsset(
+      tx,
+      only === undefined ? undefined : rows.flatMap((duty) => duty.assetId ?? []),
+    )
     const ceilings = ceilingsOf(options.catalogue)
     const expected: ExpectedDeadline<DeadlineValues>[] = []
 
@@ -328,7 +341,7 @@ const defectStatusesAwaitingRemedy = defectStatuses.filter(awaitsRemedy)
  * pass of the engine, in every area of it.
  */
 export function defectSource(): SourceQuery<DeadlineValues> {
-  return async (tx) => {
+  return async (tx, only) => {
     const rows = await tx
       .select({
         id: defects.id,
@@ -354,6 +367,7 @@ export function defectSource(): SourceQuery<DeadlineValues> {
           isNull(defects.deletedAt),
           isNotNull(defects.dueOn),
           inArray(defects.status, defectStatusesAwaitingRemedy),
+          alone(defects.id, only),
         ),
       )
 
@@ -418,7 +432,7 @@ export function roundPlanSource(options: {
   /** The statutory public holidays a plan may leave out (#200). */
   readonly catalogue: Pick<Catalogue, 'ruleSet'>
 }): SourceQuery<DeadlineValues> {
-  return async (tx) => {
+  return async (tx, only) => {
     const today = options.today()
     const plans = await tx
       .select({
@@ -435,6 +449,7 @@ export function roundPlanSource(options: {
       .where(
         and(
           isNull(roundPlans.deletedAt),
+          alone(roundPlans.id, only),
           eq(roundPlans.resting, false),
           or(isNull(roundPlans.endsOn), gte(roundPlans.endsOn, today)),
         ),
@@ -551,13 +566,19 @@ export function roundPlanSource(options: {
 export function meterSource(options: {
   readonly today: () => IsoDate
 }): SourceQuery<DeadlineValues> {
-  return async (tx) => {
+  return async (tx, only) => {
     const today = options.today()
     const keyDay = await operatorKeyDay(tx)
     const meters = await tx
       .select()
       .from(assets)
-      .where(and(isNotNull(assets.meterNumber), isNull(assets.deletedAt)))
+      .where(
+        and(
+          isNotNull(assets.meterNumber),
+          isNull(assets.deletedAt),
+          alone(assets.propertyId, only),
+        ),
+      )
     const held = await heldOf(tx, meters as Asset[], keyDay)
     const due = new Map<string, { dueOn: IsoDate; areaId: AreaId }>()
 
@@ -647,7 +668,7 @@ export function meterSource(options: {
  * engine, in every area of it.
  */
 export function documentSource(reviews: boolean): SourceQuery<DeadlineValues> {
-  return async (tx) => {
+  return async (tx, only) => {
     const rows = await tx
       .select({
         id: attachments.id,
@@ -678,7 +699,13 @@ export function documentSource(reviews: boolean): SourceQuery<DeadlineValues> {
       .leftJoin(assets, eq(assets.id, attachments.assetId))
       .leftJoin(rooms, eq(rooms.id, attachments.roomId))
       .leftJoin(buildings, eq(buildings.id, attachments.buildingId))
-      .where(and(isNull(attachments.deletedAt), isNull(attachmentVersions.deletedAt)))
+      .where(
+        and(
+          isNull(attachments.deletedAt),
+          isNull(attachmentVersions.deletedAt),
+          alone(attachments.id, only),
+        ),
+      )
     const newest = new Map<string, (typeof rows)[number]>()
 
     for (const row of rows) {
@@ -747,13 +774,13 @@ export function contractSource(
   which: 'notice' | 'end',
   options: { readonly today: () => IsoDate },
 ): SourceQuery<DeadlineValues> {
-  return async (tx) => {
+  return async (tx, only) => {
     const today = options.today()
     const rows = await tx
       .select({ contract: contracts, contractorName: contractors.name })
       .from(contracts)
       .innerJoin(contractors, eq(contractors.id, contracts.contractorId))
-      .where(isNull(contracts.deletedAt))
+      .where(and(isNull(contracts.deletedAt), alone(contracts.id, only)))
 
     return rows.flatMap(({ contract, contractorName }): ExpectedDeadline<DeadlineValues>[] => {
       const due = which === 'notice' ? noticeBy(contract, today) : termEnd(contract, today)
@@ -798,7 +825,7 @@ export function contractSource(
  * where it lies. An asset or an order marked as removed has none.
  */
 export function warrantySource(): SourceQuery<DeadlineValues> {
-  return async (tx) => {
+  return async (tx, only) => {
     const ofAssets = await tx
       .select({
         id: assets.id,
@@ -811,7 +838,9 @@ export function warrantySource(): SourceQuery<DeadlineValues> {
       })
       .from(assets)
       .innerJoin(properties, eq(properties.id, assets.propertyId))
-      .where(and(isNull(assets.deletedAt), isNotNull(assets.warrantyEndsOn)))
+      .where(
+        and(isNull(assets.deletedAt), isNotNull(assets.warrantyEndsOn), alone(assets.id, only)),
+      )
     // An order is accepted once it is done (`decideWorkOrder`).
     const ofOrders = await tx
       .select({
@@ -829,6 +858,7 @@ export function warrantySource(): SourceQuery<DeadlineValues> {
       .where(
         and(
           isNull(workOrders.deletedAt),
+          alone(workOrders.id, only),
           isNull(activities.deletedAt),
           eq(activities.status, 'done'),
           isNotNull(workOrders.warrantyEndsOn),
@@ -898,7 +928,7 @@ export function warrantySource(): SourceQuery<DeadlineValues> {
 export function delegationSource(options: {
   readonly today: () => IsoDate
 }): SourceQuery<DeadlineValues> {
-  return async (tx) => {
+  return async (tx, only) => {
     const today = options.today()
     const rows = await tx
       .select({
@@ -914,6 +944,7 @@ export function delegationSource(options: {
         dutyDelegationRevocations,
         eq(dutyDelegationRevocations.delegationId, dutyDelegations.id),
       )
+      .where(alone(dutyDelegations.id, only))
 
     return rows.flatMap((row): ExpectedDeadline<DeadlineValues>[] => {
       const lastDay = lastDayOf({ endsOn: row.endsOn, revokedTo: row.revokedTo })
@@ -962,7 +993,7 @@ export function qualificationSource(options: {
   readonly today: () => IsoDate
   readonly catalogue: Catalogue
 }): SourceQuery<DeadlineValues> {
-  return async (tx) => {
+  return async (tx, only) => {
     const today = options.today()
     const rows = await tx
       .select({
@@ -976,6 +1007,7 @@ export function qualificationSource(options: {
       .where(
         and(
           isNull(qualifications.deletedAt),
+          alone(qualifications.id, only),
           isNotNull(qualifications.validUntil),
           gte(qualifications.validUntil, today),
         ),
@@ -1020,7 +1052,7 @@ export function qualificationSource(options: {
  * listed, and the engine drops its deadline. In the place of the copy.
  */
 export function keyIssueSource(): SourceQuery<DeadlineValues> {
-  return async (tx) => {
+  return async (tx, only) => {
     const rows = await tx
       .select({
         id: keyIssues.id,
@@ -1032,7 +1064,14 @@ export function keyIssueSource(): SourceQuery<DeadlineValues> {
       })
       .from(keyIssues)
       .leftJoin(keyReturns, eq(keyReturns.issueId, keyIssues.id))
-      .where(and(isNull(keyIssues.deletedAt), isNotNull(keyIssues.dueOn), isNull(keyReturns.id)))
+      .where(
+        and(
+          isNull(keyIssues.deletedAt),
+          isNotNull(keyIssues.dueOn),
+          isNull(keyReturns.id),
+          alone(keyIssues.id, only),
+        ),
+      )
 
     return rows.map((row): ExpectedDeadline<DeadlineValues> => ({
       sourceId: row.id,
@@ -1075,7 +1114,7 @@ export function keyIssueSource(): SourceQuery<DeadlineValues> {
 export function evidenceSource(options: {
   readonly today: () => IsoDate
 }): SourceQuery<DeadlineValues> {
-  return async (tx) => {
+  return async (tx, only) => {
     const ends = sql<string | null>`public.evidence_retention_ends(${evidence.id})`
     const rows = await tx
       .select({
@@ -1086,7 +1125,13 @@ export function evidenceSource(options: {
         endsOn: ends,
       })
       .from(evidence)
-      .where(and(isNull(evidence.emptiedAt), sql`${ends} <= ${options.today()}::date`))
+      .where(
+        and(
+          isNull(evidence.emptiedAt),
+          alone(evidence.id, only),
+          sql`${ends} <= ${options.today()}::date`,
+        ),
+      )
 
     return rows.map((row): ExpectedDeadline<DeadlineValues> => ({
       sourceId: row.id,
@@ -1124,7 +1169,7 @@ export function evidenceSource(options: {
 export function activityRetentionSource(options: {
   readonly today: () => IsoDate
 }): SourceQuery<DeadlineValues> {
-  return async (tx) => {
+  return async (tx, only) => {
     const ends = sql<string | null>`public.activity_retention_ends(${activities.id})`
     const rows = await tx
       .select({
@@ -1140,6 +1185,7 @@ export function activityRetentionSource(options: {
           isNull(activities.emptiedAt),
           isNull(activities.collectiveId),
           inArray(activities.status, ['done', 'not_performed']),
+          alone(activities.id, only),
           sql`${ends} <= ${options.today()}::date`,
         ),
       )
@@ -1176,7 +1222,7 @@ export function activityRetentionSource(options: {
 export function defectRetentionSource(options: {
   readonly today: () => IsoDate
 }): SourceQuery<DeadlineValues> {
-  return async (tx) => {
+  return async (tx, only) => {
     const ends = sql<string | null>`public.defect_retention_ends(${defects.id})`
     const rows = await tx
       .select({
@@ -1191,6 +1237,7 @@ export function defectRetentionSource(options: {
         and(
           isNull(defects.emptiedAt),
           inArray(defects.status, ['remedied', 'verified']),
+          alone(defects.id, only),
           sql`${ends} <= ${options.today()}::date`,
         ),
       )
@@ -1268,12 +1315,12 @@ function accessDeadline(
 export function membershipSource(options: {
   readonly today: () => IsoDate
 }): SourceQuery<DeadlineValues> {
-  return async (tx) => {
+  return async (tx, only) => {
     const today = options.today()
     const rows = await tx
       .select({ id: memberships.id, userId: memberships.userId, lastDay: memberships.lastDay })
       .from(memberships)
-      .where(isNotNull(memberships.lastDay))
+      .where(and(isNotNull(memberships.lastDay), alone(memberships.id, only)))
 
     return rows.flatMap((row) =>
       row.lastDay === null || row.lastDay < today
@@ -1290,7 +1337,7 @@ export function membershipSource(options: {
  * with the removal the deadline drops out.
  */
 export function membershipRemovalSource(): SourceQuery<DeadlineValues> {
-  return async (tx) => {
+  return async (tx, only) => {
     const [setting] = await tx
       .select({ removalDays: membershipSettings.removalDays })
       .from(membershipSettings)
@@ -1303,7 +1350,7 @@ export function membershipRemovalSource(): SourceQuery<DeadlineValues> {
     const rows = await tx
       .select({ id: memberships.id, userId: memberships.userId, lastDay: memberships.lastDay })
       .from(memberships)
-      .where(isNotNull(memberships.lastDay))
+      .where(and(isNotNull(memberships.lastDay), alone(memberships.id, only)))
 
     return rows.flatMap((row) =>
       row.lastDay === null || removed.has(row.userId)

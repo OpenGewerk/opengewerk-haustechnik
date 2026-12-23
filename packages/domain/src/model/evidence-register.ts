@@ -13,12 +13,14 @@ import { dayInWords, type TableRow } from './office-table.js'
  *
  * Evidence from the old stock never looks like evidence somebody signed here
  * (section 11): its line carries the mark "Altbestand, ohne Unterschrift". A
- * duty without any evidence says "Nie erfasst".
+ * duty without any evidence says "Nie erfasst", and evidence emptied after
+ * its retention (#340) says so, since nothing stands behind its line (#744).
  */
 export const evidenceRegisterWords = {
   title: 'Nachweisverzeichnis',
   legacy: 'Altbestand, ohne Unterschrift',
   never: 'Nie erfasst',
+  emptied: 'Nach Ablauf der Aufbewahrung geleert',
   /** What the server answers where the evidence behind the register would weigh too much (#338). */
   tooLarge:
     'Mit den Nachweisen dahinter würde das Nachweisverzeichnis größer als 200 MB. Grenzen Sie die Auswahl ein, oder geben Sie es ohne die Nachweise aus.',
@@ -62,6 +64,8 @@ export interface EvidenceRegisterEntry {
   readonly source: string
   /** The result of its last evidence, which the row of the duty register does not carry. */
   readonly lastResult: EvidenceResult | null
+  /** Whether its last evidence was emptied after its retention (#340). */
+  readonly lastEmptied: boolean
   readonly intervalDocument: IntervalDocument | null
 }
 
@@ -81,8 +85,10 @@ export interface EvidenceRegisterLine {
   readonly result: string | null
   readonly evidenceId: EvidenceId | null
   readonly evidenceNumber: string | null
-  /** The mark of a line whose last evidence was signed nowhere here, or that has none. */
-  readonly mark: (typeof evidenceRegisterWords)['legacy' | 'never'] | null
+  /** The mark of a line whose last evidence was signed nowhere here or is emptied, or that has none. */
+  readonly mark: string | null
+  /** Whether that evidence was emptied after its retention: only its line is left. */
+  readonly emptied: boolean
   readonly nextDue: IsoDate | null
 }
 
@@ -105,12 +111,17 @@ function documentWords(document: IntervalDocument): string {
 
 /** A duty as a line of the register. */
 export function evidenceRegisterLine(entry: EvidenceRegisterEntry): EvidenceRegisterLine {
-  const { duty, source, lastResult, intervalDocument } = entry
+  const { duty, source, lastResult, lastEmptied, intervalDocument } = entry
   const evidence = duty.lastEvidence
   const performed =
     evidence === null
       ? null
       : `${dayInWords(evidence.performedOn)}${lastResult === null ? '' : `, ${evidenceResultLabel[lastResult]}`}`
+  const marks = [
+    evidence === null ? evidenceRegisterWords.never : null,
+    evidence?.origin === 'legacy' ? evidenceRegisterWords.legacy : null,
+    lastEmptied ? evidenceRegisterWords.emptied : null,
+  ].filter((mark): mark is NonNullable<typeof mark> => mark !== null)
 
   return {
     dutyId: duty.id,
@@ -124,12 +135,8 @@ export function evidenceRegisterLine(entry: EvidenceRegisterEntry): EvidenceRegi
     result: evidence === null || lastResult === null ? null : evidenceResultLabel[lastResult],
     evidenceId: evidence?.id ?? null,
     evidenceNumber: evidence?.number ?? null,
-    mark:
-      evidence === null
-        ? evidenceRegisterWords.never
-        : evidence.origin === 'legacy'
-          ? evidenceRegisterWords.legacy
-          : null,
+    mark: marks.length === 0 ? null : marks.join('; '),
+    emptied: lastEmptied,
     nextDue: duty.appointment?.dueOn ?? null,
   }
 }

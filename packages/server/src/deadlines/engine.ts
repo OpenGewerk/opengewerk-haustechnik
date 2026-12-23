@@ -73,6 +73,57 @@ const sentences = {
 }
 
 /**
+ * What each kind of deadline is read from. A source is asked for everything
+ * once a pass, and for one deadline alone before each reminder.
+ */
+export function sourcesOf(
+  job: DeadlineJob,
+): DeadlineEngine<ApplicationDeadlineKind, ApplicationDeadlineColumns, DeadlineValues>['sources'] {
+  return {
+    duty: dutySource({
+      catalogue: job.catalogue,
+      today: () => dayInGermany(job.now?.() ?? new Date()),
+    }),
+    defect: defectSource(),
+    round_plan: roundPlanSource({
+      today: () => dayInGermany(job.now?.() ?? new Date()),
+      catalogue: job.catalogue,
+    }),
+    meter: meterSource({ today: () => dayInGermany(job.now?.() ?? new Date()) }),
+    // The day of the newest version of a document, its expiry or for a
+    // risk assessment its review (#327).
+    document: documentSource(false),
+    risk_assessment: documentSource(true),
+    // The day to give notice and the end of a contract, and the end of a warranty (#329).
+    contract_notice: contractSource('notice', {
+      today: () => dayInGermany(job.now?.() ?? new Date()),
+    }),
+    contract_end: contractSource('end', { today: () => dayInGermany(job.now?.() ?? new Date()) }),
+    warranty: warrantySource(),
+    // The end of a delegation of duties (#336).
+    delegation: delegationSource({ today: () => dayInGermany(job.now?.() ?? new Date()) }),
+    // The expiry of a qualification of a person (#337).
+    qualification: qualificationSource({
+      today: () => dayInGermany(job.now?.() ?? new Date()),
+      catalogue: job.catalogue,
+    }),
+    // The end of the retention of an evidence (#340).
+    evidence: evidenceSource({ today: () => dayInGermany(job.now?.() ?? new Date()) }),
+    // The end of the retention of an activity without evidence and of a remedied defect (#412).
+    activity_retention: activityRetentionSource({
+      today: () => dayInGermany(job.now?.() ?? new Date()),
+    }),
+    defect_retention: defectRetentionSource({
+      today: () => dayInGermany(job.now?.() ?? new Date()),
+    }),
+    // The end of an access and the day its data goes (#356).
+    membership: membershipSource({ today: () => dayInGermany(job.now?.() ?? new Date()) }),
+    membership_removal: membershipRemovalSource(),
+    key_issue: keyIssueSource(),
+  }
+}
+
+/**
  * The engine of the foundation (ADR 0010 in the repository opengewerk) over
  * the kinds, sources and columns of this application: the appointments of
  * the duties, with the reminder of the foundation and the activity that is
@@ -93,48 +144,7 @@ function bound(
     database: job.database,
     table: deadlines,
     registry: job.registry ?? deadlineKindRegistry,
-    sources: {
-      duty: dutySource({
-        catalogue: job.catalogue,
-        today: () => dayInGermany(job.now?.() ?? new Date()),
-      }),
-      defect: defectSource(),
-      round_plan: roundPlanSource({
-        today: () => dayInGermany(job.now?.() ?? new Date()),
-        catalogue: job.catalogue,
-      }),
-      meter: meterSource({ today: () => dayInGermany(job.now?.() ?? new Date()) }),
-      // The day of the newest version of a document, its expiry or for a
-      // risk assessment its review (#327).
-      document: documentSource(false),
-      risk_assessment: documentSource(true),
-      // The day to give notice and the end of a contract, and the end of a warranty (#329).
-      contract_notice: contractSource('notice', {
-        today: () => dayInGermany(job.now?.() ?? new Date()),
-      }),
-      contract_end: contractSource('end', { today: () => dayInGermany(job.now?.() ?? new Date()) }),
-      warranty: warrantySource(),
-      // The end of a delegation of duties (#336).
-      delegation: delegationSource({ today: () => dayInGermany(job.now?.() ?? new Date()) }),
-      // The expiry of a qualification of a person (#337).
-      qualification: qualificationSource({
-        today: () => dayInGermany(job.now?.() ?? new Date()),
-        catalogue: job.catalogue,
-      }),
-      // The end of the retention of an evidence (#340).
-      evidence: evidenceSource({ today: () => dayInGermany(job.now?.() ?? new Date()) }),
-      // The end of the retention of an activity without evidence and of a remedied defect (#412).
-      activity_retention: activityRetentionSource({
-        today: () => dayInGermany(job.now?.() ?? new Date()),
-      }),
-      defect_retention: defectRetentionSource({
-        today: () => dayInGermany(job.now?.() ?? new Date()),
-      }),
-      // The end of an access and the day its data goes (#356).
-      membership: membershipSource({ today: () => dayInGermany(job.now?.() ?? new Date()) }),
-      membership_removal: membershipRemovalSource(),
-      key_issue: keyIssueSource(),
-    },
+    sources: sourcesOf(job),
     actions: { activity: activityFromDeadline(job.catalogue), task: taskFromDeadline() },
     // A pass writes about the same activities, duties and rounds as a request
     // and holds the tenant first as well (#736, `tenantFirst`): before it

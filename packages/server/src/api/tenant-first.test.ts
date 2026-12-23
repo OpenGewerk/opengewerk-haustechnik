@@ -2,15 +2,28 @@ import { mkdtempSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
+import { PDFDocument } from '@cantoo/pdf-lib'
 import type { ExecutionContext, INestApplication } from '@nestjs/common'
 import { Test } from '@nestjs/testing'
 import { probeCatalogueBundle } from '@opengewerk/haustechnik-catalogue/testing'
 import {
   type ActivityId,
   addDays,
+  assetImportFields,
   catalogueOf,
+  deadlineImportFields,
+  meterImportFields,
+  planHasProblems,
+  proposedFaultCategories,
   type RoleKey,
   shippedRoles,
+  structureFields,
+  suggestedMapping,
+  tableBodyType,
+  tableColumns,
+  type TableField,
+  type TableSheet,
+  templateImportFields,
   type TenantId,
 } from '@opengewerk/haustechnik-domain'
 import {
@@ -21,25 +34,39 @@ import {
   SecretKey,
   type TenantTransaction,
 } from '@opengewerk/platform-server'
-import { eq } from 'drizzle-orm'
+import { eq, sql } from 'drizzle-orm'
 import type { Pool, PoolClient } from 'pg'
-import { lastValueFrom, of } from 'rxjs'
+import { from, lastValueFrom, of } from 'rxjs'
 import request from 'supertest'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 
 import { pageFingerprint, pageOf } from '../activities/signing.js'
-import { activities } from '../database/schema/index.js'
+import { removeEndedCalendars } from '../calendar/feed.js'
+import { activities, areas } from '../database/schema/index.js'
 import {
   applicationDatabaseUrl,
   connect,
   resetToMigrated,
-  standingInLine,
   testIdentityHeader,
 } from '../database/test-database.js'
-import { TenantFirstInterceptor, tenantFirst } from '../database/tenant-first.js'
+import { standingInLine } from '../database/test-line.js'
+import {
+  holdToWrite,
+  secondTenant,
+  TenantFirstInterceptor,
+  tenantFirst,
+} from '../database/tenant-first.js'
+import {
+  laterTurnDidNotCome,
+  turnAtOnce,
+  turnDidNotCome,
+  turnToReadDidNotCome,
+  waitingForTheirTurn,
+} from '../database/turns.js'
 import { runDeadlinesOf } from '../deadlines/engine.js'
 import { forgetPushDevicesOf } from '../notifications/push.js'
 import { removePastUnavailabilities } from '../planning/removal.js'
+import { goneFrom } from '../prints/evidence-bundle.js'
 import { removeAfterRetention } from '../retention/removal.js'
 import { dayInGermany } from '../today.js'
 import { ApiModule } from './api.module.js'
@@ -56,6 +83,8 @@ import { as, onDevice, testIdentities } from './test-identity.js'
  */
 
 const tenant = newId<'tenant'>() as TenantId
+/** Another operator of the instance, with one person. */
+const neighbour = newId<'tenant'>() as TenantId
 
 const people: Readonly<Record<string, RoleKey>> = {
   'u-lead': 'management',
@@ -77,6 +106,20 @@ let template = ''
 let home = ''
 let south = ''
 let count = 0
+/** What the renderer answers with, and what happens before the store hands a file out. */
+const somePdf = () => Promise.resolve(new TextEncoder().encode('%PDF-1.7'))
+let renders: (html: string) => Promise<Uint8Array> = somePdf
+let beforeReading: (sha256: string) => Promise<unknown> = () => Promise.resolve()
+
+class WatchedStore extends FileStore {
+  override async get(sha256: string): Promise<Uint8Array> {
+    await beforeReading(sha256)
+
+    return super.get(sha256)
+  }
+}
+
+const store = new WatchedStore(mkdtempSync(join(tmpdir(), 'tenant-first-')))
 
 const http = () => request(app.getHttpServer())
 const by = (userId: keyof typeof people & string) => as(tenant, userId, people[userId] as RoleKey)
@@ -180,11 +223,11 @@ async function heldMeanwhile(
 }
 
 /** A property with a building, a room and two assets in it. */
-async function place() {
+async function place(areaId = home) {
   count += 1
 
   const property = await made('/properties', {
-    areaId: home,
+    areaId,
     name: `Schule ${String(count)}`,
     street: 'Probeweg 1',
     postalCode: '68535',
@@ -390,7 +433,11 @@ async function roundsAt(at: Awaited<ReturnType<typeof place>>) {
   return { plan, rounds: rows.map((row) => row.id) }
 }
 
-const reportOn = (duty: string, performedOn = today) =>
+const reportOn = (
+  duty: string,
+  performedOn = today,
+  report = { sha256: fileSha, sizeBytes: 2048 },
+) =>
   asks('u-site', 'post', `/duties/${duty}/report`, {
     performedOn,
     result: 'without_defects',
@@ -398,21 +445,27 @@ const reportOn = (duty: string, performedOn = today) =>
     examiner: 'Karl Prüfer',
     examinerOrganisation: 'Probe-Prüfstelle',
     contractorId: null,
-    file: { sha256: fileSha, fileName: 'bericht.pdf', sizeBytes: 2048, previewSha256: null },
+    file: { ...report, fileName: 'bericht.pdf', previewSha256: null },
     defects: [],
   })
 
 beforeAll(async () => {
   admin = await connect()
   await resetToMigrated()
-  await admin.query('insert into tenants (id, name) values ($1, $2)', [tenant, 'Probe'])
 
-  for (const role of shippedRoles) {
-    await admin.query(
-      `insert into tenant_roles (tenant_id, key, label, rights, leads, second_factor)
-       values ($1, $2, $3, $4, $5, $6)`,
-      [tenant, role.key, role.label, [...role.rights], role.leads, role.secondFactor],
-    )
+  for (const [id, name] of [
+    [tenant, 'Probe'],
+    [neighbour, 'Nebenan'],
+  ]) {
+    await admin.query('insert into tenants (id, name) values ($1, $2)', [id, name])
+
+    for (const role of shippedRoles) {
+      await admin.query(
+        `insert into tenant_roles (tenant_id, key, label, rights, leads, second_factor)
+         values ($1, $2, $3, $4, $5, $6)`,
+        [id, role.key, role.label, [...role.rights], role.leads, role.secondFactor],
+      )
+    }
   }
 
   for (const [userId, role] of Object.entries(people)) {
@@ -427,14 +480,20 @@ beforeAll(async () => {
     )
   }
 
+  await admin.query('insert into memberships (tenant_id, user_id, roles) values ($1, $2, $3)', [
+    neighbour,
+    'u-lead',
+    ['management'],
+  ])
+
   database = Database.connect(applicationDatabaseUrl())
 
   const built = await Test.createTestingModule({
     imports: [
       ApiModule.create(database, testIdentities, {
         catalogue,
-        files: new FileStore(mkdtempSync(join(tmpdir(), 'tenant-first-'))),
-        renderer: () => Promise.resolve(new TextEncoder().encode('%PDF-1.7')),
+        files: store,
+        renderer: ({ html }) => renders(html),
         sealing: SecretKey.from('a test secret for the codes, long enough to seal'),
       }),
     ],
@@ -884,6 +943,535 @@ describe('a change that asks the instance as well (#736)', () => {
   })
 })
 
+// Whoever waits for the operator waits in the process, before it has a
+// connection (#739): the pool has ten, for every operator of the instance.
+describe('changes that wait for an operator (#739)', () => {
+  const device = (index: number) => onDevice(by('u-tech'), `phone-${String(index)}`)
+  const gets = (path: string, identity: string): Promise<Answered> =>
+    http()
+      .get(path)
+      .set(testIdentityHeader, identity)
+      .then((answer) => answer)
+  const inTime = (answer: Promise<Answered>): Promise<number | string> =>
+    Promise.race([
+      answer.then(({ status }) => status),
+      new Promise<string>((resolve) => setTimeout(() => resolve('it waits'), 5000)),
+    ])
+  /** Thirteen requests, made ready before anybody waits. */
+  const thirteen = <Each>(make: (index: number) => Each) =>
+    Array.from({ length: 13 }, (_, index) => make(index))
+
+  it.each<readonly [string, () => Promise<readonly Asked[]>]>([
+    [
+      'of the office',
+      async () => {
+        const { asset } = await place()
+
+        return Promise.all(thirteen(async () => changesDefect(await defectAt(asset))))
+      },
+    ],
+    [
+      'of devices',
+      async () => {
+        const { asset } = await place()
+
+        return Promise.all(thirteen(async () => sends(begins(await activityAt(asset)))))
+      },
+    ],
+    [
+      'of a route that reads and keeps a print',
+      async () => {
+        const { id } = (await reportOn(await dutyAt((await place()).asset))()).body as {
+          id: string
+        }
+
+        return thirteen(() => () => gets(`/evidence/${id}/pdf`, by('u-site')))
+      },
+    ],
+    [
+      'of a route that reads and hands out a code',
+      async () => {
+        const { property, asset } = await place()
+        const access = await made(
+          `/properties/${property}/accesses`,
+          { designation: 'Tresor', value: '4712' },
+          'u-site',
+        )
+
+        await activityAt(asset)
+
+        const { since } = await one<{ since: string }>(
+          'select change_sequence - 1 as since from place_accesses where id = $1',
+          [access],
+        )
+
+        return thirteen((index) => () => gets(`/sync?since=${since}`, device(index)))
+      },
+    ],
+    [
+      'of a route that reads and writes a proposal down',
+      async () => {
+        await admin.query('delete from fault_categories where tenant_id = $1', [tenant])
+
+        return thirteen(() => () => gets('/fault-reports/categories', by('u-tech')))
+      },
+    ],
+    [
+      'of the roles, which take their rows first',
+      () =>
+        Promise.resolve(
+          thirteen((index) =>
+            asks('u-lead', 'post', '/roles', {
+              label: `Rolle ${String(index)}`,
+              rights: ['asset.read'],
+              secondFactor: false,
+            }),
+          ),
+        ),
+    ],
+  ])('leave the others their connections: %s', async (_what, prepare) => {
+    const asked = await prepare()
+    const their = as(neighbour, 'u-lead', 'management')
+    const { all, meanwhile, connections } = await whileHeld(async () => {
+      const all = Promise.all(asked.map((ask) => ask()))
+
+      await standingInLine(admin, 13)
+      // One of them waits in the database, and the twelve behind it here.
+      expect(waitingForTheirTurn()).toBe(12)
+
+      const { connections } = await one<{ connections: number }>(
+        `select count(*)::int as connections from pg_stat_activity
+          where datname = current_database() and wait_event_type = 'Lock'`,
+      )
+
+      return {
+        all,
+        connections,
+        meanwhile: await Promise.all([
+          inTime(gets('/areas', their)),
+          inTime(
+            http()
+              .post('/areas')
+              .set(testIdentityHeader, their)
+              .send({ name: `Ost ${String((count += 1))}` })
+              .then((answer) => answer),
+          ),
+          inTime(gets('/areas', by('u-site'))),
+        ]),
+      }
+    })
+
+    expect(meanwhile).toEqual([200, 201, 200])
+    expect(connections).toBe(1)
+    expect([...new Set((await all).map(({ status }) => status))]).toHaveLength(1)
+    expect((await all)[0]?.status).toBeLessThan(300)
+    expect(waitingForTheirTurn()).toBe(0)
+  })
+
+  it('write the proposal of the categories once, however many open the page', async () => {
+    await admin.query('delete from fault_categories where tenant_id = $1', [tenant])
+
+    const { all } = await whileHeld(async () => {
+      const all = Promise.all(thirteen(() => gets('/fault-reports/categories', by('u-tech'))))
+
+      await standingInLine(admin, 13)
+
+      return { all }
+    })
+    const offered = (await all).map(({ body }) => (body as readonly { name: string }[]).length)
+
+    expect(offered).toEqual(thirteen(() => proposedFaultCategories.length))
+  })
+
+  /** Runs some work as a request that changes something and takes its rows first. */
+  const asRowsFirst = <Result>(work: () => Promise<Result>): Promise<Result> =>
+    lastValueFrom(
+      new TenantFirstInterceptor([Object]).intercept(
+        {
+          getType: () => 'http',
+          getClass: () => Object,
+          getHandler: () => Object,
+          switchToHttp: () => ({ getRequest: () => ({ method: 'POST' }) }),
+        } as unknown as ExecutionContext,
+        { handle: () => from(work()) },
+      ),
+    ) as Promise<Result>
+
+  it('wait without a connection too where they learn only on the way whose they are', async () => {
+    const first = tenantFirst(database)
+    let begun = 0
+    /** What taking an invitation up does: the instance first, and then the operator it names. */
+    const joins = (index: number) => () =>
+      first.forInstanceAndTenant('invitation.redeem', async ({ tx, enter }) => {
+        begun += 1
+        await enter(tenant, 'u-lead')
+
+        const [area] = await tx
+          .insert(areas)
+          .values({ tenantId: tenant, name: `Nord ${String(index)}` })
+          .returning({ name: areas.name })
+
+        return area?.name
+      })
+    const { all, connections } = await whileHeld(async () => {
+      const all = Promise.all(thirteen((index) => asRowsFirst(joins(index))))
+
+      await standingInLine(admin, 13)
+
+      const { connections } = await one<{ connections: number }>(
+        `select count(*)::int as connections from pg_stat_activity
+          where datname = current_database() and wait_event_type = 'Lock'`,
+      )
+
+      return { all, connections }
+    })
+
+    expect(connections).toBe(1)
+    expect(await all).toEqual(thirteen((index) => `Nord ${String(index)}`))
+    // The first had its turn at once, the others began once more in theirs.
+    expect(begun).toBe(25)
+    expect(waitingForTheirTurn()).toBe(0)
+  })
+
+  it('are refused a second tenant in one transaction, and leave the turn of the first', async () => {
+    const other = newId<'tenant'>()
+
+    await expect(
+      asRowsFirst(() =>
+        tenantFirst(database).forInstanceAndTenant('invitation.redeem', async ({ enter }) => {
+          await enter(tenant, 'u-lead')
+          await enter(other, 'u-lead')
+        }),
+      ),
+    ).rejects.toThrow(secondTenant)
+    expect(waitingForTheirTurn()).toBe(0)
+
+    for (const free of [tenant, other]) {
+      const leave = turnAtOnce(free)
+
+      expect(leave).not.toBeNull()
+      leave?.()
+    }
+  })
+
+  it('are told what may be done of their request once their turn does not come', async () => {
+    const first = tenantFirst(database, 20)
+    const writes = () =>
+      first.forTenant({ tenantId: tenant, userId: 'u-lead' }, (tx) =>
+        tx.insert(areas).values({ tenantId: tenant, name: `Teil ${String((count += 1))}` }),
+      )
+    /** Somebody else has the turn from here on. */
+    const taken = async <Result>(work: () => Promise<Result>) => {
+      const leave = turnAtOnce(tenant)
+
+      expect(leave).not.toBeNull()
+
+      try {
+        return await work()
+      } finally {
+        leave?.()
+      }
+    }
+
+    // Nothing is done before the first turn.
+    await expect(taken(() => asRowsFirst(writes))).rejects.toThrow(turnDidNotCome)
+    // One transaction is through, of the tenant or of the instance, and what it wrote stays.
+    for (const before of [writes, () => first.forInstance((tx) => tx.execute(sql`select 1`))]) {
+      await expect(
+        asRowsFirst(async () => {
+          await before()
+          await taken(writes)
+        }),
+      ).rejects.toThrow(laterTurnDidNotCome)
+    }
+    // Whoever reads asked for no change.
+    await expect(
+      taken(() => first.forTenant({ tenantId: tenant, userId: 'u-lead' }, (tx) => holdToWrite(tx))),
+    ).rejects.toThrow(turnToReadDidNotCome)
+  })
+
+  it('go on in the order they came', async () => {
+    const { asset } = await place()
+    const reported = await Promise.all(thirteen(() => defectAt(asset)))
+    const inOrder = async (of: readonly string[]) => {
+      const { rows } = await admin.query<{ id: string }>(
+        'select id from defects where id = any($1) order by change_sequence',
+        [of],
+      )
+
+      return rows.map(({ id }) => id)
+    }
+    // Asked for the other way round than they lie there: no change left out
+    // would pass for one in its order.
+    const defects = (await inOrder(reported)).reverse()
+    const { all } = await whileHeld(async () => {
+      const asked: Promise<Answered>[] = []
+
+      for (const defect of defects) {
+        asked.push(changesDefect(defect)())
+        await standingInLine(admin, asked.length)
+      }
+
+      return { all: Promise.all(asked) }
+    })
+
+    expect((await all).map(({ status }) => status)).toEqual(defects.map(() => 200))
+    expect(await inOrder(reported)).toEqual(defects)
+  })
+
+  /** A table with one line that says nothing sensible in any of its columns. */
+  const nonsense = (fields: readonly TableField[]) => {
+    const sheet: TableSheet = {
+      name: '',
+      rows: [fields.map(({ label }) => label), fields.map(() => 'x')],
+    }
+
+    return { sheet, mapping: suggestedMapping(tableColumns(sheet), fields), fileName: 'x.csv' }
+  }
+
+  it.each<readonly [string, () => object]>([
+    [
+      'structure',
+      () => ({
+        ...nonsense(structureFields),
+        defaults: { areaId: home, federalState: 'DE-BW', buildingKinds: ['school'] },
+      }),
+    ],
+    ['assets', () => nonsense(assetImportFields)],
+    ['deadlines', () => nonsense(deadlineImportFields)],
+    ['meters', () => nonsense(meterImportFields)],
+    ['templates', () => nonsense(templateImportFields)],
+  ])('are none where the table of an import is refused: %s', async (kind, body) => {
+    const answer = await whileHeld(async () => {
+      const asked = http()
+        .post(`/imports/${kind}`)
+        .set(testIdentityHeader, by('u-lead'))
+        .set('Content-Type', tableBodyType)
+        .send(JSON.stringify(body()))
+        .then(({ status, body }) => ({ status, message: (body as { message: string }).message }))
+
+      return Promise.race([
+        asked,
+        new Promise<string>((resolve) => setTimeout(() => resolve('it waits'), 5000)),
+      ])
+    })
+
+    expect(answer).toEqual({ status: 422, message: planHasProblems })
+  })
+})
+
+// A document over many evidences prints each as the person, and the property
+// of one may go to an area they do not see while that takes its time.
+describe('a document with an evidence that goes out of sight while it is made (#740)', () => {
+  const sees = async (areaIds: readonly string[]) => {
+    const all = areaIds.length === 0
+
+    expect((await asks('u-lead', 'put', '/areas/members/u-site', { all, areaIds })()).status).toBe(
+      200,
+    )
+  }
+
+  /** What a page belongs to is told by its width: a report, or whose names the page printed. */
+  const widths = { report: 200, goes: 210, stays: 220, both: 230, neither: 240 }
+
+  async function pdfOf(pages: number, of: keyof typeof widths): Promise<Uint8Array> {
+    const made = await PDFDocument.create()
+
+    for (let page = 0; page < pages; page += 1) {
+      made.addPage([widths[of], 300])
+    }
+
+    return made.save()
+  }
+
+  /** Two evidences at two properties of one area, each with a report of two pages. */
+  async function reported() {
+    const area = await made('/areas', { name: `West ${String((count += 1))}` }, 'u-lead')
+    const { sha256, sizeBytes } = await store.put(await pdfOf(2, 'report'))
+
+    await admin.query(
+      `insert into files (tenant_id, sha256, size_bytes, media_type)
+       values ($1, $2, $3, 'application/pdf') on conflict do nothing`,
+      [tenant, sha256, sizeBytes],
+    )
+    await admin.query(
+      `insert into file_uploads (tenant_id, sha256, user_id) values ($1, $2, 'u-site')
+       on conflict do nothing`,
+      [tenant, sha256],
+    )
+
+    const at = async () => {
+      const { property, asset } = await place(area)
+      const answer = await reportOn(await dutyAt(asset), today, { sha256, sizeBytes })()
+
+      expect(answer.status).toBe(201)
+
+      return { property, asset, evidence: (answer.body as { id: string }).id }
+    }
+
+    return { area, goes: await at(), stays: await at() }
+  }
+
+  const pages = async (path: string) => {
+    const answer = await http()
+      .get(path)
+      .set(testIdentityHeader, by('u-site'))
+      .buffer(true)
+      .parse((response, done) => {
+        const parts: Buffer[] = []
+
+        response.on('data', (part: Buffer) => parts.push(part))
+        response.on('end', () => done(null, Buffer.concat(parts)))
+      })
+    const bytes = answer.body as Buffer
+
+    if (answer.status !== 200) {
+      return `${String(answer.status)}: ${bytes.toString()}`
+    }
+
+    return (await PDFDocument.load(bytes, { password: '' }))
+      .getPages()
+      .map((page) => Object.entries(widths).find(([, width]) => width === page.getWidth())?.[0])
+  }
+
+  type Reported = Awaited<ReturnType<typeof reported>>
+
+  // The list is one page and names whose evidences it lists. An evidence is
+  // three, its own and the two of its report. What went out of sight after
+  // the list was read is still named in it, and nothing of it is attached,
+  // which the list says.
+  const documents = [
+    {
+      name: 'the register of evidence',
+      path: ({ area }: Reported) => `/duties/evidence-register/pdf?areaId=${area}&attach=1`,
+      whole: ['both', 'goes', 'report', 'report', 'stays', 'report', 'report'],
+      without: ['both', 'stays', 'report', 'report'],
+    },
+    {
+      name: 'the book of the asset',
+      path: ({ goes }: Reported) => `/assets/${goes.asset}/book/pdf?attach=1`,
+      whole: ['goes', 'goes', 'report', 'report'],
+      without: ['goes'],
+    },
+  ]
+
+  it.each(
+    documents.flatMap((document) => [
+      [document.name, 'while its print is made', document, false] as const,
+      [document.name, 'after its print and before its files', document, true] as const,
+    ]),
+  )('leaves it out, and is made: %s, %s', async (_name, _when, document, kept) => {
+    const at = await reported()
+    const nameOf = async (id: string) =>
+      (await one<{ name: string }>('select name from properties where id = $1', [id])).name
+    const goesBy = await nameOf(at.goes.property)
+    const staysBy = await nameOf(at.stays.property)
+    let list = ''
+    // The list is made last, once it is known what follows it.
+    const printed = (html: string) => {
+      list = html
+
+      return pdfOf(
+        1,
+        html.includes(goesBy)
+          ? html.includes(staysBy)
+            ? 'both'
+            : 'goes'
+          : html.includes(staysBy)
+            ? 'stays'
+            : 'neither',
+      )
+    }
+    let moved = 0
+    const goes = async () => {
+      if (moved === 0) {
+        moved += 1
+        expect(
+          (await asks('u-lead', 'patch', `/properties/${at.goes.property}`, { areaId: south })())
+            .status,
+        ).toBe(200)
+      }
+    }
+
+    try {
+      await sees([at.area])
+
+      if (kept) {
+        renders = printed
+        expect(await pages(document.path(at))).toEqual(document.whole)
+        expect(list).not.toContain(goneFrom({ gone: 1 }))
+
+        const { sha256 } = await one<{ sha256: string }>(
+          'select sha256 from prints where evidence_id = $1',
+          [at.goes.evidence],
+        )
+
+        beforeReading = (asked) => (asked === sha256 ? goes() : Promise.resolve())
+      } else {
+        renders = async (html) => {
+          // The print of the evidence comes before the list that names it.
+          if (html.includes(goesBy)) {
+            await goes()
+          }
+
+          return printed(html)
+        }
+      }
+
+      expect(await pages(document.path(at))).toEqual(document.without)
+      expect(list).toContain(goneFrom({ gone: 1 }))
+      expect(list).not.toContain('der folgen könnte')
+      expect(moved).toBe(1)
+    } finally {
+      renders = somePdf
+      beforeReading = () => Promise.resolve()
+      await sees([])
+    }
+  })
+
+  it('leaves out what it read already, once it is out of sight at the end', async () => {
+    const at = await reported()
+    const nameOf = async (id: string) =>
+      (await one<{ name: string }>('select name from properties where id = $1', [id])).name
+    const goesBy = await nameOf(at.goes.property)
+    const staysBy = await nameOf(at.stays.property)
+    const order: (keyof typeof widths)[] = []
+    let list = ''
+
+    try {
+      await sees([at.area])
+      renders = async (html) => {
+        const of = html.includes(goesBy) ? (html.includes(staysBy) ? 'both' : 'goes') : 'stays'
+
+        order.push(of)
+        list = html
+
+        // The one is read whole by now, and the other is being printed.
+        if (of === 'stays') {
+          expect(
+            (await asks('u-lead', 'patch', `/properties/${at.goes.property}`, { areaId: south })())
+              .status,
+          ).toBe(200)
+        }
+
+        return pdfOf(1, of)
+      }
+
+      expect(await pages(`/duties/evidence-register/pdf?areaId=${at.area}&attach=1`)).toEqual([
+        'both',
+        'stays',
+        'report',
+        'report',
+      ])
+      expect(order.slice(0, 2)).toEqual(['goes', 'stays'])
+      expect(list).toContain(goneFrom({ gone: 1 }))
+    } finally {
+      renders = somePdf
+      await sees([])
+    }
+  })
+})
+
 describe('what a request leaves running after its answer (#736)', () => {
   it('holds nobody that only reads', async () => {
     const first = tenantFirst(database)
@@ -1039,6 +1627,19 @@ describe('a pass of the deadlines beside a change (#736)', () => {
       booking_person: 0,
       access_reveal: 0,
     })
+  })
+
+  it.each<readonly [string, () => Promise<number>]>([
+    [
+      'no day somebody was not available is long past',
+      () => removePastUnavailabilities(database, tenant, today),
+    ],
+    [
+      'no address of a calendar ended long ago',
+      () => removeEndedCalendars(database, tenant, new Date()),
+    ],
+  ])('waits for nobody while %s (#739)', async (_what, removes) => {
+    expect(await whileHeld(removes)).toBe(0)
   })
 
   it('holds the operator before what it removes', async () => {

@@ -37,6 +37,7 @@ import {
   testIdentityHeader,
 } from '../database/test-database.js'
 import { leastState, nextEvidenceNumber } from '../database/test-evidence.js'
+import { standingInLine } from '../database/test-line.js'
 import { stateFingerprint } from '../evidence/fingerprint.js'
 import { dayInGermany } from '../today.js'
 import { ApiModule } from './api.module.js'
@@ -654,22 +655,6 @@ describe('who corrects and declares invalid', () => {
 describe('a correction and a declaration of invalidity at the same moment', () => {
   type Answer = { status: number; body: { message?: string } }
 
-  /** Until this many requests wait for a lock, or `done` says one of them has answered. */
-  async function waitingFor(count: number, done: () => boolean = () => false): Promise<void> {
-    for (let tries = 0; tries < 400 && !done(); tries += 1) {
-      const { rows } = await admin.query<{ waiting: number }>(
-        `select count(*)::int as waiting from pg_stat_activity
-          where datname = current_database() and wait_event_type = 'Lock'`,
-      )
-
-      if ((rows[0]?.waiting ?? 0) >= count) {
-        return
-      }
-
-      await new Promise((resolve) => setTimeout(resolve, 25))
-    }
-  }
-
   /**
    * A third connection holds a row while the first request comes up against
    * it, then sends the second, and lets go once the second waits as well or
@@ -691,7 +676,7 @@ describe('a correction and a declaration of invalidity at the same moment', () =
 
       const one = first()
 
-      await waitingFor(1)
+      await standingInLine(admin, 1)
 
       let answered = false
       const two = second().then((answer) => {
@@ -700,11 +685,12 @@ describe('a correction and a declaration of invalidity at the same moment', () =
         return answer
       })
 
-      await waitingFor(2, () => answered)
+      await standingInLine(admin, 2, () => answered)
       await holder.query('commit')
 
       return [await one, await two]
     } finally {
+      await holder.query('rollback')
       holder.release()
     }
   }

@@ -8,7 +8,6 @@ import {
   numberRangeKeys,
 } from '@opengewerk/haustechnik-domain'
 import {
-  accountsOf,
   attachmentParts,
   auditLogParts,
   type Authentication,
@@ -373,12 +372,7 @@ export class ApiModule {
         settingsRead: 'deadline.read',
         settingsWrite: 'deadline.write',
       },
-      // Whose qualification runs out, by the name of the account (#337).
-      rules: deadlineRulesFor(catalogue, async (userIds) => {
-        const accounts = await accountsOf(database, userIds, '')
-
-        return new Map([...accounts].map(([userId, account]) => [userId, account.name]))
-      }),
+      rules: deadlineRulesFor(catalogue),
     })
 
     // The mail server of an operator, set up by whoever may write in its name
@@ -605,8 +599,9 @@ export class ApiModule {
         // guards, which know the account, before the route writes anything.
         { provide: WriteLimits, useValue: options.writeLimits ?? new WriteLimits() },
         { provide: APP_INTERCEPTOR, useClass: WriteLimitInterceptor },
-        // Whatever a request changes, it holds the tenant first (#736), but
-        // for the accounts, the roles, the mail and the push.
+        // Whatever a request changes, it waits for its turn (#739) and holds
+        // the tenant first (#736). The accounts, the roles, the mail and the
+        // push wait as well, and take their rows first.
         {
           provide: APP_INTERCEPTOR,
           useValue: new TenantFirstInterceptor([

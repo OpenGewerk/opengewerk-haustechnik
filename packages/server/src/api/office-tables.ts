@@ -472,6 +472,29 @@ export async function assetLookupFor(
   return (id) => byId.get(id) ?? null
 }
 
+/**
+ * A table whose people are still to be named. Accounts belong to the
+ * instance, and asking for them takes a connection of its own: so they are
+ * asked for once the transaction the table was read in has given its own back.
+ */
+interface UnnamedTable {
+  readonly people: readonly string[]
+  readonly named: (accounts: ReadonlyMap<string, { readonly name: string }>) => OutgoingTable
+}
+
+/** Reads a table and names its people afterwards. */
+export async function namedAfterwards(
+  database: Database,
+  identity: Asking,
+  read: (tx: TenantTransaction) => Promise<UnnamedTable>,
+): Promise<OutgoingTable> {
+  const { people, named } = await database.forTenant(identity, read)
+
+  return named(
+    people.length === 0 ? new Map() : await accountsOf(database, people, identity.userId),
+  )
+}
+
 /** "Prüfungen" as a table: the activities of the list, with the people only for the Leitung. */
 export async function activityTable(
   tx: TenantTransaction,
@@ -695,11 +718,10 @@ async function activityTitlesFor(
  * whoever may see the staff.
  */
 export async function taskTable(
-  database: Database,
   tx: TenantTransaction,
   identity: Asking,
   today: IsoDate,
-): Promise<OutgoingTable> {
+): Promise<UnnamedTable> {
   // The office tables hold no code (#654).
   const scope = await deviceScope(tx, identity.userId, new Date(), false)
   const held =
@@ -723,39 +745,39 @@ export async function taskTable(
     held.flatMap((task) => (task.activityId === null ? [] : [task.activityId as string])),
   )
   const people = tableNamesPeople(identity)
-  // Nobody is looked up by name for a table that names nobody.
-  const accounts = people
-    ? await accountsOf(
-        database,
-        [...new Set(held.map((task) => task.assigneeUserId))],
-        identity.userId,
-      )
-    : new Map<string, { readonly name: string }>()
-
-  const lines: TaskLine[] = held.map((task) => {
-    const where = targetWhere(task, names, assetNames)
-
-    return {
-      id: task.id as string,
-      status: task.status,
-      dueOn: task.dueOn as IsoDate,
-      title: task.title,
-      assigneeUserId: task.assigneeUserId,
-      responsible: people ? (accounts.get(task.assigneeUserId)?.name ?? 'Unbekanntes Konto') : null,
-      where:
-        task.activityId === null
-          ? whereWords(where)
-          : placeWords([
-              titles.get(task.activityId as string) ?? documentHomeLabel.activityId,
-              where.line,
-            ]),
-    }
-  })
 
   return {
-    name: 'Aufgaben',
-    columns: taskTableHeads(people),
-    rows: taskTableRows(lines, identity.userId, today, people),
+    // Nobody is looked up by name for a table that names nobody.
+    people: people ? [...new Set(held.map((task) => task.assigneeUserId))] : [],
+    named: (accounts) => {
+      const lines: TaskLine[] = held.map((task) => {
+        const where = targetWhere(task, names, assetNames)
+
+        return {
+          id: task.id as string,
+          status: task.status,
+          dueOn: task.dueOn as IsoDate,
+          title: task.title,
+          assigneeUserId: task.assigneeUserId,
+          responsible: people
+            ? (accounts.get(task.assigneeUserId)?.name ?? 'Unbekanntes Konto')
+            : null,
+          where:
+            task.activityId === null
+              ? whereWords(where)
+              : placeWords([
+                  titles.get(task.activityId as string) ?? documentHomeLabel.activityId,
+                  where.line,
+                ]),
+        }
+      })
+
+      return {
+        name: 'Aufgaben',
+        columns: taskTableHeads(people),
+        rows: taskTableRows(lines, identity.userId, today, people),
+      }
+    },
   }
 }
 
@@ -925,12 +947,11 @@ export async function documentTable(
  * and everybody in the area, which is no person, for everybody.
  */
 export async function roundWeekTable(
-  database: Database,
   tx: TenantTransaction,
   identity: Asking,
   week: RoundWeek,
   areaId: string | null,
-): Promise<OutgoingTable> {
+): Promise<UnnamedTable> {
   const shown = [
     ...week.rounds.map((round) => ({ round, before: false })),
     ...week.before.map((round) => ({ round, before: true })),
@@ -956,47 +977,48 @@ export async function roundWeekTable(
   const names = await placeNamesFor(tx, identity)
   const areaNames = new Map((await areasInSight(tx)).map((area) => [area.id as string, area.name]))
   const people = tableNamesPeople(identity)
-  // Nobody is looked up by name for a table that names nobody.
-  const accounts = people
-    ? await accountsOf(
-        database,
-        [...new Set(shown.flatMap(({ round }) => round.performerUserId ?? []))],
-        identity.userId,
-      )
-    : new Map<string, { readonly name: string }>()
-
-  const lines: RoundLine[] = shown.flatMap(({ round, before }) => {
-    const plan = planOf.get(round.planId as string)
-
-    if (plan === undefined || (areaId !== null && plan.areaId !== areaId)) {
-      return []
-    }
-
-    return [
-      {
-        before,
-        ...roundPlace(
-          { propertyId: plan.propertyId as string, buildingId: plan.buildingId as string | null },
-          names,
-        ),
-        title: titleOf.get(plan.templateId as string) ?? roundWeekWords.round,
-        rhythm: rhythmText(plan),
-        dueOn: round.dueOn,
-        walker:
-          round.performerUserId === null
-            ? everybodyIn(areaNames.get(plan.areaId as string) ?? null)
-            : people
-              ? (accounts.get(round.performerUserId)?.name ?? 'Unbekannte Person')
-              : null,
-        state: round.state,
-      },
-    ]
-  })
 
   return {
-    name: 'Rundgänge',
-    columns: Object.values(roundWeekTableColumns),
-    rows: roundWeekTableRows(lines),
+    // Nobody is looked up by name for a table that names nobody.
+    people: people ? [...new Set(shown.flatMap(({ round }) => round.performerUserId ?? []))] : [],
+    named: (accounts) => {
+      const lines: RoundLine[] = shown.flatMap(({ round, before }) => {
+        const plan = planOf.get(round.planId as string)
+
+        if (plan === undefined || (areaId !== null && plan.areaId !== areaId)) {
+          return []
+        }
+
+        return [
+          {
+            before,
+            ...roundPlace(
+              {
+                propertyId: plan.propertyId as string,
+                buildingId: plan.buildingId as string | null,
+              },
+              names,
+            ),
+            title: titleOf.get(plan.templateId as string) ?? roundWeekWords.round,
+            rhythm: rhythmText(plan),
+            dueOn: round.dueOn,
+            walker:
+              round.performerUserId === null
+                ? everybodyIn(areaNames.get(plan.areaId as string) ?? null)
+                : people
+                  ? (accounts.get(round.performerUserId)?.name ?? 'Unbekannte Person')
+                  : null,
+            state: round.state,
+          },
+        ]
+      })
+
+      return {
+        name: 'Rundgänge',
+        columns: Object.values(roundWeekTableColumns),
+        rows: roundWeekTableRows(lines),
+      }
+    },
   }
 }
 
@@ -1067,12 +1089,11 @@ export async function roundTemplateTable(
  * Who walks the rounds is a person only for whoever may see the staff.
  */
 export async function roundPlanTable(
-  database: Database,
   tx: TenantTransaction,
   catalogue: Catalogue,
   identity: Asking,
   today: IsoDate,
-): Promise<OutgoingTable> {
+): Promise<UnnamedTable> {
   const plans = await tx.select().from(roundPlans).where(isNull(roundPlans.deletedAt))
   const titleOf = new Map(
     (
@@ -1098,63 +1119,68 @@ export async function roundPlanTable(
   const names = await placeNamesFor(tx, identity)
   const areaNames = new Map((await areasInSight(tx)).map((area) => [area.id as string, area.name]))
   const people = tableNamesPeople(identity)
-  // Nobody is looked up by name for a table that names nobody.
-  const accounts = people
-    ? await accountsOf(
-        database,
-        [...new Set(plans.flatMap((plan) => plan.performerUserId ?? []))],
-        identity.userId,
-      )
-    : new Map<string, { readonly name: string }>()
-
-  const lines: PlanLine[] = plans.map((plan) => {
-    const calendar = {
-      rhythm: plan.rhythm,
-      weekdays: plan.weekdays,
-      dayOfMonth: plan.dayOfMonth,
-      month: plan.month,
-      startsOn: plan.startsOn as IsoDate,
-      endsOn: plan.endsOn as IsoDate | null,
-    }
-    const standing = { startsOn: calendar.startsOn, endsOn: calendar.endsOn, resting: plan.resting }
-    const state = planStateOn(standing, today)
-    const start = calendar.startsOn > today ? calendar.startsOn : today
-    const federalState = stateOf.get(plan.propertyId as string) ?? null
-    const holidays =
-      plan.skipHolidays && federalState !== null && hasHolidays(catalogue, federalState)
-        ? holidayClosures(
-            holidaysBetween(catalogue, federalState, start, addDays(start, passSearchDays)),
-          )
-        : []
-
-    return {
-      title: titleOf.get(plan.templateId as string) ?? 'Vorlage',
-      rhythm: rhythmText(calendar),
-      ...roundPlace(
-        { propertyId: plan.propertyId as string, buildingId: plan.buildingId as string | null },
-        names,
-      ),
-      walker:
-        plan.performerUserId === null
-          ? everybodyIn(areaNames.get(plan.areaId as string) ?? null)
-          : people
-            ? (accounts.get(plan.performerUserId)?.name ?? 'Unbekannte Person')
-            : null,
-      next:
-        state === 'running' || state === 'upcoming'
-          ? planNextPass(
-              calendar,
-              [...closed.filter((closure) => closure.buildingId === plan.buildingId), ...holidays],
-              start,
-            )
-          : null,
-      state: planStateText(standing, today),
-    }
-  })
 
   return {
-    name: 'Pläne der Rundgänge',
-    columns: Object.values(roundPlanTableColumns),
-    rows: roundPlanTableRows(lines),
+    // Nobody is looked up by name for a table that names nobody.
+    people: people ? [...new Set(plans.flatMap((plan) => plan.performerUserId ?? []))] : [],
+    named: (accounts) => {
+      const lines: PlanLine[] = plans.map((plan) => {
+        const calendar = {
+          rhythm: plan.rhythm,
+          weekdays: plan.weekdays,
+          dayOfMonth: plan.dayOfMonth,
+          month: plan.month,
+          startsOn: plan.startsOn as IsoDate,
+          endsOn: plan.endsOn as IsoDate | null,
+        }
+        const standing = {
+          startsOn: calendar.startsOn,
+          endsOn: calendar.endsOn,
+          resting: plan.resting,
+        }
+        const state = planStateOn(standing, today)
+        const start = calendar.startsOn > today ? calendar.startsOn : today
+        const federalState = stateOf.get(plan.propertyId as string) ?? null
+        const holidays =
+          plan.skipHolidays && federalState !== null && hasHolidays(catalogue, federalState)
+            ? holidayClosures(
+                holidaysBetween(catalogue, federalState, start, addDays(start, passSearchDays)),
+              )
+            : []
+
+        return {
+          title: titleOf.get(plan.templateId as string) ?? 'Vorlage',
+          rhythm: rhythmText(calendar),
+          ...roundPlace(
+            { propertyId: plan.propertyId as string, buildingId: plan.buildingId as string | null },
+            names,
+          ),
+          walker:
+            plan.performerUserId === null
+              ? everybodyIn(areaNames.get(plan.areaId as string) ?? null)
+              : people
+                ? (accounts.get(plan.performerUserId)?.name ?? 'Unbekannte Person')
+                : null,
+          next:
+            state === 'running' || state === 'upcoming'
+              ? planNextPass(
+                  calendar,
+                  [
+                    ...closed.filter((closure) => closure.buildingId === plan.buildingId),
+                    ...holidays,
+                  ],
+                  start,
+                )
+              : null,
+          state: planStateText(standing, today),
+        }
+      })
+
+      return {
+        name: 'Pläne der Rundgänge',
+        columns: Object.values(roundPlanTableColumns),
+        rows: roundPlanTableRows(lines),
+      }
+    },
   }
 }

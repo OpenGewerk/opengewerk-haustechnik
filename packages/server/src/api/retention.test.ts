@@ -4,6 +4,7 @@ import { join } from 'node:path'
 
 import type { INestApplication } from '@nestjs/common'
 import { Test } from '@nestjs/testing'
+import { PDFDocument } from '@cantoo/pdf-lib'
 import { probeCatalogueBundle } from '@opengewerk/haustechnik-catalogue/testing'
 import {
   addDays,
@@ -34,8 +35,11 @@ import {
 } from '../database/test-database.js'
 import { leastState, nextEvidenceNumber } from '../database/test-evidence.js'
 import { runDeadlinesOf } from '../deadlines/engine.js'
+import { evidenceSource } from '../deadlines/sources.js'
+import { askedAlone } from '../deadlines/test-sources.js'
 import { stateFingerprint } from '../evidence/fingerprint.js'
 import { writeEvidence } from '../evidence/write.js'
+import { goneFrom } from '../prints/evidence-bundle.js'
 import { dayInGermany } from '../today.js'
 import { ApiModule } from './api.module.js'
 import { as, testIdentities } from './test-identity.js'
@@ -54,6 +58,7 @@ const tenant = newId<'tenant'>() as TenantId
 const people: Readonly<Record<string, RoleKey>> = {
   'u-lead': 'management',
   'u-duties': 'technical_management',
+  'u-site': 'site_management',
 }
 
 const catalogue = catalogueOf(probeCatalogueBundle)
@@ -62,6 +67,10 @@ const today = dayInGermany()
 let admin: Pool
 let database: Database
 let app: INestApplication
+/** Every page the renderer was asked for, the last one last. */
+const printed: string[] = []
+/** What happens while a page is made. */
+let whilePrinting: (html: string) => Promise<void> = () => Promise.resolve()
 const folder = mkdtempSync(join(tmpdir(), 'retention-'))
 
 /** One duty for each form of the rule, each at an asset of its own. */
@@ -100,6 +109,14 @@ const fiveYearsAfter: StatedRetention = {
   on: '2018-05-02' as IsoDate,
   yearsAfter: 5,
   rule: 'probe_book_retention',
+}
+
+async function onePage(): Promise<Uint8Array> {
+  const made = await PDFDocument.create()
+
+  made.addPage([200, 300])
+
+  return made.save()
 }
 
 function http() {
@@ -190,7 +207,16 @@ beforeAll(async () => {
 
   const built = await Test.createTestingModule({
     imports: [
-      ApiModule.create(database, testIdentities, { catalogue, files: new FileStore(folder) }),
+      ApiModule.create(database, testIdentities, {
+        catalogue,
+        files: new FileStore(folder),
+        renderer: async ({ html }) => {
+          printed.push(html)
+          await whilePrinting(html)
+
+          return onePage()
+        },
+      }),
     ],
   }).compile()
 
@@ -332,6 +358,20 @@ describe('the retention of an evidence (#340)', () => {
     await takenBack(earlier)
     await takenBack(later)
     expect((await proposed()).map((each) => each.id)).not.toContain(proof.book1)
+  })
+
+  it('is told the engine for one evidence alone as among all of them', async () => {
+    const { all, alone, unknown } = await askedAlone(
+      database,
+      tenant,
+      evidenceSource({ today: () => today }),
+    )
+
+    expect(all.map(({ sourceId }) => sourceId)).toEqual(
+      expect.arrayContaining([proof.years1, proof.next1]),
+    )
+    expect(alone).toEqual(all.map((deadline) => [deadline]))
+    expect(unknown).toEqual([])
   })
 
   it('lasts longer with the setting of the operator, and never shorter', async () => {
@@ -580,6 +620,137 @@ describe('the retention of an evidence (#340)', () => {
           .expect(409)
       ).body.message,
     ).toBe('Dieser Nachweis ist schon gelöscht.')
+  })
+
+  describe('behind a list that names it (#740, #744)', () => {
+    const register = '/duties/evidence-register/pdf?attach=1'
+    const emptiedMark = 'Nach Ablauf der Aufbewahrung geleert'
+
+    const bookOf = async (dutyId: string) => {
+      const { rows } = await admin.query<{ asset_id: string }>(
+        'select asset_id from duties where id = $1',
+        [dutyId],
+      )
+
+      return `/assets/${rows[0]?.asset_id ?? ''}/book/pdf?attach=1`
+    }
+
+    const numberOf = async (id: string) =>
+      (await admin.query<{ number: string }>('select number from evidence where id = $1', [id]))
+        .rows[0]?.number ?? ''
+
+    /** How many pages the document has: one of the list, and one for each evidence that follows. */
+    async function pagesOf(path: string, userId = 'u-duties'): Promise<number> {
+      const answer = await http()
+        .get(path)
+        .set(testIdentityHeader, by(userId))
+        .buffer(true)
+        .parse((response, done) => {
+          const parts: Buffer[] = []
+
+          response.on('data', (part: Buffer) => parts.push(part))
+          response.on('end', () => done(null, Buffer.concat(parts)))
+        })
+        .expect(200)
+
+      return (await PDFDocument.load(answer.body as Buffer, { password: '' })).getPageCount()
+    }
+
+    it('is left out where it is emptied once it was read, and is not said to be out of sight', async () => {
+      // Read before the later one, whose print is made for the first time.
+      const read = await evidenceOf(duty.years, '2019-04-02', retainedYears(2))
+      const later = await numberOf(proof.years2)
+      let emptied = 0
+
+      whilePrinting = async (html) => {
+        if (emptied === 0 && html.includes(later)) {
+          expect(printed.some((page) => page.includes('02.04.2019'))).toBe(true)
+          emptied = (
+            await http()
+              .post('/settings/evidence-retention/emptyings')
+              .set(testIdentityHeader, by('u-lead'))
+              .send({ evidenceIds: [read] })
+          ).status
+        }
+      }
+
+      try {
+        expect(await pagesOf(await bookOf(duty.years))).toBe(2)
+      } finally {
+        whilePrinting = () => Promise.resolve()
+      }
+
+      expect(emptied).toBe(201)
+      expect(printed.at(-1)).toContain('Die Nachweise folgen ab Seite 2.')
+      expect(printed.at(-1)).not.toContain('nicht mehr sichtbar')
+    })
+
+    it('is not counted among those out of sight where it was emptied before', async () => {
+      const south = (
+        await http().post('/areas').set(testIdentityHeader, by('u-lead')).send({ name: 'Süd' })
+      ).body.id as string
+      const sees = async (areaIds: readonly string[]) => {
+        await http()
+          .put('/areas/members/u-site')
+          .set(testIdentityHeader, by('u-lead'))
+          .send({ all: areaIds.length === 0, areaIds })
+          .expect(200)
+      }
+      // Never printed, so that both documents take their time at one.
+      await evidenceOf(duty.years, '2019-05-02', retainedYears(30))
+      await sees([])
+
+      const { rows } = await admin.query<{ gone: number }>(
+        `select count(*)::int as gone
+           from (select distinct on (duty_id) emptied_at from evidence
+                  order by duty_id, performed_on desc) as last
+          where emptied_at is null`,
+      )
+
+      for (const [path, gone] of [
+        [register, rows[0]?.gone],
+        // The one of just now and the later one; two more are emptied.
+        [await bookOf(duty.years), 2],
+      ] as const) {
+        let moved = false
+
+        whilePrinting = async () => {
+          if (!moved) {
+            moved = true
+            await sees([south])
+          }
+        }
+
+        try {
+          expect(await pagesOf(path, 'u-site')).toBe(1)
+        } finally {
+          whilePrinting = () => Promise.resolve()
+          await sees([])
+        }
+
+        expect(moved).toBe(true)
+        expect(printed.at(-1)).toContain(goneFrom({ gone: gone ?? 0 }))
+      }
+    })
+
+    it('is marked in the register as in the book, and neither says it went out of sight', async () => {
+      for (const path of [register, await bookOf(duty.years)]) {
+        await http().get(path).set(testIdentityHeader, by('u-duties')).expect(200)
+        // Others follow the list.
+        expect(printed.at(-1)).toContain('Die Nachweise folgen ab Seite 2.')
+        expect(printed.at(-1)).not.toContain('nicht mehr sichtbar')
+        expect(printed.at(-1)).toContain(emptiedMark)
+      }
+
+      const table = await http()
+        .get('/duties/evidence-register/table?format=csv')
+        .set(testIdentityHeader, by('u-duties'))
+        .expect(200)
+      const marked = table.text.split('\n').filter((row) => row.includes(emptiedMark))
+
+      expect(marked).toHaveLength(1)
+      expect(marked[0]).toContain(await numberOf(proof.years1))
+    })
   })
 
   it('takes the files of its prints, its signed PDF and its certificate along, unless something else names them (#522, #552)', async () => {

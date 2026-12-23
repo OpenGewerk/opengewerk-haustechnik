@@ -31,7 +31,6 @@ export const assetBookWords = {
   title: 'Anlagenbuch',
   lifecycle: 'Lebenszyklus',
   evidence: 'Nachweis',
-  emptied: 'Nach Ablauf der Aufbewahrung geleert',
   /** Who did the work where it was a person of the operator: the book names none (#437). */
   ownStaff: 'Eigenes Personal',
   /** What the server answers where the evidence behind the book would weigh too much. */
@@ -87,6 +86,8 @@ export interface AssetBookLine {
   /** Replaced, declared invalid with the reason, from the old stock, or emptied. */
   readonly mark: string | null
   readonly evidenceId: EvidenceId | null
+  /** Whether that evidence was emptied after its retention (#340): only its line is left. */
+  readonly emptied: boolean
 }
 
 /**
@@ -163,6 +164,7 @@ function lifecycleLine(entry: AssetBookLifecycle): AssetBookLine {
     performer: null,
     mark: null,
     evidenceId: null,
+    emptied: false,
   }
 }
 
@@ -180,7 +182,7 @@ function evidenceLine(
         ? evidenceStandingLabel.replaced
         : null,
     state?.origin === 'legacy' ? evidenceRegisterWords.legacy : null,
-    state === null ? assetBookWords.emptied : null,
+    state === null ? evidenceRegisterWords.emptied : null,
   ].filter((mark): mark is string => mark !== null)
   const defects = state?.defects.map((defect) => defectWords(defect, classLabel)) ?? []
 
@@ -196,6 +198,7 @@ function evidenceLine(
     performer: state === null ? null : performerWords(state.performer),
     mark: marks.length === 0 ? null : marks.join('; '),
     evidenceId: entry.id,
+    emptied: state === null,
   }
 }
 

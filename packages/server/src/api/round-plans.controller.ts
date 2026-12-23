@@ -45,7 +45,7 @@ import { fillAhead, type PlanRow, replan, withdrawRounds } from '../rounds/plans
 import { dayInGermany } from '../today.js'
 import { candidatesIn } from './activities.controller.js'
 import { RequiresPermission } from './authorization.js'
-import { roundPlanTable } from './office-tables.js'
+import { namedAfterwards, roundPlanTable } from './office-tables.js'
 import { planTable } from './round-tables.js'
 import { type Asking, refuse } from './places.js'
 
@@ -142,20 +142,18 @@ export class RoundPlansController {
   @Get('table')
   @RequiresPermission('activity.read')
   @Header('Cache-Control', 'no-store')
-  table(
+  async table(
     @CurrentIdentity() identity: Asking,
     @Query() query: Readonly<Record<string, unknown>>,
   ): Promise<StreamableFile> {
     const format = tableFormatOf(query)
     const today = dayInGermany(new Date())
 
-    return this.database.forTenant(identity, async (tx) =>
-      tableAnswer(
-        await roundPlanTable(this.database, tx, this.catalogue, identity, today),
-        format,
-        today,
-      ),
+    const table = await namedAfterwards(this.database, identity, (tx) =>
+      roundPlanTable(tx, this.catalogue, identity, today),
     )
+
+    return tableAnswer(table, format, today)
   }
 
   /** The rounds of a plan over a period as a table (#344), after the table of the plans. */

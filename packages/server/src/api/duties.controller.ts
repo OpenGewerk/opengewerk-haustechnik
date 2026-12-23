@@ -14,7 +14,6 @@ import {
   Query,
   Res,
   StreamableFile,
-  UnprocessableEntityException,
 } from '@nestjs/common'
 import {
   type Asset,
@@ -57,7 +56,6 @@ import {
   dutyTaskLabel,
   dutyTasks,
   evidenceRegisterBlocks,
-  type EvidenceId,
   type EvidenceRegisterCount,
   evidenceRegisterCount,
   evidenceRegisterWords,
@@ -137,11 +135,7 @@ import {
   wholeList,
 } from './office-tables.js'
 import { keeperOf } from '../labels/faces.js'
-import {
-  carriedWith,
-  type EvidenceAttachment,
-  withEvidenceBehind,
-} from '../prints/evidence-bundle.js'
+import { withEvidenceBehind } from '../prints/evidence-bundle.js'
 import { type EvidencePages, evidenceRegisterPrintJob } from '../prints/evidence-register-page.js'
 import { pdf, Printer } from './prints.controller.js'
 import { said } from './register-question.js'
@@ -1537,39 +1531,15 @@ export class DutiesController {
     // The evidence behind the list, in the order of its rows, each once: the
     // print it keeps and the files it rests on, read as the person, so that
     // nothing beyond their areas follows the list either.
-    const attachments: EvidenceAttachment<EvidenceId>[] = []
-    const evidenceIds = new Set(
-      made.blocks.flatMap((block) =>
-        block.lines.flatMap((line) => (line.evidenceId === null ? [] : [line.evidenceId])),
-      ),
+    const { attachments, gone } = await this.printer.behindTheList(
+      identity,
+      made.blocks.flatMap((block) => block.lines),
+      evidenceRegisterWords.tooLarge,
     )
-
-    let carried = 0
-
-    for (const evidenceId of evidenceIds) {
-      const printed = await this.printer.evidencePrint(identity, evidenceId)
-
-      if (printed !== null) {
-        const attachment = {
-          key: evidenceId,
-          print: printed.bytes,
-          files: await this.printer.evidenceFiles(identity, evidenceId),
-        }
-        const next = carriedWith(carried, attachment)
-
-        // A register past the limit is refused rather than read whole into memory.
-        if (next === null) {
-          throw new UnprocessableEntityException(evidenceRegisterWords.tooLarge)
-        }
-
-        carried = next
-        attachments.push(attachment)
-      }
-    }
 
     return pdf(
       response,
-      await this.printer.sign(await withEvidenceBehind(attachments, listed)),
+      await this.printer.sign(await withEvidenceBehind(attachments, listed, gone)),
       `Nachweisverzeichnis mit Nachweisen ${today}`,
     )
   }

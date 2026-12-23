@@ -69,15 +69,19 @@ export async function evidenceRegisterEntries(
   const evidenceIds = chosen.flatMap((entry) =>
     entry.lastEvidence === null ? [] : [entry.lastEvidence.id],
   )
-  const results = new Map(
+  const last = new Map(
     evidenceIds.length === 0
       ? []
       : (
           await tx
-            .select({ id: evidence.id, result: evidence.result })
+            .select({
+              id: evidence.id,
+              result: evidence.result,
+              emptiedAt: evidence.emptiedAt,
+            })
             .from(evidence)
             .where(inArray(evidence.id, evidenceIds))
-        ).map((row) => [row.id as string, row.result as EvidenceResult]),
+        ).map((row) => [row.id as string, row]),
   )
   const pointing = await tx
     .select({
@@ -96,11 +100,13 @@ export async function evidenceRegisterEntries(
 
   return chosen.map((entry) => {
     const document = documents.get(entry.id) ?? null
+    const its = entry.lastEvidence === null ? undefined : last.get(entry.lastEvidence.id)
 
     return {
       duty: entry,
       source: dutySourceWords(entry, catalogue),
-      lastResult: entry.lastEvidence === null ? null : (results.get(entry.lastEvidence.id) ?? null),
+      lastResult: (its?.result as EvidenceResult | undefined) ?? null,
+      lastEmptied: (its?.emptiedAt ?? null) !== null,
       intervalDocument:
         document === null
           ? null

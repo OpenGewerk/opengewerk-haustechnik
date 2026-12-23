@@ -63,9 +63,6 @@ function byId(column: typeof deadlines.propertyId | typeof deadlines.areaId) {
  */
 export function deadlineRulesFor(
   catalogue: Catalogue,
-  /** The names of accounts, for the expiry of a qualification (#337); none in a test that asks for none. */
-  namesOf: (userIds: readonly string[]) => Promise<ReadonlyMap<string, string>> = () =>
-    Promise.resolve(new Map()),
 ): DeadlineRules<ApplicationDeadlineKind, ApplicationDeadlineColumns> {
   const filters: Readonly<Record<DeadlineFilterName, (value: string) => SQL | null>> = {
     property: byId(deadlines.propertyId),
@@ -233,10 +230,6 @@ export function deadlineRulesFor(
               .from(qualifications)
               .where(inArray(qualifications.id, qualificationIds))
       const byQualification = new Map(foundQualifications.map((each) => [each.id, each.userId]))
-      const names =
-        foundQualifications.length === 0 || !namesThePeople
-          ? new Map<string, string>()
-          : await namesOf([...new Set(foundQualifications.map((each) => each.userId))])
       // The people whose access ends or whose data goes (#356), by the names
       // of their accounts, and only for whoever keeps the accesses: the
       // deadline is read with the right to read deadlines, the person is not.
@@ -244,10 +237,6 @@ export function deadlineRulesFor(
       const members = [
         ...new Set(rows.flatMap((row) => (row.memberUserId === null ? [] : [row.memberUserId]))),
       ]
-      const memberNames =
-        members.length === 0 || !keepsTheAccesses
-          ? new Map<string, string>()
-          : await namesOf(members)
       // The evidence whose retention ends (#340), with its duty and where that hangs.
       const evidenceIds = [
         ...new Set(rows.flatMap((row) => (row.evidenceId === null ? [] : [row.evidenceId]))),
@@ -330,287 +319,298 @@ export function deadlineRulesFor(
         foundOrders.map((order) => [order.id, order]),
       )
 
-      return (row) => {
-        if (row.attachmentId !== null) {
-          const document = byDocument.get(row.attachmentId)
-          const facts: DeadlineFacts = {
-            follows: 'document',
-            attachmentId: row.attachmentId,
-            title: document?.title ?? row.sourceLabel,
-            documentKind: document?.kind ?? null,
-            propertyId: row.propertyId,
-            contractor:
-              document?.contractorId === null || document?.contractorId === undefined
-                ? null
-                : { id: document.contractorId, name: document.contractorName ?? '' },
-            contract:
-              document?.contractId === null || document?.contractId === undefined
-                ? null
-                : { id: document.contractId, title: document.contractTitle ?? '' },
-            buildingId:
-              document?.buildingId ?? document?.assetBuildingId ?? document?.roomBuildingId ?? null,
-            roomId: document?.roomId ?? document?.assetRoomId ?? null,
-            asset:
-              document?.assetId === null || document?.assetId === undefined
-                ? null
-                : {
-                    id: document.assetId,
-                    number: document.assetNumber,
-                    name: document.assetName ?? '',
-                  },
+      return {
+        // The routes ask for the names once this transaction is over: accounts
+        // belong to the instance, which takes a connection of its own.
+        people: [
+          ...(namesThePeople ? foundQualifications.map((each) => each.userId) : []),
+          ...(keepsTheAccesses ? members : []),
+        ],
+        of: (row, accounts) => {
+          if (row.attachmentId !== null) {
+            const document = byDocument.get(row.attachmentId)
+            const facts: DeadlineFacts = {
+              follows: 'document',
+              attachmentId: row.attachmentId,
+              title: document?.title ?? row.sourceLabel,
+              documentKind: document?.kind ?? null,
+              propertyId: row.propertyId,
+              contractor:
+                document?.contractorId === null || document?.contractorId === undefined
+                  ? null
+                  : { id: document.contractorId, name: document.contractorName ?? '' },
+              contract:
+                document?.contractId === null || document?.contractId === undefined
+                  ? null
+                  : { id: document.contractId, title: document.contractTitle ?? '' },
+              buildingId:
+                document?.buildingId ??
+                document?.assetBuildingId ??
+                document?.roomBuildingId ??
+                null,
+              roomId: document?.roomId ?? document?.assetRoomId ?? null,
+              asset:
+                document?.assetId === null || document?.assetId === undefined
+                  ? null
+                  : {
+                      id: document.assetId,
+                      number: document.assetNumber,
+                      name: document.assetName ?? '',
+                    },
+            }
+
+            return { ...facts }
           }
 
-          return { ...facts }
-        }
+          // The end of the retention of an evidence (#340): its number and its duty.
+          if (row.evidenceId !== null) {
+            const held = byEvidence.get(row.evidenceId)
+            const facts: DeadlineFacts = {
+              follows: 'evidence',
+              evidence: {
+                id: row.evidenceId,
+                number: held?.number ?? row.sourceLabel,
+                dutyTitle: held ? dutyTitle(held, catalogue) : row.sourceLabel,
+              },
+              propertyId: row.propertyId ?? '',
+              buildingId: held?.buildingId ?? held?.assetBuildingId ?? null,
+              roomId: held?.roomId ?? null,
+              asset:
+                held?.assetId && held.assetName !== null
+                  ? { id: held.assetId, number: held.assetNumber, name: held.assetName }
+                  : null,
+            }
 
-        // The end of the retention of an evidence (#340): its number and its duty.
-        if (row.evidenceId !== null) {
-          const held = byEvidence.get(row.evidenceId)
+            return { ...facts }
+          }
+
+          // The expiry of a qualification (#337): its kind, which its source
+          // writes, and the person, by the name of the account.
+          if (row.qualificationId !== null) {
+            const held = byQualification.get(row.qualificationId)
+            const facts: DeadlineFacts = {
+              follows: 'qualification',
+              propertyId: null,
+              qualification: {
+                id: row.qualificationId,
+                kindLabel: row.sourceLabel,
+                personName: !namesThePeople
+                  ? null
+                  : held === undefined
+                    ? 'Unbekanntes Konto'
+                    : (accounts.get(held)?.name ?? 'Unbekanntes Konto'),
+              },
+            }
+
+            return { ...facts }
+          }
+
+          // The return of a copy of a key (#657), at the property of the copy.
+          if (row.keyIssueId !== null) {
+            const held = byKeyIssue.get(row.keyIssueId)
+            const facts: DeadlineFacts = {
+              follows: 'key_issue',
+              propertyId: row.propertyId ?? '',
+              buildingId: null,
+              roomId: null,
+              asset: null,
+              keyIssue: {
+                id: row.keyIssueId,
+                keyId: held?.keyId ?? '',
+                copy: held?.state?.copy ?? '',
+                recipient: held?.state?.recipient ?? '',
+              },
+            }
+
+            return { ...facts }
+          }
+
+          // The end of an access or the day its data goes (#356): the person, for whoever keeps the accesses.
+          if (row.memberUserId !== null) {
+            const facts: DeadlineFacts = {
+              follows: 'membership',
+              propertyId: null,
+              membership: {
+                userId: keepsTheAccesses ? row.memberUserId : '',
+                personName: keepsTheAccesses
+                  ? (accounts.get(row.memberUserId)?.name ?? 'Unbekanntes Konto')
+                  : null,
+              },
+            }
+
+            return { ...facts }
+          }
+
+          // A delegation of duties (#336), named by the person it goes to, which its source writes.
+          if (row.delegationId !== null) {
+            const facts: DeadlineFacts = {
+              follows: 'delegation',
+              propertyId: null,
+              delegation: { id: row.delegationId, delegateName: row.sourceLabel },
+            }
+
+            return { ...facts }
+          }
+
+          if (row.contractId !== null) {
+            const contract = byContract.get(row.contractId)
+            const facts: DeadlineFacts = {
+              follows: 'contract',
+              propertyId: null,
+              contract: { id: row.contractId, title: contract?.title ?? row.sourceLabel },
+              contractor: {
+                id: contract?.contractorId ?? '',
+                name: contract?.contractorName ?? '',
+              },
+            }
+
+            return { ...facts }
+          }
+
+          if (row.warrantyAssetId !== null) {
+            const asset = byAsset.get(row.warrantyAssetId)
+            const facts: DeadlineFacts = {
+              follows: 'warranty',
+              workOrder: null,
+              propertyId: row.propertyId ?? '',
+              buildingId: asset?.buildingId ?? null,
+              roomId: asset?.roomId ?? null,
+              asset: {
+                id: row.warrantyAssetId,
+                number: asset?.number ?? null,
+                name: asset?.name ?? row.sourceLabel,
+              },
+            }
+
+            return { ...facts }
+          }
+
+          if (row.warrantyOrderId !== null) {
+            const order = byOrder.get(row.warrantyOrderId)
+            const facts: DeadlineFacts = {
+              follows: 'warranty',
+              workOrder: {
+                id: order?.activityId ?? row.warrantyOrderId,
+                number: order?.number ?? '',
+                title: order?.title ?? row.sourceLabel,
+              },
+              propertyId: row.propertyId ?? '',
+              buildingId:
+                order?.buildingId ?? order?.assetBuildingId ?? order?.roomBuildingId ?? null,
+              roomId: order?.roomId ?? order?.assetRoomId ?? null,
+              asset:
+                order?.assetId && order.assetName !== null
+                  ? { id: order.assetId, number: order.assetNumber, name: order.assetName }
+                  : null,
+            }
+
+            return { ...facts }
+          }
+
+          if (row.meterPropertyId !== null) {
+            const facts: DeadlineFacts = {
+              follows: 'meter',
+              propertyId: row.propertyId ?? '',
+              buildingId: null,
+              roomId: null,
+              asset: null,
+            }
+
+            return { ...facts }
+          }
+
+          if (row.roundPlanId !== null) {
+            const found = byPlan.get(row.roundPlanId)
+            const facts: DeadlineFacts = {
+              follows: 'round',
+              roundPlanId: row.roundPlanId,
+              title: found?.title ?? row.sourceLabel,
+              rhythm: found ? rhythmText(found.plan) : '',
+              propertyId: row.propertyId ?? '',
+              buildingId: found?.plan.buildingId ?? null,
+              roomId: null,
+              asset: null,
+            }
+
+            return { ...facts }
+          }
+
+          // The end of the retention of an activity without evidence or a
+          // remedied defect (#412), proposed under "Aufbewahrung".
+          if (row.activityId !== null) {
+            const facts: DeadlineFacts = {
+              follows: 'retention',
+              record: { kind: 'activity', id: row.activityId, title: row.sourceLabel },
+              propertyId: row.propertyId ?? '',
+              buildingId: null,
+              roomId: null,
+              asset: null,
+            }
+
+            return { ...facts }
+          }
+
+          if (row.defectId !== null && row.kind === defectRetentionEnds.key) {
+            const defect = byDefect.get(row.defectId)
+            const facts: DeadlineFacts = {
+              follows: 'retention',
+              record: {
+                kind: 'defect',
+                id: row.defectId,
+                title: defect?.description ?? row.sourceLabel,
+              },
+              propertyId: row.propertyId ?? '',
+              buildingId:
+                defect?.buildingId ?? defect?.assetBuildingId ?? defect?.roomBuildingId ?? null,
+              roomId: defect?.roomId ?? defect?.assetRoomId ?? null,
+              asset:
+                defect?.assetId && defect.assetName !== null
+                  ? { id: defect.assetId, number: defect.assetNumber, name: defect.assetName }
+                  : null,
+            }
+
+            return { ...facts }
+          }
+
+          if (row.defectId !== null) {
+            const defect = byDefect.get(row.defectId)
+            const facts: DeadlineFacts = {
+              follows: 'defect',
+              defectId: row.defectId,
+              description: defect?.description ?? row.sourceLabel,
+              propertyId: row.propertyId ?? '',
+              // An asset stands in its building and its room, a room in its building.
+              buildingId:
+                defect?.buildingId ?? defect?.assetBuildingId ?? defect?.roomBuildingId ?? null,
+              roomId: defect?.roomId ?? defect?.assetRoomId ?? null,
+              asset:
+                defect?.assetId && defect.assetName !== null
+                  ? { id: defect.assetId, number: defect.assetNumber, name: defect.assetName }
+                  : null,
+            }
+
+            return { ...facts }
+          }
+
+          const dutyId = row.dutyId ?? ''
+          const duty = byDuty.get(dutyId)
           const facts: DeadlineFacts = {
-            follows: 'evidence',
-            evidence: {
-              id: row.evidenceId,
-              number: held?.number ?? row.sourceLabel,
-              dutyTitle: held ? dutyTitle(held, catalogue) : row.sourceLabel,
-            },
+            follows: 'duty',
+            dutyId,
+            dutyTitle: duty ? dutyTitle(duty, catalogue) : row.sourceLabel,
             propertyId: row.propertyId ?? '',
-            buildingId: held?.buildingId ?? held?.assetBuildingId ?? null,
-            roomId: held?.roomId ?? null,
+            // An asset stands in its building; a duty at a place names it itself.
+            buildingId: duty?.buildingId ?? duty?.assetBuildingId ?? null,
+            roomId: duty?.roomId ?? null,
             asset:
-              held?.assetId && held.assetName !== null
-                ? { id: held.assetId, number: held.assetNumber, name: held.assetName }
+              duty?.assetId && duty.assetName !== null
+                ? { id: duty.assetId, number: duty.assetNumber, name: duty.assetName }
                 : null,
           }
 
+          // A copy, which reads as the record of fields the foundation takes.
           return { ...facts }
-        }
-
-        // The expiry of a qualification (#337): its kind, which its source
-        // writes, and the person, by the name of the account.
-        if (row.qualificationId !== null) {
-          const held = byQualification.get(row.qualificationId)
-          const facts: DeadlineFacts = {
-            follows: 'qualification',
-            propertyId: null,
-            qualification: {
-              id: row.qualificationId,
-              kindLabel: row.sourceLabel,
-              personName: !namesThePeople
-                ? null
-                : held === undefined
-                  ? 'Unbekanntes Konto'
-                  : (names.get(held) ?? 'Unbekanntes Konto'),
-            },
-          }
-
-          return { ...facts }
-        }
-
-        // The return of a copy of a key (#657), at the property of the copy.
-        if (row.keyIssueId !== null) {
-          const held = byKeyIssue.get(row.keyIssueId)
-          const facts: DeadlineFacts = {
-            follows: 'key_issue',
-            propertyId: row.propertyId ?? '',
-            buildingId: null,
-            roomId: null,
-            asset: null,
-            keyIssue: {
-              id: row.keyIssueId,
-              keyId: held?.keyId ?? '',
-              copy: held?.state?.copy ?? '',
-              recipient: held?.state?.recipient ?? '',
-            },
-          }
-
-          return { ...facts }
-        }
-
-        // The end of an access or the day its data goes (#356): the person, for whoever keeps the accesses.
-        if (row.memberUserId !== null) {
-          const facts: DeadlineFacts = {
-            follows: 'membership',
-            propertyId: null,
-            membership: {
-              userId: keepsTheAccesses ? row.memberUserId : '',
-              personName: keepsTheAccesses
-                ? (memberNames.get(row.memberUserId) ?? 'Unbekanntes Konto')
-                : null,
-            },
-          }
-
-          return { ...facts }
-        }
-
-        // A delegation of duties (#336), named by the person it goes to, which its source writes.
-        if (row.delegationId !== null) {
-          const facts: DeadlineFacts = {
-            follows: 'delegation',
-            propertyId: null,
-            delegation: { id: row.delegationId, delegateName: row.sourceLabel },
-          }
-
-          return { ...facts }
-        }
-
-        if (row.contractId !== null) {
-          const contract = byContract.get(row.contractId)
-          const facts: DeadlineFacts = {
-            follows: 'contract',
-            propertyId: null,
-            contract: { id: row.contractId, title: contract?.title ?? row.sourceLabel },
-            contractor: {
-              id: contract?.contractorId ?? '',
-              name: contract?.contractorName ?? '',
-            },
-          }
-
-          return { ...facts }
-        }
-
-        if (row.warrantyAssetId !== null) {
-          const asset = byAsset.get(row.warrantyAssetId)
-          const facts: DeadlineFacts = {
-            follows: 'warranty',
-            workOrder: null,
-            propertyId: row.propertyId ?? '',
-            buildingId: asset?.buildingId ?? null,
-            roomId: asset?.roomId ?? null,
-            asset: {
-              id: row.warrantyAssetId,
-              number: asset?.number ?? null,
-              name: asset?.name ?? row.sourceLabel,
-            },
-          }
-
-          return { ...facts }
-        }
-
-        if (row.warrantyOrderId !== null) {
-          const order = byOrder.get(row.warrantyOrderId)
-          const facts: DeadlineFacts = {
-            follows: 'warranty',
-            workOrder: {
-              id: order?.activityId ?? row.warrantyOrderId,
-              number: order?.number ?? '',
-              title: order?.title ?? row.sourceLabel,
-            },
-            propertyId: row.propertyId ?? '',
-            buildingId:
-              order?.buildingId ?? order?.assetBuildingId ?? order?.roomBuildingId ?? null,
-            roomId: order?.roomId ?? order?.assetRoomId ?? null,
-            asset:
-              order?.assetId && order.assetName !== null
-                ? { id: order.assetId, number: order.assetNumber, name: order.assetName }
-                : null,
-          }
-
-          return { ...facts }
-        }
-
-        if (row.meterPropertyId !== null) {
-          const facts: DeadlineFacts = {
-            follows: 'meter',
-            propertyId: row.propertyId ?? '',
-            buildingId: null,
-            roomId: null,
-            asset: null,
-          }
-
-          return { ...facts }
-        }
-
-        if (row.roundPlanId !== null) {
-          const found = byPlan.get(row.roundPlanId)
-          const facts: DeadlineFacts = {
-            follows: 'round',
-            roundPlanId: row.roundPlanId,
-            title: found?.title ?? row.sourceLabel,
-            rhythm: found ? rhythmText(found.plan) : '',
-            propertyId: row.propertyId ?? '',
-            buildingId: found?.plan.buildingId ?? null,
-            roomId: null,
-            asset: null,
-          }
-
-          return { ...facts }
-        }
-
-        // The end of the retention of an activity without evidence or a
-        // remedied defect (#412), proposed under "Aufbewahrung".
-        if (row.activityId !== null) {
-          const facts: DeadlineFacts = {
-            follows: 'retention',
-            record: { kind: 'activity', id: row.activityId, title: row.sourceLabel },
-            propertyId: row.propertyId ?? '',
-            buildingId: null,
-            roomId: null,
-            asset: null,
-          }
-
-          return { ...facts }
-        }
-
-        if (row.defectId !== null && row.kind === defectRetentionEnds.key) {
-          const defect = byDefect.get(row.defectId)
-          const facts: DeadlineFacts = {
-            follows: 'retention',
-            record: {
-              kind: 'defect',
-              id: row.defectId,
-              title: defect?.description ?? row.sourceLabel,
-            },
-            propertyId: row.propertyId ?? '',
-            buildingId:
-              defect?.buildingId ?? defect?.assetBuildingId ?? defect?.roomBuildingId ?? null,
-            roomId: defect?.roomId ?? defect?.assetRoomId ?? null,
-            asset:
-              defect?.assetId && defect.assetName !== null
-                ? { id: defect.assetId, number: defect.assetNumber, name: defect.assetName }
-                : null,
-          }
-
-          return { ...facts }
-        }
-
-        if (row.defectId !== null) {
-          const defect = byDefect.get(row.defectId)
-          const facts: DeadlineFacts = {
-            follows: 'defect',
-            defectId: row.defectId,
-            description: defect?.description ?? row.sourceLabel,
-            propertyId: row.propertyId ?? '',
-            // An asset stands in its building and its room, a room in its building.
-            buildingId:
-              defect?.buildingId ?? defect?.assetBuildingId ?? defect?.roomBuildingId ?? null,
-            roomId: defect?.roomId ?? defect?.assetRoomId ?? null,
-            asset:
-              defect?.assetId && defect.assetName !== null
-                ? { id: defect.assetId, number: defect.assetNumber, name: defect.assetName }
-                : null,
-          }
-
-          return { ...facts }
-        }
-
-        const dutyId = row.dutyId ?? ''
-        const duty = byDuty.get(dutyId)
-        const facts: DeadlineFacts = {
-          follows: 'duty',
-          dutyId,
-          dutyTitle: duty ? dutyTitle(duty, catalogue) : row.sourceLabel,
-          propertyId: row.propertyId ?? '',
-          // An asset stands in its building; a duty at a place names it itself.
-          buildingId: duty?.buildingId ?? duty?.assetBuildingId ?? null,
-          roomId: duty?.roomId ?? null,
-          asset:
-            duty?.assetId && duty.assetName !== null
-              ? { id: duty.assetId, number: duty.assetNumber, name: duty.assetName }
-              : null,
-        }
-
-        // A copy, which reads as the record of fields the foundation takes.
-        return { ...facts }
+        },
       }
     },
     // By the name of the property, or of the firm whose document it follows (#328),
