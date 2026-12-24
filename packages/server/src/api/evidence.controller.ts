@@ -53,7 +53,7 @@ import {
   tableFormatOf,
   type TenantTransaction,
 } from '@opengewerk/platform-server'
-import { files } from '@opengewerk/platform-server/schema'
+import { files, fileUploads } from '@opengewerk/platform-server/schema'
 import { and, desc, eq, inArray, sql } from 'drizzle-orm'
 
 import { CATALOGUE } from '../catalogue.js'
@@ -378,11 +378,19 @@ export class EvidenceController {
     } catch (error) {
       // Refused because the evidence is emptied: the file went up for it, and
       // nothing would come for it any more, with everything it shows (#743).
-      // At any other refusal the database lets it be.
+      // At any other refusal the database lets it be, and here one the person
+      // did not send themselves, which somebody else may be about to file.
       if (error instanceof ConflictException) {
-        await this.database.forTenant(identity, (tx) =>
-          tx.execute(sql`select refused_print_lets_go_of_its_file(${id}, ${sha256})`),
-        )
+        await this.database.forTenant(identity, async (tx) => {
+          const [sent] = await tx
+            .select({ id: fileUploads.id })
+            .from(fileUploads)
+            .where(and(eq(fileUploads.sha256, sha256), eq(fileUploads.userId, identity.userId)))
+
+          if (sent !== undefined) {
+            await tx.execute(sql`select refused_print_lets_go_of_its_file(${id}, ${sha256})`)
+          }
+        })
       }
 
       throw error

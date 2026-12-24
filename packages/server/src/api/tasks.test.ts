@@ -965,6 +965,34 @@ describe('the task of a due reading', () => {
       await run(beforeNovember)
       expect(await held()).toEqual([['open', 'u-tech']])
 
+      // An access with limits answers for no deadline: it goes to the person
+      // the operator names for the readings.
+      await again()
+      await admin.query(
+        'update deadlines set responsible_user_id = null where meter_property_id = $1',
+        [at.property],
+      )
+      await admin.query(
+        `insert into deadline_settings (tenant_id, kind, responsible_user_id)
+         values ($1, 'meter.due', 'u-other')`,
+        [operator],
+      )
+      await admin.query(
+        'insert into member_limit_properties (tenant_id, user_id, property_id) values ($1, $2, $3)',
+        [operator, 'u-tech', at.property],
+      )
+
+      try {
+        await run(beforeNovember)
+        expect(await held()).toEqual([['open', 'u-other']])
+      } finally {
+        await admin.query("delete from member_limit_properties where user_id = 'u-tech'")
+        await admin.query(
+          "delete from deadline_settings where tenant_id = $1 and kind = 'meter.due'",
+          [operator],
+        )
+      }
+
       // The property goes to the south, which neither of the two sees.
       await again()
       await admin.query('update properties set area_id = $1 where id = $2', [south, at.property])
@@ -982,7 +1010,7 @@ describe('the task of a due reading', () => {
 
       try {
         await run(beforeNovember)
-        expect(await held()).toEqual([['done', 'u-tech']])
+        expect(await held()).toEqual([['done', 'u-other']])
       } finally {
         for (const { key, rights } of roles) {
           await admin.query(

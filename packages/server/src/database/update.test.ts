@@ -5812,13 +5812,14 @@ describe('the prints of an evidence emptied, from before 0140', () => {
       )
     }
 
-    const print = async (evidenceId: string, mark: string, voided = false) => {
-      await admin.query(
-        `insert into prints (tenant_id, property_id, area_id, evidence_id, sha256, voided)
-         values ($1, $2, $3, $4, $5, $6)`,
-        [tenant.id, property?.id, property?.area_id, evidenceId, sha(mark), voided],
-      )
-    }
+    const print = async (evidenceId: string, mark: string, voided = false) =>
+      (
+        await admin.query<{ id: string }>(
+          `insert into prints (tenant_id, property_id, area_id, evidence_id, sha256, voided)
+           values ($1, $2, $3, $4, $5, $6) returning id`,
+          [tenant.id, property?.id, property?.area_id, evidenceId, sha(mark), voided],
+        )
+      ).rows[0]?.id ?? ''
     const signedPrint = async (evidenceId: string, mark: string) => {
       await admin.query(
         `insert into evidence_signed_prints
@@ -5831,8 +5832,11 @@ describe('the prints of an evidence emptied, from before 0140', () => {
 
     // What came after the emptying: a print, one whose bytes another print
     // names as well, and a signed one.
-    await print(emptied, digest.late)
-    await print(emptied, digest.shared, true)
+    const went = [
+      await print(emptied, digest.late),
+      await print(emptied, digest.shared, true),
+    ].sort()
+
     await signedPrint(emptied, digest.signed)
     await print(stays, digest.kept)
     await print(stays, digest.shared, true)
@@ -5864,17 +5868,23 @@ describe('the prints of an evidence emptied, from before 0140', () => {
       ).rows.map((row) => row.sha256),
     ).toEqual([sha(digest.shared), sha(digest.kept), sha(digest.keptSigned)])
 
-    // The log says which print the update took, and not once more who signed
-    // the other; the locks stand as before.
-    const { rows: logged } = await admin.query<{ table_name: string; reason: string | null }>(
-      `select distinct table_name, reason from audit_entries
+    // The log says which prints the update took, and nothing once more of who
+    // signed the other; the locks stand as before.
+    const { rows: logged } = await admin.query<{
+      table_name: string
+      record_id: string
+      reason: string | null
+    }>(
+      `select distinct table_name, record_id, reason from audit_entries
         where tenant_id = $1 and operation = 'delete'
           and table_name in ('prints', 'evidence_signed_prints')
-        order by table_name`,
+        order by table_name, record_id`,
       [tenant.id],
     )
 
-    expect(logged).toEqual([{ table_name: 'prints', reason: 'migration' }])
+    expect(logged).toEqual(
+      went.map((id) => ({ table_name: 'prints', record_id: id, reason: 'migration' })),
+    )
 
     for (const table of ['prints', 'evidence_signed_prints']) {
       await expect(

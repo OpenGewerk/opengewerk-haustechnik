@@ -74,14 +74,18 @@ function by(userId: string): string {
   return as(tenant, userId, people[userId] as RoleKey)
 }
 
-/** Bytes into the store and a row in `files`, as an upload leaves them. */
-async function uploaded(bytes: Uint8Array): Promise<string> {
+/** Bytes into the store, a row in `files` and who sent them, as an upload leaves them. */
+async function uploaded(bytes: Uint8Array, userId = 'u-duties'): Promise<string> {
   const blob = await store.put(bytes)
 
   await admin.query(
     `insert into files (tenant_id, sha256, size_bytes, media_type) values ($1, $2, $3, 'application/pdf')
      on conflict do nothing`,
     [tenant, blob.sha256, blob.sizeBytes],
+  )
+  await admin.query(
+    `insert into file_uploads (tenant_id, sha256, user_id) values ($1, $2, $3) on conflict do nothing`,
+    [tenant, blob.sha256, userId],
   )
 
   return blob.sha256
@@ -369,8 +373,37 @@ describe('a PDF with a higher signature (#341)', () => {
     )
     const named = elsewhere[0]?.sha256 ?? ''
 
+    await uploaded(await store.get(named))
     await filing(proof.printed, named).expect(409)
     expect(await held(named)).toBe(true)
+
+    // Or only the state of an evidence that stays names it, and no key (#622).
+    const report = await uploaded(new Uint8Array(Buffer.from('%PDF-1.7 Bericht', 'latin1')))
+    const number = nextEvidenceNumber()
+    const state = {
+      ...leastState(number, '2025-06-04' as IsoDate, 'without_defects'),
+      files: [{ name: 'Bericht.pdf', sha256: report }],
+    }
+
+    await admin.query(
+      `insert into evidence (tenant_id, property_id, area_id, duty_id, performed_on, result, number,
+                             origin, examiner, examiner_organisation, written_by, state, fingerprint)
+       select tenant_id, property_id, area_id, duty_id, '2025-06-04', 'without_defects', $2, 'report',
+              'Erika Muster', 'Prüfstelle Süd', 'u-duties', $3, $4
+         from evidence where id = $1`,
+      [proof.other, number, JSON.stringify(state), stateFingerprint(state)],
+    )
+    await filing(proof.printed, report).expect(409)
+    expect(await held(report)).toBe(true)
+
+    // Or somebody else sent it, who may be about to file it.
+    const theirs = await uploaded(
+      new Uint8Array(Buffer.from('%PDF-1.7 von jemand anderem', 'latin1')),
+      'u-lead',
+    )
+
+    await filing(proof.printed, theirs).expect(409)
+    expect(await held(theirs)).toBe(true)
   })
 
   describe('whose evidence changes while the file is read (#743)', () => {

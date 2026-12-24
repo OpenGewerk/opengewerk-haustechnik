@@ -173,8 +173,9 @@ export async function settleDeadlineTasks(
  * along in the name of whoever moved it.
  *
  * It is for the person it was for. Where they could not get it now, because
- * they are shut out, do no tasks any more or do not see the area it lies in
- * since, it goes to whoever answers for the deadline, as a new one would
+ * they are shut out, do no tasks any more, do not see the area it lies in
+ * since or answer for no deadline any more (`mayAnswerForDeadlines`), it goes
+ * to whoever answers for the deadline, as a new one would
  * (`taskFromDeadline`); with nobody who could, it stays done, the deadline
  * stands in the list of the office, and the next pass asks again.
  */
@@ -223,17 +224,21 @@ async function openTasksOfADayAgain(
     candidates.set(areaId, people)
 
     const kind = registry.kind(deadline.kind)
-    const person =
-      people.includes(assigneeUserId) || kind === null
-        ? assigneeUserId
-        : await responsibleFor(
-            tx,
-            deadline.tenantId,
-            kind,
-            settings.get(kind.key) ?? null,
-            deadline,
-            mayAnswerForDeadlines,
-          )
+    const [mayAnswer] = await mayAnswerForDeadlines(tx, [{ deadline, userIds: [assigneeUserId] }])
+    let person: string | null = null
+
+    if (people.includes(assigneeUserId) && mayAnswer?.has(assigneeUserId) === true) {
+      person = assigneeUserId
+    } else if (kind !== null) {
+      person = await responsibleFor(
+        tx,
+        deadline.tenantId,
+        kind,
+        settings.get(kind.key) ?? null,
+        deadline,
+        mayAnswerForDeadlines,
+      )
+    }
 
     if (person !== null && people.includes(person)) {
       await tx
