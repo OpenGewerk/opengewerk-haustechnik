@@ -74,18 +74,14 @@ function by(userId: string): string {
   return as(tenant, userId, people[userId] as RoleKey)
 }
 
-/** Bytes into the store, a row in `files` and who sent them, as an upload leaves them. */
-async function uploaded(bytes: Uint8Array, userId = 'u-duties'): Promise<string> {
+/** Bytes into the store and a row in `files`, as an upload leaves them. */
+async function uploaded(bytes: Uint8Array): Promise<string> {
   const blob = await store.put(bytes)
 
   await admin.query(
     `insert into files (tenant_id, sha256, size_bytes, media_type) values ($1, $2, $3, 'application/pdf')
      on conflict do nothing`,
     [tenant, blob.sha256, blob.sizeBytes],
-  )
-  await admin.query(
-    `insert into file_uploads (tenant_id, sha256, user_id) values ($1, $2, $3) on conflict do nothing`,
-    [tenant, blob.sha256, userId],
   )
 
   return blob.sha256
@@ -122,11 +118,6 @@ async function printed(evidenceId: string, title: string): Promise<Uint8Array> {
 
   return bytes
 }
-
-/** Whether the operator has a row for this file. */
-const held = async (sha256: string) =>
-  (await admin.query('select 1 from files where tenant_id = $1 and sha256 = $2', [tenant, sha256]))
-    .rows.length > 0
 
 const filing = (evidenceId: string, sha256: string, userId = 'u-duties') =>
   http()
@@ -296,8 +287,6 @@ describe('a PDF with a higher signature (#341)', () => {
     expect((await filing(proof.unprinted, ofTheOther).expect(409)).body.message).toBe(
       signedPrintWords.noPrint,
     )
-    // It stays, to be filed where it belongs.
-    expect(await held(ofTheOther)).toBe(true)
     expect((await filing(proof.printed, 'f'.repeat(64)).expect(400)).body.message).toBe(
       signedPrintWords.missingFile,
     )
@@ -358,52 +347,15 @@ describe('a PDF with a higher signature (#341)', () => {
         )
       ).rows[0],
     ).toEqual({ n: 0 })
-    // And at the shell nothing more is filed, and what went up for it goes (#743).
-    const late = await uploaded(signedPdf(printOf.printed, makeSigner('rsa')))
-
-    expect((await filing(proof.printed, late).expect(409)).body.message).toBe(
-      'Dieser Nachweis ist nach Ablauf seiner Aufbewahrung gelöscht.',
-    )
-    expect(await held(late)).toBe(false)
-
-    // Unless something else names it: here it is filed at another evidence.
-    const { rows: elsewhere } = await admin.query<{ sha256: string }>(
-      'select sha256 from evidence_signed_prints where evidence_id = $1',
-      [proof.other],
-    )
-    const named = elsewhere[0]?.sha256 ?? ''
-
-    await uploaded(await store.get(named))
-    await filing(proof.printed, named).expect(409)
-    expect(await held(named)).toBe(true)
-
-    // Or only the state of an evidence that stays names it, and no key (#622).
-    const report = await uploaded(new Uint8Array(Buffer.from('%PDF-1.7 Bericht', 'latin1')))
-    const number = nextEvidenceNumber()
-    const state = {
-      ...leastState(number, '2025-06-04' as IsoDate, 'without_defects'),
-      files: [{ name: 'Bericht.pdf', sha256: report }],
-    }
-
-    await admin.query(
-      `insert into evidence (tenant_id, property_id, area_id, duty_id, performed_on, result, number,
-                             origin, examiner, examiner_organisation, written_by, state, fingerprint)
-       select tenant_id, property_id, area_id, duty_id, '2025-06-04', 'without_defects', $2, 'report',
-              'Erika Muster', 'Prüfstelle Süd', 'u-duties', $3, $4
-         from evidence where id = $1`,
-      [proof.other, number, JSON.stringify(state), stateFingerprint(state)],
-    )
-    await filing(proof.printed, report).expect(409)
-    expect(await held(report)).toBe(true)
-
-    // Or somebody else sent it, who may be about to file it.
-    const theirs = await uploaded(
-      new Uint8Array(Buffer.from('%PDF-1.7 von jemand anderem', 'latin1')),
-      'u-lead',
-    )
-
-    await filing(proof.printed, theirs).expect(409)
-    expect(await held(theirs)).toBe(true)
+    // And at the shell nothing more is filed.
+    expect(
+      (
+        await filing(
+          proof.printed,
+          await uploaded(signedPdf(printOf.printed, makeSigner('rsa'))),
+        ).expect(409)
+      ).body.message,
+    ).toBe('Dieser Nachweis ist nach Ablauf seiner Aufbewahrung gelöscht.')
   })
 
   describe('whose evidence changes while the file is read (#743)', () => {
@@ -455,7 +407,6 @@ describe('a PDF with a higher signature (#341)', () => {
         'Dieser Nachweis ist nach Ablauf seiner Aufbewahrung gelöscht.',
       )
       expect(await filedAt(id)).toEqual([])
-      expect(await held(sha256)).toBe(false)
     })
 
     it('is filed where the evidence lies now, once its property went to another area', async () => {

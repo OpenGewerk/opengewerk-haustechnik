@@ -53,8 +53,8 @@ import {
   tableFormatOf,
   type TenantTransaction,
 } from '@opengewerk/platform-server'
-import { files, fileUploads } from '@opengewerk/platform-server/schema'
-import { and, desc, eq, inArray, sql } from 'drizzle-orm'
+import { files } from '@opengewerk/platform-server/schema'
+import { and, desc, eq, inArray } from 'drizzle-orm'
 
 import { CATALOGUE } from '../catalogue.js'
 import { dutyTitle } from '../database/duty-standing.js'
@@ -373,35 +373,6 @@ export class EvidenceController {
       throw new BadRequestException(signedPrintWords.missingFile)
     }
 
-    try {
-      return await this.signedPrintFiled(identity, id, sha256)
-    } catch (error) {
-      // Refused because the evidence is emptied: the file went up for it, and
-      // nothing would come for it any more, with everything it shows (#743).
-      // At any other refusal the database lets it be, and here one the person
-      // did not send themselves, which somebody else may be about to file.
-      if (error instanceof ConflictException) {
-        await this.database.forTenant(identity, async (tx) => {
-          const [sent] = await tx
-            .select({ id: fileUploads.id })
-            .from(fileUploads)
-            .where(and(eq(fileUploads.sha256, sha256), eq(fileUploads.userId, identity.userId)))
-
-          if (sent !== undefined) {
-            await tx.execute(sql`select refused_print_lets_go_of_its_file(${id}, ${sha256})`)
-          }
-        })
-      }
-
-      throw error
-    }
-  }
-
-  private async signedPrintFiled(
-    identity: Asking,
-    id: string,
-    sha256: string,
-  ): Promise<SignedPrint> {
     const known = await this.database.forTenant(identity, async (tx) => {
       const row = await writtenEvidenceOf(tx, id)
       const [stored] = await tx
