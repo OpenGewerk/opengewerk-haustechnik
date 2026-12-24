@@ -125,6 +125,7 @@ Vor die Anwendung gehört ein Reverse Proxy mit TLS; sie lauscht absichtlich nur
 | `/imports/`, Import aus Tabellen | 10 MB die Tabelle, 16 MB mit ihrer Zuordnung | 50 MB |
 | `PUT /fault-reports/photos/<prüfsumme>`, das Foto einer Meldung | 25 MB | 50 MB |
 | `PUT /qualifications/certificates/<prüfsumme>`, der Nachweis einer Qualifikation | 25 MB | 50 MB |
+| `POST /pdf-checks`, ein PDF unter „PDF prüfen“ | 25 MB | 50 MB |
 | `PUT /fault-reports/by-label/<code>/photo/<beleg>`, das Foto einer Meldung über ein Etikett | 10 MB | 12 MB |
 
 Das Foto über ein Etikett kommt ohne Anmeldung; die Anwendung nimmt es nur zu einer Meldung an, die gerade angekommen ist, und der Proxy lässt dort nur knapp mehr durch als sie. Was der Proxy ablehnt, kommt als 413 ohne Satz an, und ein Postausgang, der daran scheitert, bleibt hängen, bis der Proxy es durchlässt. nginx nimmt ohne Angabe nur 1 MB an. Apache wendet `LimitRequestBody` auf eine Anfrage, die es mit `ProxyPass` weiterreicht, gar nicht an; die Vorlage vergleicht deshalb mit mod_rewrite die Länge, die eine Anfrage angibt.

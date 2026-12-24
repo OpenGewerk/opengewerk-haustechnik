@@ -1,5 +1,13 @@
-import { applicationRights, foundationPaths, serverPaths } from '@opengewerk/haustechnik-domain'
-import { authenticationPath, Database } from '@opengewerk/platform-server'
+import { readFileSync } from 'node:fs'
+
+import {
+  applicationRights,
+  foundationPaths,
+  largestFileBytes,
+  outsideReportRules,
+  serverPaths,
+} from '@opengewerk/haustechnik-domain'
+import { authenticationPath, Database, largestTableBodyBytes } from '@opengewerk/platform-server'
 import {
   firstSegmentOf,
   outsideOf,
@@ -320,6 +328,99 @@ describe('every route', () => {
         )
         .map((route) => route.name),
     ).toEqual([])
+  })
+})
+
+/**
+ * The templates for a reverse proxy let 2 MB through and more only at the
+ * paths they name, so a route that takes a file and is not named there gets a
+ * 413 without a sentence for whatever is larger (#746).
+ */
+describe('a route that takes a file', () => {
+  const megabytes = 1024 * 1024
+  const template = (name: string) =>
+    readFileSync(new URL(`../../../../docker/proxy/${name}`, import.meta.url), 'utf8')
+  const paths = routesOf(controllers)
+    .filter((route) => route.takes.length > 0)
+    .map((route) =>
+      route.name
+        .replace(/^\w+ /, '')
+        .replace(':sha256', 'a'.repeat(64))
+        .replaceAll(/:\w+/g, '0199'),
+    )
+  // As much as the application takes there itself.
+  const largest = (path: string) =>
+    path.startsWith('/fault-reports/by-label/')
+      ? outsideReportRules.photoBytes
+      : path.startsWith('/imports/')
+        ? largestTableBodyBytes
+        : largestFileBytes
+  /** What only the office sends beside them, and what no template may open up. */
+  const others = ['/', '/evidence', '/pdf-checks/0199', '/fault-reports', '/qualifications']
+
+  it('is there in the first place', () => {
+    expect(paths).toEqual(
+      expect.arrayContaining([
+        '/fault-reports/by-label/0199/photo/0199',
+        `/fault-reports/photos/${'a'.repeat(64)}`,
+        `/files/${'a'.repeat(64)}`,
+        '/imports/structure',
+        '/pdf-checks',
+        `/qualifications/certificates/${'a'.repeat(64)}`,
+      ]),
+    )
+  })
+
+  it('is let through by the template for nginx, and nothing beside it', () => {
+    // Of its two servers the one people work at, not the one that sends them there, and no comment.
+    const server =
+      template('nginx.conf')
+        .replaceAll(/#.*/g, '')
+        .split(/^server \{$/m)[2] ?? ''
+    const sizeIn = (text: string) => /client_max_body_size (\d+)m;/.exec(text)?.[1]
+    const blocks = [...server.matchAll(/location (?:(=|~) )?(\S+) \{([^}]*)\}/g)].map(
+      ([, how, path = '', inside = '']) => ({
+        how,
+        path,
+        bytes: Number(sizeIn(inside) ?? sizeIn(server)) * megabytes,
+      }),
+    )
+    // The one nginx takes: the very path, else the first pattern, else the longest beginning.
+    const lets = (asked: string) =>
+      (
+        blocks.find(({ how, path }) => how === '=' && path === asked) ??
+        blocks.find(({ how, path }) => how === '~' && new RegExp(path).test(asked)) ??
+        blocks
+          .filter(({ how, path }) => how === undefined && asked.startsWith(path))
+          .toSorted((one, other) => other.path.length - one.path.length)[0]
+      )?.bytes ?? 0
+
+    // Another kind of block, such as ^~, goes before some of these: then this has to learn it.
+    expect(server.match(/^\s*location\b/gm)).toHaveLength(blocks.length)
+    expect(paths.filter((path) => lets(path) < largest(path))).toEqual([])
+    expect(others.filter((path) => lets(path) !== 2 * megabytes)).toEqual([])
+  })
+
+  it('is let through by the template for Apache, and nothing beside it', () => {
+    const apache = template('apache.conf')
+    // Whichever condition holds first refuses: beyond so many bytes, at these
+    // paths or at all but these.
+    const rules = [
+      ...apache.matchAll(
+        /^\s*RewriteCond expr "%\{HTTP:Content-Length\} -gt (\d+)(?: && (! )?%\{REQUEST_URI\} =~ m#(.+)#)?"$/gm,
+      ),
+    ].map(([, bytes, not, pattern]) => ({
+      bytes: Number(bytes),
+      meets: (path: string) =>
+        pattern === undefined || new RegExp(pattern).test(path) === (not === undefined),
+    }))
+    const lets = (asked: string) =>
+      Math.min(...rules.filter((rule) => rule.meets(asked)).map((rule) => rule.bytes))
+
+    // A condition written another way refuses as well: then this has to learn it.
+    expect(apache.match(/^\s*RewriteCond\b/gm)).toHaveLength(rules.length)
+    expect(paths.filter((path) => lets(path) < largest(path))).toEqual([])
+    expect(others.filter((path) => lets(path) !== 2 * megabytes)).toEqual([])
   })
 })
 
