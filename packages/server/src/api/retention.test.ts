@@ -127,6 +127,23 @@ function by(userId: string): string {
   return as(tenant, userId, people[userId] as RoleKey)
 }
 
+/** How many pages the document has: one of the list, and one for each evidence that follows. */
+async function pagesOf(path: string, userId = 'u-duties'): Promise<number> {
+  const answer = await http()
+    .get(path)
+    .set(testIdentityHeader, by(userId))
+    .buffer(true)
+    .parse((response, done) => {
+      const parts: Buffer[] = []
+
+      response.on('data', (part: Buffer) => parts.push(part))
+      response.on('end', () => done(null, Buffer.concat(parts)))
+    })
+    .expect(200)
+
+  return (await PDFDocument.load(answer.body as Buffer, { password: '' })).getPageCount()
+}
+
 /** An evidence of a duty on a day, with the retention its state names, put in past the application. */
 async function evidenceOf(
   dutyId: string,
@@ -639,23 +656,6 @@ describe('the retention of an evidence (#340)', () => {
       (await admin.query<{ number: string }>('select number from evidence where id = $1', [id]))
         .rows[0]?.number ?? ''
 
-    /** How many pages the document has: one of the list, and one for each evidence that follows. */
-    async function pagesOf(path: string, userId = 'u-duties'): Promise<number> {
-      const answer = await http()
-        .get(path)
-        .set(testIdentityHeader, by(userId))
-        .buffer(true)
-        .parse((response, done) => {
-          const parts: Buffer[] = []
-
-          response.on('data', (part: Buffer) => parts.push(part))
-          response.on('end', () => done(null, Buffer.concat(parts)))
-        })
-        .expect(200)
-
-      return (await PDFDocument.load(answer.body as Buffer, { password: '' })).getPageCount()
-    }
-
     it('is left out where it is emptied once it was read, and is not said to be out of sight', async () => {
       // Read before the later one, whose print is made for the first time.
       const read = await evidenceOf(duty.years, '2019-04-02', retainedYears(2))
@@ -1036,6 +1036,151 @@ describe('the retention of an evidence (#340)', () => {
     await expect(
       admin.query('delete from evidence_emptyings where evidence_id = $1', [proof.years1]),
     ).rejects.toMatchObject({ code: 'HT009' })
+  })
+})
+
+/**
+ * A print is made outside a transaction, so its evidence may be emptied before
+ * the print is kept (#743). The emptying took the prints there were, and one
+ * written after it would stay, with everything it shows.
+ */
+describe('a print of an evidence that is emptied while it is made (#743)', () => {
+  const keptOf = async (id: string) =>
+    (
+      await admin.query<{ prints: number; signed: number; files: number }>(
+        `select (select count(*)::int from prints where evidence_id = $1) as prints,
+                (select count(*)::int from evidence_signed_prints where evidence_id = $1) as signed,
+                (select count(*)::int from files where tenant_id = $2) as files`,
+        [id, tenant],
+      )
+    ).rows[0]
+
+  /** Has the evidence emptied once while the next page is made, and says what the route answered. */
+  async function emptiedWhilePrinting(id: string, work: () => Promise<void>): Promise<number> {
+    let status = 0
+
+    whilePrinting = async () => {
+      if (status === 0) {
+        status = (
+          await http()
+            .post('/settings/evidence-retention/emptyings')
+            .set(testIdentityHeader, by('u-lead'))
+            .send({ evidenceIds: [id] })
+        ).status
+      }
+    }
+
+    try {
+      await work()
+    } finally {
+      whilePrinting = () => Promise.resolve()
+    }
+
+    return status
+  }
+
+  it('is not kept, and the PDF answers as at any evidence emptied', async () => {
+    const id = await evidenceOf(duty.years, '2019-06-02', retainedYears(2))
+    const before = await keptOf(id)
+
+    expect(before).toMatchObject({ prints: 0, signed: 0 })
+    expect(
+      await emptiedWhilePrinting(id, async () => {
+        await http().get(`/evidence/${id}/pdf`).set(testIdentityHeader, by('u-duties')).expect(404)
+      }),
+    ).toBe(201)
+    expect(await keptOf(id)).toEqual(before)
+  })
+
+  it('is left out of the book it was made for, and nothing of it stays', async () => {
+    const id = await evidenceOf(duty.own, '2019-07-02', retainedYears(2))
+
+    // Kept for longer: it follows the list all the same.
+    await evidenceOf(duty.own, '2019-07-03', retainedYears(30))
+
+    const before = await keptOf(id)
+    const { rows } = await admin.query<{ asset_id: string }>(
+      'select asset_id from duties where id = $1',
+      [duty.own],
+    )
+
+    // Every other evidence of the asset has its print, so the next page made is of this one.
+    const { rows: others } = await admin.query<{ id: string }>(
+      `select id from evidence
+        where duty_id in (select id from duties where asset_id = $1)
+          and id <> $2 and emptied_at is null`,
+      [rows[0]?.asset_id, id],
+    )
+
+    for (const { id: other } of others) {
+      await http().get(`/evidence/${other}/pdf`).set(testIdentityHeader, by('u-duties')).expect(200)
+    }
+
+    const files = (await keptOf(id))?.files
+
+    expect(
+      await emptiedWhilePrinting(id, async () => {
+        // The list and the others, and no page of this one.
+        expect(await pagesOf(`/assets/${rows[0]?.asset_id ?? ''}/book/pdf?attach=1`)).toBe(
+          1 + others.length,
+        )
+      }),
+    ).toBe(201)
+    expect(others.length).toBeGreaterThan(0)
+    expect(await keptOf(id)).toEqual({ ...before, files })
+  })
+
+  it('is refused by the database itself, for a print and for one signed', async () => {
+    const id = await evidenceOf(duty.years, '2019-08-02', retainedYears(2))
+    const sha256 = '9'.repeat(64)
+
+    await admin.query(
+      `insert into files (tenant_id, sha256, size_bytes, media_type) values ($1, $2, 2048, 'application/pdf')`,
+      [tenant, sha256],
+    )
+
+    const print = sql`insert into prints (tenant_id, property_id, area_id, evidence_id, sha256)
+                      select tenant_id, property_id, area_id, id, ${sha256} from evidence where id = ${id}`
+    const signed = sql`insert into evidence_signed_prints
+                         (tenant_id, property_id, area_id, evidence_id, sha256, signer, issuer, signed_at,
+                          valid_from, valid_to, filed_by)
+                       select tenant_id, property_id, area_id, id, ${sha256}, 'Erika Muster', 'Probe', now(),
+                              now(), now(), 'u-duties'
+                         from evidence where id = ${id}`
+
+    // An emptying under way, not committed yet: what comes beside it waits.
+    let emptied = () => {}
+    let letGo = () => {}
+    const begun = new Promise<void>((resolve) => {
+      emptied = resolve
+    })
+    const done = new Promise<void>((resolve) => {
+      letGo = resolve
+    })
+    const emptying = database.forTenant({ tenantId: tenant, userId: 'u-lead' }, async (tx) => {
+      await tx.execute(
+        sql`insert into evidence_emptyings (tenant_id, property_id, area_id, evidence_id, confirmed_by)
+            select tenant_id, property_id, area_id, id, 'u-lead' from evidence where id = ${id}`,
+      )
+      emptied()
+      await done
+    })
+
+    await begun
+
+    const beside = refusalOf('u-duties', print)
+
+    try {
+      await waitingForALock(admin)
+    } finally {
+      letGo()
+      await emptying
+    }
+
+    expect(await beside).toBe('HT010')
+    expect(await refusalOf('u-duties', print)).toBe('HT010')
+    expect(await refusalOf('u-duties', signed)).toBe('HT010')
+    expect(await keptOf(id)).toMatchObject({ prints: 0, signed: 0 })
   })
 })
 

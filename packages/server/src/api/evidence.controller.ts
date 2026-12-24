@@ -408,14 +408,18 @@ export class EvidenceController {
     }
 
     const accounts = await accountsOf(this.database, [identity.userId], identity.userId)
-    const [written] = await this.database.forTenant(identity, (tx) =>
-      tx
+    const [written] = await this.database.forTenant(identity, async (tx) => {
+      // Asked once more: the file was read and checked in between, and the
+      // evidence may have been emptied or gone to another area since (#743).
+      const row = await writtenEvidenceOf(tx, id)
+
+      return tx
         .insert(evidenceSignedPrints)
         .values({
           tenantId: identity.tenantId,
-          propertyId: known.row.propertyId,
-          areaId: known.row.areaId,
-          evidenceId: known.row.id,
+          propertyId: row.propertyId,
+          areaId: row.areaId,
+          evidenceId: row.id,
           sha256,
           signer: facts.signer.slice(0, 500),
           issuer: facts.issuer.slice(0, 500),
@@ -426,8 +430,8 @@ export class EvidenceController {
           filedBy: identity.userId,
         })
         .onConflictDoNothing()
-        .returning(),
-    )
+        .returning()
+    })
 
     if (written === undefined) {
       throw new ConflictException(signedPrintWords.twice)

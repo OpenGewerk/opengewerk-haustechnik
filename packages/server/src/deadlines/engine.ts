@@ -153,10 +153,11 @@ function bound(
     lockAheadOfWrites: (tx) => holdTenantWrites(tx),
     lockAhead: ({ tx }) => holdTenantWrites(tx),
     // A round nobody has begun walks the newest version of its template, and
-    // a task whose deadline no longer waits for its day is done.
+    // a task whose deadline no longer waits for its day is done, and open
+    // again where it waits for it again (#742).
     complete: async (tx, now) => {
       await upgradeOpenRounds(tx, now)
-      await settleDeadlineTasks(tx, now)
+      await settleDeadlineTasks(tx, now, job.registry ?? deadlineKindRegistry)
       // What an access that has ended hands back, before the delegations
       // are applied, which no longer count for it (#356).
       await handBackEndedAccesses(tx, dayInGermany(now))

@@ -988,6 +988,7 @@ describe('the PDF of a round (#111)', () => {
     asset: string,
     evidence: readonly string[],
     performer: string | null = null,
+    performedOn = daysAgo(1),
   ): Promise<string> {
     const { rows } = await admin.query<{
       id: string
@@ -996,12 +997,12 @@ describe('the PDF of a round (#111)', () => {
       tenant_id: string
     }>(
       `insert into activities (tenant_id, property_id, area_id, asset_id, kind, title, status,
-                               performed_on, performer, performer_user_id)
+                               performed_on, ended_on, performer, performer_user_id)
        select tenant_id, property_id, area_id, id, 'round', 'Technikzentrale Schulhaus', 'done',
-              $2::date, case when $3::text is null then null else 'own_staff'::duty_performer end, $3
+              $2::date, $2::date, case when $3::text is null then null else 'own_staff'::duty_performer end, $3
          from assets where id = $1
        returning id, property_id, area_id, tenant_id`,
-      [asset, daysAgo(1), performer],
+      [asset, performedOn, performer],
     )
     const round = rows[0]
     // Of the type of a frozen round, so that a new field of it cannot be left out here (#79).
@@ -1065,6 +1066,36 @@ describe('the PDF of a round (#111)', () => {
 
     return round?.id ?? ''
   }
+
+  it('is not kept where the round is emptied while its page is made, and answers as if it were not there (#743)', async () => {
+    const { asset } = await assetWithDuty()
+    const round = await roundAt(asset, [], null, '2019-05-04')
+    const working = renderer
+    let emptied = 0
+
+    renderer = async (job) => {
+      const { rowCount } = await admin.query(
+        `insert into activity_emptyings (tenant_id, property_id, area_id, activity_id, confirmed_by)
+         select tenant_id, property_id, area_id, id, 'u-lead' from activities where id = $1`,
+        [round],
+      )
+
+      emptied += rowCount ?? 0
+
+      return working(job)
+    }
+
+    try {
+      await http().get(`/rounds/${round}/pdf`).set(testIdentityHeader, by('u-tech')).expect(404)
+    } finally {
+      renderer = working
+    }
+
+    expect(emptied).toBe(1)
+    expect(
+      (await admin.query('select id from prints where activity_id = $1', [round])).rows,
+    ).toEqual([])
+  })
 
   it('is made from the frozen state of the round, also of one that meets no duty', async () => {
     const { asset } = await assetWithDuty()

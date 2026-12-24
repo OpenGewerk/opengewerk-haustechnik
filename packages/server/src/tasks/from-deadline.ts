@@ -1,8 +1,18 @@
-import { type ApplicationDeadlineKind, deadlineTaskTitles } from '@opengewerk/haustechnik-domain'
-import type { DeadlineActionHandler, TenantTransaction } from '@opengewerk/platform-server'
-import { and, eq, gt, inArray, isNull, ne, or } from 'drizzle-orm'
+import {
+  type ApplicationDeadlineKind,
+  type DeadlineRegistry,
+  deadlineTaskTitles,
+} from '@opengewerk/haustechnik-domain'
+import {
+  type DeadlineActionHandler,
+  deadlineSettingsOf,
+  responsibleFor,
+  type TenantTransaction,
+} from '@opengewerk/platform-server'
+import { and, eq, gt, inArray, isNull, ne, or, sql } from 'drizzle-orm'
 
 import { deadlines, tasks } from '../database/schema/index.js'
+import { mayAnswerForDeadlines } from '../deadlines/answerers.js'
 import { taskCandidatesIn } from './candidates.js'
 
 /** A deadline of this application as the engine hands it to an action. */
@@ -108,13 +118,25 @@ export function taskFromDeadline(): DeadlineActionHandler<ApplicationDeadlineKin
  *
  * Asked of the deadline and not of the task: `reminded_for` is the due day
  * the engine made the task for, so a task whose day somebody changed by hand
- * is done at the same moment as any other. A task that was done or removed by
- * hand is left as it is, and nothing here opens one again.
+ * is done at the same moment as any other.
+ *
+ * And opens such a task again once its deadline waits for that day again
+ * (#742): a meter that joined the property or is unlocked still lacks its
+ * reading for the key date. The engine reminds of a due day once and makes no
+ * second task for it, so the one it made has to be there again. A task that
+ * was done or removed by hand is left as it is.
  *
  * Run at the end of the pass that follows the sources, in its transaction:
- * the task is done in the pass in which its deadline moves.
+ * the task is done in the pass in which its deadline moves, and open again in
+ * the one in which it comes back.
  */
-export async function settleDeadlineTasks(tx: TenantTransaction, now: Date): Promise<void> {
+export async function settleDeadlineTasks(
+  tx: TenantTransaction,
+  now: Date,
+  registry: DeadlineRegistry<ApplicationDeadlineKind>,
+): Promise<void> {
+  await openTasksOfADayAgain(tx, now, registry)
+
   const settled = await tx
     .select({ id: tasks.id })
     .from(deadlines)
@@ -140,4 +162,89 @@ export async function settleDeadlineTasks(tx: TenantTransaction, now: Date): Pro
         settled.map((row) => row.id),
       ),
     )
+}
+
+/**
+ * Opens the tasks a pass marked done whose deadline waits for their day again.
+ *
+ * Whether a pass did it or a person is asked of the change log, of the last
+ * change of the status: the stamp of the task names whoever changed anything
+ * at it last, and a property that goes to another area carries its tasks
+ * along in the name of whoever moved it.
+ *
+ * It is for the person it was for. Where they could not get it now, because
+ * they are shut out, do no tasks any more, do not see the area it lies in
+ * since or answer for no deadline any more (`mayAnswerForDeadlines`), it goes
+ * to whoever answers for the deadline, as a new one would
+ * (`taskFromDeadline`); with nobody who could, it stays done, the deadline
+ * stands in the list of the office, and the next pass asks again.
+ */
+async function openTasksOfADayAgain(
+  tx: TenantTransaction,
+  now: Date,
+  registry: DeadlineRegistry<ApplicationDeadlineKind>,
+): Promise<void> {
+  const back = await tx
+    .select({
+      id: tasks.id,
+      areaId: tasks.areaId,
+      assigneeUserId: tasks.assigneeUserId,
+      deadline: deadlines,
+    })
+    .from(deadlines)
+    .innerJoin(tasks, and(eq(tasks.tenantId, deadlines.tenantId), eq(tasks.id, deadlines.taskId)))
+    .where(
+      and(
+        eq(tasks.status, 'done'),
+        isNull(tasks.deletedAt),
+        eq(deadlines.status, 'open'),
+        eq(deadlines.dueOn, deadlines.remindedFor),
+        // The one of this day: a deadline nobody could get a task for keeps
+        // the done one of an earlier day.
+        eq(tasks.dueOn, deadlines.dueOn),
+        sql`(select e.new_value = 'done' and e.user_id is null
+               from audit_entries e
+              where e.tenant_id = ${tasks.tenantId} and e.table_name = 'tasks'
+                and e.record_id = ${tasks.id} and e.field = 'status'
+              order by e.sequence desc
+              limit 1)`,
+      ),
+    )
+
+  if (back.length === 0) {
+    return
+  }
+
+  const settings = await deadlineSettingsOf(tx)
+  const candidates = new Map<string, readonly string[]>()
+
+  for (const { id, areaId, assigneeUserId, deadline } of back) {
+    const people = candidates.get(areaId) ?? (await taskCandidatesIn(tx, areaId))
+
+    candidates.set(areaId, people)
+
+    const kind = registry.kind(deadline.kind)
+    const [mayAnswer] = await mayAnswerForDeadlines(tx, [{ deadline, userIds: [assigneeUserId] }])
+    let person: string | null = null
+
+    if (people.includes(assigneeUserId) && mayAnswer?.has(assigneeUserId) === true) {
+      person = assigneeUserId
+    } else if (kind !== null) {
+      person = await responsibleFor(
+        tx,
+        deadline.tenantId,
+        kind,
+        settings.get(kind.key) ?? null,
+        deadline,
+        mayAnswerForDeadlines,
+      )
+    }
+
+    if (person !== null && people.includes(person)) {
+      await tx
+        .update(tasks)
+        .set({ status: 'open', assigneeUserId: person, updatedAt: now })
+        .where(eq(tasks.id, id))
+    }
+  }
 }
