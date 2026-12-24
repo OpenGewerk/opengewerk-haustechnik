@@ -1071,13 +1071,16 @@ describe('the PDF of a round (#111)', () => {
     const { asset } = await assetWithDuty()
     const round = await roundAt(asset, [], null, '2019-05-04')
     const working = renderer
+    let emptied = 0
 
     renderer = async (job) => {
-      await admin.query(
+      const { rowCount } = await admin.query(
         `insert into activity_emptyings (tenant_id, property_id, area_id, activity_id, confirmed_by)
          select tenant_id, property_id, area_id, id, 'u-lead' from activities where id = $1`,
         [round],
       )
+
+      emptied += rowCount ?? 0
 
       return working(job)
     }
@@ -1088,6 +1091,7 @@ describe('the PDF of a round (#111)', () => {
       renderer = working
     }
 
+    expect(emptied).toBe(1)
     expect(
       (await admin.query('select id from prints where activity_id = $1', [round])).rows,
     ).toEqual([])

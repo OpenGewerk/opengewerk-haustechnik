@@ -5894,12 +5894,11 @@ describe('the prints of an evidence emptied, from before 0140', () => {
 
     expect(
       (
-        await admin.query<{ relname: string; relforcerowsecurity: boolean }>(
-          `select relname, relforcerowsecurity from pg_class
-            where relname in ('evidence', 'prints', 'evidence_signed_prints') and relkind = 'r'
-            order by relname`,
+        await admin.query<{ relrowsecurity: boolean; relforcerowsecurity: boolean }>(
+          `select relrowsecurity, relforcerowsecurity from pg_class
+            where relname in ('evidence', 'prints', 'evidence_signed_prints') and relkind = 'r'`,
         )
-      ).rows.map((row) => row.relforcerowsecurity),
-    ).toEqual([true, true, true])
+      ).rows,
+    ).toEqual(Array(3).fill({ relrowsecurity: true, relforcerowsecurity: true }))
   })
 })
