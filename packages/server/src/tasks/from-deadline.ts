@@ -1,8 +1,18 @@
-import { type ApplicationDeadlineKind, deadlineTaskTitles } from '@opengewerk/haustechnik-domain'
-import type { DeadlineActionHandler, TenantTransaction } from '@opengewerk/platform-server'
+import {
+  type ApplicationDeadlineKind,
+  type DeadlineRegistry,
+  deadlineTaskTitles,
+} from '@opengewerk/haustechnik-domain'
+import {
+  type DeadlineActionHandler,
+  deadlineSettingsOf,
+  responsibleFor,
+  type TenantTransaction,
+} from '@opengewerk/platform-server'
 import { and, eq, gt, inArray, isNull, ne, or, sql } from 'drizzle-orm'
 
 import { deadlines, tasks } from '../database/schema/index.js'
+import { mayAnswerForDeadlines } from '../deadlines/answerers.js'
 import { taskCandidatesIn } from './candidates.js'
 
 /** A deadline of this application as the engine hands it to an action. */
@@ -120,8 +130,12 @@ export function taskFromDeadline(): DeadlineActionHandler<ApplicationDeadlineKin
  * the task is done in the pass in which its deadline moves, and open again in
  * the one in which it comes back.
  */
-export async function settleDeadlineTasks(tx: TenantTransaction, now: Date): Promise<void> {
-  await openTasksOfADayAgain(tx, now)
+export async function settleDeadlineTasks(
+  tx: TenantTransaction,
+  now: Date,
+  registry: DeadlineRegistry<ApplicationDeadlineKind>,
+): Promise<void> {
+  await openTasksOfADayAgain(tx, now, registry)
 
   const settled = await tx
     .select({ id: tasks.id })
@@ -157,10 +171,25 @@ export async function settleDeadlineTasks(tx: TenantTransaction, now: Date): Pro
  * change of the status: the stamp of the task names whoever changed anything
  * at it last, and a property that goes to another area carries its tasks
  * along in the name of whoever moved it.
+ *
+ * It is for the person it was for. Where they could not get it now, because
+ * they are shut out, do no tasks any more or do not see the area it lies in
+ * since, it goes to whoever answers for the deadline, as a new one would
+ * (`taskFromDeadline`); with nobody who could, it stays done, the deadline
+ * stands in the list of the office, and the next pass asks again.
  */
-async function openTasksOfADayAgain(tx: TenantTransaction, now: Date): Promise<void> {
+async function openTasksOfADayAgain(
+  tx: TenantTransaction,
+  now: Date,
+  registry: DeadlineRegistry<ApplicationDeadlineKind>,
+): Promise<void> {
   const back = await tx
-    .select({ id: tasks.id })
+    .select({
+      id: tasks.id,
+      areaId: tasks.areaId,
+      assigneeUserId: tasks.assigneeUserId,
+      deadline: deadlines,
+    })
     .from(deadlines)
     .innerJoin(tasks, and(eq(tasks.tenantId, deadlines.tenantId), eq(tasks.id, deadlines.taskId)))
     .where(
@@ -169,6 +198,9 @@ async function openTasksOfADayAgain(tx: TenantTransaction, now: Date): Promise<v
         isNull(tasks.deletedAt),
         eq(deadlines.status, 'open'),
         eq(deadlines.dueOn, deadlines.remindedFor),
+        // The one of this day: a deadline nobody could get a task for keeps
+        // the done one of an earlier day.
+        eq(tasks.dueOn, deadlines.dueOn),
         sql`(select e.new_value = 'done' and e.user_id is null
                from audit_entries e
               where e.tenant_id = ${tasks.tenantId} and e.table_name = 'tasks'
@@ -182,13 +214,32 @@ async function openTasksOfADayAgain(tx: TenantTransaction, now: Date): Promise<v
     return
   }
 
-  await tx
-    .update(tasks)
-    .set({ status: 'open', updatedAt: now })
-    .where(
-      inArray(
-        tasks.id,
-        back.map((row) => row.id),
-      ),
-    )
+  const settings = await deadlineSettingsOf(tx)
+  const candidates = new Map<string, readonly string[]>()
+
+  for (const { id, areaId, assigneeUserId, deadline } of back) {
+    const people = candidates.get(areaId) ?? (await taskCandidatesIn(tx, areaId))
+
+    candidates.set(areaId, people)
+
+    const kind = registry.kind(deadline.kind)
+    const person =
+      people.includes(assigneeUserId) || kind === null
+        ? assigneeUserId
+        : await responsibleFor(
+            tx,
+            deadline.tenantId,
+            kind,
+            settings.get(kind.key) ?? null,
+            deadline,
+            mayAnswerForDeadlines,
+          )
+
+    if (person !== null && people.includes(person)) {
+      await tx
+        .update(tasks)
+        .set({ status: 'open', assigneeUserId: person, updatedAt: now })
+        .where(eq(tasks.id, id))
+    }
+  }
 }

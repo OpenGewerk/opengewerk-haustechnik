@@ -119,6 +119,11 @@ async function printed(evidenceId: string, title: string): Promise<Uint8Array> {
   return bytes
 }
 
+/** Whether the operator has a row for this file. */
+const held = async (sha256: string) =>
+  (await admin.query('select 1 from files where tenant_id = $1 and sha256 = $2', [tenant, sha256]))
+    .rows.length > 0
+
 const filing = (evidenceId: string, sha256: string, userId = 'u-duties') =>
   http()
     .post(`/evidence/${evidenceId}/signed-prints`)
@@ -287,6 +292,8 @@ describe('a PDF with a higher signature (#341)', () => {
     expect((await filing(proof.unprinted, ofTheOther).expect(409)).body.message).toBe(
       signedPrintWords.noPrint,
     )
+    // It stays, to be filed where it belongs.
+    expect(await held(ofTheOther)).toBe(true)
     expect((await filing(proof.printed, 'f'.repeat(64)).expect(400)).body.message).toBe(
       signedPrintWords.missingFile,
     )
@@ -347,15 +354,23 @@ describe('a PDF with a higher signature (#341)', () => {
         )
       ).rows[0],
     ).toEqual({ n: 0 })
-    // And at the shell nothing more is filed.
-    expect(
-      (
-        await filing(
-          proof.printed,
-          await uploaded(signedPdf(printOf.printed, makeSigner('rsa'))),
-        ).expect(409)
-      ).body.message,
-    ).toBe('Dieser Nachweis ist nach Ablauf seiner Aufbewahrung gelöscht.')
+    // And at the shell nothing more is filed, and what went up for it goes (#743).
+    const late = await uploaded(signedPdf(printOf.printed, makeSigner('rsa')))
+
+    expect((await filing(proof.printed, late).expect(409)).body.message).toBe(
+      'Dieser Nachweis ist nach Ablauf seiner Aufbewahrung gelöscht.',
+    )
+    expect(await held(late)).toBe(false)
+
+    // Unless something else names it: here it is filed at another evidence.
+    const { rows: elsewhere } = await admin.query<{ sha256: string }>(
+      'select sha256 from evidence_signed_prints where evidence_id = $1',
+      [proof.other],
+    )
+    const named = elsewhere[0]?.sha256 ?? ''
+
+    await filing(proof.printed, named).expect(409)
+    expect(await held(named)).toBe(true)
   })
 
   describe('whose evidence changes while the file is read (#743)', () => {
@@ -407,6 +422,7 @@ describe('a PDF with a higher signature (#341)', () => {
         'Dieser Nachweis ist nach Ablauf seiner Aufbewahrung gelöscht.',
       )
       expect(await filedAt(id)).toEqual([])
+      expect(await held(sha256)).toBe(false)
     })
 
     it('is filed where the evidence lies now, once its property went to another area', async () => {

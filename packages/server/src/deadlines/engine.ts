@@ -157,7 +157,7 @@ function bound(
     // again where it waits for it again (#742).
     complete: async (tx, now) => {
       await upgradeOpenRounds(tx, now)
-      await settleDeadlineTasks(tx, now)
+      await settleDeadlineTasks(tx, now, job.registry ?? deadlineKindRegistry)
       // What an access that has ended hands back, before the delegations
       // are applied, which no longer count for it (#356).
       await handBackEndedAccesses(tx, dayInGermany(now))

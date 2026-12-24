@@ -403,11 +403,11 @@ describe('a route that takes a file', () => {
 
   it('is let through by the template for Apache, and nothing beside it', () => {
     const apache = template('apache.conf')
-    // Whichever condition holds first refuses: beyond so many bytes, at these
-    // paths or at all but these.
+    // Each condition with the rule right behind it, which refuses where it
+    // holds: beyond so many bytes, at these paths or at all but these.
     const rules = [
       ...apache.matchAll(
-        /^\s*RewriteCond expr "%\{HTTP:Content-Length\} -gt (\d+)(?: && (! )?%\{REQUEST_URI\} =~ m#(.+)#)?"$/gm,
+        /^\s*RewriteCond expr "%\{HTTP:Content-Length\} -gt (\d+)(?: && (! )?%\{REQUEST_URI\} =~ m#(.+)#)?"\n\s*RewriteRule \^ - \[R=413,L\]$/gm,
       ),
     ].map(([, bytes, not, pattern]) => ({
       bytes: Number(bytes),
@@ -417,7 +417,7 @@ describe('a route that takes a file', () => {
     const lets = (asked: string) =>
       Math.min(...rules.filter((rule) => rule.meets(asked)).map((rule) => rule.bytes))
 
-    // A condition written another way refuses as well: then this has to learn it.
+    // A condition written another way, or one without its rule: then this has to learn it.
     expect(apache.match(/^\s*RewriteCond\b/gm)).toHaveLength(rules.length)
     expect(paths.filter((path) => lets(path) < largest(path))).toEqual([])
     expect(others.filter((path) => lets(path) !== 2 * megabytes)).toEqual([])

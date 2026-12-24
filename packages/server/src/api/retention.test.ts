@@ -127,6 +127,23 @@ function by(userId: string): string {
   return as(tenant, userId, people[userId] as RoleKey)
 }
 
+/** How many pages the document has: one of the list, and one for each evidence that follows. */
+async function pagesOf(path: string, userId = 'u-duties'): Promise<number> {
+  const answer = await http()
+    .get(path)
+    .set(testIdentityHeader, by(userId))
+    .buffer(true)
+    .parse((response, done) => {
+      const parts: Buffer[] = []
+
+      response.on('data', (part: Buffer) => parts.push(part))
+      response.on('end', () => done(null, Buffer.concat(parts)))
+    })
+    .expect(200)
+
+  return (await PDFDocument.load(answer.body as Buffer, { password: '' })).getPageCount()
+}
+
 /** An evidence of a duty on a day, with the retention its state names, put in past the application. */
 async function evidenceOf(
   dutyId: string,
@@ -639,23 +656,6 @@ describe('the retention of an evidence (#340)', () => {
       (await admin.query<{ number: string }>('select number from evidence where id = $1', [id]))
         .rows[0]?.number ?? ''
 
-    /** How many pages the document has: one of the list, and one for each evidence that follows. */
-    async function pagesOf(path: string, userId = 'u-duties'): Promise<number> {
-      const answer = await http()
-        .get(path)
-        .set(testIdentityHeader, by(userId))
-        .buffer(true)
-        .parse((response, done) => {
-          const parts: Buffer[] = []
-
-          response.on('data', (part: Buffer) => parts.push(part))
-          response.on('end', () => done(null, Buffer.concat(parts)))
-        })
-        .expect(200)
-
-      return (await PDFDocument.load(answer.body as Buffer, { password: '' })).getPageCount()
-    }
-
     it('is left out where it is emptied once it was read, and is not said to be out of sight', async () => {
       // Read before the later one, whose print is made for the first time.
       const read = await evidenceOf(duty.years, '2019-04-02', retainedYears(2))
@@ -1094,6 +1094,10 @@ describe('a print of an evidence that is emptied while it is made (#743)', () =>
 
   it('is left out of the book it was made for, and nothing of it stays', async () => {
     const id = await evidenceOf(duty.own, '2019-07-02', retainedYears(2))
+
+    // Kept for longer: it follows the list all the same.
+    await evidenceOf(duty.own, '2019-07-03', retainedYears(30))
+
     const before = await keptOf(id)
     const { rows } = await admin.query<{ asset_id: string }>(
       'select asset_id from duties where id = $1',
@@ -1101,12 +1105,14 @@ describe('a print of an evidence that is emptied while it is made (#743)', () =>
     )
 
     // Every other evidence of the asset has its print, so the next page made is of this one.
-    for (const { id: other } of (
-      await admin.query<{ id: string }>(
-        'select id from evidence where duty_id = $1 and id <> $2 and emptied_at is null',
-        [duty.own, id],
-      )
-    ).rows) {
+    const { rows: others } = await admin.query<{ id: string }>(
+      `select id from evidence
+        where duty_id in (select id from duties where asset_id = $1)
+          and id <> $2 and emptied_at is null`,
+      [rows[0]?.asset_id, id],
+    )
+
+    for (const { id: other } of others) {
       await http().get(`/evidence/${other}/pdf`).set(testIdentityHeader, by('u-duties')).expect(200)
     }
 
@@ -1114,12 +1120,13 @@ describe('a print of an evidence that is emptied while it is made (#743)', () =>
 
     expect(
       await emptiedWhilePrinting(id, async () => {
-        await http()
-          .get(`/assets/${rows[0]?.asset_id ?? ''}/book/pdf?attach=1`)
-          .set(testIdentityHeader, by('u-duties'))
-          .expect(200)
+        // The list and the others, and no page of this one.
+        expect(await pagesOf(`/assets/${rows[0]?.asset_id ?? ''}/book/pdf?attach=1`)).toBe(
+          1 + others.length,
+        )
       }),
     ).toBe(201)
+    expect(others.length).toBeGreaterThan(0)
     expect(await keptOf(id)).toEqual({ ...before, files })
   })
 

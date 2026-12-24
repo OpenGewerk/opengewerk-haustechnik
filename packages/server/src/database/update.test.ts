@@ -5864,7 +5864,8 @@ describe('the prints of an evidence emptied, from before 0140', () => {
       ).rows.map((row) => row.sha256),
     ).toEqual([sha(digest.shared), sha(digest.kept), sha(digest.keptSigned)])
 
-    // The log says what the update took, and the locks stand as before.
+    // The log says which print the update took, and not once more who signed
+    // the other; the locks stand as before.
     const { rows: logged } = await admin.query<{ table_name: string; reason: string | null }>(
       `select distinct table_name, reason from audit_entries
         where tenant_id = $1 and operation = 'delete'
@@ -5873,10 +5874,7 @@ describe('the prints of an evidence emptied, from before 0140', () => {
       [tenant.id],
     )
 
-    expect(logged).toEqual([
-      { table_name: 'evidence_signed_prints', reason: 'migration' },
-      { table_name: 'prints', reason: 'migration' },
-    ])
+    expect(logged).toEqual([{ table_name: 'prints', reason: 'migration' }])
 
     for (const table of ['prints', 'evidence_signed_prints']) {
       await expect(

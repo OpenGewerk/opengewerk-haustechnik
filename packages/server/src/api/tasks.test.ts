@@ -801,11 +801,17 @@ describe('the task of a due reading', () => {
   })
 
   describe('whose deadline comes back to its day (#742)', () => {
+    /** Locks a meter, with a row of its own where it has none yet. */
     const lockOf = async (meter: string) => {
       await admin.query(
-        `insert into meter_points (tenant_id, property_id, area_id, asset_id, lock_reason, locked_on)
-         select tenant_id, property_id, area_id, id, 'Schacht überflutet', '2026-10-02'
-           from assets where id = $1`,
+        `insert into meter_points (tenant_id, property_id, area_id, asset_id)
+         select tenant_id, property_id, area_id, id from assets a
+          where id = $1 and not exists (select 1 from meter_points where asset_id = a.id)`,
+        [meter],
+      )
+      await admin.query(
+        `update meter_points set lock_reason = 'Schacht überflutet', locked_on = '2026-10-02'
+          where asset_id = $1`,
         [meter],
       )
     }
@@ -917,10 +923,7 @@ describe('the task of a due reading', () => {
       // Open again by hand, done and opened by a pass, and then done by hand:
       // the last one counts.
       await changedByHand(id, 'done', 'open')
-      await admin.query(
-        'update meter_points set lock_reason = $2, locked_on = $3 where asset_id = $1',
-        [meter, 'Schacht überflutet', '2026-10-02'],
-      )
+      await lockOf(meter)
       await run()
       await unlock(meter)
       await run()
@@ -928,6 +931,94 @@ describe('the task of a due reading', () => {
       await changedByHand(id, 'open', 'done')
       await run()
       expect((await tasksAt(at.property)).map((task) => task.status)).toEqual(['done'])
+    })
+
+    it('goes to whoever answers for the deadline where its person does not see the area any more, and with nobody it stays done', async () => {
+      const at = await assetIn(north)
+      const meter = await meterAt(at, 'WZ-88')
+      const held = async () =>
+        (await tasksAt(at.property)).map((task) => [task.status, task.assignee_user_id])
+
+      // Read for October, so the deadline stands before its lead begins.
+      await readingOf(meter, '2026-10-01')
+      await run()
+      await admin.query(
+        "update deadlines set responsible_user_id = 'u-tech' where meter_property_id = $1",
+        [at.property],
+      )
+      await run(beforeNovember)
+      expect(await held()).toEqual([['open', 'u-tech']])
+
+      const again = async () => {
+        await lockOf(meter)
+        await run(beforeNovember)
+        expect((await held()).map(([status]) => status)).toEqual(['done'])
+        await unlock(meter)
+      }
+
+      // Whoever still sees it keeps it, also where somebody else answers for the deadline by now.
+      await admin.query(
+        "update deadlines set responsible_user_id = 'u-other' where meter_property_id = $1",
+        [at.property],
+      )
+      await again()
+      await run(beforeNovember)
+      expect(await held()).toEqual([['open', 'u-tech']])
+
+      // The property goes to the south, which neither of the two sees.
+      await again()
+      await admin.query('update properties set area_id = $1 where id = $2', [south, at.property])
+
+      // For as long as nobody there does tasks, nobody gets it.
+      const { rows: roles } = await admin.query<{ key: string; rights: string[] }>(
+        "select key, rights from tenant_roles where tenant_id = $1 and 'task.record' = any(rights)",
+        [operator],
+      )
+
+      await admin.query(
+        "update tenant_roles set rights = array_remove(rights, 'task.record') where tenant_id = $1",
+        [operator],
+      )
+
+      try {
+        await run(beforeNovember)
+        expect(await held()).toEqual([['done', 'u-tech']])
+      } finally {
+        for (const { key, rights } of roles) {
+          await admin.query(
+            'update tenant_roles set rights = $3 where tenant_id = $1 and key = $2',
+            [operator, key, rights],
+          )
+        }
+      }
+
+      await run(beforeNovember)
+      expect(await held()).toEqual([['open', 'u-lead']])
+    })
+
+    it('is not the one of an earlier day, where nobody could get one for the new day', async () => {
+      const at = await assetIn(north)
+      const meter = await meterAt(at, 'WZ-89')
+
+      await run()
+      await readingOf(meter, '2026-10-01')
+      await run()
+      expect(await tasksAt(at.property)).toMatchObject([{ due_on: '2026-10-01', status: 'done' }])
+
+      // Somebody who sees the area answers for the next day and does no tasks.
+      await admin.query(
+        "update deadlines set responsible_user_id = 'u-plain' where meter_property_id = $1",
+        [at.property],
+      )
+      await run(beforeNovember)
+      await run(beforeNovember)
+
+      expect(await deadlineOf(at.property)).toMatchObject({
+        status: 'open',
+        due_on: '2026-11-01',
+        reminded_for: '2026-11-01',
+      })
+      expect(await tasksAt(at.property)).toMatchObject([{ due_on: '2026-10-01', status: 'done' }])
     })
 
     it('stays away where it was removed', async () => {
