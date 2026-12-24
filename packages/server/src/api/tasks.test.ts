@@ -1060,6 +1060,7 @@ describe('the task of a due reading', () => {
       await unlock(meter)
       await run()
 
+      expect(await tasksAt(at.property)).toEqual([])
       expect(
         (await admin.query('select status::text from tasks where property_id = $1', [at.property]))
           .rows,
