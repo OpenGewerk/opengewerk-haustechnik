@@ -10,6 +10,10 @@
       }
     },
     {
+      "file": "anlagenarten/door_locking.v1.json",
+      "checkedOn": "2026-12-25"
+    },
+    {
       "file": "anlagenarten/extinguishing_system.v1.json",
       "checkedOn": "2026-10-14",
       "accepted": {
@@ -80,6 +84,18 @@
       "checkedOn": "2026-10-18"
     },
     {
+      "file": "anlagenarten/pressurisation_system.v1.json",
+      "checkedOn": "2026-12-25"
+    },
+    {
+      "file": "anlagenarten/safety_curtain.v1.json",
+      "checkedOn": "2026-12-25"
+    },
+    {
+      "file": "anlagenarten/smoke_alarm.v1.json",
+      "checkedOn": "2026-12-25"
+    },
+    {
       "file": "anlagenarten/smoke_extraction.v1.json",
       "checkedOn": "2026-10-14",
       "accepted": {
@@ -87,6 +103,10 @@
         "on": "2026-10-16",
         "sha256": "c7efddf7806bf4e5b1c0b7294a2e0faa23205f5c074bfab61a7e95e3826b8420"
       }
+    },
+    {
+      "file": "anlagenarten/smoke_extraction.v2.json",
+      "checkedOn": "2026-12-25"
     },
     {
       "file": "anlagenarten/wall_hydrant.v1.json",

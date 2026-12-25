@@ -1,0 +1,115 @@
+{
+  "note": "Die gesetzlichen Feiertage in Hessen, übernommen aus dem Paket des Fundaments (opengewerk/opengewerk#1298). Die Notiz ist der Name des Feiertags. Dass in Hessen auch jeder Sonntag ein gesetzlicher Feiertag ist, steht nicht im Paket: ein Plan nennt seine Wochentage selbst.",
+  "records": [
+    {
+      "key": "new_year",
+      "scope": "DE-HE",
+      "validFrom": "1971-12-29",
+      "validUntil": null,
+      "unit": "month_day",
+      "value": 101,
+      "source": "§ 1 Abs. 1 HFeiertagsG (Hessisches Feiertagsgesetz vom 29. Dezember 1971)",
+      "origin": "state_law",
+      "note": "Neujahr"
+    },
+    {
+      "key": "good_friday",
+      "scope": "DE-HE",
+      "validFrom": "1971-12-29",
+      "validUntil": null,
+      "unit": "days_from_easter",
+      "value": -2,
+      "source": "§ 1 Abs. 1 HFeiertagsG (Hessisches Feiertagsgesetz vom 29. Dezember 1971)",
+      "origin": "state_law",
+      "note": "Karfreitag"
+    },
+    {
+      "key": "easter_monday",
+      "scope": "DE-HE",
+      "validFrom": "1971-12-29",
+      "validUntil": null,
+      "unit": "days_from_easter",
+      "value": 1,
+      "source": "§ 1 Abs. 1 HFeiertagsG (Hessisches Feiertagsgesetz vom 29. Dezember 1971)",
+      "origin": "state_law",
+      "note": "Ostermontag"
+    },
+    {
+      "key": "labour_day",
+      "scope": "DE-HE",
+      "validFrom": "1971-12-29",
+      "validUntil": null,
+      "unit": "month_day",
+      "value": 501,
+      "source": "§ 1 Abs. 1 HFeiertagsG (Hessisches Feiertagsgesetz vom 29. Dezember 1971)",
+      "origin": "state_law",
+      "note": "1. Mai"
+    },
+    {
+      "key": "ascension_day",
+      "scope": "DE-HE",
+      "validFrom": "1971-12-29",
+      "validUntil": null,
+      "unit": "days_from_easter",
+      "value": 39,
+      "source": "§ 1 Abs. 1 HFeiertagsG (Hessisches Feiertagsgesetz vom 29. Dezember 1971)",
+      "origin": "state_law",
+      "note": "Christi Himmelfahrt"
+    },
+    {
+      "key": "whit_monday",
+      "scope": "DE-HE",
+      "validFrom": "1971-12-29",
+      "validUntil": null,
+      "unit": "days_from_easter",
+      "value": 50,
+      "source": "§ 1 Abs. 1 HFeiertagsG (Hessisches Feiertagsgesetz vom 29. Dezember 1971)",
+      "origin": "state_law",
+      "note": "Pfingstmontag"
+    },
+    {
+      "key": "corpus_christi",
+      "scope": "DE-HE",
+      "validFrom": "1971-12-29",
+      "validUntil": null,
+      "unit": "days_from_easter",
+      "value": 60,
+      "source": "§ 1 Abs. 1 HFeiertagsG (Hessisches Feiertagsgesetz vom 29. Dezember 1971)",
+      "origin": "state_law",
+      "note": "Fronleichnam"
+    },
+    {
+      "key": "christmas_day",
+      "scope": "DE-HE",
+      "validFrom": "1971-12-29",
+      "validUntil": null,
+      "unit": "month_day",
+      "value": 1225,
+      "source": "§ 1 Abs. 1 HFeiertagsG (Hessisches Feiertagsgesetz vom 29. Dezember 1971)",
+      "origin": "state_law",
+      "note": "1. Weihnachtstag"
+    },
+    {
+      "key": "second_christmas_day",
+      "scope": "DE-HE",
+      "validFrom": "1971-12-29",
+      "validUntil": null,
+      "unit": "month_day",
+      "value": 1226,
+      "source": "§ 1 Abs. 1 HFeiertagsG (Hessisches Feiertagsgesetz vom 29. Dezember 1971)",
+      "origin": "state_law",
+      "note": "2. Weihnachtstag"
+    },
+    {
+      "key": "unity_day",
+      "scope": "DE-HE",
+      "validFrom": "1990-10-03",
+      "validUntil": null,
+      "unit": "month_day",
+      "value": 1003,
+      "source": "Art. 2 Abs. 2 Einigungsvertrag",
+      "origin": "state_law",
+      "note": "Tag der Deutschen Einheit"
+    }
+  ]
+}

@@ -1,0 +1,36 @@
+{
+  "validFrom": "2022-07-30",
+  "label": "Elektrische Anlagen und Wandhydranten prüfen lassen (AnlPrüfVO RP)",
+  "description": "In Rheinland-Pfalz lässt der Betreiber die elektrischen Anlagen und die nichtselbsttätigen Feuerlöschanlagen wie Wandhydranten von einem Prüfsachverständigen prüfen. Die Verordnung gilt für Sonderbauten, darunter Verkaufs- und Versammlungsstätten, Krankenhäuser, Hochhäuser, Schulen, Garagen, Messe- und Industriebauten über 2000 m² und Beherbergungsstätten mit mehr als 60 Gastbetten oder 400 Gastplätzen, und für jedes andere Gebäude, wenn das Bauordnungsrecht die Anlage fordert. Geprüft wird vor der ersten Nutzung, unverzüglich nach einer wesentlichen Änderung und danach spätestens alle sechs Jahre. Von den elektrischen Anlagen sind im Krankenhaus nur die gemeint, die dem Krankenhausbetrieb dienen, im Hochhaus bei der wiederkehrenden Prüfung nur die außerhalb der Wohnungen und in Garagen nur die in geschlossenen Großgaragen. Die Berichte der wiederkehrenden Prüfungen hebt der Betreiber mindestens sechs Jahre auf.",
+  "task": "inspection",
+  "origin": "state_law",
+  "bindingness": "statute",
+  "source": "§§ 1 und 2 und Anlage AnlPrüfVO RP",
+  "interval": {
+    "kind": "maximum",
+    "rule": "installation_inspection_interval_long"
+  },
+  "counting": "from_performance",
+  "qualification": {
+    "level": "certified_expert",
+    "note": "anerkannt für technische Anlagen seiner Fachrichtung"
+  },
+  "evidence": {
+    "kinds": [
+      "report"
+    ]
+  },
+  "retention": {
+    "kind": "years",
+    "rule": "inspection_report_retention"
+  },
+  "scope": {
+    "assetKinds": [
+      "elektro.low_voltage_installation",
+      "brandschutz.wall_hydrant"
+    ],
+    "states": [
+      "DE-RP"
+    ]
+  }
+}

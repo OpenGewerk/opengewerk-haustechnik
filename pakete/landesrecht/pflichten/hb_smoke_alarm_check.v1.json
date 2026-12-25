@@ -1,0 +1,38 @@
+{
+  "validFrom": "2024-07-01",
+  "label": "Rauchwarnmelder betriebsbereit halten (BremLBO)",
+  "description": "In Bremen brauchen in einer Wohnung die Schlafräume, die Kinderzimmer und die Flure, über die Rettungswege aus Aufenthaltsräumen führen, Rauchwarnmelder. Dass sie betriebsbereit sind, stellt sicher, wer die Wohnung bewohnt, es sei denn, der Eigentümer übernimmt das; dann ist es seine Pflicht. Bestehende Wohnungen waren bis zum 31. Dezember 2015 auszustatten. Eine Frist für die Prüfung nennt das Gesetz nicht; den Abstand legt der Betreiber fest, nach den Angaben des Herstellers.",
+  "task": "function_check",
+  "origin": "state_law",
+  "bindingness": "statute",
+  "source": "§ 48 Abs. 4 BremLBO",
+  "interval": {
+    "kind": "none"
+  },
+  "counting": "from_due",
+  "qualification": {
+    "level": "instructed_person",
+    "note": "das Gesetz nennt keine Stufe"
+  },
+  "evidence": {
+    "kinds": [
+      "round_point",
+      "report"
+    ]
+  },
+  "retention": {
+    "kind": "until_next_inspection"
+  },
+  "scope": {
+    "assetKinds": [
+      "brandschutz.smoke_alarm"
+    ],
+    "buildingKinds": [
+      "residential",
+      "high_rise"
+    ],
+    "states": [
+      "DE-HB"
+    ]
+  }
+}

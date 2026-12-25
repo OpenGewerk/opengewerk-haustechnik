@@ -1,0 +1,43 @@
+{
+  "validFrom": "2022-07-30",
+  "label": "Natürlichen Rauchabzug prüfen lassen (AnlPrüfVO RP)",
+  "description": "In Rheinland-Pfalz lässt der Betreiber natürliche Rauchabzugsanlagen von einem Prüfsachverständigen prüfen. Die Verordnung gilt für Sonderbauten, darunter Verkaufs- und Versammlungsstätten, Krankenhäuser, Hochhäuser, Schulen, Garagen, Messe- und Industriebauten über 2000 m² und Beherbergungsstätten mit mehr als 60 Gastbetten oder 400 Gastplätzen, und für jedes andere Gebäude, wenn das Bauordnungsrecht die Anlage fordert. Geprüft wird vor der ersten Nutzung, unverzüglich nach einer wesentlichen Änderung und danach spätestens alle sechs Jahre. Ein maschineller Rauchabzug hat eine kürzere Frist und eine eigene Pflicht. Die Berichte der wiederkehrenden Prüfungen hebt der Betreiber mindestens sechs Jahre auf.",
+  "task": "inspection",
+  "origin": "state_law",
+  "bindingness": "statute",
+  "source": "§§ 1 und 2 und Anlage AnlPrüfVO RP",
+  "interval": {
+    "kind": "maximum",
+    "rule": "installation_inspection_interval_long"
+  },
+  "counting": "from_performance",
+  "qualification": {
+    "level": "certified_expert",
+    "note": "anerkannt für technische Anlagen seiner Fachrichtung"
+  },
+  "evidence": {
+    "kinds": [
+      "report"
+    ]
+  },
+  "retention": {
+    "kind": "years",
+    "rule": "inspection_report_retention"
+  },
+  "scope": {
+    "assetKinds": [
+      "brandschutz.smoke_extraction"
+    ],
+    "conditions": [
+      {
+        "characteristic": "kind",
+        "oneOf": [
+          "natural"
+        ]
+      }
+    ],
+    "states": [
+      "DE-RP"
+    ]
+  }
+}

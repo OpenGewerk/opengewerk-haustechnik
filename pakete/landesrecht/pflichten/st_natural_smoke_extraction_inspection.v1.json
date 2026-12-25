@@ -1,0 +1,43 @@
+{
+  "validFrom": "2014-12-01",
+  "label": "Natürlichen Rauchabzug prüfen lassen (TAnlVO ST)",
+  "description": "In Sachsen-Anhalt lässt der Betreiber natürliche Rauchabzugsanlagen von einem Sachkundigen prüfen. Ein maschineller Rauchabzug braucht einen Prüfsachverständigen; dafür gibt es eine eigene Pflicht. Das gilt in jedem Gebäude, wenn das Bauordnungsrecht die Anlage fordert; verlangt eine andere Rechtsvorschrift dieselbe Prüfung schon, entfällt sie hier. Geprüft wird vor der ersten Nutzung, unverzüglich nach einer wesentlichen Änderung und danach spätestens alle drei Jahre. Die Berichte der wiederkehrenden Prüfungen hebt der Betreiber mindestens fünf Jahre auf.",
+  "task": "inspection",
+  "origin": "state_law",
+  "bindingness": "statute",
+  "source": "§§ 1 bis 3 TAnlVO ST",
+  "interval": {
+    "kind": "maximum",
+    "rule": "installation_inspection_interval"
+  },
+  "counting": "from_performance",
+  "qualification": {
+    "level": "skilled_person",
+    "note": "Sachkundige nach der TAnlVO"
+  },
+  "evidence": {
+    "kinds": [
+      "report"
+    ]
+  },
+  "retention": {
+    "kind": "years",
+    "rule": "inspection_report_retention"
+  },
+  "scope": {
+    "assetKinds": [
+      "brandschutz.smoke_extraction"
+    ],
+    "conditions": [
+      {
+        "characteristic": "kind",
+        "oneOf": [
+          "natural"
+        ]
+      }
+    ],
+    "states": [
+      "DE-ST"
+    ]
+  }
+}

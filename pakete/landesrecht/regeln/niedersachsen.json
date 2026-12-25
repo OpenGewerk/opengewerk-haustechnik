@@ -1,0 +1,25 @@
+{
+  "note": "Die Fristen und die Aufbewahrung der Prüfungen technischer Anlagen nach dem Bauordnungsrecht in Niedersachsen: Allgemeine Durchführungsverordnung zur Niedersächsischen Bauordnung (DVO-NBauO) vom 26. September 2012 (Nds. GVBl. S. 382), zuletzt geändert durch Art. 1 der Verordnung vom 12. August 2026 (Nds. GVBl. 2026 Nr. 67). Gelesen am 15. Dezember 2026 an der amtlichen Quelle, zusammen mit dem Paket des Fundaments (opengewerk/opengewerk#1298), fachlich noch nicht abgenommen.",
+  "records": [
+    {
+      "key": "installation_inspection_interval",
+      "scope": "DE-NI",
+      "validFrom": "2012-11-01",
+      "validUntil": null,
+      "unit": "years",
+      "value": 3,
+      "source": "§ 30 DVO-NBauO",
+      "origin": "state_law"
+    },
+    {
+      "key": "inspection_report_retention",
+      "scope": "DE-NI",
+      "validFrom": "2012-11-01",
+      "validUntil": null,
+      "unit": "years",
+      "value": 5,
+      "source": "§ 30 DVO-NBauO",
+      "origin": "state_law"
+    }
+  ]
+}

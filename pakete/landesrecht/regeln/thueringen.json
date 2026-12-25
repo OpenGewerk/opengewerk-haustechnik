@@ -1,0 +1,25 @@
+{
+  "note": "Die Fristen und die Aufbewahrung der Prüfungen technischer Anlagen nach dem Bauordnungsrecht in Thüringen: Thüringer Verordnung über die Prüfung technischer Anlagen und Einrichtungen in Gebäuden (ThürTechPrüfVO) vom 6. Mai 2004, zuletzt geändert durch Verordnung vom 20. November 2013 (GVBl. S. 333). Gelesen am 15. Dezember 2026 an der amtlichen Quelle, zusammen mit dem Paket des Fundaments (opengewerk/opengewerk#1298), fachlich noch nicht abgenommen.",
+  "records": [
+    {
+      "key": "installation_inspection_interval",
+      "scope": "DE-TH",
+      "validFrom": "2004-06-11",
+      "validUntil": null,
+      "unit": "years",
+      "value": 3,
+      "source": "§§ 1 bis 3 ThürTechPrüfVO",
+      "origin": "state_law"
+    },
+    {
+      "key": "inspection_report_retention",
+      "scope": "DE-TH",
+      "validFrom": "2004-06-11",
+      "validUntil": null,
+      "unit": "years",
+      "value": 5,
+      "source": "§§ 1 bis 3 ThürTechPrüfVO",
+      "origin": "state_law"
+    }
+  ]
+}

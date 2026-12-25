@@ -1,0 +1,38 @@
+{
+  "validFrom": "2026-08-01",
+  "label": "Rauchwarnmelder betriebsbereit halten (BauO LSA)",
+  "description": "In Sachsen-Anhalt brauchen in einer Wohnung die Schlafräume, die Kinderzimmer und die Flure, über die Rettungswege aus Aufenthaltsräumen führen, Rauchwarnmelder. Wer dafür sorgt, dass sie betriebsbereit sind, regelt das Gesetz nicht. Menschen mit nachgewiesener Gehörlosigkeit können Melder mit optischen Signalen verlangen. Bestehende Wohnungen waren bis zum 31. Dezember 2015 auszustatten. Eine Frist für die Prüfung nennt das Gesetz nicht; den Abstand legt der Betreiber fest, nach den Angaben des Herstellers.",
+  "task": "function_check",
+  "origin": "state_law",
+  "bindingness": "statute",
+  "source": "§ 47 Abs. 4 BauO LSA",
+  "interval": {
+    "kind": "none"
+  },
+  "counting": "from_due",
+  "qualification": {
+    "level": "instructed_person",
+    "note": "das Gesetz nennt keine Stufe"
+  },
+  "evidence": {
+    "kinds": [
+      "round_point",
+      "report"
+    ]
+  },
+  "retention": {
+    "kind": "until_next_inspection"
+  },
+  "scope": {
+    "assetKinds": [
+      "brandschutz.smoke_alarm"
+    ],
+    "buildingKinds": [
+      "residential",
+      "high_rise"
+    ],
+    "states": [
+      "DE-ST"
+    ]
+  }
+}

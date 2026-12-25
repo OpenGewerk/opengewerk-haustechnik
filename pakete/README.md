@@ -24,8 +24,9 @@ Abgasanlage, Heizöllagerung und Gasinstallation, das sechste [`arbeitsmittel`](
 Förderanlagen und Arbeitsmittel, mit Aufzügen und Druckbehältern nach der Betriebssicherheitsverordnung
 und kraftbetätigten Türen und Toren, Leitern und Regalen nach den Technischen Regeln.
 [`landesrecht`](landesrecht/README.md)
-bringt je Land die Prüfung technischer Anlagen in Sonderbauten, zuerst für Baden-Württemberg, und
-nennt dafür die Anlagenarten der Fachpakete. Daneben steht
+bringt für alle 16 Länder die Prüfung technischer Anlagen in Sonderbauten und die Rauchwarnmelder und
+nennt dafür die Anlagenarten der Fachpakete, [`feiertage`](feiertage/README.md) die gesetzlichen Feiertage
+je Land. Daneben steht
 [`messstellen`](messstellen/README.md): je Medium eine Anlagenart, die eine Messstelle ist.
 
 ## Aufbau

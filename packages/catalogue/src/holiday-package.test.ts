@@ -3,6 +3,8 @@ import { fileURLToPath } from 'node:url'
 
 import {
   catalogueOf,
+  type FederalState,
+  federalStates,
   hasHolidays,
   holidayClosures,
   holidaysBetween,
@@ -65,12 +67,32 @@ describe('the package of the statutory public holidays', () => {
     expect(holidays.every(({ source }) => /FTG|Einigungsvertrag/.test(source))).toBe(true)
   })
 
-  it('holds no state it says nothing about', () => {
+  it('holds holidays for every state, so that a plan can leave them out anywhere (#724)', () => {
     const shippedCatalogue = catalogue()
 
-    expect(hasHolidays(shippedCatalogue, 'DE-BW')).toBe(true)
-    expect(hasHolidays(shippedCatalogue, 'DE-BY')).toBe(false)
-    expect(hasHolidays(shippedCatalogue, 'DE-NI')).toBe(false)
+    expect(federalStates.filter((state) => !hasHolidays(shippedCatalogue, state))).toEqual([])
+  })
+
+  it('knows the holidays only one state has, on their days (#724)', () => {
+    const days = (state: FederalState, year: string) =>
+      holidaysBetween(
+        catalogue(),
+        state,
+        `${year}-01-01` as IsoDate,
+        `${year}-12-31` as IsoDate,
+      ).map(({ day, name }) => `${day} ${name}`)
+
+    // The last Wednesday before the 23rd of November, and in 2033 that day is one itself.
+    expect(days('DE-SN', '2026')).toContain('2026-11-18 Buß- und Bettag')
+    expect(days('DE-SN', '2033')).toContain('2033-11-16 Buß- und Bettag')
+    expect(days('DE-TH', '2026')).toContain('2026-09-20 Weltkindertag')
+    expect(days('DE-BE', '2026')).toContain('2026-03-08 Internationaler Frauentag')
+    expect(days('DE-SL', '2026')).toContain('2026-08-15 Mariä Himmelfahrt')
+    // Kept in single municipalities of Bavaria alone, which the catalogue does not know.
+    expect(days('DE-BY', '2026')).not.toContain('2026-08-15 Mariä Himmelfahrt')
+    // Once, on the 75th anniversary.
+    expect(days('DE-BE', '2027').filter((day) => day.startsWith('2027-06-17'))).toEqual([])
+    expect(days('DE-BE', '2028').filter((day) => day.startsWith('2028-06-17'))).toHaveLength(1)
   })
 
   it('leaves Easter Monday and the 3rd of October out of a daily plan in Baden-Württemberg that asks it to, and only then', () => {

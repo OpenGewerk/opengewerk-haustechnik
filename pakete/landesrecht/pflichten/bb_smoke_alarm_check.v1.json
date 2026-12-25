@@ -1,0 +1,38 @@
+{
+  "validFrom": "2018-11-15",
+  "label": "Rauchwarnmelder betriebsbereit halten (BbgBO)",
+  "description": "In Brandenburg brauchen in einer Wohnung alle Aufenthaltsräume außer der Küche und die Flure, über die Rettungswege aus Aufenthaltsräumen führen, Rauchwarnmelder. Wer dafür sorgt, dass sie betriebsbereit sind, regelt das Gesetz nicht. Bestehende Wohnungen waren bis zum 31. Dezember 2020 auszustatten. Eine Frist für die Prüfung nennt das Gesetz nicht; den Abstand legt der Betreiber fest, nach den Angaben des Herstellers.",
+  "task": "function_check",
+  "origin": "state_law",
+  "bindingness": "statute",
+  "source": "§ 48 Abs. 4 BbgBO",
+  "interval": {
+    "kind": "none"
+  },
+  "counting": "from_due",
+  "qualification": {
+    "level": "instructed_person",
+    "note": "das Gesetz nennt keine Stufe"
+  },
+  "evidence": {
+    "kinds": [
+      "round_point",
+      "report"
+    ]
+  },
+  "retention": {
+    "kind": "until_next_inspection"
+  },
+  "scope": {
+    "assetKinds": [
+      "brandschutz.smoke_alarm"
+    ],
+    "buildingKinds": [
+      "residential",
+      "high_rise"
+    ],
+    "states": [
+      "DE-BB"
+    ]
+  }
+}

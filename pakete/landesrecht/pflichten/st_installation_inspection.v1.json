@@ -1,0 +1,44 @@
+{
+  "validFrom": "2014-12-01",
+  "label": "Technische Anlagen prüfen lassen (TAnlVO ST)",
+  "description": "In Sachsen-Anhalt lässt der Betreiber die Lüftungsanlagen, CO-Warnanlagen und Druckbelüftungsanlagen, die selbsttätigen und nichtselbsttätigen Feuerlöschanlagen, die Brandmelde- und Alarmierungsanlagen, die Sicherheitsstromversorgung und die Sicherheitsbeleuchtung von einem Prüfsachverständigen prüfen. Hat eine Brandmeldeanlage nur nichtautomatische Melder oder wird nichtautomatisch alarmiert, genügt ein Sachkundiger. Das gilt in jedem Gebäude, wenn das Bauordnungsrecht die Anlage fordert; verlangt eine andere Rechtsvorschrift dieselbe Prüfung schon, entfällt sie hier. Geprüft wird vor der ersten Nutzung, unverzüglich nach einer wesentlichen Änderung und danach spätestens alle drei Jahre. Die Berichte der wiederkehrenden Prüfungen hebt der Betreiber mindestens fünf Jahre auf.",
+  "task": "inspection",
+  "origin": "state_law",
+  "bindingness": "statute",
+  "source": "§§ 1 bis 3 TAnlVO ST",
+  "interval": {
+    "kind": "maximum",
+    "rule": "installation_inspection_interval"
+  },
+  "counting": "from_performance",
+  "qualification": {
+    "level": "certified_expert",
+    "note": "für Brandmeldeanlagen mit nichtautomatischen Meldern und nichtautomatische Alarmierung genügt ein Sachkundiger"
+  },
+  "evidence": {
+    "kinds": [
+      "report"
+    ]
+  },
+  "retention": {
+    "kind": "years",
+    "rule": "inspection_report_retention"
+  },
+  "scope": {
+    "assetKinds": [
+      "raumluft.ventilation_system",
+      "raumluft.air_conditioning_system",
+      "raumluft.co_warning_system",
+      "brandschutz.pressurisation_system",
+      "brandschutz.extinguishing_system",
+      "brandschutz.wall_hydrant",
+      "brandschutz.fire_alarm_system",
+      "brandschutz.alarm_system",
+      "elektro.safety_power_supply",
+      "elektro.safety_lighting"
+    ],
+    "states": [
+      "DE-ST"
+    ]
+  }
+}

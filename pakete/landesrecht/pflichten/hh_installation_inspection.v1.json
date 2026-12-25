@@ -1,0 +1,54 @@
+{
+  "validFrom": "2026-01-01",
+  "label": "Technische Anlagen prüfen lassen (PrüfVO HH)",
+  "description": "In Hamburg lässt der Betreiber die Lüftungsanlagen, CO-Warnanlagen, Rauchabzugs- und Druckbelüftungsanlagen, die selbsttätigen und nichtselbsttätigen Feuerlöschanlagen, die Brandmelde- und Alarmierungsanlagen und die Sicherheitsstromversorgung und die elektrischen Anlagen von einem Prüfsachverständigen prüfen. Die Verordnung gilt für Verkaufs- und Versammlungsstätten, Krankenhäuser, Pflegeheime, Beherbergungsstätten, Hochhäuser und geschlossene Großgaragen, dazu für Industriebauten über 2000 m² Geschossfläche, die vor dem 31. Dezember 2025 genehmigt wurden; dort entfällt die Prüfung, wenn nach dem 1. Januar 2026 eine wesentliche Änderung genehmigt wird. Geprüft wird vor der ersten Aufnahme der Nutzung, unverzüglich nach einer technischen Änderung am Gebäude oder einer wesentlichen Änderung der Anlage und danach spätestens alle drei Jahre. Bei einer Anlage, die es am 1. Januar 2026 schon gab, zählt die Frist ab der letzten Prüfung; wurde sie noch nie geprüft, ist die erste Prüfung binnen eines Jahres nach diesem Tag fällig. Ausgenommen sind Lüftungsanlagen, die einzelne Räume im selben Geschoss unmittelbar ins Freie be- oder entlüften, und trockene Steigleitungen ohne Druckerhöhung. Teilprüfungen sind nicht zulässig, und der Bericht geht auch an die Bauaufsicht. Wie lange die Berichte aufzuheben sind, sagt die Verordnung nicht; der letzte bleibt bis zur nächsten Prüfung.",
+  "task": "inspection",
+  "origin": "state_law",
+  "bindingness": "statute",
+  "source": "§§ 1 und 2 PrüfVO HH",
+  "interval": {
+    "kind": "maximum",
+    "rule": "installation_inspection_interval"
+  },
+  "counting": "from_performance",
+  "qualification": {
+    "level": "certified_expert",
+    "note": "anerkannt für technische Anlagen seiner Fachrichtung"
+  },
+  "evidence": {
+    "kinds": [
+      "report"
+    ]
+  },
+  "retention": {
+    "kind": "until_next_inspection"
+  },
+  "scope": {
+    "assetKinds": [
+      "raumluft.ventilation_system",
+      "raumluft.air_conditioning_system",
+      "raumluft.co_warning_system",
+      "brandschutz.smoke_extraction",
+      "brandschutz.pressurisation_system",
+      "brandschutz.extinguishing_system",
+      "brandschutz.wall_hydrant",
+      "brandschutz.fire_alarm_system",
+      "brandschutz.alarm_system",
+      "elektro.safety_power_supply",
+      "elektro.low_voltage_installation"
+    ],
+    "buildingKinds": [
+      "high_rise",
+      "retail",
+      "commercial",
+      "care",
+      "assembly",
+      "hospital",
+      "accommodation",
+      "garage"
+    ],
+    "states": [
+      "DE-HH"
+    ]
+  }
+}

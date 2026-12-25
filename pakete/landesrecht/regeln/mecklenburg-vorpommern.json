@@ -1,0 +1,25 @@
+{
+  "note": "Die Fristen und die Aufbewahrung der Prüfungen technischer Anlagen nach dem Bauordnungsrecht in Mecklenburg-Vorpommern: Bauprüfverordnung (BauPrüfVO M-V) vom 14. April 2016 (GVOBl. M-V S. 171). Gelesen am 15. Dezember 2026 an der amtlichen Quelle, zusammen mit dem Paket des Fundaments (opengewerk/opengewerk#1298), fachlich noch nicht abgenommen.",
+  "records": [
+    {
+      "key": "installation_inspection_interval",
+      "scope": "DE-MV",
+      "validFrom": "2016-04-30",
+      "validUntil": null,
+      "unit": "years",
+      "value": 3,
+      "source": "§§ 28 und 29 BauPrüfVO M-V",
+      "origin": "state_law"
+    },
+    {
+      "key": "inspection_report_retention",
+      "scope": "DE-MV",
+      "validFrom": "2016-04-30",
+      "validUntil": null,
+      "unit": "years",
+      "value": 5,
+      "source": "§§ 28 und 29 BauPrüfVO M-V",
+      "origin": "state_law"
+    }
+  ]
+}

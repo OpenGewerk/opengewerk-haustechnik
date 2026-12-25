@@ -1,0 +1,49 @@
+{
+  "validFrom": "2018-09-01",
+  "label": "Blitzschutzanlage prüfen lassen (SPrüfV BY)",
+  "description": "In Bayern lässt der Betreiber die Blitzschutzanlage von einem Sachkundigen prüfen, vor der ersten Inbetriebnahme und danach wiederkehrend. Eine Frist nennt die Verordnung nicht; den Abstand legt der Betreiber fest, nach den Angaben des Herstellers und dem Brandschutznachweis. Die Verordnung gilt für Sonderbauten und für Mittel- und Großgaragen, wenn eine Sonderbauverordnung, eine Anordnung der Bauaufsicht oder ein geprüfter Brandschutznachweis die Anlage verlangt. Die Berichte der wiederkehrenden Prüfungen hebt der Betreiber mindestens fünf Jahre auf. Die Verordnung gilt bis zum 31. Dezember 2028.",
+  "task": "inspection",
+  "origin": "state_law",
+  "bindingness": "statute",
+  "source": "§ 2 Abs. 4 SPrüfV BY",
+  "interval": {
+    "kind": "none"
+  },
+  "counting": "from_due",
+  "qualification": {
+    "level": "skilled_person",
+    "note": "Sachkundige nach § 2 Abs. 4 SPrüfV"
+  },
+  "evidence": {
+    "kinds": [
+      "report"
+    ]
+  },
+  "retention": {
+    "kind": "years",
+    "rule": "inspection_report_retention"
+  },
+  "scope": {
+    "assetKinds": [
+      "elektro.lightning_protection"
+    ],
+    "buildingKinds": [
+      "high_rise",
+      "retail",
+      "commercial",
+      "office",
+      "school",
+      "care",
+      "assembly",
+      "hospital",
+      "accommodation",
+      "restaurant",
+      "detention",
+      "garage",
+      "other"
+    ],
+    "states": [
+      "DE-BY"
+    ]
+  }
+}

@@ -1,0 +1,34 @@
+{
+  "validFrom": "2005-01-01",
+  "label": "Druckbelüftungsanlage",
+  "costGroup": "431",
+  "fields": [
+    {
+      "key": "protects",
+      "label": "Hält rauchfrei",
+      "kind": "choice",
+      "options": [
+        {
+          "value": "stairwell",
+          "label": "Treppenraum"
+        },
+        {
+          "value": "lift_shaft",
+          "label": "Schacht eines Feuerwehraufzugs"
+        },
+        {
+          "value": "other",
+          "label": "anderer Bereich"
+        }
+      ]
+    }
+  ],
+  "expectedDocuments": [
+    {
+      "key": "log_book",
+      "label": "Betriebsbuch",
+      "kind": "test_certificate",
+      "demand": "recommended"
+    }
+  ]
+}

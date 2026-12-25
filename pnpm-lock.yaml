@@ -245,6 +245,9 @@ importers:
         specifier: workspace:*
         version: link:../domain
     devDependencies:
+      '@opengewerk/platform-domain':
+        specifier: workspace:*
+        version: link:../../upstream/opengewerk/packages/platform/domain
       '@types/node':
         specifier: 24.13.5
         version: 24.13.5

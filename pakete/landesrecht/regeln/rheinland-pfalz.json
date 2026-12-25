@@ -1,0 +1,35 @@
+{
+  "note": "Die Fristen und die Aufbewahrung der Prüfungen technischer Anlagen nach dem Bauordnungsrecht in Rheinland-Pfalz: Landesverordnung über die Prüfung technischer Anlagen (AnlPrüfVO) vom 13. Juli 2022 (GVBl. S. 260), § 1 in der Fassung ab 8. Februar 2025, Anlage in der Fassung ab 26. August 2023. Gelesen am 15. Dezember 2026 an der amtlichen Quelle, zusammen mit dem Paket des Fundaments (opengewerk/opengewerk#1298), fachlich noch nicht abgenommen.",
+  "records": [
+    {
+      "key": "installation_inspection_interval",
+      "scope": "DE-RP",
+      "validFrom": "2022-07-30",
+      "validUntil": null,
+      "unit": "years",
+      "value": 3,
+      "source": "§§ 1 und 2 und Anlage AnlPrüfVO RP",
+      "origin": "state_law"
+    },
+    {
+      "key": "installation_inspection_interval_long",
+      "scope": "DE-RP",
+      "validFrom": "2022-07-30",
+      "validUntil": null,
+      "unit": "years",
+      "value": 6,
+      "source": "§§ 1 und 2 und Anlage AnlPrüfVO RP",
+      "origin": "state_law"
+    },
+    {
+      "key": "inspection_report_retention",
+      "scope": "DE-RP",
+      "validFrom": "2022-07-30",
+      "validUntil": null,
+      "unit": "years",
+      "value": 6,
+      "source": "§§ 1 und 2 und Anlage AnlPrüfVO RP",
+      "origin": "state_law"
+    }
+  ]
+}

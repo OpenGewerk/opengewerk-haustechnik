@@ -1,0 +1,45 @@
+{
+  "validFrom": "2021-04-09",
+  "label": "Technische Anlagen prüfen lassen (BbgSGPrüfV)",
+  "description": "In Brandenburg lässt der Betreiber eines Sonderbaus, etwa einer Verkaufs- oder Versammlungsstätte, eines Krankenhauses, einer Pflegeeinrichtung, einer Beherbergungsstätte, einer Garage oder eines Hochhauses, die Lüftungsanlagen, CO-Warnanlagen, Rauchabzugs- und Druckbelüftungsanlagen, die selbsttätigen und nichtselbsttätigen Feuerlöschanlagen, die Brandmelde- und Alarmierungsanlagen, die Sicherheitsstromversorgung und die Sicherheitsbeleuchtung von einem Prüfsachverständigen prüfen. In jedem anderen Gebäude gilt das, wenn das Bauordnungsrecht die Anlage fordert. Geprüft wird vor der ersten Nutzung, unverzüglich nach einer wesentlichen Änderung und danach spätestens alle drei Jahre. Ausgenommen sind Lüftungsanlagen, die einzelne Räume unmittelbar ins Freie be- oder entlüften, und trockene Steigleitungen ohne Druckerhöhung. Die Berichte der wiederkehrenden Prüfungen hebt der Betreiber mindestens fünf Jahre auf.",
+  "task": "inspection",
+  "origin": "state_law",
+  "bindingness": "statute",
+  "source": "§§ 1 bis 3 BbgSGPrüfV",
+  "interval": {
+    "kind": "maximum",
+    "rule": "installation_inspection_interval"
+  },
+  "counting": "from_performance",
+  "qualification": {
+    "level": "certified_expert",
+    "note": "anerkannt für technische Anlagen seiner Fachrichtung"
+  },
+  "evidence": {
+    "kinds": [
+      "report"
+    ]
+  },
+  "retention": {
+    "kind": "years",
+    "rule": "inspection_report_retention"
+  },
+  "scope": {
+    "assetKinds": [
+      "raumluft.ventilation_system",
+      "raumluft.air_conditioning_system",
+      "raumluft.co_warning_system",
+      "brandschutz.smoke_extraction",
+      "brandschutz.pressurisation_system",
+      "brandschutz.extinguishing_system",
+      "brandschutz.wall_hydrant",
+      "brandschutz.fire_alarm_system",
+      "brandschutz.alarm_system",
+      "elektro.safety_power_supply",
+      "elektro.safety_lighting"
+    ],
+    "states": [
+      "DE-BB"
+    ]
+  }
+}

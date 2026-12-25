@@ -1,0 +1,35 @@
+{
+  "validFrom": "2017-04-08",
+  "label": "Sicherheitsbeleuchtung prüfen lassen (BetrVO BE)",
+  "description": "In Berlin lässt der Betreiber die Sicherheitsbeleuchtung von einem Sachkundigen prüfen, der einen Fachhochschulabschluss und fünf Jahre Berufserfahrung hat. Das gilt in jedem Gebäude, wenn das Bauordnungsrecht die Anlage fordert oder Anforderungen des Brandschutzes an sie gestellt sind, nicht aber in einem Betrieb mit Werkfeuerwehr. Geprüft wird vor der ersten Nutzung, unverzüglich nach einer wesentlichen Änderung und danach spätestens alle drei Jahre. Die Berichte der wiederkehrenden Prüfungen hebt der Betreiber mindestens fünf Jahre auf.",
+  "task": "inspection",
+  "origin": "state_law",
+  "bindingness": "statute",
+  "source": "§ 2 Abs. 5 BetrVO BE",
+  "interval": {
+    "kind": "maximum",
+    "rule": "installation_inspection_interval"
+  },
+  "counting": "from_performance",
+  "qualification": {
+    "level": "skilled_person",
+    "note": "Sachkundige mit Fachhochschulabschluss und fünf Jahren Berufserfahrung (§ 2 Abs. 5 BetrVO BE)"
+  },
+  "evidence": {
+    "kinds": [
+      "report"
+    ]
+  },
+  "retention": {
+    "kind": "years",
+    "rule": "inspection_report_retention"
+  },
+  "scope": {
+    "assetKinds": [
+      "elektro.safety_lighting"
+    ],
+    "states": [
+      "DE-BE"
+    ]
+  }
+}

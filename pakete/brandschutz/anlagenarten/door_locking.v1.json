@@ -1,0 +1,13 @@
+{
+  "validFrom": "2005-01-01",
+  "label": "Elektrische Verriegelung einer Tür im Rettungsweg",
+  "costGroup": "344",
+  "expectedDocuments": [
+    {
+      "key": "approval",
+      "label": "Zulassung oder Prüfzeugnis",
+      "kind": "permit",
+      "demand": "recommended"
+    }
+  ]
+}

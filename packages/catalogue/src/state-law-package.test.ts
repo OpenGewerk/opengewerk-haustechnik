@@ -175,11 +175,16 @@ describe('the package Landesrecht', () => {
     expect(catalogue.dutyKindVersion('landesrecht.bw_retail_inspection', 2)).toBeNull()
   })
 
-  it('proposes nothing for a building in another state or of another kind', () => {
+  it('proposes nothing of Baden-Württemberg in another state, and nothing for a building of another kind', () => {
     for (const state of ['DE-BY', 'DE-HE', 'DE-RP'] as const) {
+      const prefix = `landesrecht.${state.slice(3).toLowerCase()}_`
+
       for (const kind of ['assembly', 'retail', 'garage'] as const) {
         for (const assetKind of assetKinds) {
-          expect(proposed(assetKind, [kind], state), `${assetKind} ${kind} ${state}`).toEqual([])
+          expect(
+            proposed(assetKind, [kind], state).filter((key) => !key.startsWith(prefix)),
+            `${assetKind} ${kind} ${state}`,
+          ).toEqual([])
         }
       }
     }
@@ -204,7 +209,7 @@ describe('the package Landesrecht', () => {
     const catalogue = stateLaw()
     const duties = catalogue
       .dutyKinds(options.today)
-      .filter((entry) => entry.key.startsWith('landesrecht.'))
+      .filter((entry) => /^landesrecht\.bw_.*_inspection$/.test(entry.key))
 
     expect(
       duties.map(({ key, definition }) => {

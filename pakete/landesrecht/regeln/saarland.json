@@ -1,0 +1,25 @@
+{
+  "note": "Die Fristen und die Aufbewahrung der Prüfungen technischer Anlagen nach dem Bauordnungsrecht im Saarland: Technische Prüfverordnung (TPrüfVO) vom 26. Januar 2011 (Amtsbl. I S. 24), zuletzt geändert durch Art. 20 der Verordnung vom 12. November 2015 (Amtsbl. I S. 888). Gelesen am 15. Dezember 2026 an der amtlichen Quelle, zusammen mit dem Paket des Fundaments (opengewerk/opengewerk#1298), fachlich noch nicht abgenommen.",
+  "records": [
+    {
+      "key": "installation_inspection_interval",
+      "scope": "DE-SL",
+      "validFrom": "2011-02-11",
+      "validUntil": null,
+      "unit": "years",
+      "value": 3,
+      "source": "§§ 1 bis 3 TPrüfVO SL",
+      "origin": "state_law"
+    },
+    {
+      "key": "inspection_report_retention",
+      "scope": "DE-SL",
+      "validFrom": "2011-02-11",
+      "validUntil": null,
+      "unit": "years",
+      "value": 5,
+      "source": "§§ 1 bis 3 TPrüfVO SL",
+      "origin": "state_law"
+    }
+  ]
+}
