@@ -79,8 +79,10 @@ letzter Nachweis zählt für den Termin der neuen.
 ## Die übrigen Länder
 
 Die meisten Länder haben eine eigene Prüfverordnung nach demselben Muster. Geprüft wird vor der ersten
-Nutzung, nach einer wesentlichen Änderung und danach in der Frist aus der Tabelle; sie ist eine
-Höchstfrist und zählt ab der letzten Prüfung. Die Grundliste sind die Lüftungs- und Klimaanlage, die
+Nutzung, nach einer wesentlichen Änderung der Anlage und danach in der Frist aus der Tabelle; sie ist eine
+Höchstfrist und zählt ab der letzten Prüfung. Brandenburg, Bremen, Hamburg, Hessen, Mecklenburg-Vorpommern
+und Schleswig-Holstein verlangen die Prüfung auch nach einer technischen Änderung am Gebäude; das ist ein
+eigener Anlass. In Berlin gelten die ersten beiden nicht für Sicherheitsbeleuchtung und Schutzvorhang. Die Grundliste sind die Lüftungs- und Klimaanlage, die
 CO-Warnanlage, der Rauchabzug, die Druckbelüftung, die Feuerlöschanlage, der Wandhydrant, die Brandmelde-
 und die Alarmierungsanlage und die Sicherheitsstromversorgung.
 
@@ -88,17 +90,17 @@ und die Alarmierungsanlage und die Sicherheitsstromversorgung.
 
 | Land | Pflichtart | Anlagen | Gebäude | Fundstelle | Frist | Wer prüft |
 | --- | --- | --- | --- | --- | --- | --- |
-| Bayern | `by_installation_inspection` v1 | Lüftung, Klima, CO-Warnung, Rauchabzug, Löschanlage | Hochhaus, Verkauf, Gewerbe, Büro, Schule, Pflege, Versammlung, Krankenhaus, Beherbergung, Gaststätte, Justizvollzug, Garage, Sonstiges | §§ 1 und 2 SPrüfV BY | 3 Jahre | Prüfsachverständige |
+| Bayern | `by_installation_inspection` v1 | Lüftung, Klima, CO-Warnung, Rauchabzug, Druckbelüftung, Löschanlage | Hochhaus, Verkauf, Gewerbe, Büro, Schule, Pflege, Versammlung, Krankenhaus, Beherbergung, Gaststätte, Justizvollzug, Garage, Sonstiges | §§ 1 und 2 SPrüfV BY | 3 Jahre | Prüfsachverständige |
 | Bayern | `by_alarm_and_power_inspection` v1 | Wandhydrant, Brandmeldeanlage, Alarmierung, Sicherheitsstrom | Hochhaus, Verkauf, Gewerbe, Büro, Schule, Pflege, Versammlung, Krankenhaus, Beherbergung, Gaststätte, Justizvollzug, Garage, Sonstiges | § 2 Abs. 1 bis 3 SPrüfV BY | 3 Jahre | Sachkundige |
 | Bayern | `by_fire_safety_component_check` v1 | Brandschutztür, verriegelte Tür, Schutzvorhang, Brandschutzklappe, Feuerlöscher | Hochhaus, Verkauf, Gewerbe, Büro, Schule, Pflege, Versammlung, Krankenhaus, Beherbergung, Gaststätte, Justizvollzug, Garage, Sonstiges | § 2 Abs. 4 SPrüfV BY | keine genannt | Sachkundige |
 | Bayern | `by_sliding_door_check` v1 | Schiebetür im Rettungsweg | Hochhaus, Verkauf, Gewerbe, Büro, Schule, Pflege, Versammlung, Krankenhaus, Beherbergung, Gaststätte, Justizvollzug, Garage, Sonstiges | § 2 Abs. 4 SPrüfV BY | keine genannt | Sachkundige |
 | Bayern | `by_lightning_protection_check` v1 | Blitzschutz | Hochhaus, Verkauf, Gewerbe, Büro, Schule, Pflege, Versammlung, Krankenhaus, Beherbergung, Gaststätte, Justizvollzug, Garage, Sonstiges | § 2 Abs. 4 SPrüfV BY | keine genannt | Sachkundige |
 | Berlin | `be_installation_inspection` v1 | Grundliste | jedes | § 2 BetrVO BE | 3 Jahre | Prüfsachverständige |
 | Berlin | `be_safety_lighting_inspection` v1 | Sicherheitsbeleuchtung | jedes | § 2 Abs. 5 BetrVO BE | 3 Jahre | Sachkundige |
-| Berlin | `be_safety_curtain_inspection` v1 | Schutzvorhang | jedes | § 2 Abs. 6 BetrVO BE | 3 Jahre | Sachkundige |
+| Berlin | `be_safety_curtain_inspection` v1 | Schutzvorhang | jedes | § 2 Abs. 5 BetrVO BE | 3 Jahre | Sachkundige |
 | Brandenburg | `bb_installation_inspection` v1 | Grundliste und Sicherheitsbeleuchtung | jedes | §§ 1 bis 3 BbgSGPrüfV | 3 Jahre | Prüfsachverständige |
 | Bremen | `hb_installation_inspection` v1 | Grundliste | Hochhaus, Verkauf, Schule, Versammlung, Krankenhaus, Beherbergung, Garage | §§ 1 bis 3 BremAnlPrüfV | 3 Jahre | Prüfsachverständige |
-| Hamburg | `hh_installation_inspection` v1 | Grundliste und Niederspannungsanlage | Hochhaus, Verkauf, Gewerbe, Pflege, Versammlung, Krankenhaus, Beherbergung, Garage | §§ 1 und 2 PrüfVO HH | 3 Jahre | Prüfsachverständige |
+| Hamburg | `hh_installation_inspection` v1 | Grundliste und Sicherheitsbeleuchtung, Niederspannungsanlage | Hochhaus, Verkauf, Gewerbe, Pflege, Versammlung, Krankenhaus, Beherbergung, Garage | §§ 1 und 2 PrüfVO HH | 3 Jahre | Prüfsachverständige |
 | Hamburg | `hh_school_safety_power_inspection` v1 | Sicherheitsstrom | Schule | § 1 Abs. 1 Nr. 7 und § 2 PrüfVO HH | 3 Jahre | Prüfsachverständige |
 | Hessen | `he_installation_inspection` v1 | Grundliste | Hochhaus, Verkauf, Schule, Pflege, Versammlung, Krankenhaus, Beherbergung, Garage | §§ 1 bis 4 TPrüfV HE | 3 Jahre | Prüfsachverständige |
 | Mecklenburg-Vorpommern | `mv_installation_inspection` v1 | Grundliste | Hochhaus, Verkauf, Schule, Pflege, Versammlung, Krankenhaus, Beherbergung, Garage | §§ 28 und 29 BauPrüfVO M-V | 3 Jahre | Prüfsachverständige |
@@ -112,16 +114,17 @@ und die Alarmierungsanlage und die Sicherheitsstromversorgung.
 | Rheinland-Pfalz | `rp_electrical_and_hydrant_inspection` v1 | Niederspannungsanlage, Wandhydrant | jedes | §§ 1 und 2 und Anlage AnlPrüfVO RP | 6 Jahre | Prüfsachverständige |
 | Rheinland-Pfalz | `rp_mechanical_smoke_extraction_inspection` v1 | maschineller Rauchabzug | jedes | §§ 1 und 2 und Anlage AnlPrüfVO RP | 3 Jahre | Prüfsachverständige |
 | Rheinland-Pfalz | `rp_natural_smoke_extraction_inspection` v1 | natürlicher Rauchabzug | jedes | §§ 1 und 2 und Anlage AnlPrüfVO RP | 6 Jahre | Prüfsachverständige |
-| Saarland | `sl_installation_inspection` v1 | Grundliste ohne Druckbelüftung | Hochhaus, Verkauf, Schule, Pflege, Versammlung, Krankenhaus, Beherbergung, Garage | §§ 1 bis 3 TPrüfVO SL | 3 Jahre | Prüfsachverständige |
+| Saarland | `sl_installation_inspection` v1 | Grundliste | Hochhaus, Verkauf, Schule, Pflege, Versammlung, Krankenhaus, Beherbergung, Garage | §§ 1 bis 3 TPrüfVO SL | 3 Jahre | Prüfsachverständige |
 | Sachsen | `sn_installation_inspection` v1 | Grundliste | Hochhaus, Verkauf, Schule, Pflege, Versammlung, Krankenhaus, Beherbergung, Garage | §§ 1 bis 3 SächsTechPrüfVO | 3 Jahre | Prüfsachverständige |
 | Sachsen-Anhalt | `st_installation_inspection` v1 | Grundliste ohne Rauchabzug und Sicherheitsbeleuchtung | jedes | §§ 1 bis 3 TAnlVO ST | 3 Jahre | Prüfsachverständige |
 | Sachsen-Anhalt | `st_mechanical_smoke_extraction_inspection` v1 | maschineller Rauchabzug | jedes | §§ 1 bis 3 TAnlVO ST | 3 Jahre | Prüfsachverständige |
-| Sachsen-Anhalt | `st_natural_smoke_extraction_inspection` v1 | natürlicher Rauchabzug | jedes | §§ 1 bis 3 TAnlVO ST | 3 Jahre | Sachkundige |
+| Sachsen-Anhalt | `st_automatic_smoke_extraction_inspection` v1 | natürlicher Rauchabzug, automatisch ausgelöst | jedes | §§ 1 bis 3 TAnlVO ST | 3 Jahre | Prüfsachverständige |
+| Sachsen-Anhalt | `st_natural_smoke_extraction_inspection` v1 | natürlicher Rauchabzug, von Hand oder durch Schmelzlot ausgelöst | jedes | §§ 1 bis 3 TAnlVO ST | 3 Jahre | Sachkundige |
 | Sachsen-Anhalt | `st_door_inspection` v1 | Feststellanlage, verriegelte Tür | jedes | §§ 1 bis 3 TAnlVO ST | 3 Jahre | Sachkundige |
 | Sachsen-Anhalt | `st_sliding_door_inspection` v1 | Schiebetür im Rettungsweg | jedes | §§ 1 bis 3 TAnlVO ST | 3 Jahre | Sachkundige |
 | Sachsen-Anhalt | `st_lightning_protection_inspection` v1 | Blitzschutz | jedes | §§ 1 bis 3 TAnlVO ST | 5 Jahre | Sachkundige |
 | Schleswig-Holstein | `sh_installation_inspection` v1 | Grundliste und Sicherheitsbeleuchtung | Hochhaus, Verkauf, Schule, Pflege, Versammlung, Krankenhaus, Beherbergung, Garage | §§ 1 bis 3 PrüfVO SH | 3 Jahre | Prüfsachverständige |
-| Thüringen | `th_installation_inspection` v1 | Grundliste ohne Druckbelüftung | Hochhaus, Verkauf, Schule, Versammlung, Krankenhaus, Beherbergung, Garage | §§ 1 bis 3 ThürTechPrüfVO | 3 Jahre | Prüfsachverständige |
+| Thüringen | `th_installation_inspection` v1 | Grundliste | Hochhaus, Verkauf, Schule, Versammlung, Krankenhaus, Beherbergung, Garage | §§ 1 bis 3 ThürTechPrüfVO | 3 Jahre | Prüfsachverständige |
 
 <!-- /Prüfungen -->
 
@@ -147,8 +150,17 @@ Es gilt derselbe Grundsatz wie oben: lieber ein Vorschlag zu viel. Daraus folgt:
   Betreiber schriftlich, und er legt sie als eigene Pflicht an.
 - **Größen** wie die Zahl der Gastbetten stehen im Text der Pflichtart.
 - **Rauchabzug:** Nordrhein-Westfalen und Rheinland-Pfalz geben dem natürlichen Rauchabzug sechs Jahre,
-  in Sachsen-Anhalt genügt für ihn ein Sachkundiger. Dort hat jede Art ihre eigene Pflichtart, und das
-  Merkmal „Art“ der Anlage entscheidet. Ist es nicht eingetragen, werden beide vorgeschlagen.
+  und in Sachsen-Anhalt genügt für ihn ein Sachkundiger, solange er nur von Hand oder zusätzlich durch ein
+  Schmelzlot auslöst. Dort hat jede Art ihre eigene Pflichtart. Es entscheidet das Merkmal „Art“ der Anlage,
+  in Sachsen-Anhalt dazu die „Auslösung“. Fehlt ein Merkmal, werden alle vorgeschlagen, die in Frage kommen.
+- **Rauchfreihaltung:** Bayern, das Saarland und Thüringen nennen neben dem Rauchabzug die maschinellen
+  Anlagen, die Rettungswege rauchfrei halten. Eine Druckbelüftungsanlage ist so eine.
+- **Ausnahmen:** Viele Verordnungen nehmen Lüftungsanlagen für einzelne Räume und trockene Steigleitungen
+  aus. Die Anlagenart unterscheidet das nicht, der Text der Pflichtart sagt es.
+- **Elektrische Anlagen in Hamburg:** Dazu gehört die Sicherheitsbeleuchtung, so stehen sie in den Hamburger
+  Grundsätzen für die Prüfung. In einer Schule gilt dort nur die Sicherheitsstromversorgung.
+- **Aufbewahrung in Schleswig-Holstein:** Die Verordnung nennt die fünf Jahre dem Wortlaut nach nur für die
+  Prüfung nach einer wesentlichen Änderung. Der Katalog hebt die wiederkehrenden Berichte genauso lange auf.
 - **Brandmeldung und Alarmierung in Sachsen-Anhalt:** Hat die Anlage nur nichtautomatische Melder, genügt
   ein Sachkundiger. Die Anlagenart unterscheidet das nicht, der Text der Pflichtart sagt es.
 - **Bayern** lässt die wiederkehrende Prüfung von Brandmeldung, Alarmierung, Wandhydranten und
@@ -172,7 +184,8 @@ Eigentümer es nicht übernimmt.
 | Berlin | `be_smoke_alarm_check` v1 | § 48 Abs. 4 BauO Bln | Wohnungen | 23.07.2026 |
 | Brandenburg | `bb_smoke_alarm_check` v1 | § 48 Abs. 4 BbgBO | Wohnungen | 15.11.2018 |
 | Bremen | `hb_smoke_alarm_check` v1 | § 48 Abs. 4 BremLBO | Wohnungen | 01.07.2024 |
-| Hamburg | `hh_smoke_alarm_check` v1 | § 48 Abs. 5 HBauO | Wohnungen | 15.01.2025 |
+| Hamburg | `hh_smoke_alarm_check` v1 | § 45 Abs. 6 HBauO | Wohnungen | 15.01.2025 |
+| Hamburg | `hh_smoke_alarm_check` v2 | § 48 Abs. 5 HBauO | Wohnungen | 01.01.2026 |
 | Hessen | `he_smoke_alarm_check` v1 | § 14 Abs. 2 HBO | jedes Gebäude, in dem Menschen schlafen | 07.07.2018 |
 | Hessen | `he_smoke_alarm_check` v2 | § 14 Abs. 2 HBO | jedes Gebäude, in dem Menschen schlafen | 11.06.2020 |
 | Mecklenburg-Vorpommern | `mv_smoke_alarm_check` v1 | § 48 Abs. 4 LBauO M-V | Wohnungen | 31.10.2015 |
@@ -187,7 +200,8 @@ Eigentümer es nicht übernimmt.
 
 <!-- /Rauchwarnmelder -->
 
-Der Tag ist der Beginn der Fassung, die gelesen wurde. Die Pflicht selbst ist in den meisten Ländern älter.
+Der Tag ist der Beginn der Fassung, die gelesen wurde. In Hamburg gilt die neue Bauordnung seit dem 1. Januar
+2026; davor stand dasselbe in § 45 der alten. Die Pflicht selbst ist in den meisten Ländern älter.
 
 ## Arten der Qualifikation
 

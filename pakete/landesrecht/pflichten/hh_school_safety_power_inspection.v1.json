@@ -1,7 +1,7 @@
 {
   "validFrom": "2026-01-01",
   "label": "Sicherheitsstromversorgung einer Schule prüfen lassen (PrüfVO HH)",
-  "description": "In Hamburg lässt der Betreiber einer allgemein- oder berufsbildenden Schule die Sicherheitsstromversorgung von einem Prüfsachverständigen prüfen. Die übrigen technischen Anlagen einer Schule nennt die Verordnung nicht. Geprüft wird vor der ersten Aufnahme der Nutzung, unverzüglich nach einer technischen Änderung am Gebäude oder einer wesentlichen Änderung der Anlage und danach spätestens alle drei Jahre. Bei einer Anlage, die es am 1. Januar 2026 schon gab, zählt die Frist ab der letzten Prüfung; wurde sie noch nie geprüft, ist die erste Prüfung binnen eines Jahres nach diesem Tag fällig. Wie lange die Berichte aufzuheben sind, sagt die Verordnung nicht; der letzte bleibt bis zur nächsten Prüfung.",
+  "description": "In Hamburg lässt der Betreiber einer allgemein- oder berufsbildenden Schule die Sicherheitsstromversorgung von einem Prüfsachverständigen prüfen. Die übrigen technischen Anlagen einer Schule nennt die Verordnung nicht. Geprüft wird vor der ersten Nutzung, unverzüglich nach einer technischen Änderung am Gebäude, unverzüglich nach einer wesentlichen Änderung der Anlage und danach spätestens alle drei Jahre. Nach einer wesentlichen Änderung geschieht das, bevor die Anlage wieder in Betrieb geht. Bei einer Anlage, die es am 1. Januar 2026 schon gab, zählt die Frist ab der letzten Prüfung; wurde sie noch nie geprüft, ist die erste Prüfung binnen eines Jahres nach diesem Tag fällig. Wie lange die Berichte aufzuheben sind, sagt die Verordnung nicht; der letzte bleibt bis zur nächsten Prüfung.",
   "task": "inspection",
   "origin": "state_law",
   "bindingness": "statute",

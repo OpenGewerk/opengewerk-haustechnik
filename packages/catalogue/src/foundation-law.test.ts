@@ -93,7 +93,9 @@ const installations: Readonly<Record<StateLawInstallationKind, readonly Installa
   garage_ventilation: [{ kind: 'raumluft.ventilation_system' }],
   co_warning: [{ kind: 'raumluft.co_warning_system' }],
   smoke_extraction: [{ kind: 'brandschutz.smoke_extraction', values: { kind: 'mechanical' } }],
-  natural_smoke_extraction: [{ kind: 'brandschutz.smoke_extraction', values: { kind: 'natural' } }],
+  natural_smoke_extraction: [
+    { kind: 'brandschutz.smoke_extraction', values: { kind: 'natural', release: 'manual' } },
+  ],
   pressurisation: [{ kind: 'brandschutz.pressurisation_system' }],
   automatic_extinguishing: [{ kind: 'brandschutz.extinguishing_system' }],
   manual_extinguishing: [{ kind: 'brandschutz.wall_hydrant' }],
@@ -124,6 +126,33 @@ const installations: Readonly<Record<StateLawInstallationKind, readonly Installa
 const saidInWords: Partial<Record<StateLawInstallationKind, RegExp>> = {
   manual_fire_alarm: /nichtautomatischen Meldern.*Sachkundiger/,
   manual_alarm: /nichtautomatische Alarmierung.*Sachkundiger/,
+}
+
+/**
+ * What an ordinance names within an installation of the foundation, which has
+ * no entry of its own for it (opengewerk/opengewerk#1410): beside the smoke
+ * extraction the machines that keep the escape routes free of smoke, and in
+ * Hamburg the safety lighting as one of the electrical installations.
+ */
+const alsoNamed: Partial<
+  Record<
+    StateLawInspection['state'],
+    Partial<Record<StateLawInstallationKind, StateLawInstallationKind>>
+  >
+> = {
+  'DE-BY': { smoke_extraction: 'pressurisation' },
+  'DE-SL': { smoke_extraction: 'pressurisation' },
+  'DE-TH': { smoke_extraction: 'pressurisation' },
+  'DE-HH': { electrical_installation: 'safety_lighting' },
+}
+
+/** The installations an entry has inspected, with those it names within another. */
+function systemsOf(entry: StateLawInspection): readonly StateLawInspectedSystem[] {
+  return entry.systems.flatMap((system) => {
+    const within = alsoNamed[entry.state]?.[system.kind]
+
+    return within === undefined ? [system] : [system, { ...system, kind: within }]
+  })
 }
 
 /** The duty kinds of the package proposed for an asset in a building of one kind, without the smoke alarms. */
@@ -176,7 +205,7 @@ describe('the inspections of the state law in the catalogue', () => {
     'has every installation of %s inspected in its interval, by whom the law names, with the reports kept as long',
     (_, entry) => {
       for (const on of daysOf(entry)) {
-        for (const system of entry.systems) {
+        for (const system of systemsOf(entry)) {
           for (const installation of installations[system.kind]) {
             for (const building of buildingsOf(entry)) {
               const where = `${system.kind} as ${installation.kind} in ${building} on ${on}`
@@ -231,7 +260,7 @@ describe('the inspections of the state law in the catalogue', () => {
       const named = new Set(
         entries
           .filter((entry) => buildingsOf(entry).includes(building))
-          .flatMap((entry) => entry.systems)
+          .flatMap(systemsOf)
           .flatMap((system) => installations[system.kind].map((each) => JSON.stringify(each))),
       )
 
@@ -258,11 +287,51 @@ describe('the inspections of the state law in the catalogue', () => {
     }
   })
 
+  it('gives a natural smoke extraction in Saxony-Anhalt to an expert once a detector sets it off, and to a skilled person otherwise', () => {
+    const by = (release?: string) =>
+      proposed(
+        {
+          kind: 'brandschutz.smoke_extraction',
+          values: { kind: 'natural', ...(release === undefined ? {} : { release }) },
+        },
+        'office',
+        'DE-ST',
+        today,
+      ).map(({ definition }) => definition.qualification.level)
+
+    expect(by('automatic')).toEqual(['certified_expert'])
+    expect(by('manual')).toEqual(['skilled_person'])
+    expect(by('fusible_link')).toEqual(['skilled_person'])
+    // Not known what sets it off: both are proposed, and whoever knows chooses.
+    expect(by().sort()).toEqual(['certified_expert', 'skilled_person'])
+  })
+
   it('has no interval in a state before its ordinance or after its last day', () => {
     for (const state of states) {
       const entries = shippedStateLaw.inspections.filter(
         (entry) => entry.state === state && state !== 'DE-BW',
       )
+      const [first] = entries.map((entry) => entry.validFrom).sort()
+
+      if (first !== undefined) {
+        const before = new Date(`${first}T00:00:00Z`)
+        before.setUTCDate(before.getUTCDate() - 1)
+
+        expect(
+          catalogue.rule('landesrecht.installation_inspection_interval', first, state)?.record
+            .value,
+          state,
+        ).toBe(3)
+        expect(
+          catalogue.rule(
+            'landesrecht.installation_inspection_interval',
+            before.toISOString().slice(0, 10) as IsoDate,
+            state,
+          ),
+          state,
+        ).toBeNull()
+      }
+
       const last = entries
         .map((entry) => entry.validUntil ?? '9999-12-31')
         .sort()
@@ -287,6 +356,26 @@ describe('the inspections of the state law in the catalogue', () => {
   })
 })
 
+/**
+ * The entries of the foundation, with Hamburg as its law has it: the building
+ * code of 2025 is in force since 2026-01-01, and until then the one before
+ * asked for the same. The foundation has the new one from the day only its
+ * power to make ordinances came into force (opengewerk/opengewerk#1410).
+ */
+const smokeAlarms = shippedStateLaw.smokeAlarms.flatMap((entry) =>
+  entry.state === 'DE-HH' && entry.validFrom === '2025-01-15'
+    ? [
+        {
+          ...entry,
+          source: '§ 45 Abs. 6 HBauO',
+          validUntil: '2025-12-31' as IsoDate,
+          retrofitUntil: '2010-12-31' as IsoDate,
+        },
+        { ...entry, validFrom: '2026-01-01' as IsoDate },
+      ]
+    : [entry],
+)
+
 describe('the smoke alarms of the state law in the catalogue', () => {
   const alarm: Installation = { kind: 'brandschutz.smoke_alarm' }
 
@@ -308,11 +397,7 @@ describe('the smoke alarms of the state law in the catalogue', () => {
     expect(new Set(shippedStateLaw.smokeAlarms.map((entry) => entry.state)).size).toBe(16)
   })
 
-  it.each(
-    shippedStateLaw.smokeAlarms.map(
-      (entry) => [`${entry.state} from ${entry.validFrom}`, entry] as const,
-    ),
-  )(
+  it.each(smokeAlarms.map((entry) => [`${entry.state} from ${entry.validFrom}`, entry] as const))(
     'has the alarms kept working in %s, in the rooms and by whom the building code names',
     (_, entry) => {
       const dwellings: readonly BuildingKind[] = ['residential', 'high_rise']

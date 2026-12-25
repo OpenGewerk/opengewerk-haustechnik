@@ -17,6 +17,25 @@
           "label": "maschineller Rauchabzug"
         }
       ]
+    },
+    {
+      "key": "release",
+      "label": "Auslösung",
+      "kind": "choice",
+      "options": [
+        {
+          "value": "manual",
+          "label": "nur von Hand"
+        },
+        {
+          "value": "fusible_link",
+          "label": "von Hand und durch Schmelzlot"
+        },
+        {
+          "value": "automatic",
+          "label": "automatisch, etwa durch Rauchmelder"
+        }
+      ]
     }
   ]
 }

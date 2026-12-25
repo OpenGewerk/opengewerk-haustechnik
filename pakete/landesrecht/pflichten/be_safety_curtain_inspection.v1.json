@@ -1,11 +1,11 @@
 {
   "validFrom": "2017-04-08",
   "label": "Schutzvorhang prüfen lassen (BetrVO BE)",
-  "description": "In Berlin lässt der Betreiber einen Schutzvorhang, der eine Bühne im Brandfall vom Saal trennt, von einem Sachkundigen prüfen. Das gilt in jedem Gebäude, wenn das Bauordnungsrecht die Anlage fordert oder Anforderungen des Brandschutzes an sie gestellt sind, nicht aber in einem Betrieb mit Werkfeuerwehr. Geprüft wird vor der ersten Nutzung, unverzüglich nach einer wesentlichen Änderung und danach spätestens alle drei Jahre. Die Berichte der wiederkehrenden Prüfungen hebt der Betreiber mindestens fünf Jahre auf.",
+  "description": "In Berlin lässt der Betreiber einen Schutzvorhang, der eine Bühne im Brandfall vom Saal trennt, von einem Sachkundigen prüfen, der einen Fachhochschulabschluss und fünf Jahre Berufserfahrung hat. Das gilt in jedem Gebäude, wenn das Bauordnungsrecht die Anlage fordert oder Anforderungen des Brandschutzes an sie gestellt sind. Geprüft wird spätestens alle drei Jahre; andere Anlässe nennt die Verordnung dafür nicht. Die Berichte der wiederkehrenden Prüfungen hebt der Betreiber mindestens fünf Jahre auf.",
   "task": "inspection",
   "origin": "state_law",
   "bindingness": "statute",
-  "source": "§ 2 Abs. 6 BetrVO BE",
+  "source": "§ 2 Abs. 5 BetrVO BE",
   "interval": {
     "kind": "maximum",
     "rule": "installation_inspection_interval"
@@ -13,7 +13,7 @@
   "counting": "from_performance",
   "qualification": {
     "level": "skilled_person",
-    "note": "Sachkundige nach § 2 Abs. 6 BetrVO BE"
+    "note": "Sachkundige mit Fachhochschulabschluss und fünf Jahren Berufserfahrung (§ 2 Abs. 6 BetrVO BE)"
   },
   "evidence": {
     "kinds": [

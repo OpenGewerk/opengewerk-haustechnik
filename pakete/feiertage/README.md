@@ -48,7 +48,8 @@ Reformationstag 2017, käme als eigene Regel mit `validFrom` und `validUntil` am
 
 Neun Feiertage hat jedes Land: Neujahr, Karfreitag, Ostermontag, 1. Mai, Christi Himmelfahrt, Pfingstmontag, den
 Tag der Deutschen Einheit und die beiden Weihnachtstage. Die Tabelle nennt, was dazukommt, und die
-Fundstelle. Geprüft sind die Texte am 01.11.2026.
+Fundstelle. Geprüft sind die Texte am 01.11.2026. Einmalige Feiertage vor 2026 stehen nicht im Paket: der
+Reformationstag 2017, in Berlin auch der 8. Mai 2020 und 2025.
 
 <!-- Länder -->
 
@@ -64,7 +65,7 @@ Fundstelle. Geprüft sind die Texte am 01.11.2026.
 | Niedersachsen | `regeln/niedersachsen.json` | Reformationstag (seit 2018) | § 2 Abs. 1 NFeiertagsG (Niedersächsisches Gesetz über die Feiertage vom 7. März 1995, Nds. GVBl. S. 50) |
 | Nordrhein-Westfalen | `regeln/nordrhein-westfalen.json` | Fronleichnam, Allerheiligen | § 2 Abs. 1 Feiertagsgesetz NW (Gesetz über die Sonn- und Feiertage vom 23. April 1989, GV. NW. S. 222) |
 | Rheinland-Pfalz | `regeln/rheinland-pfalz.json` | Fronleichnam, Allerheiligen | § 2 Abs. 1 LFtG (Feiertagsgesetz Rheinland-Pfalz vom 15. Juli 1970) |
-| Saarland | `regeln/saarland.json` | Fronleichnam, Mariä Himmelfahrt, Allerheiligen | § 2 Abs. 1 SFG (Feiertagsgesetz Saarland, Gesetz Nr. 1040 vom 18. Februar 1976, Amtsbl. S. 211) |
+| Saarland | `regeln/saarland.json` | Fronleichnam, Mariä Himmelfahrt, Allerheiligen | § 2 Abs. 1 SFG (Feiertagsgesetz Saarland, Gesetz Nr. 1040 vom 18. Februar 1976, Amtsbl. S. 213) |
 | Sachsen | `regeln/sachsen.json` | Reformationstag, Buß- und Bettag | § 1 Abs. 1 SächsSFG (Gesetz über Sonn- und Feiertage im Freistaat Sachsen vom 10. November 1992, SächsGVBl. S. 536) |
 | Sachsen-Anhalt | `regeln/sachsen-anhalt.json` | Heilige Drei Könige, Reformationstag | § 2 FeiertG LSA (Gesetz über die Sonn- und Feiertage Sachsen-Anhalt vom 25. August 2004, GVBl. S. 538) |
 | Schleswig-Holstein | `regeln/schleswig-holstein.json` | Reformationstag (seit 2018) | § 2 Abs. 1 SFTG (Gesetz über Sonn- und Feiertage Schleswig-Holstein vom 28. Juni 2004, GVOBl. S. 213) |

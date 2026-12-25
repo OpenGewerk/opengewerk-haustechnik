@@ -129,6 +129,10 @@
       "checkedOn": "2026-12-15"
     },
     {
+      "file": "pflichten/hh_smoke_alarm_check.v2.json",
+      "checkedOn": "2026-12-15"
+    },
+    {
       "file": "pflichten/mv_installation_inspection.v1.json",
       "checkedOn": "2026-12-15"
     },
@@ -211,6 +215,10 @@
     {
       "file": "pflichten/sn_smoke_alarm_check.v1.json",
       "checkedOn": "2026-12-19"
+    },
+    {
+      "file": "pflichten/st_automatic_smoke_extraction_inspection.v1.json",
+      "checkedOn": "2026-12-15"
     },
     {
       "file": "pflichten/st_door_inspection.v1.json",

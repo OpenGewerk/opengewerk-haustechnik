@@ -1,11 +1,11 @@
 {
   "validFrom": "2025-01-15",
   "label": "Rauchwarnmelder betriebsbereit halten (HBauO)",
-  "description": "In Hamburg brauchen in einer Wohnung die Schlafräume, die Kinderzimmer und die Flure, die zu Aufenthaltsräumen führen, Rauchwarnmelder. Wer dafür sorgt, dass sie betriebsbereit sind, regelt das Gesetz nicht. Eine Frist für die Prüfung nennt das Gesetz nicht; den Abstand legt der Betreiber fest, nach den Angaben des Herstellers.",
+  "description": "In Hamburg brauchen in einer Wohnung die Schlafräume, die Kinderzimmer und die Flure, über die Rettungswege aus Aufenthaltsräumen führen, Rauchwarnmelder. Wer dafür sorgt, dass sie betriebsbereit sind, regelt das Gesetz nicht. Nach den Hinweisen der Hamburger Bauaufsicht sorgt der Eigentümer dafür, dass sie instand gehalten werden. Bestehende Wohnungen waren bis zum 31. Dezember 2010 auszustatten. Eine Frist für die Prüfung nennt das Gesetz nicht; den Abstand legt der Betreiber fest, nach den Angaben des Herstellers.",
   "task": "function_check",
   "origin": "state_law",
   "bindingness": "statute",
-  "source": "§ 48 Abs. 5 HBauO",
+  "source": "§ 45 Abs. 6 HBauO",
   "interval": {
     "kind": "none"
   },

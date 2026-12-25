@@ -1,7 +1,7 @@
 {
   "validFrom": "2014-12-01",
   "label": "Maschinellen Rauchabzug prüfen lassen (TAnlVO ST)",
-  "description": "In Sachsen-Anhalt lässt der Betreiber maschinelle Rauchabzugsanlagen von einem Prüfsachverständigen prüfen. Für einen natürlichen Rauchabzug genügt ein Sachkundiger; dafür gibt es eine eigene Pflicht. Das gilt in jedem Gebäude, wenn das Bauordnungsrecht die Anlage fordert; verlangt eine andere Rechtsvorschrift dieselbe Prüfung schon, entfällt sie hier. Geprüft wird vor der ersten Nutzung, unverzüglich nach einer wesentlichen Änderung und danach spätestens alle drei Jahre. Die Berichte der wiederkehrenden Prüfungen hebt der Betreiber mindestens fünf Jahre auf.",
+  "description": "In Sachsen-Anhalt lässt der Betreiber maschinelle Rauchabzugsanlagen von einem Prüfsachverständigen prüfen. Ein natürlicher Rauchabzug hat eine eigene Pflicht. Das gilt in jedem Gebäude, wenn das Bauordnungsrecht die Anlage fordert; verlangt eine andere Rechtsvorschrift dieselbe Prüfung schon, entfällt sie hier. Geprüft wird vor der ersten Inbetriebnahme, unverzüglich nach einer wesentlichen Änderung und danach spätestens alle drei Jahre. Die Berichte der wiederkehrenden Prüfungen hebt der Betreiber mindestens fünf Jahre auf.",
   "task": "inspection",
   "origin": "state_law",
   "bindingness": "statute",
