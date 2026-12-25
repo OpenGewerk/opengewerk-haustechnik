@@ -68,9 +68,34 @@ docker compose -f docker/compose.yaml stop app backup-schedule &&
   sh docker/start.sh
 ```
 
+Bei einem verschlüsselten Archiv braucht `restore.sh` den privaten Schlüssel, mit denselben Schaltern `-v` und `-e` vor `backup restore.sh latest` wie unten beim Prüfen. Für die Datei gilt dasselbe wie dort: lesbar nur für root, bei Docker ohne root nur für den Benutzer, unter dem es läuft, und nach dem Rückspielen wird sie gelöscht.
+
 Eine Datei, die in der Sicherung beschädigt ist, findet `restore.sh`, bevor es etwas ändert; Datenbank und Dateispeicher bleiben dann, wie sie waren, und `sh docker/start.sh` startet die Instanz auf dem alten Stand, oder es wird eine andere Sicherung zurückgespielt. Bleibt ein Rückspielen dagegen auf halbem Weg stehen, startet `sh docker/start.sh` weder die Anwendung noch die nächtliche Sicherung und sagt das, und eine Sicherung von Hand lehnt `backup.sh` ebenso ab, damit kein halber Stand zur neuesten Sicherung wird. Dann die Ursache beheben und die drei Befehle oben noch einmal ausführen; ihre Anmeldung bekommt die Anwendung erst mit einem vollständigen Lauf zurück.
 
-Wie ein Archiv verschlüsselt wird und wohin es gehört, steht in `docker/.env.example`. Die Archive heißen nach der Datenbank (`haustechnik-<zeit>.tar.gz`), ein Ziel lässt sich also mit einer Installation von OpenGewerk teilen: jede Anwendung findet, behält und löscht nur ihre eigenen. Das gilt auch für ein Archiv, das statt `latest` mit seinem Namen genannt wird: eines der anderen Anwendung lehnen `restore.sh` und `verify.sh` ab, bevor sie die Datenbank fragen.
+**Der Schlüssel der Sicherung.** Verschlüsselt wird ein Archiv nur, wenn `BACKUP_AGE_RECIPIENT` in `docker/.env` einen öffentlichen Schlüssel nennt (age). In einer neuen Installation ist der Wert leer, und die Archive liegen unverschlüsselt auf dem Ziel. Ein verschlüsseltes öffnet nur der private Schlüssel dazu. Das Paar legt dieser Befehl an, am besten auf einem anderen Rechner mit Docker:
+
+```bash
+docker run --rm --network none --log-driver none --entrypoint age-keygen ghcr.io/opengewerk/opengewerk-haustechnik-backup:0.3.0 -pq
+```
+
+Das Abbild von `0.3.0` genügt, auch wenn eine neuere Fassung läuft; eine ältere Instanz wird vorher aktualisiert. Wie man vorher die Signatur des Abbilds prüft, steht in den Hinweisen des Releases (`cosign verify`). Mit `-pq` entsteht ein Schlüssel, der auch einem Quantencomputer standhalten soll.
+
+- Der private Schlüssel ist die Zeile, die mit `AGE-SECRET-KEY-PQ-1` beginnt. Er steht nur in dieser Ausgabe und gehört gleich an einen sicheren Ort, etwa in einen Passwortmanager, nicht auf den Server. Geht er verloren, lässt sich kein Archiv mehr öffnen, das für ihn verschlüsselt ist.
+- Der öffentliche beginnt mit `age1pq1` und ist rund 2.000 Zeichen lang. Er kommt vollständig in eine Zeile, als `BACKUP_AGE_RECIPIENT` in `docker/.env`. Danach `sh docker/start.sh` ausführen: Bis dahin läuft die nächtliche Sicherung mit dem alten Wert weiter, während eine von Hand schon den neuen nimmt. Ist `BACKUP_AGE_RECIPIENT` auch in der Umgebung der Shell gesetzt, gilt der Wert von dort und nicht der aus der `.env`; dann vorher `unset BACKUP_AGE_RECIPIENT` ausführen. Ältere Archive ändern sich nicht: Was bisher unverschlüsselt auf dem Ziel liegt, bleibt es, bis die Aufbewahrung (`BACKUP_KEEP`) es löscht oder man es selbst tut. Prüfen und zurückspielen lässt sich so eines danach mit `-e BACKUP_AGE_RECIPIENT=` vor `backup verify.sh haustechnik-2026-12-01T020000Z.tar.gz` oder ebenso vor `backup restore.sh`, mit dem Namen des eigenen Archivs: Der Schlüssel gilt dann für diesen einen Lauf als nicht gesetzt, und die Prüfsumme wird weiter verglichen.
+
+**Prüfen, ob der private Schlüssel passt.** Von Hand sichern und das Archiv mit ihm öffnen lassen. Die Datei mit dem privaten Schlüssel, hier `/root/schluessel.txt`, liegt nur für diese Prüfung auf dem Server, lesbar allein für root (`chmod 600`), und wird danach gleich gelöscht. Läuft Docker ohne root, liegt sie stattdessen im Verzeichnis des Benutzers, unter dem es läuft, und nur er kann sie lesen; im Befehl steht dann dieser Pfad statt `/root/schluessel.txt`. Neben den Archiven schützt die Verschlüsselung sonst vor niemandem, der an diesen Server kommt.
+
+```bash
+docker compose -f docker/compose.yaml --profile backup run --rm backup backup.sh &&
+  docker compose -f docker/compose.yaml --profile backup run --rm \
+    -v /root/schluessel.txt:/schluessel.txt:ro \
+    -e BACKUP_AGE_IDENTITY=/schluessel.txt \
+    backup verify.sh latest
+```
+
+**Von einem älteren Schlüssel umsteigen.** Ein Schlüssel mit rund 60 Zeichen gilt weiter, aber was er verschlüsselt, könnte ein künftiger Quantencomputer lesen, auch in einer Kopie, die jemand heute mitnimmt (#749). Zum Umsteigen ein neues Paar anlegen, den öffentlichen Schlüssel ersetzen, `sh docker/start.sh` ausführen und prüfen, alles wie oben. Der alte private Schlüssel wird gebraucht, solange es Archive gibt, die mit dem alten verschlüsselt sind, auch in Kopien an einem anderen Ort. Wer ein neues Archiv ohne das Abbild der Sicherung öffnet, braucht age ab Fassung 1.3.
+
+Wohin ein Archiv gehört, steht in `docker/.env.example`. Die Archive heißen nach der Datenbank (`haustechnik-<zeit>.tar.gz`), ein Ziel lässt sich also mit einer Installation von OpenGewerk teilen: jede Anwendung findet, behält und löscht nur ihre eigenen. Das gilt auch für ein Archiv, das statt `latest` mit seinem Namen genannt wird: eines der anderen Anwendung lehnen `restore.sh` und `verify.sh` ab, bevor sie die Datenbank fragen.
 
 Zurückgespielt wird nur ein Archiv, das diese Instanz selbst geschrieben hat: jede Sicherung hält Name und Prüfsumme ihres Archivs im Volume `backup-status` fest, und `restore.sh` und `verify.sh` prüfen ein Archiv dagegen, bevor sie es lesen. Ist eine Installation verschlüsselt, lehnen sie ein unverschlüsseltes Archiv ab. Auf einer neuen Maschine, die dieses Verzeichnis nicht hat, und für Archive von vor dieser Fassung steht der Schalter `--skip-origin-check` vor dem Archiv; er hebt beide Prüfungen auf, also nur für ein Archiv, dessen Herkunft man kennt:
 
