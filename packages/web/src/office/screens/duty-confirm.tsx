@@ -1280,7 +1280,7 @@ function KindPanel({
               label: 'Nachweis',
               value: kind.evidence.kinds.map((each) => evidenceKindLabel[each]).join(', '),
             },
-            { label: 'Aufbewahrung', value: retentionWords(catalogue, kind, on) },
+            { label: 'Aufbewahrung', value: retentionWords(catalogue, kind, on, state) },
           ]}
         />
         <p className="border-t border-line pt-[9px] text-[12px] leading-[1.5] text-ink-faint">

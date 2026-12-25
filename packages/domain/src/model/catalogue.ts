@@ -3,6 +3,7 @@ import {
   type DeadlineInterval,
   type FederalState,
   type IsoDate,
+  nationwide,
   type PersonLevel,
   type RuleRecord,
   ruleScopeNames,
@@ -1064,6 +1065,30 @@ export function dutyKindsNaming(
 }
 
 /**
+ * What the rules of a duty kind say of it, in words and each once: in the
+ * state asked for, or where a screen shows the kind for no place, as the
+ * catalogue does, in every state its scope names. The rules of the state law
+ * have a record for each state and none for the whole country (#724). Empty
+ * where no record answers on the day.
+ */
+export function ruleWords(
+  kind: DutyKind,
+  state: FederalState | undefined,
+  words: (state: FederalState | undefined) => string | null,
+): readonly string[] {
+  const asked = state === undefined && kind.scope.states.length > 0 ? kind.scope.states : [state]
+
+  return [...new Set(asked.map(words).filter((each) => each !== null))]
+}
+
+/** Whether a duty kind can run by this record: one of the whole country, or of a state its scope names. */
+export function recordReaches(kind: DutyKind, record: RuleRecord): boolean {
+  const scope = scopeOf(record)
+
+  return scope === nationwide || kind.scope.states.length === 0 || kind.scope.states.includes(scope)
+}
+
+/**
  * The interval of a duty kind in a line, on a day: "Höchstfrist 24 Monate",
  * "Richtwert 12 Monate". A kind without a value says who enters one, in the
  * words of the board, and a kind whose rule has no record on the day says
@@ -1079,16 +1104,22 @@ export function intervalLine(
     return 'die Frist trägt der Betreiber ein'
   }
 
-  if (kind.interval.kind === 'once') {
-    return `einmalig, ${onceDueWords(catalogue, kind.interval, on, state)}`
+  const { interval } = kind
+
+  if (interval.kind === 'once') {
+    return `einmalig, ${ruleWords(kind, state, (each) =>
+      onceDueWords(catalogue, interval, on, each),
+    ).join(' oder ')}`
   }
 
-  const found = catalogue.interval(kind, on, state)
-  const label = intervalKindLabel[kind.interval.kind]
+  const found = ruleWords(kind, state, (each) => {
+    const rule = catalogue.interval(kind, on, each)
 
-  return found
-    ? `${label} ${ruleValueWords(found.record.value, found.record.unit)}`
-    : `${label}, an diesem Tag ohne Wert`
+    return rule === null ? null : ruleValueWords(rule.record.value, rule.record.unit)
+  })
+  const label = intervalKindLabel[interval.kind]
+
+  return found.length > 0 ? `${label} ${found.join(' oder ')}` : `${label}, an diesem Tag ohne Wert`
 }
 
 /**

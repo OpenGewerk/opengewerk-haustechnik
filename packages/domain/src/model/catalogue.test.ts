@@ -15,6 +15,7 @@ import {
   intervalLine,
   type PackagedForm,
   reviewMarks,
+  recordReaches,
   ruleUnitEntry,
   ruleValueWords,
   scopeWords,
@@ -649,6 +650,57 @@ describe('the words of a rule', () => {
     expect(intervalLine(catalogue, mainTest, '2015-05-31')).toBe(
       'Höchstfrist, an diesem Tag ohne Wert',
     )
+  })
+})
+
+describe('the rules of a duty kind for states (#724)', () => {
+  const byState = (states: DutyKind['scope']['states']): DutyKind => ({
+    ...mainTest,
+    scope: { ...mainTest.scope, states },
+  })
+  const catalogue = catalogueOf(
+    bundle({
+      rules: [
+        rule('probe.elevator_main_test_interval', '2015-06-01', null, 36, { scope: 'DE-BB' }),
+        rule('probe.elevator_main_test_interval', '2015-06-01', null, 36, { scope: 'DE-BE' }),
+        rule('probe.elevator_main_test_interval', '2015-06-01', null, 72, { scope: 'DE-NW' }),
+      ],
+    }),
+  )
+
+  it('say the interval of the state asked for, and without one that of each state the kind names', () => {
+    const line = (...states: DutyKind['scope']['states']) =>
+      intervalLine(catalogue, byState(states), '2026-10-05')
+
+    expect(line('DE-BB')).toBe('Höchstfrist 36 Monate')
+    expect(line('DE-NW')).toBe('Höchstfrist 72 Monate')
+    expect(line('DE-BB', 'DE-BE')).toBe('Höchstfrist 36 Monate')
+    expect(line('DE-BB', 'DE-NW')).toBe('Höchstfrist 36 Monate oder 72 Monate')
+    expect(intervalLine(catalogue, byState(['DE-BB', 'DE-NW']), '2026-10-05', 'DE-NW')).toBe(
+      'Höchstfrist 72 Monate',
+    )
+    // Neither a state without a record nor a kind for no state in particular gets the number of another.
+    expect(line('DE-HE')).toBe('Höchstfrist, an diesem Tag ohne Wert')
+    expect(line()).toBe('Höchstfrist, an diesem Tag ohne Wert')
+  })
+
+  it('are those of the states it names and those of the whole country', () => {
+    const inBrandenburg = byState(['DE-BB'])
+    const recordIn = (scope: string) =>
+      catalogue
+        .ruleRecords('probe.elevator_main_test_interval')
+        .find(({ record }) => record.scope === scope)
+    const [brandenburg, northRhine] = [recordIn('DE-BB'), recordIn('DE-NW')]
+    const everywhere = rule('probe.elevator_main_test_interval', '2015-06-01', null, 24)
+
+    expect(
+      [brandenburg, northRhine, everywhere].map(
+        (each) => each && recordReaches(inBrandenburg, each.record),
+      ),
+    ).toEqual([true, false, true])
+    expect(
+      [brandenburg, northRhine].map((each) => each && recordReaches(byState([]), each.record)),
+    ).toEqual([true, true])
   })
 })
 

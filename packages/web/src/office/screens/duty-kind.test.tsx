@@ -91,6 +91,44 @@ const withThresholds: CatalogueBundle = {
   ),
 }
 
+/** The catalogue with the interval and the years of the main test in two states, by one key each. */
+const withStates: CatalogueBundle = {
+  ...testCatalogue,
+  packages: testCatalogue.packages.map((entry) => {
+    const kind = entry.dutyKinds.find(({ key }) => key === 'probe.elevator_main_test')?.definition
+
+    if (kind?.interval.kind !== 'maximum' || kind.retention.kind !== 'years') {
+      return entry
+    }
+
+    const [interval, kept] = [kind.interval.rule, kind.retention.rule]
+
+    return {
+      ...entry,
+      rules: (['DE-BW', 'DE-NW'] as const).flatMap((scope) =>
+        (
+          [
+            [interval, 'months', scope === 'DE-BW' ? 36 : 72],
+            [kept, 'years', scope === 'DE-BW' ? 6 : 5],
+          ] as const
+        ).map(([key, unit, value]) => ({
+          record: {
+            key,
+            scope,
+            validFrom: '2015-06-01',
+            validUntil: null,
+            unit,
+            value,
+            source: '§ 2 der Probeverordnung',
+            origin: 'state_law' as const,
+          },
+          review: unacceptedReview,
+        })),
+      ),
+    }
+  }),
+}
+
 async function mount(at: string, title: string, bundle: CatalogueBundle = testCatalogue) {
   signedInOffice('technician', [], servingCatalogue(bundle))
 
@@ -244,6 +282,17 @@ describe('the page of a duty kind', () => {
       ['Aufbewahrungbundesweit', '10 Jahre'],
       ['Schwelle im Geltungsbereichbundesweit', '15 kW'],
       ['Schwelle im Geltungsbereichbundesweit', '75 kW'],
+    ])
+  })
+
+  it('shows the rules of the state it is for, and not those of the others that share their key (#724)', async () => {
+    await mount(mainTest, 'Hauptprüfung der Aufzugsanlage', withStates)
+
+    expect(fact('Bundesland')).toBe('Baden-Württemberg')
+    expect(fact('Aufbewahrung')).toBe('6 Jahre')
+    expect(rowsOf('Regeln dieser Pflichtart').map(([rule, value]) => [rule, value])).toEqual([
+      ['HöchstfristBaden-Württemberg', '36 Monate'],
+      ['AufbewahrungBaden-Württemberg', '6 Jahre'],
     ])
   })
 
