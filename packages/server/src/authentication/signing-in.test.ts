@@ -325,6 +325,32 @@ describe('what a change of the sign in leaves to be written down', () => {
     return rows[0] as { readonly notes: number; readonly open: number }
   }
 
+  /** When the one note there is says the stretches ended. */
+  async function notedAt(): Promise<string | undefined> {
+    const { rows } = await admin.query<{ at: string }>(
+      `select value::jsonb ->> 'at' as at from auth_verifications
+        where identifier like 'stretches-to-close:%'`,
+    )
+
+    expect(rows).toHaveLength(1)
+
+    return rows[0]?.at
+  }
+
+  /** Every stretch written down as ended at the tenant: why, by whom, and whether when the note says. */
+  async function writtenDown(tenantId: TenantId, at: string | undefined) {
+    const { rows } = await admin.query(
+      `select a.reason, a.user_id = t.user_id as "bySelf", t.ended_at = date_trunc('milliseconds', $2::timestamptz) as "asNoted"
+         from tenant_sessions t
+         join audit_entries a
+           on a.table_name = 'tenant_sessions' and a.record_id = t.id and a.field = 'ended_at'
+        where t.tenant_id = $1`,
+      [tenantId, at],
+    )
+
+    return rows
+  }
+
   it('writes down later what could not be closed with a change of tenant, and forgets the note with it', async () => {
     instance = await testInstance(applicationDatabaseUrl())
 
@@ -358,25 +384,16 @@ describe('what a change of the sign in leaves to be written down', () => {
 
     expect(await left(first)).toEqual({ notes: 1, open: 1 })
 
-    const { rows: noted } = await admin.query<{ at: string }>(
-      `select value::jsonb ->> 'at' as at from auth_verifications`,
-    )
+    const at = await notedAt()
 
     await sweepSignIns(instance.database)
 
     expect(await left(first)).toEqual({ notes: 0, open: 0 })
 
     // Written down with when it was and why, and not only closed.
-    const { rows: entries } = await admin.query(
-      `select a.reason, a.user_id = t.user_id as "bySelf", t.ended_at = date_trunc('milliseconds', $2::timestamptz) as "asNoted"
-         from tenant_sessions t
-         join audit_entries a
-           on a.table_name = 'tenant_sessions' and a.record_id = t.id and a.field = 'ended_at'
-        where t.tenant_id = $1`,
-      [first, noted[0]?.at],
-    )
-
-    expect(entries).toEqual([{ reason: 'session.switch', bySelf: true, asNoted: true }])
+    expect(await writtenDown(first, at)).toEqual([
+      { reason: 'session.switch', bySelf: true, asNoted: true },
+    ])
   })
 
   it('writes down later that new recovery codes ended the other sessions, and forgets the note with it', async () => {
@@ -411,20 +428,17 @@ describe('what a change of the sign in leaves to be written down', () => {
 
     expect(await left(tenantId)).toEqual({ notes: 1, open: before.open })
 
+    const at = await notedAt()
+
     await sweepSignIns(instance.database)
 
     expect(await left(tenantId)).toEqual({ notes: 0, open: 0 })
 
-    const { rows } = await admin.query(
-      `select count(*)::int as renewed
-         from tenant_sessions t
-         join audit_entries a
-           on a.table_name = 'tenant_sessions' and a.record_id = t.id and a.field = 'ended_at'
-        where t.tenant_id = $1 and a.reason = 'recovery-codes.renew' and a.user_id = t.user_id`,
-      [tenantId],
-    )
-
-    expect(rows).toEqual([{ renewed: 1 }])
+    expect(await writtenDown(tenantId, at)).toContainEqual({
+      reason: 'recovery-codes.renew',
+      bySelf: true,
+      asNoted: true,
+    })
   })
 })
 
