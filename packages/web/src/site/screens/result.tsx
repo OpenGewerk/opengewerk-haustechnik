@@ -8,6 +8,7 @@ import {
   evidenceLimits,
   evidenceResultLabel,
   finishesWorkOrder,
+  isCalendarDay,
   type RecordState,
   resultAgainstFindings,
   statedCircuitWords,
@@ -229,6 +230,9 @@ function ResultOf({ activityId }: { readonly activityId: string }) {
   const [reason, setReason] = useState(maybeText(first, 'resultReason') ?? '')
   const [remark, setRemark] = useState(maybeText(first, 'remark') ?? '')
   const [given, setGiven] = useState<GivenSignature | null>(null)
+  // What the field of the day holds while it is typed in: a year half typed
+  // hands on days like 0002 and 0202, which are none and are not written.
+  const [typedDay, setTypedDay] = useState<string | null>(null)
   const [trouble, setTrouble] = useState<string | null>(null)
   const [working, setWorking] = useState(false)
   const queue = useRef<Promise<void>>(Promise.resolve())
@@ -505,13 +509,18 @@ function ResultOf({ activityId }: { readonly activityId: string }) {
         <Field
           label={resultWords.day}
           type="date"
-          value={performedOn ?? today()}
+          value={typedDay ?? performedOn ?? today()}
           max={today()}
           disabled={!editable}
+          onBlur={() => {
+            setTypedDay(null)
+          }}
           onChange={(event) => {
             const day = event.target.value
 
-            if (day !== '') {
+            setTypedDay(day)
+
+            if (isCalendarDay(day)) {
               void enqueue(async () => {
                 const done = await client.update('activities', activityId, { performedOn: day })
 

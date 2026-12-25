@@ -17,7 +17,7 @@ import {
   faultReportProblems,
   outsideReportProblems,
 } from './fault-report.js'
-import { type Problems, required } from './fields.js'
+import { calendarDay, type Problems, required } from './fields.js'
 import { buildingProblems, floorProblems, propertyProblems } from './location.js'
 import { meterExchangeProblems, meterPauseProblems } from './meter-reading.js'
 import { ownFieldProblems, ownKindProblems } from './own-kinds.js'
@@ -46,6 +46,36 @@ describe('a text a record has to have', () => {
 
     expect(asked({ name: ' Anlage ' })).toEqual({})
     expect(asked({ name: 'x'.repeat(11) })).toEqual({ name: 'Der Name hat höchstens 10 Zeichen.' })
+  })
+})
+
+describe('a day of the calendar', () => {
+  it('is one written in full, from the year 1000 on', () => {
+    for (const day of ['2026-10-03', '2028-02-29', '1000-01-01', '9999-12-31']) {
+      expect(calendarDay(day), day).toBe(true)
+    }
+
+    for (const none of [
+      '2026-02-30',
+      '2027-02-29',
+      '03.10.2026',
+      '2026-10-3',
+      '',
+      null,
+      20261003,
+    ]) {
+      expect(calendarDay(none), String(none)).toBe(false)
+    }
+  })
+
+  it('is none with a year half typed, which a date field hands on as 0026 or 0266 (#748)', () => {
+    for (const half of ['0002-10-01', '0026-10-01', '0266-10-01', '0999-12-31', '20266-10-01']) {
+      expect(calendarDay(half), half).toBe(false)
+    }
+
+    expect(contractProblems({ startsOn: '0026-03-01' })).toEqual({
+      startsOn: 'Der Beginn ist ein Tag, geschrieben 2026-10-03.',
+    })
   })
 })
 

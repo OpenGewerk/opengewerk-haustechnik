@@ -581,6 +581,37 @@ describe('the result and the signature on site', () => {
     ])
   })
 
+  it('writes the day only once its year is typed, and shows the one written where it is left before', async () => {
+    const { server } = await mountSite(`/vorgaenge/${maintenance.id}`, {
+      server: workServer(),
+      ...withTheForm,
+    })
+    const day = await screen.findByLabelText<HTMLInputElement>('Tag der Prüfung')
+    const days = () =>
+      queued(server).flatMap(({ values }) =>
+        'performedOn' in values ? [values['performedOn']] : [],
+      )
+
+    // What a date field hands on while 2026 is typed into its year.
+    for (const half of ['0002-10-01', '0020-10-01', '0202-10-01']) {
+      fireEvent.change(day, { target: { value: half } })
+      expect(day.value).toBe(half)
+    }
+
+    fireEvent.change(day, { target: { value: '2026-10-01' } })
+    await waitFor(() => {
+      expect(days()).toEqual([today(), '2026-10-01'])
+    })
+
+    // Left with a year of two digits, it shows the day that counts.
+    fireEvent.change(day, { target: { value: '0026-10-05' } })
+    fireEvent.blur(day)
+    await waitFor(() => {
+      expect(day.value).toBe('2026-10-01')
+    })
+    expect(days()).toEqual([today(), '2026-10-01'])
+  })
+
   it('writes "nicht durchgeführt" only with its reason, and signs it only then', async () => {
     const { server } = await mountSite(result(maintenance.id), {
       server: workServer(),
