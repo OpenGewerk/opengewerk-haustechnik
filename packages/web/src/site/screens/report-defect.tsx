@@ -1,4 +1,4 @@
-import { defectLimits, defectProblems } from '@opengewerk/haustechnik-domain'
+import { defectLimits, defectProblems, isCalendarDay } from '@opengewerk/haustechnik-domain'
 import { Button, Panel, TextArea } from '@opengewerk/platform-web'
 import { today } from '@opengewerk/platform-web/format'
 import { useRight } from '@opengewerk/platform-web/session'
@@ -138,9 +138,11 @@ export function ReportDefectScreen() {
     event?.preventDefault()
     setTrouble(null)
 
+    const performedOn = maybeText(activity, 'performedOn')
     const wanted = {
       description: remark.trim(),
-      foundOn: maybeText(activity, 'performedOn') ?? today(),
+      // A day from before #748 may have its year half typed, and is none.
+      foundOn: isCalendarDay(performedOn) ? performedOn : today(),
     }
     const wrong = defectProblems(wanted)
 

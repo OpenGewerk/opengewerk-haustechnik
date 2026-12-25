@@ -1,12 +1,8 @@
-import {
-  dayOfCell,
-  type IsoDate,
-  type TableField,
-  type TableRecord,
-} from '@opengewerk/platform-domain'
+import { type IsoDate, type TableField, type TableRecord } from '@opengewerk/platform-domain'
 
 import { duplicateKey } from './asset-duplicate.js'
 import { stepsOf } from './asset-values.js'
+import { dayOfCell } from './fields.js'
 import {
   type AssetNaming,
   assetWords,

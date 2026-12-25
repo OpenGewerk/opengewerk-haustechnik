@@ -1,6 +1,5 @@
 import {
   columnName,
-  dayOfCell,
   type Id,
   tableColumns,
   type TableField,
@@ -28,6 +27,7 @@ import {
 import { kindFields } from './asset-values.js'
 import type { AssetKind } from './catalogue.js'
 import { costGroupAbove } from './cost-group.js'
+import { dayOfCell } from './fields.js'
 import {
   chooseAgain,
   chosenBuildingGone,

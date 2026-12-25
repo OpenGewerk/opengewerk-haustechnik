@@ -1377,6 +1377,36 @@ describe('a signature from a device', () => {
     expect(await statusOf(toSign.activity)).not.toBe('done')
   })
 
+  it('takes what a device from before has waiting, the day once for each digit of its year, and the signature behind it (#748)', async () => {
+    const toSign = await activityToSign({ kind: 'round', duties: 1 })
+    const [begun, ...results] = workDone(toSign)
+
+    if (begun === undefined) {
+      throw new Error('Nothing was done.')
+    }
+
+    const steps = ['2026-10-01', '0002-09-29', '0020-09-29', '0202-09-29', '2026-09-29']
+    const typed = steps
+      .slice(1)
+      .map((day, index) =>
+        operation(
+          'activities',
+          'update',
+          toSign.activity,
+          { performedOn: day },
+          { performedOn: steps[index] ?? null },
+        ),
+      )
+    const signed = signature(
+      toSign.activity,
+      pageOnTheDevice(toSign, { performedOn: '2026-09-29' as IsoDate }),
+    )
+    const waiting = [begun, ...typed, ...results, signed]
+
+    expect(await outcomes('u-tech', waiting)).toEqual(waiting.map(() => applied))
+    expect(await statusOf(toSign.activity)).toBe('done')
+  })
+
   it('refuses a signature for a day of the performance yet to come at that operation, with its sentence (#79)', async () => {
     const toSign = await activityToSign({ kind: 'round', duties: 1 })
     const work = workDone(toSign)

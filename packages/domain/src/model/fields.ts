@@ -1,3 +1,4 @@
+import { dayOfCell as dayWritten, type IsoDate } from '@opengewerk/platform-domain'
 import { isCalendarDay } from '@opengewerk/platform-domain/calendar-day'
 
 /**
@@ -84,4 +85,30 @@ export function wholeFromTo(value: unknown, least: number, most: number): boolea
  */
 export function calendarDay(value: unknown): value is string {
   return isCalendarDay(value)
+}
+
+/**
+ * Whether a value is a day of the calendar in any year, `0202-10-01` among
+ * them: what a device from before #748 sends on the way to a year typed in
+ * full. Only for what such a device has waiting; what counts is asked with
+ * `calendarDay`.
+ */
+export function dayOfAnyYear(value: unknown): value is string {
+  // The Gregorian calendar repeats after 400 years, leap years included.
+  return (
+    typeof value === 'string' &&
+    /^\d{4}-/.test(value) &&
+    value >= '0001' &&
+    isCalendarDay(`${String((Number(value.slice(0, 4)) % 400) + 2000)}${value.slice(4)}`)
+  )
+}
+
+/**
+ * The day a cell of a list names, as the foundation reads it, and none before
+ * the year 1000: "31.01.0026" is a year cut short in a list as in a form.
+ */
+export function dayOfCell(text: string): IsoDate | null {
+  const day = dayWritten(text)
+
+  return calendarDay(day) ? day : null
 }

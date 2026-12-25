@@ -12,7 +12,15 @@ import {
   dutyPerformers,
 } from './duty-record.js'
 import { type EvidenceResult, evidenceResultLabel, evidenceResults } from './evidence.js'
-import { calendarDay, oneOf, optional, type Problems, required, wholeFromTo } from './fields.js'
+import {
+  calendarDay,
+  dayOfAnyYear,
+  oneOf,
+  optional,
+  type Problems,
+  required,
+  wholeFromTo,
+} from './fields.js'
 import type { PropertyId } from './location.js'
 import type { RoundPlanId } from './round-plan.js'
 import type { PlaceTarget } from './target.js'
@@ -470,7 +478,11 @@ export function activityProblems(activity: Readonly<Record<string, unknown>>): R
 
   const performedOn = activity['performedOn']
 
-  if (performedOn !== undefined && performedOn !== null && !calendarDay(performedOn)) {
+  // A device from before #748 queued every step of a year as it was typed,
+  // 0002, 0020 and 0202 before 2026. They are taken, for otherwise nothing
+  // behind them gets through; a signature asks for the whole year
+  // (`performedOnProblem`).
+  if (performedOn !== undefined && performedOn !== null && !dayOfAnyYear(performedOn)) {
     problems['performedOn'] = 'Der Tag der Durchführung ist ein Tag, geschrieben 2026-10-03.'
   }
 
@@ -490,6 +502,21 @@ export function activityProblems(activity: Readonly<Record<string, unknown>>): R
   }
 
   return problems
+}
+
+/**
+ * What keeps an activity from being signed for its day, in the same words on
+ * the device and at the server: a day that is missing, and one whose year was
+ * typed with two digits, which would date the evidence into the year 26.
+ */
+export function performedOnProblem(performedOn: string | null): string | null {
+  if (performedOn === null || performedOn === '') {
+    return 'Der Tag der Durchführung fehlt.'
+  }
+
+  return calendarDay(performedOn)
+    ? null
+    : 'Der Tag der Durchführung braucht ein Jahr mit vier Ziffern, etwa 2026.'
 }
 
 /**

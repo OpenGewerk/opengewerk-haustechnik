@@ -18,6 +18,7 @@ import {
   durationOf,
   durationWords,
   finishesWorkOrder,
+  performedOnProblem,
   outcomeStands,
   workOrderKindLabel,
   workOrderKinds,
@@ -124,6 +125,19 @@ describe('the result of a duty of an activity', () => {
       performedOn: 'Der Tag der Durchführung ist ein Tag, geschrieben 2026-10-03.',
     })
     expect(activityProblems({ performedOn: '2026-10-01' })).toEqual({})
+  })
+
+  it('takes a year half typed, which a device from before has waiting, and is not signed for one (#748)', () => {
+    for (const half of ['0002-10-01', '0020-10-01', '0202-10-01']) {
+      expect(activityProblems({ performedOn: half }), half).toEqual({})
+      expect(performedOnProblem(half), half).toBe(
+        'Der Tag der Durchführung braucht ein Jahr mit vier Ziffern, etwa 2026.',
+      )
+    }
+
+    expect(performedOnProblem('2026-10-01')).toBeNull()
+    expect(performedOnProblem(null)).toBe('Der Tag der Durchführung fehlt.')
+    expect(performedOnProblem('')).toBe('Der Tag der Durchführung fehlt.')
   })
 })
 

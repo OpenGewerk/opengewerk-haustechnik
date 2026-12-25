@@ -1,7 +1,6 @@
 import {
   type ColumnMapping,
   columnLetters,
-  dayOfCell,
   type TableColumn,
   tableColumns,
   type TableField,
@@ -11,6 +10,7 @@ import {
 import type { AssetValue } from './asset.js'
 import { type KindField, kindFields, stepPlacesOf, stepsOf, unitOf } from './asset-values.js'
 import type { AssetKind, ChoiceOption } from './catalogue.js'
+import { dayOfCell } from './fields.js'
 import { nameKey } from './import.js'
 
 /**

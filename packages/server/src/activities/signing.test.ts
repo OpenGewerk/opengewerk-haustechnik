@@ -620,6 +620,26 @@ describe('a signature on an activity', () => {
     ).toEqual([['2026-10-01T09:30:00.000Z', rows[0]?.created_at.toISOString()]])
   })
 
+  it.each(['inspection', 'work_order'] as const)(
+    'is refused for a day whose year was half typed, at the %s itself and not only at its evidence (#748)',
+    async (kind) => {
+      const { activity } = await activityToSign(kind)
+
+      await admin.query("update activities set performed_on = '0026-10-01' where id = $1", [
+        activity,
+      ])
+
+      expect(
+        await refusalOf(
+          as(technician, async (tx, context) =>
+            takeSignature(tx, context, await signatureFor(activity)),
+          ),
+        ),
+      ).toBe('Der Tag der Durchführung braucht ein Jahr mit vier Ziffern, etwa 2026.')
+      expect(await countOf('activity_signatures', 'activity_id', activity)).toBe(0)
+    },
+  )
+
   it('is refused for a day of the performance yet to come, already at the signature (#79)', async () => {
     const { activity } = await activityToSign()
 

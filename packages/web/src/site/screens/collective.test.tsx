@@ -51,13 +51,18 @@ const pumpDuty = { ...heaterDuty, id: 'du-pump', assetId: pump.id }
  */
 function collectiveServer(
   pumpResult: { result: string; resultReason: string | null } | null = null,
+  pumpDay = '2026-10-09',
 ) {
   const server = workServer()
 
   server.put('duties', pumpDuty)
   server.put('activities', collective)
   server.put('activities', { ...atTheHeater, status: 'started', performedOn: '2026-10-09' })
-  server.put('activities', atThePump)
+  // The day comes with the first input, as the result does.
+  server.put(
+    'activities',
+    pumpResult === null ? atThePump : { ...atThePump, status: 'started', performedOn: pumpDay },
+  )
   server.put('activity_duties', { ...lineOf(atTheHeater.id), result: 'without_defects' })
   server.put('activity_duties', {
     ...lineOf(atThePump.id),
@@ -241,5 +246,29 @@ describe('the one signature', () => {
       },
     ])
     expect(atTheSchool.propertyId).toBe(school.id)
+  })
+
+  it('is not given while the day of an asset has its year half typed, and names the asset (#748)', async () => {
+    const { client } = await mountSite(`/vorgaenge/${collective.id}/unterschrift`, {
+      server: collectiveServer({ result: 'without_defects', resultReason: null }, '0026-10-09'),
+      ...withTheForm,
+    })
+
+    await screen.findByRole('list', { name: 'Was Sie unterschreiben' })
+    draw()
+
+    const sign = screen.getByRole<HTMLButtonElement>('button', { name: 'Unterschreiben' })
+
+    await waitFor(() => {
+      expect(sign.disabled).toBe(false)
+    })
+    fireEvent.click(sign)
+
+    expect(
+      await screen.findByText(
+        'Zirkulationspumpe: Der Tag der Durchführung braucht ein Jahr mit vier Ziffern, etwa 2026.',
+      ),
+    ).toBeTruthy()
+    expect(client.list('activity_signatures')).toEqual([])
   })
 })

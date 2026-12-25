@@ -9,12 +9,13 @@ import {
   evidenceResultLabel,
   finishesWorkOrder,
   isCalendarDay,
+  performedOnProblem,
   type RecordState,
   resultAgainstFindings,
   statedCircuitWords,
 } from '@opengewerk/haustechnik-domain'
 import { Button, Field, Panel } from '@opengewerk/platform-web'
-import { clockTime, today } from '@opengewerk/platform-web/format'
+import { clockTime, date, today } from '@opengewerk/platform-web/format'
 import { accountQuery, useRight, useWho } from '@opengewerk/platform-web/session'
 import {
   SiteActionBar,
@@ -58,6 +59,8 @@ import { siteFormWords, useActivityForm, useWhere } from './form.js'
 export const resultWords = {
   title: 'Ergebnis',
   day: 'Tag der Prüfung',
+  /** What stands on the device while the field holds a day that is none. */
+  dayKept: (day: string) => `Gespeichert ist noch der ${day}.`,
   result: 'Ergebnis',
   reason: 'Warum nicht durchgeführt',
   remark: 'Bemerkung',
@@ -230,9 +233,12 @@ function ResultOf({ activityId }: { readonly activityId: string }) {
   const [reason, setReason] = useState(maybeText(first, 'resultReason') ?? '')
   const [remark, setRemark] = useState(maybeText(first, 'remark') ?? '')
   const [given, setGiven] = useState<GivenSignature | null>(null)
-  // What the field of the day holds while it is typed in: a year half typed
-  // hands on days like 0002 and 0202, which are none and are not written.
+  // What the field of the day holds until it is written: a year half typed
+  // hands on days like 0002 and 0202, which are none and are not written. One
+  // left like that stays in the field, is named under it, and keeps the
+  // signature back.
   const [typedDay, setTypedDay] = useState<string | null>(null)
+  const [dayLeft, setDayLeft] = useState(false)
   const [trouble, setTrouble] = useState<string | null>(null)
   const [working, setWorking] = useState(false)
   const queue = useRef<Promise<void>>(Promise.resolve())
@@ -429,8 +435,10 @@ function ResultOf({ activityId }: { readonly activityId: string }) {
 
   const editable = form.editable && !(inCollective && collectiveSigned)
   const complete = chosen !== null && (chosen !== 'not_performed' || reason.trim() !== '')
+  const dayProblem = performedOnProblem(typedDay ?? performedOn ?? today())
   const canSign =
     editable &&
+    dayProblem === null &&
     finishes &&
     !working &&
     missing.length === 0 &&
@@ -512,8 +520,15 @@ function ResultOf({ activityId }: { readonly activityId: string }) {
           value={typedDay ?? performedOn ?? today()}
           max={today()}
           disabled={!editable}
+          {...(dayProblem !== null && editable && (typedDay === null || dayLeft)
+            ? {
+                problem: isCalendarDay(performedOn)
+                  ? `${dayProblem} ${resultWords.dayKept(date(performedOn))}`
+                  : dayProblem,
+              }
+            : {})}
           onBlur={() => {
-            setTypedDay(null)
+            setDayLeft(true)
           }}
           onChange={(event) => {
             const day = event.target.value
@@ -521,10 +536,14 @@ function ResultOf({ activityId }: { readonly activityId: string }) {
             setTypedDay(day)
 
             if (isCalendarDay(day)) {
+              setDayLeft(false)
               void enqueue(async () => {
                 const done = await client.update('activities', activityId, { performedOn: day })
 
                 return done.outcome === 'refused' ? refusalFor(done) : null
+              }).then(() => {
+                // From here on the field shows what the device holds.
+                setTypedDay((typed) => (typed === day ? null : typed))
               })
             }
           }}

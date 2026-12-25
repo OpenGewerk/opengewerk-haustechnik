@@ -17,7 +17,7 @@ import {
   faultReportProblems,
   outsideReportProblems,
 } from './fault-report.js'
-import { calendarDay, type Problems, required } from './fields.js'
+import { calendarDay, dayOfAnyYear, dayOfCell, type Problems, required } from './fields.js'
 import { buildingProblems, floorProblems, propertyProblems } from './location.js'
 import { meterExchangeProblems, meterPauseProblems } from './meter-reading.js'
 import { ownFieldProblems, ownKindProblems } from './own-kinds.js'
@@ -76,6 +76,34 @@ describe('a day of the calendar', () => {
     expect(contractProblems({ startsOn: '0026-03-01' })).toEqual({
       startsOn: 'Der Beginn ist ein Tag, geschrieben 2026-10-03.',
     })
+  })
+})
+
+describe('a day from before the year 1000', () => {
+  it('is known as one, leap days included, where a device from before sends it (#748)', () => {
+    for (const day of ['0002-10-01', '0020-10-01', '0202-10-01', '0004-02-29', '2026-10-01']) {
+      expect(dayOfAnyYear(day), day).toBe(true)
+    }
+
+    for (const none of [
+      '0000-10-01',
+      '0003-02-29',
+      '0100-02-29',
+      '0202-13-01',
+      '202-10-01',
+      '',
+      null,
+    ]) {
+      expect(dayOfAnyYear(none), String(none)).toBe(false)
+    }
+  })
+
+  it('is none in the cell of a list (#748)', () => {
+    expect(dayOfCell('31.01.2026')).toBe('2026-01-31')
+    expect(dayOfCell('2026-01-31')).toBe('2026-01-31')
+    expect(dayOfCell('31.01.0026')).toBeNull()
+    expect(dayOfCell('0026-01-31')).toBeNull()
+    expect(dayOfCell('31.02.2026')).toBeNull()
   })
 })
 

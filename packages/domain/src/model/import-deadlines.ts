@@ -1,5 +1,4 @@
 import {
-  dayOfCell,
   type DeadlineInterval,
   type FederalState,
   type IsoDate,
@@ -33,6 +32,7 @@ import {
 } from './duty-record.js'
 import { ceilingOf } from './duty-update.js'
 import { type EvidenceResult, evidenceResultLabel } from './evidence.js'
+import { dayOfCell } from './fields.js'
 import {
   type AssetNaming,
   assetWords,

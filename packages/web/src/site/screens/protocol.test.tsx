@@ -11,6 +11,7 @@ import { today } from '@opengewerk/platform-web/format'
 import { fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
+import { signActivity } from '../../app/signing.js'
 import { servingCatalogue } from '../../app/test-catalogue.js'
 import { memberIn } from '../../app/test-entry.js'
 import { formCatalogue, heaterDuty, inspection, maintenance, workServer } from '../test-form.js'
@@ -581,7 +582,7 @@ describe('the result and the signature on site', () => {
     ])
   })
 
-  it('writes the day only once its year is typed, and shows the one written where it is left before', async () => {
+  it('writes the day only once its year is typed, and names one left before (#748)', async () => {
     const { server } = await mountSite(`/vorgaenge/${maintenance.id}`, {
       server: workServer(),
       ...withTheForm,
@@ -603,13 +604,62 @@ describe('the result and the signature on site', () => {
       expect(days()).toEqual([today(), '2026-10-01'])
     })
 
-    // Left with a year of two digits, it shows the day that counts.
+    // Left with a year of two digits, it keeps it, and says what counts meanwhile.
     fireEvent.change(day, { target: { value: '0026-10-05' } })
+    expect(screen.queryByText(/ein Jahr mit vier Ziffern/)).toBeNull()
     fireEvent.blur(day)
-    await waitFor(() => {
-      expect(day.value).toBe('2026-10-01')
-    })
+    expect(day.value).toBe('0026-10-05')
+    expect(
+      screen.getByText(
+        'Der Tag der Durchführung braucht ein Jahr mit vier Ziffern, etwa 2026. Gespeichert ist noch der 01.10.2026.',
+      ),
+    ).toBeTruthy()
     expect(days()).toEqual([today(), '2026-10-01'])
+
+    fireEvent.change(day, { target: { value: '2026-10-05' } })
+    await waitFor(() => {
+      expect(days()).toEqual([today(), '2026-10-01', '2026-10-05'])
+    })
+    expect(screen.queryByText(/ein Jahr mit vier Ziffern/)).toBeNull()
+  })
+
+  it('is signed only for a whole day: not while its year is typed, and not for one held from before (#748)', async () => {
+    const server = workServer()
+
+    server.put('activities', { ...maintenance, status: 'started', performedOn: '0026-10-01' })
+
+    const { client } = await mountSite(result(maintenance.id), { server, ...withTheForm })
+    const day = await screen.findByLabelText<HTMLInputElement>('Tag der Prüfung')
+
+    // Said at once, for nobody is typing: the day came with the activity.
+    expect(day.value).toBe('0026-10-01')
+    expect(
+      screen.getByText('Der Tag der Durchführung braucht ein Jahr mit vier Ziffern, etwa 2026.'),
+    ).toBeTruthy()
+
+    choose('Ohne Mangel')
+    draw()
+    expect(signButton().disabled).toBe(true)
+
+    // A field emptied has no day either.
+    fireEvent.change(day, { target: { value: '' } })
+    expect(signButton().disabled).toBe(true)
+
+    // Whoever signs past the button, as for a collective activity, is told so by the device.
+    expect(await signActivity(client, maintenance.id, { path: 'M0 0L1 1', typedName: null })).toBe(
+      'Der Tag der Durchführung braucht ein Jahr mit vier Ziffern, etwa 2026.',
+    )
+    expect(client.list('activity_signatures')).toEqual([])
+
+    fireEvent.change(day, { target: { value: '2026-10-01' } })
+    await waitFor(() => {
+      expect(signButton().disabled).toBe(false)
+    })
+    fireEvent.click(signButton())
+    expect(await screen.findByText('Unterschrieben')).toBeTruthy()
+    expect(client.list('activities').find(({ id }) => id === maintenance.id)).toMatchObject({
+      performedOn: '2026-10-01',
+    })
   })
 
   it('writes "nicht durchgeführt" only with its reason, and signs it only then', async () => {
