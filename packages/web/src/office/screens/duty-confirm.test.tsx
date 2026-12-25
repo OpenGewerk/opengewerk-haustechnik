@@ -521,6 +521,10 @@ describe('confirming a duty that falls due once (#439)', () => {
     expect(await screen.findByText('Der Tag der Inbetriebnahme fehlt.')).toBeTruthy()
     expect(written).toEqual([])
 
+    // No due day in the year 28 while the year is half typed (#748).
+    type(/^Tag der Inbetriebnahme/, '0026-11-02')
+    expect(screen.queryByText(/^Fällig bis/)).toBeNull()
+
     type(/^Tag der Inbetriebnahme/, '2026-11-02')
 
     expect(

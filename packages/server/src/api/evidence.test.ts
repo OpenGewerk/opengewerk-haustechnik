@@ -1462,6 +1462,10 @@ describe('a round as a table (#344)', () => {
     await asking('from=2026-10-31&to=2026-10-01').expect(400, /nicht vor dem ersten/)
     await asking('from=2026-01-01&to=2027-01-02').expect(400, /höchstens 366 Tage/)
     await asking('from=2026-10-01').expect(400, /Der letzte Tag ist ein Tag/)
+    // A day the calendar does not have, and one whose year was half typed (#748).
+    await asking('from=2026-13-01&to=2026-10-31').expect(400, /Der erste Tag ist ein Tag/)
+    await asking('from=2026-10-01&to=2026-10-32').expect(400, /Der letzte Tag ist ein Tag/)
+    await asking('from=0026-10-01&to=0026-10-31').expect(400, /Der erste Tag ist ein Tag/)
   })
 })
 

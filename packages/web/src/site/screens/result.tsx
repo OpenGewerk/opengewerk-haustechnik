@@ -238,6 +238,8 @@ function ResultOf({ activityId }: { readonly activityId: string }) {
   // that stays in the field, is named under it, and keeps the signature back.
   const [typedDay, setTypedDay] = useState<string | null>(null)
   const [dayLeft, setDayLeft] = useState(false)
+  /** How often the day was typed: only the last write hands the field back. */
+  const dayInputs = useRef(0)
   const [trouble, setTrouble] = useState<string | null>(null)
   const [working, setWorking] = useState(false)
   const queue = useRef<Promise<void>>(Promise.resolve())
@@ -532,6 +534,12 @@ function ResultOf({ activityId }: { readonly activityId: string }) {
           }}
           onChange={(event) => {
             const day = event.target.value
+            const input = ++dayInputs.current
+
+            // Typed afresh, it is named once it is left, not at the first digit.
+            if (typedDay === null) {
+              setDayLeft(false)
+            }
 
             setTypedDay(day)
 
@@ -543,7 +551,9 @@ function ResultOf({ activityId }: { readonly activityId: string }) {
                 return done.outcome === 'refused' ? refusalFor(done) : null
               }).then(() => {
                 // From here on the field shows what the device holds.
-                setTypedDay((typed) => (typed === day ? null : typed))
+                if (dayInputs.current === input) {
+                  setTypedDay(null)
+                }
               })
             }
           }}

@@ -27,6 +27,7 @@ import {
   intervalNeedsReason,
   intervalOfRule,
   intervalWords,
+  isCalendarDay,
   type IsoDate,
   onceDueWords,
   type OnceInterval,
@@ -1104,7 +1105,7 @@ function OnceFields({
     )
   }
 
-  const from = /^\d{4}-\d{2}-\d{2}$/.test(typed.countedFrom) ? typed.countedFrom : null
+  const from = isCalendarDay(typed.countedFrom) ? typed.countedFrom : null
   const due = from === null ? null : catalogue.onceDue(entry, from, state)
 
   return (

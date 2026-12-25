@@ -24,6 +24,7 @@ import {
   type DutyPerson,
   type EvidenceLink,
   type EvidenceResult,
+  isCalendarDay,
   type IsoDate,
 } from '@opengewerk/haustechnik-domain'
 import { accountsOf, CurrentIdentity, Database, isUuid } from '@opengewerk/platform-server'
@@ -77,11 +78,11 @@ function dayOf(value: string | undefined, otherwise: IsoDate): IsoDate {
     return otherwise
   }
 
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) {
+  if (!isCalendarDay(value)) {
     throw new BadRequestException('Ein Tag ist geschrieben 2026-10-03.')
   }
 
-  return value as IsoDate
+  return value
 }
 
 /**

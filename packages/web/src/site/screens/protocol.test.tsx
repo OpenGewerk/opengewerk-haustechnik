@@ -8,7 +8,7 @@ import {
   type SyncConflict,
 } from '@opengewerk/haustechnik-domain'
 import { today } from '@opengewerk/platform-web/format'
-import { fireEvent, screen, waitFor, within } from '@testing-library/react'
+import { act, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import { signActivity } from '../../app/signing.js'
@@ -605,7 +605,9 @@ describe('the result and the signature on site', () => {
       expect(days()).toEqual([today(), '2026-10-01'])
     })
 
-    // Left with a year of two digits, it keeps it, and says what counts meanwhile.
+    // Left with a year of two digits, it keeps it, and says what counts
+    // meanwhile: not at the first digit, though the field was left before.
+    fireEvent.blur(day)
     fireEvent.change(day, { target: { value: '0026-10-05' } })
     expect(screen.queryByText(/ein Jahr mit vier Ziffern/)).toBeNull()
     fireEvent.blur(day)
@@ -622,6 +624,24 @@ describe('the result and the signature on site', () => {
       expect(days()).toEqual([today(), '2026-10-01', '2026-10-05'])
     })
     expect(screen.queryByText(/ein Jahr mit vier Ziffern/)).toBeNull()
+
+    // Chosen, taken back and chosen again: while the writes are under way, the
+    // field stays at the last and shows none of those before.
+    const shown = new Set<string>()
+
+    for (const chosen of ['2026-10-06', '2026-10-07', '2026-10-06']) {
+      fireEvent.change(day, { target: { value: chosen } })
+    }
+
+    while (days().length < 6) {
+      shown.add(day.value)
+      await act(async () => {
+        await Promise.resolve()
+      })
+    }
+
+    expect(days().slice(3)).toEqual(['2026-10-06', '2026-10-07', '2026-10-06'])
+    expect([...shown, day.value]).toEqual(['2026-10-06', '2026-10-06'])
   })
 
   it('is signed only for a whole day: not while its year is typed, and not for one held from before (#748)', async () => {
@@ -660,6 +680,16 @@ describe('the result and the signature on site', () => {
       'Der Tag der Durchführung braucht ein Jahr mit vier Ziffern, etwa 2026.',
     )
     expect(client.list('activity_signatures')).toEqual([])
+
+    // With a whole day held as well, what counts is the one in the field.
+    for (const none of ['', '0026-10-01', '6002-10-01']) {
+      fireEvent.change(day, { target: { value: '2026-10-01' } })
+      await waitFor(() => {
+        expect(signButton().disabled).toBe(false)
+      })
+      fireEvent.change(day, { target: { value: none } })
+      expect(signButton().disabled, none).toBe(true)
+    }
 
     fireEvent.change(day, { target: { value: '2026-10-01' } })
     await waitFor(() => {
