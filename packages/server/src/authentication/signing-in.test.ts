@@ -11,10 +11,17 @@ import {
   newId,
   sweepSignIns,
 } from '@opengewerk/platform-server'
+import { currentCode } from '@opengewerk/platform-server/testing'
 import type { Pool } from 'pg'
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 
-import { type TestInstance, testInstance, testOrigin, testSetupCode } from '../api/test-instance.js'
+import {
+  cookiesOf,
+  type TestInstance,
+  testInstance,
+  testOrigin,
+  testSetupCode,
+} from '../api/test-instance.js'
 import { applicationDatabaseUrl, connect, resetToMigrated } from '../database/test-database.js'
 import { access, addStaffMember } from './access.js'
 
@@ -285,7 +292,39 @@ describe('somebody who does not lead', () => {
  * What a change of tenant leaves to be written down (opengewerk#1377): the
  * deletion concept promises that the note of it goes once it is done.
  */
-describe('a session that changes the tenant', () => {
+describe('what a change of the sign in leaves to be written down', () => {
+  /** Runs the work while no stretch at an operator can be closed. */
+  async function whileNoneCloses(work: () => Promise<void>): Promise<void> {
+    await admin.query(`
+      create function refused_by_a_test() returns trigger language plpgsql
+        as $$ begin raise exception 'refused by a test'; end $$;
+      create trigger refused_by_a_test before update on tenant_sessions
+        for each row execute function refused_by_a_test()`)
+
+    const complaints = vi.spyOn(console, 'error').mockImplementation(() => undefined)
+
+    try {
+      await work()
+    } finally {
+      complaints.mockRestore()
+      await admin.query(
+        'drop trigger refused_by_a_test on tenant_sessions; drop function refused_by_a_test()',
+      )
+    }
+  }
+
+  async function left(tenantId: TenantId) {
+    const { rows } = await admin.query(
+      `select (select count(*)::int from auth_verifications
+                where identifier like 'stretches-to-close:%') as notes,
+              (select count(*)::int from tenant_sessions
+                where tenant_id = $1 and ended_at is null) as open`,
+      [tenantId],
+    )
+
+    return rows[0] as { readonly notes: number; readonly open: number }
+  }
+
   it('writes down later what could not be closed with a change of tenant, and forgets the note with it', async () => {
     instance = await testInstance(applicationDatabaseUrl())
 
@@ -315,39 +354,77 @@ describe('a session that changes the tenant', () => {
     const cookies = await instance.signIn('technik@klinikum.example', password)
 
     await instance.chooseTenant(cookies, first)
-    await admin.query(`
-      create function refused_by_a_test() returns trigger language plpgsql
-        as $$ begin raise exception 'refused by a test'; end $$;
-      create trigger refused_by_a_test before update on tenant_sessions
-        for each row execute function refused_by_a_test()`)
+    await whileNoneCloses(() => instance.chooseTenant(cookies, second))
 
-    const complaints = vi.spyOn(console, 'error').mockImplementation(() => undefined)
+    expect(await left(first)).toEqual({ notes: 1, open: 1 })
 
-    try {
-      await instance.chooseTenant(cookies, second)
-    } finally {
-      complaints.mockRestore()
-      await admin.query(
-        'drop trigger refused_by_a_test on tenant_sessions; drop function refused_by_a_test()',
-      )
-    }
-
-    const left = async () => {
-      const { rows } = await admin.query(
-        `select (select count(*)::int from auth_verifications) as notes,
-                (select count(*)::int from tenant_sessions
-                  where tenant_id = $1 and ended_at is null) as open`,
-        [first],
-      )
-
-      return rows[0]
-    }
-
-    expect(await left()).toEqual({ notes: 1, open: 1 })
+    const { rows: noted } = await admin.query<{ at: string }>(
+      `select value::jsonb ->> 'at' as at from auth_verifications`,
+    )
 
     await sweepSignIns(instance.database)
 
-    expect(await left()).toEqual({ notes: 0, open: 0 })
+    expect(await left(first)).toEqual({ notes: 0, open: 0 })
+
+    // Written down with when it was and why, and not only closed.
+    const { rows: entries } = await admin.query(
+      `select a.reason, a.user_id = t.user_id as "bySelf", t.ended_at = date_trunc('milliseconds', $2::timestamptz) as "asNoted"
+         from tenant_sessions t
+         join audit_entries a
+           on a.table_name = 'tenant_sessions' and a.record_id = t.id and a.field = 'ended_at'
+        where t.tenant_id = $1`,
+      [first, noted[0]?.at],
+    )
+
+    expect(entries).toEqual([{ reason: 'session.switch', bySelf: true, asNoted: true }])
+  })
+
+  it('writes down later that new recovery codes ended the other sessions, and forgets the note with it', async () => {
+    instance = await testInstance(applicationDatabaseUrl())
+
+    const tenantId = await setUp()
+    const { cookies: here, totpUri } = await instance.setUpSecondFactor(
+      await instance.signIn(firstRun.email, password),
+      password,
+    )
+    const elsewhere = cookiesOf(
+      await instance
+        .authenticate('/two-factor/verify-totp', await instance.signIn(firstRun.email, password))
+        .send({ code: await currentCode(totpUri) })
+        .expect(200),
+    )
+
+    await instance.chooseTenant(elsewhere, tenantId)
+
+    const before = await left(tenantId)
+
+    await instance
+      .authenticate('/reconfirm', here)
+      .send({ password, code: await currentCode(totpUri) })
+      .expect(200)
+    await whileNoneCloses(async () => {
+      await instance
+        .authenticate('/two-factor/generate-backup-codes', here)
+        .send({ password })
+        .expect(200)
+    })
+
+    expect(await left(tenantId)).toEqual({ notes: 1, open: before.open })
+
+    await sweepSignIns(instance.database)
+
+    expect(await left(tenantId)).toEqual({ notes: 0, open: 0 })
+
+    const { rows } = await admin.query(
+      `select count(*)::int as renewed
+         from tenant_sessions t
+         join audit_entries a
+           on a.table_name = 'tenant_sessions' and a.record_id = t.id and a.field = 'ended_at'
+        where t.tenant_id = $1 and a.reason = 'recovery-codes.renew' and a.user_id = t.user_id`,
+      [tenantId],
+    )
+
+    expect(rows).toEqual([{ renewed: 1 }])
   })
 })
 
