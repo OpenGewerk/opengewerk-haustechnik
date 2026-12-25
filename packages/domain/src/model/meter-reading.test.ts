@@ -10,6 +10,7 @@ import {
   keyDayOf,
   meterExchangeProblems,
   meterFigure,
+  meterPauseEndProblems,
   meterPauseProblems,
   meterPointProblems,
   meterReadingProblems,
@@ -327,6 +328,19 @@ describe('the rules of what a measuring point holds', () => {
     ).toEqual({ endsOn: 'Der letzte Tag liegt nicht vor dem ersten.' })
     expect(meterPauseProblems({ startsOn: '2026-08-01', endsOn: null, reason: '' })).toEqual({
       reason: 'Der Grund fehlt.',
+    })
+  })
+
+  it('ask the end of a pause for a day not before its start, also of one with a year half typed (#748)', () => {
+    const reason = 'Ferien'
+
+    expect(meterPauseEndProblems({ startsOn: '2026-08-01', reason }, '2026-08-31')).toEqual({})
+    expect(meterPauseEndProblems({ startsOn: '2026-08-01', reason }, '2026-07-31')).toEqual({
+      endsOn: 'Der letzte Tag liegt nicht vor dem ersten.',
+    })
+    expect(meterPauseEndProblems({ startsOn: '0026-08-01', reason }, '2026-08-31')).toEqual({})
+    expect(meterPauseEndProblems({ startsOn: '0026-08-01', reason }, '0026-08-31')).toEqual({
+      endsOn: 'Der letzte Tag ist ein Tag, geschrieben 2026-08-31.',
     })
   })
 

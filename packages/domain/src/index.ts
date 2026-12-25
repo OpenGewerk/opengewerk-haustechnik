@@ -106,6 +106,8 @@ export * from './model/import-templates.js'
 // asset: the fields a kind brings, and a cell read as one of them.
 export * from './model/asset-values.js'
 export * from './model/import-kind-fields.js'
+// What a device from before may still have waiting (#748).
+export { dayOfAnyYear } from './model/fields.js'
 
 // The catalogue the packages under pakete/ make up: asset kinds, duty kinds
 // and their rules, each with its review, and the questions asked of it.

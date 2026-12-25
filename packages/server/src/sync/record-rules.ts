@@ -5,6 +5,7 @@ import {
   assetProblems,
   assetValueProblems,
   type Catalogue,
+  dayOfAnyYear,
   defectProblems,
   distinctFromProblem,
   documentProblems,
@@ -150,7 +151,8 @@ export function recordRules(catalogue: Catalogue): RecordRules {
           // Left out on a record that is made, the column gives no values.
           const values = at('values') === undefined ? {} : json(at('values'))
 
-          return Object.values(assetValueProblems(kind, values))[0] ?? null
+          // A day among them may come from a device from before (#748).
+          return Object.values(assetValueProblems(kind, values, dayOfAnyYear))[0] ?? null
         },
       },
       {
@@ -258,11 +260,16 @@ export function recordRules(catalogue: Catalogue): RecordRules {
       },
     ],
     defects: [
-      ...each(
-        defectProblems,
-        ['description', 'defectClass', 'foundOn'],
-        ['description', 'foundOn'],
-      ),
+      ...each(defectProblems, ['description', 'defectClass'], ['description']),
+      {
+        // A device from before took it over from the day of the activity, a
+        // year half typed too, and may still have it waiting (#748).
+        fields: ['foundOn'],
+        problem: (at) =>
+          dayOfAnyYear(at('foundOn'))
+            ? null
+            : (defectProblems({ foundOn: at('foundOn') ?? null })['foundOn'] ?? null),
+      },
       {
         fields: ['assetId', 'roomId', 'buildingId'],
         problem: (at) =>

@@ -34,7 +34,7 @@ import {
   useSync,
 } from '@opengewerk/platform-web/sync'
 import { useQuery } from '@tanstack/react-query'
-import { useNavigate, useParams } from '@tanstack/react-router'
+import { useBlocker, useNavigate, useParams } from '@tanstack/react-router'
 import { Check, ChevronLeft, Plus, SearchCheck, Signature } from 'lucide-react'
 import { useCallback, useId, useMemo, useRef, useState } from 'react'
 
@@ -238,6 +238,25 @@ function ResultOf({ activityId }: { readonly activityId: string }) {
   // that stays in the field, is named under it, and keeps the signature back.
   const [typedDay, setTypedDay] = useState<string | null>(null)
   const [dayLeft, setDayLeft] = useState(false)
+  // A part of a collective activity is signed under its list, which names no
+  // day: left with a wrong one in the field, the one held from before would be
+  // signed unseen. So nothing leads away until it is right (#748).
+  const holdsWrongDay =
+    inCollective &&
+    !collectiveSigned &&
+    form.editable &&
+    typedDay !== null &&
+    performedOnProblem(typedDay, today()) !== null
+
+  useBlocker({
+    disabled: !holdsWrongDay,
+    enableBeforeUnload: false,
+    shouldBlockFn: () => {
+      setDayLeft(true)
+
+      return true
+    },
+  })
   /** How often the day was typed: only the last write hands the field back. */
   const dayInputs = useRef(0)
   const [trouble, setTrouble] = useState<string | null>(null)
@@ -647,7 +666,9 @@ function ResultOf({ activityId }: { readonly activityId: string }) {
         {trouble ? <SiteTrouble>{trouble}</SiteTrouble> : null}
       </SiteScreen>
       {inCollective && collectiveId !== null ? (
-        <SiteActionBar note={resultWords.signedBelow}>
+        <SiteActionBar
+          note={holdsWrongDay && dayLeft ? (dayProblem ?? undefined) : resultWords.signedBelow}
+        >
           <Button
             tone="primary"
             wide

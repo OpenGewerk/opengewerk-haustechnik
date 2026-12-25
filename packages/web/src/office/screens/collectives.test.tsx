@@ -263,6 +263,30 @@ describe('composing a collective activity', () => {
     expect(screen.getByText(/Eine Anlage liegt in einem Gebäude mit eigenem Bereich/)).toBeTruthy()
   })
 
+  it('asks for the duties only between two whole days, and says so meanwhile (#748)', async () => {
+    await mount('/pruefungen/sammelvorgang', answers)
+    await untilTheRightsAreKnown()
+    await choose(/^Liegenschaft/, 'p-school')
+    await choose(/^Pflichtart/, 'probe.elevator_main_test')
+    await screen.findByRole('checkbox', { name: 'AN-d1 Feuerlöscher wählen' })
+
+    const request = vi.spyOn(globalThis, 'fetch')
+    const words = '„Fällig ab“ und „Fällig bis“ brauchen je einen ganzen Tag, etwa 01.10.2026.'
+
+    for (const [label, day] of [
+      ['Fällig ab', days.from],
+      ['Fällig bis', days.to],
+    ] as const) {
+      fireEvent.change(screen.getByLabelText(label), { target: { value: '0026-10-01' } })
+      expect(await screen.findByText(words)).toBeTruthy()
+      expect(request.mock.calls.filter(([asked]) => String(asked).includes('0026'))).toEqual([])
+      fireEvent.change(screen.getByLabelText(label), { target: { value: day } })
+      expect(
+        await screen.findByRole('checkbox', { name: 'AN-d1 Feuerlöscher wählen' }),
+      ).toBeTruthy()
+    }
+  })
+
   it('notes when the person chosen lacks the qualification the kind asks for (#515)', async () => {
     await mount('/pruefungen/sammelvorgang', {
       ...answers,

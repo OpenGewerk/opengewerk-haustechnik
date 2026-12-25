@@ -1,4 +1,5 @@
 import {
+  defectChangeProblems,
   activityKindLabel,
   activityStatusLabel,
   byNameIn,
@@ -1132,7 +1133,7 @@ function KeepForm({
       defectClass: defectClass === '' ? null : defectClass,
       dueOn: dueOn === '' ? null : dueOn,
     }
-    const found = defectProblems({ ...values, foundOn: defect.foundOn })
+    const found = defectChangeProblems(values, defect.foundOn)
 
     setProblems(found)
     setTrouble(null)

@@ -320,9 +320,14 @@ export function kindCorrectionProblem(kind: unknown, assetIds: unknown): string 
  * What is wrong with the values of an asset against its kind (ADR 0002,
  * point 6): a value for a characteristic or a field the kind does not have,
  * or one of the wrong sort. A value may be left out; an asset taken stock of
- * on site is seldom complete on the first day.
+ * on site is seldom complete on the first day. What counts as a day is
+ * `calendarDay`, unless said otherwise.
  */
-export function assetValueProblems(kind: AssetKind, values: unknown): Readonly<Problems> {
+export function assetValueProblems(
+  kind: AssetKind,
+  values: unknown,
+  isDay: (value: unknown) => boolean = calendarDay,
+): Readonly<Problems> {
   if (typeof values !== 'object' || values === null || Array.isArray(values)) {
     return { values: 'Die Angaben zur Anlagenart stehen als Feld und Wert.' }
   }
@@ -368,7 +373,7 @@ export function assetValueProblems(kind: AssetKind, values: unknown): Readonly<P
         }
         break
       case 'date':
-        if (!calendarDay(value)) {
+        if (!isDay(value)) {
           problems[field] = `${described.label} ist ein Tag, geschrieben 2026-10-03.`
         }
         break

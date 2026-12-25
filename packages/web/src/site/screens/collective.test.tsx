@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto'
 
 import { canonicalForm } from '@opengewerk/haustechnik-domain'
-import { fireEvent, screen, waitFor, within } from '@testing-library/react'
+import { act, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, describe, expect, it } from 'vitest'
 
 import { pageOnDevice } from '../../app/signing.js'
@@ -190,6 +190,44 @@ describe('the result of an asset of a collective activity', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'Zur Liste' }))
     await screen.findByRole('list', { name: 'Anlagen' })
+  })
+})
+
+describe('a wrong day of an asset', () => {
+  it('keeps the screen until it is right, for the list names no day before the signature (#748)', async () => {
+    const { client, router } = await mountSite(`/vorgaenge/${atThePump.id}/ergebnis`, {
+      server: collectiveServer({ result: 'without_defects', resultReason: null }),
+      ...withTheForm,
+    })
+    const day = await screen.findByLabelText<HTMLInputElement>('Tag der Prüfung')
+    const toTheList = () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Zur Liste' }))
+    }
+    const held = () => client.get('activities', atThePump.id)?.['performedOn']
+
+    for (const wrong of ['0026-10-08', '6002-10-08', '']) {
+      fireEvent.change(day, { target: { value: wrong } })
+      toTheList()
+
+      // Said under the field and beside the button, which are a screen apart.
+      expect((await screen.findAllByText(/^Der Tag der Durchführung /)).length, wrong).toBe(2)
+      expect(day.value).toBe(wrong)
+      // Nor by any other way: the arrow of the header, the bar, the button of the browser.
+      await act(async () => {
+        void router.navigate({ to: '/' })
+        await new Promise((resolve) => setTimeout(resolve, 20))
+      })
+      expect(router.state.location.pathname).toContain('/ergebnis')
+    }
+
+    expect(held()).toBe('2026-10-09')
+
+    fireEvent.change(day, { target: { value: '2026-10-08' } })
+    toTheList()
+    await screen.findByRole('list', { name: 'Anlagen' })
+    await waitFor(() => {
+      expect(held()).toBe('2026-10-08')
+    })
   })
 })
 

@@ -490,6 +490,32 @@ describe('the page of a defect', () => {
     })
   })
 
+  it('changes one whose day was kept with a year half typed (#748)', async () => {
+    const { written, mounted } = mount(
+      '/maengel/df-new',
+      { '/defects/df-new': reading({ ...unclassed, foundOn: '0026-10-04' }) },
+      'site_management',
+      () => ({ status: 200, body: { id: 'df-new' } }),
+    )
+
+    await mounted
+    fireEvent.click(await screen.findByRole('button', { name: 'Bearbeiten' }))
+    fireEvent.change(screen.getByLabelText('Klasse'), { target: { value: 'probe.slight' } })
+    // Its class proposes no term in the year 26.
+    expect((screen.getByLabelText('Frist zur Beseitigung') as HTMLInputElement).value).toBe('')
+    fireEvent.click(screen.getByRole('button', { name: 'Speichern' }))
+
+    await waitFor(() => {
+      expect(written).toEqual([
+        {
+          method: 'PATCH',
+          path: '/defects/df-new',
+          body: { defectClass: 'probe.slight', dueOn: null },
+        },
+      ])
+    })
+  })
+
   it('sends only the description where nothing else changed, and nothing where nothing did (#671)', async () => {
     const { written, mounted } = mount(
       '/maengel/df-new',

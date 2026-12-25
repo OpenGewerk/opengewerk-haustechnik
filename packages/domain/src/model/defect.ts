@@ -162,6 +162,20 @@ export function defectProblems(
 }
 
 /**
+ * What is wrong with a change of a defect: as `defectProblems` has it, but the
+ * day it was found is not asked about. It is held, no change names it, and one
+ * from before days had a whole year (#748) keeps nobody from the rest.
+ */
+export function defectChangeProblems(
+  changes: Readonly<Record<string, unknown>>,
+  foundOn: IsoDate,
+): Readonly<Problems> {
+  const { foundOn: _held, ...problems } = defectProblems({ ...changes, foundOn })
+
+  return problems
+}
+
+/**
  * The classes a defect may take, in the order they are offered (section 4.6
  * of the concept): one found in a test takes those of the packages of its
  * duty kinds, any other the three general ones of the package Allgemein. A
@@ -311,7 +325,11 @@ export function defectTermProblem(days: unknown): string | null {
     : `Die Vorgabe ist eine ganze Zahl von ${String(defectTermLimits.least)} bis ${String(defectTermLimits.most)} Tagen.`
 }
 
-/** The day a defect is to be set right by after the default of its class, or null without one. */
+/**
+ * The day a defect is to be set right by after the default of its class, or
+ * null without one; null as well for one found in a year half typed (#748),
+ * which no term counts from.
+ */
 export function defaultDueOn(foundOn: IsoDate, dueDays: number | null): IsoDate | null {
-  return dueDays === null ? null : addDays(foundOn, dueDays)
+  return dueDays === null || !calendarDay(foundOn) ? null : addDays(foundOn, dueDays)
 }

@@ -21,6 +21,7 @@ import {
   classNotOffered,
   defaultDueOn,
   type Defect,
+  defectChangeProblems,
   defectChangeRefusal,
   type DefectCheckOutcome,
   defectCheckProblems,
@@ -419,7 +420,7 @@ export class DefectsController {
         throw new ConflictException(refusal)
       }
 
-      refuse(defectProblems({ ...values, foundOn: defect.foundOn }))
+      refuse(defectChangeProblems(values, defect.foundOn))
 
       const decided = classAndDay(
         values,

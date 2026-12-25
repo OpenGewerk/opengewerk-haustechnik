@@ -302,6 +302,25 @@ describe('keeping a defect', () => {
     )
   })
 
+  it('goes on for one whose day was kept with a year half typed (#748)', async () => {
+    const { asset } = await elevatorIn()
+    const defect = await defectAt(asset)
+    const change = (values: Readonly<Record<string, unknown>>) =>
+      http().patch(`/defects/${defect}`).set(testIdentityHeader, by('u-site')).send(values)
+
+    await admin.query(`update defects set found_on = '0026-10-01' where id = $1`, [defect])
+
+    await change({ description: 'Tür klemmt oben' }).expect(200)
+    await change({ defectClass: 'allgemein.significant', dueOn: addDays(today, 10) }).expect(200)
+    // The default of a class gives no term in the year 26.
+    await change({ defectClass: 'allgemein.dangerous' }).expect(200)
+    expect(await readingOf(defect)).toMatchObject({
+      description: 'Tür klemmt oben',
+      defectClass: 'allgemein.dangerous',
+      dueOn: null,
+    })
+  })
+
   it('gives the class only one the defect may take', async () => {
     const { asset } = await elevatorIn()
     const defect = await defectAt(asset)

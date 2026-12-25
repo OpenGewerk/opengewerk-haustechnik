@@ -565,6 +565,23 @@ describe('a pause, a lock and a note', () => {
     ).expect(403)
   })
 
+  it('a pause kept with a year half typed can still be ended (#748)', async () => {
+    const { building } = await buildingIn()
+    const meter = await meterIn(building, 'WZ-42')
+    const { rows } = await admin.query<{ id: string }>(
+      `insert into meter_pauses (tenant_id, property_id, area_id, asset_id, starts_on, reason)
+       select tenant_id, property_id, area_id, id, '0026-09-01', 'Umbau' from assets where id = $1
+       returning id`,
+      [meter],
+    )
+    const pause = `/meters/${meter}/pauses/${rows[0]?.id ?? ''}`
+
+    await send('put', pause, { endsOn: '0026-09-30' }).expect(400, /Der letzte Tag ist ein Tag/)
+    expect(
+      ((await send('put', pause, { endsOn: current }).expect(200)).body as MeterDetails).pauses[0],
+    ).toMatchObject({ endsOn: current })
+  })
+
   it('a lock is set and lifted by whoever takes care of assets, with its reason and since when', async () => {
     const { building } = await buildingIn()
     const meter = await meterIn(building, 'WZ-41')

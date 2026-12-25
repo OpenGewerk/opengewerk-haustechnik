@@ -4,6 +4,7 @@ import type { CatalogueDefectClass } from './catalogue.js'
 import {
   awaitsRemedy,
   defaultDueOn,
+  defectChangeProblems,
   defectChangeRefusal,
   defectCheckProblems,
   defectCheckRefusal,
@@ -98,10 +99,26 @@ describe('the classes a defect may take', () => {
   })
 })
 
+describe('a change of a defect', () => {
+  it('is held against the day it was found, and not kept back by one with a year half typed (#748)', () => {
+    const change = { description: 'Tür klemmt', dueOn: '2026-10-04' }
+
+    expect(defectChangeProblems(change, '2026-10-05')).toEqual({
+      dueOn: 'Die Frist zur Beseitigung liegt nicht vor dem Tag der Feststellung.',
+    })
+    expect(defectChangeProblems(change, '0026-10-05')).toEqual({})
+    expect(defectChangeProblems({ ...change, description: ' ' }, '0026-10-05')).toEqual({
+      description: 'Die Beschreibung fehlt.',
+    })
+  })
+})
+
 describe('the day a defect is to be set right by', () => {
   it('is the default of its class, counted from the day it was found', () => {
     expect(defaultDueOn('2026-10-05', 14)).toBe('2026-10-19')
     expect(defaultDueOn('2026-10-05', null)).toBeNull()
+    // None in the year 26 for one from before a day had a whole year (#748).
+    expect(defaultDueOn('0026-10-05', 14)).toBeNull()
   })
 
   it('takes a default of whole days from one to ten years', () => {

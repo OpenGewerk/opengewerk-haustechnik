@@ -35,6 +35,7 @@ import {
   meterMedia,
   type MeterOutlierLine,
   type MeterPause,
+  meterPauseEndProblems,
   meterPauseProblems,
   meterPointProblems,
   type MeterReading,
@@ -544,13 +545,7 @@ export class MetersController {
         throw new ConflictException('Diese Stilllegung hat schon ein Ende.')
       }
 
-      refuse(
-        meterPauseProblems({
-          startsOn: pause.startsOn,
-          endsOn: values.endsOn ?? null,
-          reason: pause.reason,
-        }),
-      )
+      refuse(meterPauseEndProblems(pause, values.endsOn ?? null))
 
       if (typeof values.endsOn !== 'string') {
         throw new BadRequestException('Der letzte Tag fehlt.')
