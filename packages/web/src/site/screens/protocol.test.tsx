@@ -707,6 +707,35 @@ describe('the result and the signature on site', () => {
       expect(signButton().disabled, none).toBe(true)
     }
 
+    // Nor does a day still being written, once it is, hand the field back.
+    const update = client.update.bind(client)
+
+    for (const none of ['', '0026-10-01', '6002-10-01']) {
+      let release: () => void = () => undefined
+      const write = new Promise<void>((resolve) => {
+        release = resolve
+      })
+      const writing = vi.spyOn(client, 'update').mockImplementationOnce(async (...change) => {
+        await write
+
+        return update(...change)
+      })
+
+      fireEvent.change(day, { target: { value: '2026-10-01' } })
+      await waitFor(() => {
+        expect(writing).toHaveBeenCalled()
+      })
+      fireEvent.change(day, { target: { value: none } })
+      await act(async () => {
+        release()
+        await writing.mock.results[0]?.value
+        await new Promise((resolve) => setTimeout(resolve, 0))
+      })
+      expect(day.value, none).toBe(none)
+      expect(signButton().disabled, none).toBe(true)
+      writing.mockRestore()
+    }
+
     fireEvent.change(day, { target: { value: '2026-10-01' } })
     await waitFor(() => {
       expect(signButton().disabled).toBe(false)

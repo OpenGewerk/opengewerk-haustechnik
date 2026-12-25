@@ -386,9 +386,11 @@ export function CollectiveComposeScreen() {
     propertyId === '' || kind === '' ? (
       <Panel>
         <Empty>
-          {propertyId !== '' && found.data !== undefined && found.data.kinds.length === 0
-            ? collectiveWords.noKind
-            : collectiveWords.pickFirst}
+          {propertyId !== '' && !wholeDays
+            ? collectiveWords.wholeDays
+            : propertyId !== '' && found.data !== undefined && found.data.kinds.length === 0
+              ? collectiveWords.noKind
+              : collectiveWords.pickFirst}
         </Empty>
       </Panel>
     ) : found.data === undefined ? (

@@ -419,13 +419,24 @@ describe('what a change of the sign in leaves to be written down', () => {
       .authenticate('/reconfirm', here)
       .send({ password, code: await currentCode(totpUri) })
       .expect(200)
+
+    let renewed = ''
+
     await whileNoneCloses(async () => {
-      await instance
-        .authenticate('/two-factor/generate-backup-codes', here)
-        .send({ password })
-        .expect(200)
+      renewed = cookiesOf(
+        await instance
+          .authenticate('/two-factor/generate-backup-codes', here)
+          .send({ password })
+          .expect(200),
+      )
     })
 
+    // Whoever renewed them stays signed in, and only there.
+    const known = async (cookies: string) =>
+      (await instance.http().get('/auth/tenants').set('cookie', cookies)).status
+    const still = renewed === '' ? here : renewed
+
+    expect([await known(still), await known(elsewhere)]).toEqual([200, 401])
     expect(await left(tenantId)).toEqual({ notes: 1, open: before.open })
 
     const at = await notedAt()
@@ -439,6 +450,7 @@ describe('what a change of the sign in leaves to be written down', () => {
       bySelf: true,
       asNoted: true,
     })
+    expect([await known(still), await known(elsewhere)]).toEqual([200, 401])
   })
 })
 

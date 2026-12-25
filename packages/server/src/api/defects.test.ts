@@ -312,6 +312,10 @@ describe('keeping a defect', () => {
 
     await change({ description: 'Tür klemmt oben' }).expect(200)
     await change({ defectClass: 'allgemein.significant', dueOn: addDays(today, 10) }).expect(200)
+    expect(await readingOf(defect)).toMatchObject({
+      defectClass: 'allgemein.significant',
+      dueOn: addDays(today, 10),
+    })
     // The default of a class gives no term in the year 26.
     await change({ defectClass: 'allgemein.dangerous' }).expect(200)
     expect(await readingOf(defect)).toMatchObject({
