@@ -747,6 +747,57 @@ describe('the result and the signature on site', () => {
     })
   })
 
+  it('takes nothing more while it is being signed, so that what is signed is what stood there (#748)', async () => {
+    const { client } = await mountSite(result(maintenance.id), {
+      server: workServer(),
+      ...withTheForm,
+    })
+
+    await screen.findByRole('group', { name: 'Ergebnis' })
+
+    // The writes before the signature stop on the device: what is typed meanwhile
+    // would stand on the screen and not under the signature.
+    let release: () => void = () => undefined
+    const held = new Promise<void>((resolve) => {
+      release = resolve
+    })
+    const update = client.update.bind(client)
+
+    vi.spyOn(client, 'update').mockImplementation(async (...change) => {
+      await held
+
+      return update(...change)
+    })
+
+    const inputs = () => [
+      screen.getByLabelText<HTMLInputElement>(/^Tag der/),
+      // The cards of the result are locked with their group.
+      screen.getByRole<HTMLFieldSetElement>('group', { name: 'Ergebnis' }),
+      screen.getByRole<HTMLInputElement>('textbox', { name: /^Warum nicht durchgeführt/ }),
+      screen.getByRole<HTMLInputElement>('textbox', { name: /^Bemerkung/ }),
+      screen.getByRole<HTMLButtonElement>('button', { name: 'Mangel hinzufügen' }),
+    ]
+
+    choose('Nicht durchgeführt')
+    fireEvent.change(screen.getByRole('textbox', { name: /^Warum nicht durchgeführt/ }), {
+      target: { value: 'Anlage abgeschaltet.' },
+    })
+    draw()
+    expect(inputs().map(({ disabled }) => disabled)).not.toContain(true)
+
+    fireEvent.click(signButton())
+    expect(inputs().map(({ disabled }) => disabled)).not.toContain(false)
+    // The signature given stays, should it have to be sent off again.
+    expect(screen.getByRole('img', { name: 'Feld für die Unterschrift' })).toBeTruthy()
+    expect(client.list('activity_signatures')).toEqual([])
+
+    await act(async () => {
+      release()
+      await held
+    })
+    expect(await screen.findByText('Unterschrieben')).toBeTruthy()
+  })
+
   it('writes "nicht durchgeführt" only with its reason, and signs it only then', async () => {
     const { server } = await mountSite(result(maintenance.id), {
       server: workServer(),
@@ -798,6 +849,29 @@ describe('the result and the signature on site', () => {
       foundOn: '2026-10-08',
       foundInActivityId: maintenance.id,
       assetId: heater.id,
+    })
+  })
+})
+
+describe('a defect in an activity whose day has its year half typed', () => {
+  it('is reported as found today, and not refused for a day nobody typed here (#748)', async () => {
+    const server = workServer()
+
+    server.put('activities', { ...maintenance, status: 'started', performedOn: '0026-10-01' })
+
+    const { client } = await mountSite(`/vorgaenge/${maintenance.id}/mangel`, {
+      server,
+      ...withTheForm,
+    })
+
+    fireEvent.change(await screen.findByRole('textbox', { name: /^Bemerkung/ }), {
+      target: { value: 'Dichtung porös' },
+    })
+    fireEvent.click(screen.getByRole('button', { name: 'Melden' }))
+    await waitFor(() => {
+      expect(
+        client.list('defects').filter((defect) => defect['foundInActivityId'] === maintenance.id),
+      ).toMatchObject([{ description: 'Dichtung porös', foundOn: today() }])
     })
   })
 })

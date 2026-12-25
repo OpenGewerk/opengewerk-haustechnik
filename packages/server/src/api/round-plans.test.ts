@@ -679,6 +679,24 @@ describe('the plan of a round', () => {
     expect((await changed('u-tech', id, { resting: true })).status).toBe(403)
   })
 
+  it('rests, runs again and ends also with a first day whose year was half typed (#748)', async () => {
+    const id = (await planned('u-site')).body['id']
+
+    await admin.query(`update round_plans set starts_on = '0026-10-01' where id = $1`, [id])
+
+    expect((await changed('u-site', id, { resting: true })).status).toBe(200)
+    expect((await changed('u-site', id, { resting: false })).status).toBe(200)
+    expect((await changed('u-site', id, { endsOn: plus(3) })).status).toBe(200)
+    expect((await roundsOf(id)).map((round) => round.due_on)).toEqual(days(today, plus(3)))
+
+    // Named, it is held to a whole year again.
+    expect(await changed('u-site', id, { startsOn: '0026-10-02' })).toMatchObject({
+      status: 400,
+      message: 'Der erste Tag ist ein Tag, geschrieben 2026-10-03.',
+    })
+    expect((await changed('u-site', id, { startsOn: today })).status).toBe(200)
+  })
+
   it('hands its rounds on to its new person, except those handed to somebody else', async () => {
     const plan = await planned('u-site', { performerUserId: 'u-tech' })
     const id = plan.body['id']

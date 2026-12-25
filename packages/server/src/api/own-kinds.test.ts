@@ -272,6 +272,45 @@ describe("an asset kind of the operator's own", () => {
     )
   })
 
+  it('keeps nobody from changing an asset whose own field holds a day with a year half typed (#748)', async () => {
+    const tenant = await tenantWith()
+    const lead = by('management', tenant)
+    const cleaned = (
+      await post('/own-kinds/fields', lead, {
+        assetKind: 'probe.elevator',
+        label: 'Gereinigt',
+        sort: 'date',
+      }).expect(201)
+    ).body as Made
+    const keeper = by('technician', tenant)
+    const { id } = (
+      await post(`/buildings/${await buildingOf(tenant)}/assets`, keeper, {
+        kind: 'probe.elevator',
+        name: 'Aufzug Haus A',
+        values: { [cleaned.key]: '2026-10-01' },
+      }).expect(201)
+    ).body as { id: string }
+
+    await admin.query('update assets set values = $2 where id = $1', [
+      id,
+      JSON.stringify({ [cleaned.key]: '0026-10-01' }),
+    ])
+
+    await patch(`/assets/${id}`, lead, { name: 'Aufzug Haus A, Nord' }).expect(200)
+    await request(app.getHttpServer())
+      .put('/assets/kind')
+      .set(testIdentityHeader, lead)
+      .send({ kind: 'probe.elevator', assetIds: [id] })
+      .expect(200)
+
+    // Written anew, the day is held to a whole year.
+    const refused = await patch(`/assets/${id}`, lead, {
+      values: { [cleaned.key]: '0026-10-02' },
+    }).expect(400)
+
+    expect((refused.body as { message: string }).message).toContain('Gereinigt')
+  })
+
   it('acceptance 3: another operator sees neither the own kind nor the own field', async () => {
     const tenant = await tenantWith()
     const other = await tenantWith()

@@ -454,6 +454,9 @@ function ResultOf({ activityId }: { readonly activityId: string }) {
   }
 
   const editable = form.editable && !(inCollective && collectiveSigned)
+  // What is being signed is what stood here when it was: until that is
+  // through, nothing of it changes under the signature (#748).
+  const takesInput = editable && !working
   const complete = chosen !== null && (chosen !== 'not_performed' || reason.trim() !== '')
   const dayProblem = performedOnProblem(typedDay ?? performedOn ?? today(), today())
   const canSign =
@@ -539,7 +542,7 @@ function ResultOf({ activityId }: { readonly activityId: string }) {
           type="date"
           value={typedDay ?? performedOn ?? today()}
           max={today()}
-          disabled={!editable}
+          disabled={!takesInput}
           {...(dayProblem !== null && editable && (typedDay === null || dayLeft)
             ? {
                 problem:
@@ -579,7 +582,7 @@ function ResultOf({ activityId }: { readonly activityId: string }) {
         />
         <ResultCards
           value={chosen}
-          disabled={!editable}
+          disabled={!takesInput}
           noteOf={(each) =>
             each === 'without_defects' && found.length > 0
               ? resultWords.withoutDefectsWhileFound
@@ -604,7 +607,7 @@ function ResultOf({ activityId }: { readonly activityId: string }) {
               starred
               maxLength={evidenceLimits.resultReason}
               value={reason}
-              disabled={!editable}
+              disabled={!takesInput}
               onChange={(event) => {
                 setReason(event.target.value)
                 reasonWrite.put(event.target.value)
@@ -619,7 +622,7 @@ function ResultOf({ activityId }: { readonly activityId: string }) {
             hint={resultWords.remarkHint}
             maxLength={activityLimits.remark}
             value={remark}
-            disabled={!editable}
+            disabled={!takesInput}
             onChange={(event) => {
               setRemark(event.target.value)
               remarkWrite.put(event.target.value)
@@ -644,6 +647,7 @@ function ResultOf({ activityId }: { readonly activityId: string }) {
                 icon={Plus}
                 height={48}
                 wide
+                disabled={working}
                 onClick={() => {
                   void navigate({ to: siteForms.defect(activityId) })
                 }}
