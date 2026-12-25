@@ -222,6 +222,13 @@ export function deletionRules(facts: DeletionFacts): readonly DeletionRule[] {
       setting: 'nein',
       proofs: ['B519', 'B520'],
     },
+    {
+      key: 'sign-in-note',
+      data: 'Ein Vermerk, was nach einem Wechsel des Betreibers, dem Löschen eines Passkeys oder dem Zurücksetzen des zweiten Faktors noch ins Änderungsprotokoll muss: das Konto und die Sitzung mit Zeitpunkt und Grund oder der Name des Passkeys',
+      when: 'sobald der Eintrag bei jedem Betreiber steht, in der Regel sofort; sonst versucht es der Server jede Stunde, außer solange die Instanz geschlossen ist',
+      setting: 'nein',
+      proofs: ['B550'],
+    },
   ]
 }
 

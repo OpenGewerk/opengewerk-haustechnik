@@ -5,9 +5,14 @@ import {
   tenantNameMaxLength,
   type TenantId,
 } from '@opengewerk/haustechnik-domain'
-import { authenticationPath, largestAuthenticationBodyBytes } from '@opengewerk/platform-server'
+import {
+  authenticationPath,
+  largestAuthenticationBodyBytes,
+  newId,
+  sweepSignIns,
+} from '@opengewerk/platform-server'
 import type { Pool } from 'pg'
-import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest'
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { type TestInstance, testInstance, testOrigin, testSetupCode } from '../api/test-instance.js'
 import { applicationDatabaseUrl, connect, resetToMigrated } from '../database/test-database.js'
@@ -273,6 +278,76 @@ describe('somebody who does not lead', () => {
     expect(
       (await instance.http().get('/auth/tenants').set('cookie', again).expect(200)).body,
     ).toEqual([])
+  })
+})
+
+/**
+ * What a change of tenant leaves to be written down (opengewerk#1377): the
+ * deletion concept promises that the note of it goes once it is done.
+ */
+describe('a session that changes the tenant', () => {
+  it('writes down later what could not be closed with a change of tenant, and forgets the note with it', async () => {
+    instance = await testInstance(applicationDatabaseUrl())
+
+    const first = await setUp()
+    const second = newId<'tenant'>() as TenantId
+
+    await admin.query("insert into tenants (id, name) values ($1, 'Stadtwerke Musterstadt')", [
+      second,
+    ])
+    await admin.query(
+      `insert into tenant_roles (tenant_id, key, label, rights, leads, second_factor, offered_rights)
+       select $2, key, label, rights, leads, second_factor, offered_rights
+         from tenant_roles where tenant_id = $1 and key = 'technician'`,
+      [first, second],
+    )
+
+    for (const tenantId of [first, second]) {
+      await addStaffMember(instance.authentication, instance.database, {
+        email: 'technik@klinikum.example',
+        name: 'Max Beispiel',
+        password,
+        tenantId,
+        roles: ['technician'],
+      })
+    }
+
+    const cookies = await instance.signIn('technik@klinikum.example', password)
+
+    await instance.chooseTenant(cookies, first)
+    await admin.query(`
+      create function refused_by_a_test() returns trigger language plpgsql
+        as $$ begin raise exception 'refused by a test'; end $$;
+      create trigger refused_by_a_test before update on tenant_sessions
+        for each row execute function refused_by_a_test()`)
+
+    const complaints = vi.spyOn(console, 'error').mockImplementation(() => undefined)
+
+    try {
+      await instance.chooseTenant(cookies, second)
+    } finally {
+      complaints.mockRestore()
+      await admin.query(
+        'drop trigger refused_by_a_test on tenant_sessions; drop function refused_by_a_test()',
+      )
+    }
+
+    const left = async () => {
+      const { rows } = await admin.query(
+        `select (select count(*)::int from auth_verifications) as notes,
+                (select count(*)::int from tenant_sessions
+                  where tenant_id = $1 and ended_at is null) as open`,
+        [first],
+      )
+
+      return rows[0]
+    }
+
+    expect(await left()).toEqual({ notes: 1, open: 1 })
+
+    await sweepSignIns(instance.database)
+
+    expect(await left()).toEqual({ notes: 0, open: 0 })
   })
 })
 

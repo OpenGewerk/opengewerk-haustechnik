@@ -119,6 +119,11 @@ const places: Readonly<Record<string, readonly Why[]>> = {
   ],
   'upstream/opengewerk/packages/platform/server/src/authentication/credentials.ts#authVerifications':
     ['sessions'],
+  // What a change leaves to be written after its answer, until every tenant has it
+  // (opengewerk/opengewerk#1377).
+  'upstream/opengewerk/packages/platform/server/src/authentication/notes.ts#authVerifications': [
+    'sign-in-note',
+  ],
   'upstream/opengewerk/packages/platform/server/src/authentication/passkeys.ts#authPasskeys': [
     { byHand: 'ein Passkey, den seine Person löscht' },
   ],
