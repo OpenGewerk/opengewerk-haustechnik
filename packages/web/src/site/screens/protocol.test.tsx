@@ -104,6 +104,9 @@ function choose(words: string) {
   )
 }
 
+/** What the device says of a write it refused, as somebody else changed the record. */
+const changedElsewhere = 'Jemand anderes hat das inzwischen geändert. Bitte neu ansehen.'
+
 /** What the device holds of a kind of record for the inspection. */
 function heldFor(
   client: { list: (entity: string) => readonly Record<string, unknown>[] },
@@ -782,13 +785,25 @@ describe('the result and the signature on site', () => {
     fireEvent.change(screen.getByRole('textbox', { name: /^Warum nicht durchgeführt/ }), {
       target: { value: 'Anlage abgeschaltet.' },
     })
+
+    const drawn = () =>
+      screen
+        .getByRole('img', { name: 'Feld für die Unterschrift' })
+        .querySelector('path')
+        ?.getAttribute('d')
+    const empty = drawn()
+
     draw()
+
+    const before = drawn()
+
+    expect(before).not.toBe(empty)
     expect(inputs().map(({ disabled }) => disabled)).not.toContain(true)
 
     fireEvent.click(signButton())
     expect(inputs().map(({ disabled }) => disabled)).not.toContain(false)
     // The signature given stays, should it have to be sent off again.
-    expect(screen.getByRole('img', { name: 'Feld für die Unterschrift' })).toBeTruthy()
+    expect(drawn()).toBe(before)
     expect(client.list('activity_signatures')).toEqual([])
 
     await act(async () => {
@@ -796,6 +811,97 @@ describe('the result and the signature on site', () => {
       await held
     })
     expect(await screen.findByText('Unterschrieben')).toBeTruthy()
+  })
+
+  it('is not signed with a day the device refused meanwhile, but says so and shows the one it holds (#748)', async () => {
+    const { client } = await mountSite(result(maintenance.id), {
+      server: workServer(),
+      ...withTheForm,
+    })
+
+    await screen.findByRole('group', { name: 'Ergebnis' })
+    choose('Ohne Mangel')
+    draw()
+
+    const day = screen.getByLabelText<HTMLInputElement>(/^Tag der/)
+
+    await waitFor(() => {
+      expect(heldFor(client, 'activity_duties', maintenance.id)).toMatchObject([
+        { result: 'without_defects' },
+      ])
+    })
+
+    // The day waits, and is refused only after the button.
+    let refuse: () => void = () => undefined
+    const update = client.update.bind(client)
+    const writing = vi.spyOn(client, 'update').mockImplementation((...change) =>
+      'performedOn' in change[2]
+        ? new Promise((resolve) => {
+            refuse = () => {
+              resolve({ outcome: 'refused', reason: 'changed_elsewhere', fields: [] })
+            }
+          })
+        : update(...change),
+    )
+
+    fireEvent.change(day, { target: { value: '2026-10-01' } })
+    await waitFor(() => {
+      expect(writing).toHaveBeenCalled()
+    })
+    fireEvent.click(signButton())
+    await act(async () => {
+      refuse()
+      await new Promise((resolve) => setTimeout(resolve, 0))
+    })
+
+    expect(await screen.findByText(changedElsewhere)).toBeTruthy()
+    expect(client.list('activity_signatures')).toEqual([])
+    expect(day.value).toBe(today())
+
+    // With what the device holds on the screen, it may be signed.
+    expect(signButton().disabled).toBe(false)
+    fireEvent.click(signButton())
+    expect(await screen.findByText('Unterschrieben')).toBeTruthy()
+    expect(client.list('activities').find(({ id }) => id === maintenance.id)).toMatchObject({
+      performedOn: today(),
+    })
+  })
+
+  it('is signed only once the result refused before is written after all (#748)', async () => {
+    const { client } = await mountSite(result(maintenance.id), {
+      server: workServer(),
+      ...withTheForm,
+    })
+
+    await screen.findByRole('group', { name: 'Ergebnis' })
+
+    const update = client.update.bind(client)
+    let refusing = true
+
+    vi.spyOn(client, 'update').mockImplementation((...change) =>
+      refusing && change[0] === 'activity_duties'
+        ? Promise.resolve({ outcome: 'refused', reason: 'changed_elsewhere', fields: [] })
+        : update(...change),
+    )
+
+    choose('Ohne Mangel')
+    draw()
+    expect(await screen.findByText(changedElsewhere)).toBeTruthy()
+
+    // The card still shows it, the device does not hold it: refused again, nothing is signed.
+    fireEvent.click(signButton())
+    await waitFor(() => {
+      expect(signButton().disabled).toBe(false)
+    })
+    expect(screen.getByText(changedElsewhere)).toBeTruthy()
+    expect(client.list('activity_signatures')).toEqual([])
+
+    refusing = false
+    fireEvent.click(signButton())
+    expect(await screen.findByText('Unterschrieben')).toBeTruthy()
+    expect(heldFor(client, 'activity_duties', maintenance.id)).toMatchObject([
+      { result: 'without_defects' },
+    ])
   })
 
   it('writes "nicht durchgeführt" only with its reason, and signs it only then', async () => {
@@ -853,11 +959,14 @@ describe('the result and the signature on site', () => {
   })
 })
 
-describe('a defect in an activity whose day has its year half typed', () => {
-  it('is reported as found today, and not refused for a day nobody typed here (#748)', async () => {
+describe('a defect in an activity whose day cannot be signed for', () => {
+  it.each([
+    ['its year half typed', '0026-10-01'],
+    ['yet to come', '6002-10-01'],
+  ])('is reported as found today: %s (#748)', async (_words, performedOn) => {
     const server = workServer()
 
-    server.put('activities', { ...maintenance, status: 'started', performedOn: '0026-10-01' })
+    server.put('activities', { ...maintenance, status: 'started', performedOn })
 
     const { client } = await mountSite(`/vorgaenge/${maintenance.id}/mangel`, {
       server,

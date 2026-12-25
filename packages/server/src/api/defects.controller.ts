@@ -50,6 +50,7 @@ import {
   Database,
   FILE_STORE,
   type FileStorage,
+  requireSomething,
   tableAnswer,
   tableFormatOf,
   type TenantTransaction,
@@ -99,6 +100,16 @@ async function heldDefect(tx: TenantTransaction, id: string): Promise<Defect> {
   }
 
   return held as Defect
+}
+
+/**
+ * The day a defect was found, as a change or a check leaves it: one yet to
+ * come, kept from before such days were refused (#748), gives way to the day
+ * the defect was written down. It would let the defect take neither a term nor
+ * a check, by the rules and by the database alike, and stay open for good.
+ */
+function foundDay(defect: Defect, today: IsoDate): IsoDate {
+  return defect.foundOn > today ? dayInGermany(defect.createdAt) : defect.foundOn
 }
 
 /**
@@ -412,6 +423,8 @@ export class DefectsController {
   ): Promise<Defect> {
     const values = fieldsOf(body, ['description', 'defectClass', 'dueOn'], ['defectClass', 'dueOn'])
 
+    requireSomething(values)
+
     return this.database.forTenant(identity, async (tx) => {
       const defect = await heldDefect(tx, id)
       const refusal = defectChangeRefusal(defect.status)
@@ -420,18 +433,22 @@ export class DefectsController {
         throw new ConflictException(refusal)
       }
 
-      refuse(defectChangeProblems(values, defect.foundOn))
+      const today = dayInGermany()
+      const foundOn = foundDay(defect, today)
+
+      refuse(defectChangeProblems(values, foundOn, today))
 
       const decided = classAndDay(
         values,
         await classChoicesFor(tx, this.catalogue, defect),
-        defect.foundOn,
+        foundOn,
       )
       const [changed] = await tx
         .update(defects)
         .set({
           ...(values.description === undefined ? {} : { description: String(values.description) }),
           ...decided,
+          foundOn,
         })
         .where(eq(defects.id, defect.id))
         .returning()
@@ -462,11 +479,15 @@ export class DefectsController {
         throw new ConflictException(refusal)
       }
 
-      refuse(defectCheckProblems(values, defect.foundOn, dayInGermany()))
+      const today = dayInGermany()
+      const foundOn = foundDay(defect, today)
+
+      refuse(defectCheckProblems(values, foundOn, today))
 
       const [checked] = await tx
         .update(defects)
         .set({
+          foundOn,
           status: statusAfterCheck[values.outcome as DefectCheckOutcome],
           checkedOn: values.checkedOn as IsoDate,
           checkNote: (values.note ?? null) as string | null,

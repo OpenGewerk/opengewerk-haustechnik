@@ -1,4 +1,5 @@
 import {
+  countedFoundOn,
   defectChangeProblems,
   activityKindLabel,
   activityStatusLabel,
@@ -1133,7 +1134,7 @@ function KeepForm({
       defectClass: defectClass === '' ? null : defectClass,
       dueOn: dueOn === '' ? null : dueOn,
     }
-    const found = defectChangeProblems(values, defect.foundOn)
+    const found = defectChangeProblems(values, defect.foundOn, today())
 
     setProblems(found)
     setTrouble(null)
@@ -1205,7 +1206,7 @@ function KeepForm({
             onChange={(value) => {
               setDefectClass(value)
               const proposed = defaultDueOn(
-                defect.foundOn,
+                countedFoundOn(defect.foundOn, today()),
                 defect.classChoices.find((each) => each.key === value)?.dueDays ?? null,
               )
 
@@ -1590,7 +1591,7 @@ export function NewDefectScreen() {
                       onChange={(value) => {
                         setDefectClass(value)
                         const proposed = defaultDueOn(
-                          foundOn,
+                          countedFoundOn(foundOn, today()),
                           classes.data?.find((each) => each.key === value)?.dueDays ?? null,
                         )
 

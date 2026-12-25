@@ -490,10 +490,13 @@ describe('the page of a defect', () => {
     })
   })
 
-  it('changes one whose day was kept with a year half typed (#748)', async () => {
+  it.each([
+    ['with a year half typed', '0026-10-04'],
+    ['yet to come', '6002-10-04'],
+  ] as const)('changes one whose day was kept %s (#748)', async (_words, foundOn) => {
     const { written, mounted } = mount(
       '/maengel/df-new',
-      { '/defects/df-new': reading({ ...unclassed, foundOn: '0026-10-04' }) },
+      { '/defects/df-new': reading({ ...unclassed, foundOn }) },
       'site_management',
       () => ({ status: 200, body: { id: 'df-new' } }),
     )
@@ -501,7 +504,7 @@ describe('the page of a defect', () => {
     await mounted
     fireEvent.click(await screen.findByRole('button', { name: 'Bearbeiten' }))
     fireEvent.change(screen.getByLabelText('Klasse'), { target: { value: 'probe.slight' } })
-    // Its class proposes no term in the year 26.
+    // Its class proposes no term in the year 26, and none in 6002.
     expect((screen.getByLabelText('Frist zur Beseitigung') as HTMLInputElement).value).toBe('')
     fireEvent.click(screen.getByRole('button', { name: 'Speichern' }))
 

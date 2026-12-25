@@ -323,6 +323,59 @@ describe('keeping a defect', () => {
       defectClass: 'allgemein.dangerous',
       dueOn: null,
     })
+
+    // Set right, it is checked like any other, and its day stays as it was kept.
+    await standing(defect, 'remedied')
+    await http()
+      .post(`/defects/${defect}/check`)
+      .set(testIdentityHeader, by('u-site'))
+      .send({ outcome: 'verified', checkedOn: today })
+      .expect(201)
+    expect(await readingOf(defect)).toMatchObject({ status: 'verified', foundOn: '0026-10-01' })
+  })
+
+  it('takes one found on a day yet to come for found when it was written down, with the next change or check (#748)', async () => {
+    const { asset } = await elevatorIn()
+    const kept = async () => {
+      const defect = await defectAt(asset)
+
+      await admin.query(`update defects set found_on = '6002-10-01' where id = $1`, [defect])
+
+      return defect
+    }
+    const changed = await kept()
+
+    await http()
+      .patch(`/defects/${changed}`)
+      .set(testIdentityHeader, by('u-site'))
+      .send({ defectClass: 'allgemein.significant', dueOn: addDays(today, 10) })
+      .expect(200)
+    expect(await readingOf(changed)).toMatchObject({ foundOn: today, dueOn: addDays(today, 10) })
+
+    const remedied = await kept()
+
+    await standing(remedied, 'remedied')
+    await http()
+      .post(`/defects/${remedied}/check`)
+      .set(testIdentityHeader, by('u-site'))
+      .send({ outcome: 'verified', checkedOn: today })
+      .expect(201)
+    expect(await readingOf(remedied)).toMatchObject({ status: 'verified', foundOn: today })
+  })
+
+  it('says so of a change that names nothing', async () => {
+    const { asset } = await elevatorIn()
+    const defect = await defectAt(asset)
+
+    for (const body of [{}, { foundOn: today }]) {
+      const answer = await http()
+        .patch(`/defects/${defect}`)
+        .set(testIdentityHeader, by('u-site'))
+        .send(body)
+
+      expect(answer.status).toBe(400)
+      expect(answer.body.message).toBe('Die Anfrage enthält keine Änderung.')
+    }
   })
 
   it('gives the class only one the defect may take', async () => {

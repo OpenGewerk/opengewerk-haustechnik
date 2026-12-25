@@ -261,7 +261,11 @@ function ResultOf({ activityId }: { readonly activityId: string }) {
   const dayInputs = useRef(0)
   const [trouble, setTrouble] = useState<string | null>(null)
   const [working, setWorking] = useState(false)
-  const queue = useRef<Promise<void>>(Promise.resolve())
+  const queue = useRef<Promise<string | null>>(Promise.resolve(null))
+  /** How many writes the device refused: a signature stops at one while it waits (#748). */
+  const refusals = useRef(0)
+  /** What of the result a refused write left unwritten: it stands here, and is written before it is signed. */
+  const unwritten = useRef<Readonly<Record<string, unknown>>>({})
 
   /** One write after the other, the activity begun before the first; what went wrong is said. */
   const enqueue = useCallback(
@@ -270,8 +274,11 @@ function ResultOf({ activityId }: { readonly activityId: string }) {
         const problem = (await beginActivity(client, activityId)) ?? (await write())
 
         if (problem !== null) {
+          refusals.current += 1
           setTrouble(problem)
         }
+
+        return problem
       })
 
       return queue.current
@@ -281,8 +288,8 @@ function ResultOf({ activityId }: { readonly activityId: string }) {
   // Every duty of the activity takes the result, looked up at the moment of
   // writing, as an answer is (`saveAnswer`).
   const writeLines = useCallback(
-    (change: Readonly<Record<string, unknown>>) =>
-      enqueue(async () => {
+    async (change: Readonly<Record<string, unknown>>) => {
+      const problem = await enqueue(async () => {
         const held = client
           .list('activity_duties')
           .filter((line) => line['activityId'] === activityId && live(line))
@@ -296,7 +303,15 @@ function ResultOf({ activityId }: { readonly activityId: string }) {
         }
 
         return null
-      }),
+      })
+
+      unwritten.current =
+        problem === null
+          ? Object.fromEntries(
+              Object.entries(unwritten.current).filter(([field]) => !(field in change)),
+            )
+          : { ...unwritten.current, ...change }
+    },
     [enqueue, client, activityId],
   )
   const reasonWrite = useDeferredWrite((typed: string) => {
@@ -474,15 +489,26 @@ function ResultOf({ activityId }: { readonly activityId: string }) {
       return
     }
 
+    const refusedBefore = refusals.current
+
     setWorking(true)
     setTrouble(null)
 
     try {
+      if (Object.keys(unwritten.current).length > 0) {
+        void writeLines(unwritten.current)
+      }
+
       reasonWrite.flush()
       remarkWrite.flush()
-      await queue.current
       // The day comes with the first input; one opened only to sign has none yet.
       await enqueue(() => Promise.resolve(null))
+
+      // What stood here when it was signed is not what the device holds: it says
+      // why, and nothing is signed that nobody saw.
+      if (refusals.current !== refusedBefore) {
+        return
+      }
 
       const problem = await signActivity(client, activityId, given)
 

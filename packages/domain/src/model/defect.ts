@@ -162,17 +162,25 @@ export function defectProblems(
 }
 
 /**
- * What is wrong with a change of a defect: as `defectProblems` has it, but the
- * day it was found is not asked about. It is held, no change names it, and one
- * from before days had a whole year (#748) keeps nobody from the rest.
+ * The day a defect was found as its term and its check count it, or null for
+ * one kept from before such days were refused (#748): with its year half typed
+ * no term counts from it, and yet to come, as the year 6002, it would keep the
+ * defect from ever being set right. No change names the day.
+ */
+export function countedFoundOn(foundOn: IsoDate, today: IsoDate): IsoDate | null {
+  return calendarDay(foundOn) && foundOn <= today ? foundOn : null
+}
+
+/**
+ * What is wrong with a change of a defect: as `defectProblems` has it, held
+ * against the day it was found where that counts (`countedFoundOn`).
  */
 export function defectChangeProblems(
   changes: Readonly<Record<string, unknown>>,
   foundOn: IsoDate,
+  today: IsoDate,
 ): Readonly<Problems> {
-  const { foundOn: _held, ...problems } = defectProblems({ ...changes, foundOn })
-
-  return problems
+  return defectProblems({ ...changes, foundOn: countedFoundOn(foundOn, today) ?? undefined })
 }
 
 /**
@@ -263,6 +271,7 @@ export function defectCheckProblems(
 ): Readonly<Problems> {
   const problems: Problems = {}
   const { outcome, checkedOn, note } = check
+  const found = countedFoundOn(foundOn, today)
 
   if (!(defectCheckOutcomes as readonly unknown[]).includes(outcome)) {
     problems['outcome'] = 'Sagen Sie, ob der Mangel behoben ist.'
@@ -272,7 +281,7 @@ export function defectCheckProblems(
     problems['checkedOn'] = 'Der Tag der Nachprüfung ist ein Tag, geschrieben 2026-10-03.'
   } else if (checkedOn > today) {
     problems['checkedOn'] = 'Der Tag der Nachprüfung liegt nicht in der Zukunft.'
-  } else if (checkedOn < foundOn) {
+  } else if (found !== null && checkedOn < found) {
     problems['checkedOn'] = 'Der Tag der Nachprüfung liegt nicht vor dem Tag der Feststellung.'
   }
 
@@ -327,9 +336,8 @@ export function defectTermProblem(days: unknown): string | null {
 
 /**
  * The day a defect is to be set right by after the default of its class, or
- * null without one; null as well for one found in a year half typed (#748),
- * which no term counts from.
+ * null without one; null as well for a day no term counts from (#748).
  */
-export function defaultDueOn(foundOn: IsoDate, dueDays: number | null): IsoDate | null {
+export function defaultDueOn(foundOn: IsoDate | null, dueDays: number | null): IsoDate | null {
   return dueDays === null || !calendarDay(foundOn) ? null : addDays(foundOn, dueDays)
 }
