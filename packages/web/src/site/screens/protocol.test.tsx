@@ -583,7 +583,7 @@ describe('the result and the signature on site', () => {
   })
 
   it('writes the day only once its year is typed, and names one left before (#748)', async () => {
-    const { server } = await mountSite(`/vorgaenge/${maintenance.id}`, {
+    const { server, client } = await mountSite(`/vorgaenge/${maintenance.id}`, {
       server: workServer(),
       ...withTheForm,
     })
@@ -625,23 +625,39 @@ describe('the result and the signature on site', () => {
     })
     expect(screen.queryByText(/ein Jahr mit vier Ziffern/)).toBeNull()
 
-    // Chosen, taken back and chosen again: while the writes are under way, the
-    // field stays at the last and shows none of those before.
-    const shown = new Set<string>()
+    // Chosen, taken back and chosen again: each write ends by itself here, and
+    // after each of them the field still shows the last, none of those before.
+    const update = client.update.bind(client)
+    const writes: (() => void)[] = []
+
+    vi.spyOn(client, 'update').mockImplementation(async (...change) => {
+      await new Promise<void>((resolve) => {
+        writes.push(resolve)
+      })
+
+      return update(...change)
+    })
 
     for (const chosen of ['2026-10-06', '2026-10-07', '2026-10-06']) {
       fireEvent.change(day, { target: { value: chosen } })
     }
 
-    while (days().length < 6) {
-      shown.add(day.value)
-      await act(async () => {
-        await Promise.resolve()
+    for (const write of [0, 1, 2]) {
+      await waitFor(() => {
+        expect(writes).toHaveLength(write + 1)
       })
+      writes[write]?.()
+      await waitFor(() => {
+        expect(days()).toHaveLength(write + 4)
+      })
+      // What follows the write in the screen is through as well.
+      await act(async () => {
+        await new Promise((resolve) => setTimeout(resolve, 0))
+      })
+      expect(day.value, `after write ${String(write + 1)}`).toBe('2026-10-06')
     }
 
     expect(days().slice(3)).toEqual(['2026-10-06', '2026-10-07', '2026-10-06'])
-    expect([...shown, day.value]).toEqual(['2026-10-06', '2026-10-06'])
   })
 
   it('is signed only for a whole day: not while its year is typed, and not for one held from before (#748)', async () => {

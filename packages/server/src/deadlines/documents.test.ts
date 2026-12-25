@@ -388,6 +388,26 @@ describe('the day of a document', () => {
     expect(await deadlinesOf(inTheNorth, northOnly)).toHaveLength(1)
   })
 
+  it('is taken with its year half typed from a device from before, and what waits behind it too (#748)', async () => {
+    const document = await filed('2027-03-31')
+    const header = by('technical_management')
+
+    expect(
+      await outcomes(header, [
+        await versionOf(header, document, '0026-03-31'),
+        await versionOf(header, document, '2028-03-31'),
+      ]),
+    ).toEqual(['applied', 'applied'])
+    await pass()
+    expect((await deadlinesOf(document)).map((row) => row.dueOn)).toEqual(['2028-03-31'])
+
+    // Alone, it stands as what it says, long expired, until somebody files the right day.
+    const alone = await filed('0026-03-31')
+
+    await pass()
+    expect((await deadlinesOf(alone)).map((row) => row.dueOn)).toEqual(['0026-03-31'])
+  })
+
   it('takes no day that is none', async () => {
     const header = by('technical_management')
     const document = await filed(null)

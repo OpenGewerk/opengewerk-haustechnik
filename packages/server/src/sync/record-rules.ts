@@ -320,7 +320,15 @@ export function recordRules(catalogue: Catalogue): RecordRules {
     // A version brings its own day, a day of the calendar or none (#327).
     attachment_versions: [
       ...(filed['attachment_versions'] ?? []),
-      ...each(documentVersionProblems, ['validUntil']),
+      {
+        // Sent off with its year half typed on a device from before, one may
+        // still be waiting (#748), as for a defect.
+        fields: ['validUntil'],
+        problem: (at) =>
+          dayOfAnyYear(at('validUntil'))
+            ? null
+            : (documentVersionProblems({ validUntil: at('validUntil') })['validUntil'] ?? null),
+      },
     ],
     // A task says what is to be done, and hangs on its property and on at
     // most one record there (#124).
