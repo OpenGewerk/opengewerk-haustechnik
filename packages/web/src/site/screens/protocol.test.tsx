@@ -593,8 +593,9 @@ describe('the result and the signature on site', () => {
         'performedOn' in values ? [values['performedOn']] : [],
       )
 
-    // What a date field hands on while 2026 is typed into its year.
-    for (const half of ['0002-10-01', '0020-10-01', '0202-10-01']) {
+    // What a date field hands on while 2026 is typed into its year, and the
+    // days yet to come while it is typed a second time.
+    for (const half of ['0002-10-01', '0020-10-01', '0202-10-01', '2600-10-01', '6002-10-01']) {
       fireEvent.change(day, { target: { value: half } })
       expect(day.value).toBe(half)
     }
@@ -641,9 +642,18 @@ describe('the result and the signature on site', () => {
     draw()
     expect(signButton().disabled).toBe(true)
 
-    // A field emptied has no day either.
-    fireEvent.change(day, { target: { value: '' } })
-    expect(signButton().disabled).toBe(true)
+    // A field emptied has no day either, and a day yet to come is not one it was done on.
+    for (const none of ['', '6002-10-01']) {
+      fireEvent.change(day, { target: { value: none } })
+      expect(signButton().disabled, none).toBe(true)
+    }
+
+    fireEvent.blur(day)
+    expect(
+      screen.getByText(
+        'Der Tag der Durchführung liegt nach heute. Ein Nachweis gilt für einen Tag, der schon war.',
+      ),
+    ).toBeTruthy()
 
     // Whoever signs past the button, as for a collective activity, is told so by the device.
     expect(await signActivity(client, maintenance.id, { path: 'M0 0L1 1', typedName: null })).toBe(

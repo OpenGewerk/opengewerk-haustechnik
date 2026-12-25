@@ -8,7 +8,6 @@ import {
   evidenceLimits,
   evidenceResultLabel,
   finishesWorkOrder,
-  isCalendarDay,
   performedOnProblem,
   type RecordState,
   resultAgainstFindings,
@@ -234,9 +233,9 @@ function ResultOf({ activityId }: { readonly activityId: string }) {
   const [remark, setRemark] = useState(maybeText(first, 'remark') ?? '')
   const [given, setGiven] = useState<GivenSignature | null>(null)
   // What the field of the day holds until it is written: a year half typed
-  // hands on days like 0002 and 0202, which are none and are not written. One
-  // left like that stays in the field, is named under it, and keeps the
-  // signature back.
+  // hands on days like 0002 and 0202, which are none, and one typed again
+  // days like 6002, which are yet to come. Neither is written. One left like
+  // that stays in the field, is named under it, and keeps the signature back.
   const [typedDay, setTypedDay] = useState<string | null>(null)
   const [dayLeft, setDayLeft] = useState(false)
   const [trouble, setTrouble] = useState<string | null>(null)
@@ -435,7 +434,7 @@ function ResultOf({ activityId }: { readonly activityId: string }) {
 
   const editable = form.editable && !(inCollective && collectiveSigned)
   const complete = chosen !== null && (chosen !== 'not_performed' || reason.trim() !== '')
-  const dayProblem = performedOnProblem(typedDay ?? performedOn ?? today())
+  const dayProblem = performedOnProblem(typedDay ?? performedOn ?? today(), today())
   const canSign =
     editable &&
     dayProblem === null &&
@@ -522,9 +521,10 @@ function ResultOf({ activityId }: { readonly activityId: string }) {
           disabled={!editable}
           {...(dayProblem !== null && editable && (typedDay === null || dayLeft)
             ? {
-                problem: isCalendarDay(performedOn)
-                  ? `${dayProblem} ${resultWords.dayKept(date(performedOn))}`
-                  : dayProblem,
+                problem:
+                  performedOn !== null && performedOnProblem(performedOn, today()) === null
+                    ? `${dayProblem} ${resultWords.dayKept(date(performedOn))}`
+                    : dayProblem,
               }
             : {})}
           onBlur={() => {
@@ -535,7 +535,7 @@ function ResultOf({ activityId }: { readonly activityId: string }) {
 
             setTypedDay(day)
 
-            if (isCalendarDay(day)) {
+            if (performedOnProblem(day, today()) === null) {
               setDayLeft(false)
               void enqueue(async () => {
                 const done = await client.update('activities', activityId, { performedOn: day })

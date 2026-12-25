@@ -11,6 +11,7 @@ import {
   type SignedPage,
   signatureLimits,
 } from '@opengewerk/haustechnik-domain'
+import { today } from '@opengewerk/platform-web/format'
 import { refusalFor } from '@opengewerk/platform-web/sync'
 
 import { catalogueKeep, keptCatalogue } from '../sync/catalogue.js'
@@ -64,11 +65,11 @@ export const signingWords = {
  */
 function dayProblem(page: SignedPage): string | null {
   if (page.parts === undefined) {
-    return performedOnProblem(page.activity.performedOn)
+    return performedOnProblem(page.activity.performedOn, today())
   }
 
   for (const part of page.parts) {
-    const problem = performedOnProblem(part.activity.performedOn)
+    const problem = performedOnProblem(part.activity.performedOn, today())
 
     if (problem !== null) {
       return `${part.place.asset?.name ?? part.activity.title}: ${problem}`

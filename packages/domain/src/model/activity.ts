@@ -506,17 +506,22 @@ export function activityProblems(activity: Readonly<Record<string, unknown>>): R
 
 /**
  * What keeps an activity from being signed for its day, in the same words on
- * the device and at the server: a day that is missing, and one whose year was
- * typed with two digits, which would date the evidence into the year 26.
+ * the device and at the server: a day that is missing, one whose year was
+ * typed with two digits, which would date the evidence into the year 26, and
+ * one yet to come.
  */
-export function performedOnProblem(performedOn: string | null): string | null {
+export function performedOnProblem(performedOn: string | null, today: IsoDate): string | null {
   if (performedOn === null || performedOn === '') {
     return 'Der Tag der Durchführung fehlt.'
   }
 
-  return calendarDay(performedOn)
-    ? null
-    : 'Der Tag der Durchführung braucht ein Jahr mit vier Ziffern, etwa 2026.'
+  if (!calendarDay(performedOn)) {
+    return 'Der Tag der Durchführung braucht ein Jahr mit vier Ziffern, etwa 2026.'
+  }
+
+  return performedOn > today
+    ? 'Der Tag der Durchführung liegt nach heute. Ein Nachweis gilt für einen Tag, der schon war.'
+    : null
 }
 
 /**
