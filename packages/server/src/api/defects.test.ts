@@ -410,15 +410,15 @@ describe('keeping a defect', () => {
   it('counts the term its class gave it from the day that takes the place of one yet to come (#748)', async () => {
     const { asset } = await elevatorIn()
     const writtenDown = addDays(today, -3)
-    const kept = async (dueOn: IsoDate) => {
+    const kept = async (dueOn: IsoDate, foundOn = '6002-10-01' as IsoDate) => {
       const defect = await defectAt(asset)
 
       await admin.query(
         `update defects
-            set found_on = '6002-10-01', due_on = $3, defect_class = 'allgemein.dangerous',
+            set found_on = $4, due_on = $3, defect_class = 'allgemein.dangerous',
                 created_at = $2::date + interval '11 hours'
           where id = $1`,
-        [defect, writtenDown, dueOn],
+        [defect, writtenDown, dueOn, foundOn],
       )
 
       return defect
@@ -432,7 +432,10 @@ describe('keeping a defect', () => {
 
     await withDefault('allgemein.dangerous', 14, async () => {
       const byDefault = await kept('6002-10-15')
-      const entered = await kept('6002-12-24')
+      // Not what the class gives today: entered, or given by a default since changed.
+      const far = await kept('6002-10-31')
+      const nearByDefault = await kept(addDays(today, 19), addDays(today, 5))
+      const entered = await kept(addDays(today, 40), addDays(today, 5))
       const checked = await kept('6002-10-15')
       const classed = await kept('6002-10-15')
 
@@ -444,6 +447,8 @@ describe('keeping a defect', () => {
         .send({ defectClass: 'allgemein.minor', dueOn: '6002-10-15' })
         .expect(200)
       await describe(byDefault)
+      await describe(far)
+      await describe(nearByDefault)
       await describe(entered)
       await standing(checked, 'remedied')
       await http()
@@ -452,10 +457,16 @@ describe('keeping a defect', () => {
         .send({ outcome: 'not_remedied', checkedOn: today, note: 'Klemmt weiter' })
         .expect(201)
 
-      for (const defect of [byDefault, checked, classed]) {
+      for (const [defect, days] of [
+        [byDefault, 14],
+        [checked, 14],
+        [classed, 14],
+        [nearByDefault, 14],
+        [far, 30],
+      ] as const) {
         expect(await readingOf(defect)).toMatchObject({
           foundOn: writtenDown,
-          dueOn: addDays(writtenDown, 14),
+          dueOn: addDays(writtenDown, days),
         })
       }
 
@@ -471,8 +482,11 @@ describe('keeping a defect', () => {
         expect((await readingOf(along)).dueOn).toBe(addDays(writtenDown, 2))
       })
 
-      // One somebody entered stays, for them to change.
-      expect(await readingOf(entered)).toMatchObject({ foundOn: writtenDown, dueOn: '6002-12-24' })
+      // One somebody entered within reach stays.
+      expect(await readingOf(entered)).toMatchObject({
+        foundOn: writtenDown,
+        dueOn: addDays(today, 40),
+      })
 
       // And a term of a day that stays is moved by no change.
       await admin.query('update defects set due_on = $2 where id = $1', [byDefault, today])

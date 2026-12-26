@@ -203,7 +203,7 @@ function underBetrSichV(
 }
 
 /** How many days lie from one day to a later one. */
-function daysFrom(earlier: IsoDate, later: IsoDate): number {
+export function daysFrom(earlier: IsoDate, later: IsoDate): number {
   return Math.round((Date.parse(later) - Date.parse(earlier)) / 86_400_000)
 }
 

@@ -272,56 +272,59 @@ describe('a wrong day of an asset', () => {
   })
 
   it.each([
-    ['day', 'performedOn'],
-    ['remark', 'remark'],
-  ])(
-    'keeps the screen once for a %s refused before somebody leaves (#748)',
-    async (_input, field) => {
-      const { client, router } = await mountSite(`/vorgaenge/${atThePump.id}/ergebnis`, {
-        server: collectiveServer({ result: 'without_defects', resultReason: null }),
-        ...withTheForm,
-      })
-      const day = await screen.findByLabelText<HTMLInputElement>('Tag der Prüfung')
-      const update = client.update.bind(client)
-      const refusal = 'Jemand anderes hat das inzwischen geändert. Bitte neu ansehen.'
+    ['a day refused before', 'performedOn', true],
+    ['a remark refused before', 'remark', true],
+    ['a remark written only then', 'remark', false],
+  ])('keeps the screen once for %s somebody leaves (#748)', async (_input, field, before) => {
+    const { client, router } = await mountSite(`/vorgaenge/${atThePump.id}/ergebnis`, {
+      server: collectiveServer({ result: 'without_defects', resultReason: null }),
+      ...withTheForm,
+    })
+    const day = await screen.findByLabelText<HTMLInputElement>('Tag der Prüfung')
+    const update = client.update.bind(client)
+    const refusal = 'Jemand anderes hat das inzwischen geändert. Bitte neu ansehen.'
 
-      vi.spyOn(client, 'update').mockImplementation((...change) =>
-        field in change[2]
-          ? Promise.resolve({ outcome: 'refused', reason: 'changed_elsewhere', fields: [] })
-          : update(...change),
-      )
+    vi.spyOn(client, 'update').mockImplementation((...change) =>
+      field in change[2]
+        ? Promise.resolve({ outcome: 'refused', reason: 'changed_elsewhere', fields: [] })
+        : update(...change),
+    )
 
-      if (field === 'performedOn') {
-        fireEvent.change(day, { target: { value: '2026-10-08' } })
+    if (field === 'performedOn') {
+      fireEvent.change(day, { target: { value: '2026-10-08' } })
+      expect(await screen.findByText(refusal)).toBeTruthy()
+      expect(day.value).toBe('2026-10-09')
+    } else {
+      const remark = screen.getByRole('textbox', { name: /^Bemerkung/ })
+
+      fireEvent.change(remark, { target: { value: 'Lager läuft warm' } })
+
+      // Not left, the field is written only by the way back.
+      if (before) {
+        fireEvent.blur(remark)
         expect(await screen.findByText(refusal)).toBeTruthy()
-        expect(day.value).toBe('2026-10-09')
-      } else {
-        // Typed last, it is written only with the button.
-        fireEvent.change(screen.getByRole('textbox', { name: /^Bemerkung/ }), {
-          target: { value: 'Lager läuft warm' },
-        })
       }
+    }
 
-      const toTheList = () => {
-        fireEvent.click(screen.getByRole('button', { name: 'Zur Liste' }))
-      }
+    const toTheList = () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Zur Liste' }))
+    }
 
-      // Tapped twice in a hurry, it is said all the same.
-      toTheList()
-      toTheList()
-      await waitFor(() => {
-        expect(screen.getAllByText(refusal)).toHaveLength(2)
-      })
-      await act(async () => {
-        await new Promise((resolve) => setTimeout(resolve, 20))
-      })
-      expect(router.state.location.pathname).toContain('/ergebnis')
+    // Tapped twice in a hurry, it is said all the same.
+    toTheList()
+    toTheList()
+    await waitFor(() => {
+      expect(screen.getAllByText(refusal)).toHaveLength(2)
+    })
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 20))
+    })
+    expect(router.state.location.pathname).toContain('/ergebnis')
 
-      // Seen, it may be left as it is.
-      toTheList()
-      await screen.findByRole('list', { name: 'Anlagen' })
-    },
-  )
+    // Seen, it may be left as it is.
+    toTheList()
+    await screen.findByRole('list', { name: 'Anlagen' })
+  })
 
   it('waits for a remark typed while the day is written, and keeps nobody twice for it (#748)', async () => {
     const { client, router } = await mountSite(`/vorgaenge/${atThePump.id}/ergebnis`, {

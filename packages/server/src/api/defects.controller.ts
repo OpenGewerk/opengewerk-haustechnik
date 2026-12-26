@@ -17,9 +17,11 @@ import {
   StreamableFile,
 } from '@nestjs/common'
 import {
+  addDays,
   apartFromHeldDays,
   type Catalogue,
   classNotOffered,
+  daysFrom,
   defaultDueOn,
   type Defect,
   defectChangeProblems,
@@ -40,6 +42,7 @@ import {
   defectReportWhere,
   defectReportWords,
   type DefectSummary,
+  defectTermLimits,
   defectTermProblem,
   entryShutsDown,
   isAllowed,
@@ -114,20 +117,25 @@ function foundDay(defect: Defect, today: IsoDate): IsoDate {
 }
 
 /**
- * The term a defect keeps where nobody names another. The one its class gives
- * after a day that gives way (`foundDay`) is counted from the new day, or it
- * would never fall due: whether the default set it or somebody entered the
- * same day, it was so many days after the defect was found. Any other stays.
+ * The term a defect keeps where nobody names another. One that hangs on a day
+ * that gives way (`foundDay`) moves with it, as many days after the new day,
+ * or it would never fall due: the one its class gives, and one further off
+ * than any default may be, such as one in the year 6002. Any other stays.
  */
 function termKept(
   defect: Defect,
   foundOn: IsoDate,
   choices: readonly DefectClassChoice[],
 ): IsoDate | null {
+  if (defect.dueOn === null || foundOn === defect.foundOn) {
+    return defect.dueOn
+  }
+
   const days = choices.find((each) => each.key === defect.defectClass)?.dueDays ?? null
 
-  return foundOn !== defect.foundOn && defect.dueOn === defaultDueOn(defect.foundOn, days)
-    ? defaultDueOn(foundOn, days)
+  return defect.dueOn === defaultDueOn(defect.foundOn, days) ||
+    defect.dueOn > addDays(foundOn, defectTermLimits.most)
+    ? addDays(foundOn, daysFrom(defect.foundOn, defect.dueOn))
     : defect.dueOn
 }
 
