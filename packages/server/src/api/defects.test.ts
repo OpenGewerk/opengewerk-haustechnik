@@ -336,10 +336,16 @@ describe('keeping a defect', () => {
 
   it('takes one found on a day yet to come for found when it was written down, with the next change or check (#748)', async () => {
     const { asset } = await elevatorIn()
+    const writtenDown = addDays(today, -3)
     const kept = async () => {
       const defect = await defectAt(asset)
 
-      await admin.query(`update defects set found_on = '6002-10-01' where id = $1`, [defect])
+      // Written down three days ago, at noon in Germany.
+      await admin.query(
+        `update defects set found_on = '6002-10-01', created_at = $2::date + interval '11 hours'
+          where id = $1`,
+        [defect, writtenDown],
+      )
 
       return defect
     }
@@ -350,7 +356,10 @@ describe('keeping a defect', () => {
       .set(testIdentityHeader, by('u-site'))
       .send({ defectClass: 'allgemein.significant', dueOn: addDays(today, 10) })
       .expect(200)
-    expect(await readingOf(changed)).toMatchObject({ foundOn: today, dueOn: addDays(today, 10) })
+    expect(await readingOf(changed)).toMatchObject({
+      foundOn: writtenDown,
+      dueOn: addDays(today, 10),
+    })
 
     const remedied = await kept()
 
@@ -360,7 +369,7 @@ describe('keeping a defect', () => {
       .set(testIdentityHeader, by('u-site'))
       .send({ outcome: 'verified', checkedOn: today })
       .expect(201)
-    expect(await readingOf(remedied)).toMatchObject({ status: 'verified', foundOn: today })
+    expect(await readingOf(remedied)).toMatchObject({ status: 'verified', foundOn: writtenDown })
   })
 
   it('says so of a change that names nothing', async () => {

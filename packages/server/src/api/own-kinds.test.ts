@@ -296,12 +296,22 @@ describe("an asset kind of the operator's own", () => {
       JSON.stringify({ [cleaned.key]: '0026-10-01' }),
     ])
 
+    const held = async () =>
+      (await admin.query('select kind, name, values from assets where id = $1', [id])).rows[0]
+    const asHeld = {
+      kind: 'probe.elevator',
+      name: 'Aufzug Haus A, Nord',
+      values: { [cleaned.key]: '0026-10-01' },
+    }
+
     await patch(`/assets/${id}`, lead, { name: 'Aufzug Haus A, Nord' }).expect(200)
+    expect(await held()).toEqual(asHeld)
     await request(app.getHttpServer())
       .put('/assets/kind')
       .set(testIdentityHeader, lead)
       .send({ kind: 'probe.elevator', assetIds: [id] })
       .expect(200)
+    expect(await held()).toEqual(asHeld)
 
     // Written anew, the day is held to a whole year.
     const refused = await patch(`/assets/${id}`, lead, {

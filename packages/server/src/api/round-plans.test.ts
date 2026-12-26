@@ -685,7 +685,9 @@ describe('the plan of a round', () => {
     await admin.query(`update round_plans set starts_on = '0026-10-01' where id = $1`, [id])
 
     expect((await changed('u-site', id, { resting: true })).status).toBe(200)
+    expect(await roundsOf(id)).toEqual([])
     expect((await changed('u-site', id, { resting: false })).status).toBe(200)
+    expect((await roundsOf(id)).map((round) => round.due_on)).toEqual(days(today, plus(reach)))
     expect((await changed('u-site', id, { endsOn: plus(3) })).status).toBe(200)
     expect((await roundsOf(id)).map((round) => round.due_on)).toEqual(days(today, plus(3)))
 
