@@ -253,6 +253,12 @@ describe('the inspections of the state law in the catalogue', () => {
                 entry.retentionYears,
               )
 
+              // Where the ordinance names no years, the certificates are kept
+              // until the building is gone: as long as the asset is in use.
+              if (entry.retentionYears === null) {
+                expect(retention?.kind, where).toBe('while_in_use')
+              }
+
               const inWords = saidInWords[system.kind]
 
               if (inWords) {
@@ -415,17 +421,12 @@ describe('the smoke alarms of the state law in the catalogue', () => {
   it.each(smokeAlarms.map((entry) => [`${entry.state} from ${entry.validFrom}`, entry] as const))(
     'has the alarms kept working in %s, in the rooms and by whom the building code names',
     (_, entry) => {
-      const dwellings: readonly BuildingKind[] = ['residential', 'high_rise']
-
       for (const on of daysOf(entry)) {
         for (const building of buildingKinds) {
           const found = proposed(alarm, building, entry.state, on)
 
-          if (!entry.beyondDwellings && !dwellings.includes(building)) {
-            expect(found, building).toEqual([])
-            continue
-          }
-
+          // A flat can be in any building, a caretaker's in a school: where the
+          // law asks for the alarms in a flat alone, its text says so.
           expect(
             found.map(({ key }) => key),
             building,

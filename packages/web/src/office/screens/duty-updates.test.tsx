@@ -514,6 +514,7 @@ describe('a duty the catalogue says something new about', () => {
     ) as HTMLElement
 
     expect(within(card).getByText(obstacle)).toBeTruthy()
+    expect(within(card).queryByText(/andere Frist/)).toBeNull()
   })
 
   it('says on its page that a regulation cut its interval short, with the interval it counts with', async () => {

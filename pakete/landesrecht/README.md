@@ -81,8 +81,8 @@ letzter Nachweis zählt für den Termin der neuen.
 Die meisten Länder haben eine eigene Prüfverordnung nach demselben Muster. Geprüft wird vor der ersten
 Nutzung, nach einer wesentlichen Änderung der Anlage und danach in der Frist aus der Tabelle; sie ist eine
 Höchstfrist und zählt ab der letzten Prüfung. Brandenburg, Bremen, Hamburg, Hessen, Mecklenburg-Vorpommern
-und Schleswig-Holstein verlangen die Prüfung auch nach einer technischen Änderung am Gebäude; das ist ein
-eigener Anlass. In Berlin gelten die ersten beiden nicht für Sicherheitsbeleuchtung und Schutzvorhang. Die Grundliste sind die Lüftungs- und Klimaanlage, die
+und Schleswig-Holstein verlangen die Prüfung auch nach einer technischen Änderung am Gebäude, Bayern nach einer
+wesentlichen; das ist ein eigener Anlass. In Berlin gelten die ersten beiden nicht für Sicherheitsbeleuchtung und Schutzvorhang. Die Grundliste sind die Lüftungs- und Klimaanlage, die
 CO-Warnanlage, der Rauchabzug, die Druckbelüftung, die Feuerlöschanlage, der Wandhydrant, die Brandmelde-
 und die Alarmierungsanlage und die Sicherheitsstromversorgung.
 
@@ -129,7 +129,10 @@ und die Alarmierungsanlage und die Sicherheitsstromversorgung.
 <!-- /Prüfungen -->
 
 Die Berichte sind in Hessen, Nordrhein-Westfalen und Rheinland-Pfalz sechs Jahre aufzuheben, in den
-übrigen Ländern fünf. Hamburg nennt keine Dauer; dort bleibt der letzte Bericht bis zur nächsten Prüfung.
+übrigen Ländern fünf. In Hamburg nennt die Prüfverordnung keine Dauer, aber § 17 BauVorlVO verlangt, die
+Bescheinigungen der Prüfsachverständigen aufzuheben, bis das Gebäude beseitigt oder so geändert oder umgenutzt
+wird, dass es die Genehmigung berührt. Der Katalog hält sie dort, solange die Anlage verwendet wird; wer sie danach
+noch braucht, legt sie zu den Bauunterlagen.
 Die Fristen stehen je Land in `regeln/<land>.json`. Zwei Verordnungen laufen aus, die hessische am
 31.12.2027 und die bayerische am 31.12.2028, und ihre Regeln enden mit ihnen. Danach nennt der Katalog dort
 weder Höchstfrist noch Aufbewahrung, bis die neue Fassung im Paket steht. Eine bestätigte Pflicht läuft mit
@@ -143,7 +146,7 @@ Es gilt derselbe Grundsatz wie oben: lieber ein Vorschlag zu viel. Daraus folgt:
 - **Gebäude:** Wo eine Verordnung auch für andere Gebäude gilt, sobald das Bauordnungsrecht die Anlage
   fordert (Berlin, Brandenburg, Rheinland-Pfalz, Sachsen-Anhalt), wird die Prüfung in jedem Gebäude
   vorgeschlagen; ob die Anlage gefordert ist, weiß die Software nicht. Ebenso in Niedersachsen, wo ein
-  Sicherheitstreppenraum genügt. Eine Industriehalle ist hier ein Gewerbegebäude, eine Messehalle ein
+  Sicherheitstreppenraum genügt. Eine Gewerbe- oder Industriehalle ist hier ein Gewerbegebäude, eine Messehalle ein
   sonstiges Gebäude. Bayern meint jeden Sonderbau, deshalb stehen dort auch Büro, Gaststätte und
   Justizvollzug.
 - **Anordnung im Einzelfall:** In Hessen, Nordrhein-Westfalen, im Saarland, in Sachsen und
@@ -175,6 +178,10 @@ Jedes Land verlangt Rauchwarnmelder in seiner Bauordnung, meist nur in Wohnungen
 Betreiber trägt sie ein, nach den Angaben des Herstellers. In welchen Räumen die Melder hängen und wer sie
 betriebsbereit hält, steht im Text der Pflichtart. In vielen Ländern sind das die Bewohner, solange der
 Eigentümer es nicht übernimmt.
+
+Wo ein Land sie nur in Wohnungen verlangt, schlägt der Katalog die Pflicht trotzdem in jedem Gebäude vor: Eine
+Wohnung gibt es auch in einer Schule oder einem Geschäftshaus, und die Software kennt nur die Art des Gebäudes.
+Hängt der Melder nicht in einer Wohnung, lehnt der Betreiber den Vorschlag ab.
 
 <!-- Rauchwarnmelder -->
 

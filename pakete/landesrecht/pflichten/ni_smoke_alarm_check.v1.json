@@ -27,10 +27,6 @@
     "assetKinds": [
       "brandschutz.smoke_alarm"
     ],
-    "buildingKinds": [
-      "residential",
-      "high_rise"
-    ],
     "states": [
       "DE-NI"
     ]

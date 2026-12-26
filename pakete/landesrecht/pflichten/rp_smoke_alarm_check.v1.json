@@ -1,7 +1,7 @@
 {
   "validFrom": "2025-11-19",
   "label": "Rauchwarnmelder betriebsbereit halten (LBauO RP)",
-  "description": "In Rheinland-Pfalz brauchen in einer Wohnung die Schlafräume, die Kinderzimmer und die Flure, über die Rettungswege aus Aufenthaltsräumen führen, Rauchwarnmelder. Wer dafür sorgt, dass sie betriebsbereit sind, regelt das Gesetz nicht. Auch bestehende Wohnungen sind auszustatten; eine Frist dafür nennt das Gesetz nicht mehr. Eine Frist für die Prüfung nennt das Gesetz nicht; den Abstand legt der Betreiber fest, nach den Angaben des Herstellers.",
+  "description": "In Rheinland-Pfalz brauchen in einer Wohnung die Schlafräume, die Kinderzimmer und die Flure, über die Rettungswege aus Aufenthaltsräumen führen, Rauchwarnmelder. Wer dafür sorgt, dass sie betriebsbereit sind, regelt das Gesetz nicht. Nach den Hinweisen des zuständigen Ministeriums ist dafür der Eigentümer verantwortlich. Auch bestehende Wohnungen sind auszustatten; eine Frist dafür nennt das Gesetz nicht mehr. Eine Frist für die Prüfung nennt das Gesetz nicht; den Abstand legt der Betreiber fest, nach den Angaben des Herstellers.",
   "task": "function_check",
   "origin": "state_law",
   "bindingness": "statute",
@@ -26,10 +26,6 @@
   "scope": {
     "assetKinds": [
       "brandschutz.smoke_alarm"
-    ],
-    "buildingKinds": [
-      "residential",
-      "high_rise"
     ],
     "states": [
       "DE-RP"

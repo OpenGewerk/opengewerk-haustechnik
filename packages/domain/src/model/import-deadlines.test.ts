@@ -411,6 +411,11 @@ describe('the plan of a list of running deadlines', () => {
       'Die Frist der Pflicht Prüfung der Feuerlöscher hat heute im Land der Anlage keine Regel',
     ])
 
+    // A duty of the same kind at another asset lends this one no interval.
+    expect(
+      planOf('Prüfung der Feuerlöscher', [{ ...standingTest, assetId: lift.id }]).problems,
+    ).toHaveLength(1)
+
     const standing = planOf('Prüfung der Feuerlöscher', [standingTest])
 
     expect(standing.problems).toEqual([])
