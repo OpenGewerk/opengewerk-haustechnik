@@ -557,6 +557,15 @@ describe('the result and the signature on site', () => {
         'Auf diesem Gerät ließ sich das nicht festschreiben. Die Eingaben stehen noch da.',
       )
       expect(queued(server).some((write) => write.entity === 'activity_signatures')).toBe(false)
+
+      // An input written after it does not take that back: it is still not signed.
+      choose('Nicht bestanden')
+      await waitFor(() => {
+        expect(queued(server).some((write) => write.values?.['result'] === 'failed')).toBe(true)
+      })
+      expect(screen.getByRole('alert').textContent).toContain(
+        'Auf diesem Gerät ließ sich das nicht',
+      )
     } finally {
       vi.unstubAllGlobals()
     }

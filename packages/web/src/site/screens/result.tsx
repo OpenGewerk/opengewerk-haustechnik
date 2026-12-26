@@ -259,6 +259,8 @@ function ResultOf({ activityId }: { readonly activityId: string }) {
   const refusals = useRef(0)
   /** What of the result a refused write left unwritten: it stands here, and is written before it is signed. */
   const unwritten = useRef<Readonly<Record<string, unknown>>>({})
+  /** What is said of each input that is not written, until a later one of the same field is. */
+  const saidOf = useRef(new Map<string, string>())
 
   useBlocker({
     disabled: !typesDay,
@@ -292,7 +294,11 @@ function ResultOf({ activityId }: { readonly activityId: string }) {
    * by this one or by a later one of the same field.
    */
   const enqueue = useCallback(
-    (write: () => Promise<string | null>, ofResult: Readonly<Record<string, unknown>> = {}) => {
+    (
+      write: () => Promise<string | null>,
+      ofResult: Readonly<Record<string, unknown>> = {},
+      inputs: readonly string[] = Object.keys(ofResult),
+    ) => {
       queue.current = queue.current.then(async () => {
         let problem: string | null
 
@@ -311,9 +317,22 @@ function ResultOf({ activityId }: { readonly activityId: string }) {
           ...(problem === null ? {} : ofResult),
         }
 
+        const saidBefore = inputs.some((input) => saidOf.current.has(input))
+
+        for (const input of inputs) {
+          saidOf.current.delete(input)
+
+          if (problem !== null) {
+            saidOf.current.set(input, problem)
+          }
+        }
+
         if (problem !== null) {
           refusals.current += 1
           setTrouble(problem)
+        } else if (saidBefore) {
+          // Written now, it is said no more; what is said of another input stays.
+          setTrouble([...saidOf.current.values()].at(-1) ?? null)
         }
 
         return problem
@@ -523,6 +542,7 @@ function ResultOf({ activityId }: { readonly activityId: string }) {
 
     setWorking(true)
     setTrouble(null)
+    saidOf.current.clear()
 
     try {
       reasonWrite.flush()
@@ -624,11 +644,15 @@ function ResultOf({ activityId }: { readonly activityId: string }) {
 
             if (performedOnProblem(day, today()) === null) {
               setDayLeft(false)
-              void enqueue(async () => {
-                const done = await client.update('activities', activityId, { performedOn: day })
+              void enqueue(
+                async () => {
+                  const done = await client.update('activities', activityId, { performedOn: day })
 
-                return done.outcome === 'refused' ? refusalFor(done) : null
-              }).then(() => {
+                  return done.outcome === 'refused' ? refusalFor(done) : null
+                },
+                {},
+                ['performedOn'],
+              ).then(() => {
                 // From here on the field shows what the device holds.
                 if (dayInputs.current === input) {
                   showDay(null)

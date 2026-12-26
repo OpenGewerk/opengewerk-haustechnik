@@ -358,9 +358,24 @@ describe('a wrong day of an asset', () => {
     expect(router.state.location.pathname).toContain('/ergebnis')
     expect(day.value).toBe('2026-10-09')
 
-    // What is typed after it is written again.
+    // Another input that is written leaves it said; the day written does not.
+    const line = () =>
+      client.list('activity_duties').find((each) => each['activityId'] === atThePump.id)
+
+    fireEvent.click(
+      within(screen.getByRole('group', { name: 'Ergebnis' })).getByRole('radio', {
+        name: 'Mit Mängeln',
+      }),
+    )
+    await waitFor(() => {
+      expect(line()?.['result']).toBe('with_defects')
+    })
+    expect(screen.getByText(failureWords.input)).toBeTruthy()
     full = false
     fireEvent.change(day, { target: { value: '2026-10-07' } })
+    await waitFor(() => {
+      expect(screen.queryByText(failureWords.input)).toBeNull()
+    })
     fireEvent.click(screen.getByRole('button', { name: 'Zur Liste' }))
     await screen.findByRole('list', { name: 'Anlagen' })
     expect(client.get('activities', atThePump.id)?.['performedOn']).toBe('2026-10-07')
