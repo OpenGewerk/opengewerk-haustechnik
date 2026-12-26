@@ -269,19 +269,22 @@ describe('composing a collective activity', () => {
 
     const words = '„Fällig ab“ und „Fällig bis“ brauchen je einen ganzen Tag, etwa 01.10.2026.'
     const from = screen.getByLabelText('Fällig ab')
+    const request = vi.spyOn(globalThis, 'fetch')
+    const askedForAHalfYear = () =>
+      request.mock.calls.filter(([asked]) => String(asked).includes('0026'))
 
     // Without a property the days are not what is missing.
     fireEvent.change(from, { target: { value: '0026-10-01' } })
     expect(screen.queryByText(words)).toBeNull()
     await choose(/^Liegenschaft/, 'p-school')
     expect(await screen.findByText(words)).toBeTruthy()
+    // Already the property asks, for the kinds of duty there are between the days.
+    expect(askedForAHalfYear()).toEqual([])
     fireEvent.change(from, { target: { value: days.from } })
     expect(screen.queryByText(words)).toBeNull()
 
     await choose(/^Pflichtart/, 'probe.elevator_main_test')
     await screen.findByRole('checkbox', { name: 'AN-d1 Feuerlöscher wählen' })
-
-    const request = vi.spyOn(globalThis, 'fetch')
 
     for (const [label, day] of [
       ['Fällig ab', days.from],
@@ -289,7 +292,7 @@ describe('composing a collective activity', () => {
     ] as const) {
       fireEvent.change(screen.getByLabelText(label), { target: { value: '0026-10-01' } })
       expect(await screen.findByText(words)).toBeTruthy()
-      expect(request.mock.calls.filter(([asked]) => String(asked).includes('0026'))).toEqual([])
+      expect(askedForAHalfYear()).toEqual([])
       fireEvent.change(screen.getByLabelText(label), { target: { value: day } })
       expect(
         await screen.findByRole('checkbox', { name: 'AN-d1 Feuerlöscher wählen' }),
