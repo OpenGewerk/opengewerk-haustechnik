@@ -436,6 +436,7 @@ describe('keeping a defect', () => {
       const far = await kept('6002-10-31')
       const nearByDefault = await kept(addDays(today, 19), addDays(today, 5))
       const entered = await kept(addDays(today, 40), addDays(today, 5))
+      const named = await kept(addDays(today, 19), addDays(today, 5))
       const checked = await kept('6002-10-15')
       const classed = await kept('6002-10-15')
 
@@ -480,6 +481,17 @@ describe('keeping a defect', () => {
           .send({ defectClass: 'allgemein.minor', dueOn: '6002-10-15' })
           .expect(200)
         expect((await readingOf(along)).dueOn).toBe(addDays(writtenDown, 2))
+      })
+
+      // Named by itself, a term counts as it is, also the one that is held.
+      await http()
+        .patch(`/defects/${named}`)
+        .set(testIdentityHeader, by('u-site'))
+        .send({ dueOn: addDays(today, 19) })
+        .expect(200)
+      expect(await readingOf(named)).toMatchObject({
+        foundOn: writtenDown,
+        dueOn: addDays(today, 19),
       })
 
       // One somebody entered within reach stays.

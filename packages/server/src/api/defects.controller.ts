@@ -474,8 +474,10 @@ export class DefectsController {
       const kept = termKept(defect, foundOn, choices)
       // The office sends the term it shows along with a class. Where that term
       // gives way, the class gives its own; one without a default leaves the
-      // term, as it does where the term sent along still counts.
-      const heldAlong = kept !== defect.dueOn && values.dueOn === defect.dueOn
+      // term, as it does where the term sent along still counts. A term sent by
+      // itself is named, whatever day it is.
+      const heldAlong =
+        values.defectClass !== undefined && kept !== defect.dueOn && values.dueOn === defect.dueOn
       const { dueOn: _held, ...others } = values
       const decided = classAndDay(heldAlong ? others : values, choices, foundOn)
       const [changed] = await tx
