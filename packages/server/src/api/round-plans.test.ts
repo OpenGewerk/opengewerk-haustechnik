@@ -681,14 +681,22 @@ describe('the plan of a round', () => {
 
   it('rests, runs again and ends also with a first day whose year was half typed (#748)', async () => {
     const id = (await planned('u-site')).body['id']
+    const firstDay = async () =>
+      (await admin.query('select starts_on::text from round_plans where id = $1', [id])).rows[0]
+        ?.starts_on
+    // Whatever else is changed, the first day stays as it was held.
+    const changedBeside = async (change: object) => {
+      expect((await changed('u-site', id, change)).status).toBe(200)
+      expect(await firstDay()).toBe('0026-10-01')
+    }
 
     await admin.query(`update round_plans set starts_on = '0026-10-01' where id = $1`, [id])
 
-    expect((await changed('u-site', id, { resting: true })).status).toBe(200)
+    await changedBeside({ resting: true })
     expect(await roundsOf(id)).toEqual([])
-    expect((await changed('u-site', id, { resting: false })).status).toBe(200)
+    await changedBeside({ resting: false })
     expect((await roundsOf(id)).map((round) => round.due_on)).toEqual(days(today, plus(reach)))
-    expect((await changed('u-site', id, { endsOn: plus(3) })).status).toBe(200)
+    await changedBeside({ endsOn: plus(3) })
     expect((await roundsOf(id)).map((round) => round.due_on)).toEqual(days(today, plus(3)))
 
     // Named, it is held to a whole year again.
@@ -697,9 +705,7 @@ describe('the plan of a round', () => {
       message: 'Der erste Tag ist ein Tag, geschrieben 2026-10-03.',
     })
     expect((await changed('u-site', id, { startsOn: today })).status).toBe(200)
-    expect(
-      (await admin.query('select starts_on::text from round_plans where id = $1', [id])).rows,
-    ).toEqual([{ starts_on: today }])
+    expect(await firstDay()).toBe(today)
   })
 
   it('hands its rounds on to its new person, except those handed to somebody else', async () => {
