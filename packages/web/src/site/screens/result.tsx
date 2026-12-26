@@ -260,9 +260,11 @@ function ResultOf({ activityId }: { readonly activityId: string }) {
   const unwritten = useRef<Readonly<Record<string, unknown>>>({})
   /** What is said of each input that is not written, until a later one of the same field is. */
   const saidOf = useRef(new Map<string, string>())
-  /** Whether an input was refused since somebody last wanted to leave; and whether they were kept for one. */
-  const refusedAnew = useRef(false)
+  /** The inputs among them nobody was kept for yet who wanted to leave; and whether somebody was. */
+  const untold = useRef(new Set<string>())
   const [keptForOne, setKeptForOne] = useState(false)
+  /** The answer whoever leaves is waiting for. */
+  const leaving = useRef<Promise<boolean> | null>(null)
 
   /**
    * One write after the other, the activity begun before the first; what went
@@ -297,14 +299,15 @@ function ResultOf({ activityId }: { readonly activityId: string }) {
 
         for (const input of inputs) {
           saidOf.current.delete(input)
+          untold.current.delete(input)
 
           if (problem !== null) {
             saidOf.current.set(input, problem)
+            untold.current.add(input)
           }
         }
 
         if (problem !== null) {
-          refusedAnew.current = true
           setTrouble(problem)
         } else if (saidBefore) {
           // Written now, it is said no more; what is said of another input stays.
@@ -348,41 +351,53 @@ function ResultOf({ activityId }: { readonly activityId: string }) {
     void writeLines({ remark: typed.trim() === '' ? null : typed.trim() })
   })
 
-  useBlocker({
-    disabled: !handsBack,
-    enableBeforeUnload: false,
-    shouldBlockFn: async () => {
-      // What is typed is on the device before the list shows it, a day typed
-      // while the one before it is written among it.
+  /** Whether whoever wants to leave is kept, once all they typed is on the device. */
+  async function keepsHere(): Promise<boolean> {
+    const typedSoFar = () => {
       reasonWrite.flush()
       remarkWrite.flush()
 
-      let waitedFor
+      return queue.current
+    }
+    let settled: Promise<string | null> | null = null
 
-      do {
-        waitedFor = queue.current
-        await waitedFor
-      } while (waitedFor !== queue.current)
+    // What is typed while the input before it is written is waited for as well.
+    for (let writes = typedSoFar(); writes !== settled; writes = typedSoFar()) {
+      await writes
+      settled = writes
+    }
 
-      const day = dayInField.current
+    const day = dayInField.current
 
-      if (day !== null && performedOnProblem(day, today()) !== null) {
-        setDayLeft(true)
+    if (day !== null && performedOnProblem(day, today()) !== null) {
+      setDayLeft(true)
 
-        return true
-      }
+      return true
+    }
 
-      // Refused, what stood before counts again, and only this screen says so:
-      // whoever leaves is kept once for it. One that a later input of the same
-      // field made good leaves nothing to say.
-      if (refusedAnew.current && saidOf.current.size > 0) {
-        refusedAnew.current = false
-        setKeptForOne(true)
+    // Refused, what stood before counts again, and only this screen says so:
+    // whoever leaves is kept once for it. One that a later input of the same
+    // field made good leaves nothing to say.
+    if (untold.current.size > 0) {
+      untold.current.clear()
+      setKeptForOne(true)
 
-        return true
-      }
+      return true
+    }
 
-      return false
+    return false
+  }
+
+  useBlocker({
+    disabled: !handsBack,
+    enableBeforeUnload: false,
+    shouldBlockFn: () => {
+      // Tapped twice, both taps get the same answer.
+      leaving.current ??= keepsHere().finally(() => {
+        leaving.current = null
+      })
+
+      return leaving.current
     },
   })
 

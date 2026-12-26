@@ -434,7 +434,14 @@ describe('keeping a defect', () => {
       const byDefault = await kept('6002-10-15')
       const entered = await kept('6002-12-24')
       const checked = await kept('6002-10-15')
+      const classed = await kept('6002-10-15')
 
+      // The office sends the term it holds along with the class.
+      await http()
+        .patch(`/defects/${classed}`)
+        .set(testIdentityHeader, by('u-site'))
+        .send({ defectClass: 'allgemein.minor', dueOn: '6002-10-15' })
+        .expect(200)
       await describe(byDefault)
       await describe(entered)
       await standing(checked, 'remedied')
@@ -444,7 +451,7 @@ describe('keeping a defect', () => {
         .send({ outcome: 'not_remedied', checkedOn: today, note: 'Klemmt weiter' })
         .expect(201)
 
-      for (const defect of [byDefault, checked]) {
+      for (const defect of [byDefault, checked, classed]) {
         expect(await readingOf(defect)).toMatchObject({
           foundOn: writtenDown,
           dueOn: addDays(writtenDown, 14),

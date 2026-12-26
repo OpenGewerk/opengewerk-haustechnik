@@ -114,9 +114,10 @@ function foundDay(defect: Defect, today: IsoDate): IsoDate {
 }
 
 /**
- * The term a defect keeps where nobody names one. What the default of its
- * class counted from a day that gives way (`foundDay`) is counted from the new
- * one, or it would never fall due; one somebody entered stays.
+ * The term a defect keeps where nobody names another. The one its class gives
+ * after a day that gives way (`foundDay`) is counted from the new day, or it
+ * would never fall due: whether the default set it or somebody entered the
+ * same day, it was so many days after the defect was found. Any other stays.
  */
 function termKept(
   defect: Defect,
@@ -467,8 +468,12 @@ export class DefectsController {
         .update(defects)
         .set({
           ...(values.description === undefined ? {} : { description: String(values.description) }),
-          dueOn: termKept(defect, foundOn, choices),
           ...decided,
+          // The office sends the term it holds along with a class.
+          dueOn:
+            decided.dueOn === undefined || decided.dueOn === defect.dueOn
+              ? termKept(defect, foundOn, choices)
+              : decided.dueOn,
           foundOn,
         })
         .where(eq(defects.id, defect.id))
