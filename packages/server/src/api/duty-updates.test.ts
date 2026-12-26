@@ -985,7 +985,6 @@ describe('what a duty keeps of a decision', () => {
       ['duties_kept_whole', fromTheCatalogue, sql`kept_version = 2`],
       ['duties_kept_whole', fromTheCatalogue, sql`kept_reason = 'Bleibt so.'`],
       ['duties_kept_whole', fromTheCatalogue, sql`kept_months = 12`],
-      ['duties_kept_state_with_version', fromTheCatalogue, sql`kept_state = 'DE-BW'`],
       ['duties_kept_from_the_catalogue', own, sql`kept_version = 2, kept_reason = 'Bleibt so.'`],
       [
         'duties_kept_version_shaped',

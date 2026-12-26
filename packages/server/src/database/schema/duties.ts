@@ -400,10 +400,6 @@ export const duties = pgTable(
       'duties_kept_version_shaped',
       sql`${table.keptVersion} is null or ${table.keptVersion} >= 1`,
     ),
-    check(
-      'duties_kept_state_with_version',
-      sql`${table.keptState} is null or ${table.keptVersion} is not null`,
-    ),
     check('duties_kept_one_unit', sql`${table.keptDays} is null or ${table.keptMonths} is null`),
     check(
       'duties_kept_in_bounds',

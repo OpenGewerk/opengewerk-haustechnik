@@ -396,6 +396,57 @@ describe('the plan of a list of running deadlines', () => {
     ])
   })
 
+  it('takes the evidence of a duty that stands with its own interval, where the state has no rule for it (#724)', () => {
+    const withoutRules = {
+      ...catalogue,
+      interval: () => null,
+    } as unknown as DeadlineImportStock['catalogue']
+    const planOf = (duty: string, duties: readonly DeadlineImportDuty[], more: object = {}) =>
+      planDeadlines(
+        lines({ ...tested, nextDueOn: '', duty, ...more }),
+        stock({ duties, catalogue: withoutRules }),
+      )
+
+    expect(planOf('Prüfung der Feuerlöscher', []).problems.map(({ what }) => what)).toEqual([
+      'Die Frist der Pflicht Prüfung der Feuerlöscher hat heute im Land der Anlage keine Regel',
+    ])
+
+    const standing = planOf('Prüfung der Feuerlöscher', [standingTest])
+
+    expect(standing.problems).toEqual([])
+    expect(standing.create.duties).toEqual([])
+    expect(standing.create.evidence).toHaveLength(1)
+    // Its own twelve months count from the evidence.
+    expect(standing.rows.map((row) => row.dueOn)).toEqual(['2025-09-14'])
+    // A list that repeats the interval says nothing wrong either.
+    expect(
+      planOf('Prüfung der Feuerlöscher', [standingTest], { interval: '12 Monate' }).problems,
+    ).toEqual([])
+
+    // One whose interval the operator determines need not be told it again.
+    const ofTheRisk: DeadlineImportDuty = {
+      ...standingTest,
+      id: 'd-risk',
+      kind: 'fire.extinguisher_risk',
+    }
+
+    expect(planOf('Prüfung nach Gefährdungsbeurteilung', [ofTheRisk])).toMatchObject({
+      create: { duties: [] },
+      problems: [],
+    })
+    expect(planOf('Prüfung nach Gefährdungsbeurteilung', []).problems).toHaveLength(1)
+  })
+
+  it('takes the evidence of a duty beyond a maximum shortened since, and refuses the line that names such an interval (#724)', () => {
+    const beyond: DeadlineImportDuty = { ...standingTest, intervalMonths: 36 }
+    const planOf = (more: object = {}) =>
+      planDeadlines(lines({ ...tested, nextDueOn: '', ...more }), stock({ duties: [beyond] }))
+
+    expect(planOf().problems).toEqual([])
+    expect(planOf().create.evidence).toHaveLength(1)
+    expect(planOf({ interval: '36 Monate' }).problems).toHaveLength(1)
+  })
+
   it('takes no duty of the catalogue that falls due once: that one is confirmed from its proposal (#439)', () => {
     const plan = planDeadlines(
       lines({ ...tested, mark: 'AUF-1', duty: 'Erstprüfung des Aufzugs' }),

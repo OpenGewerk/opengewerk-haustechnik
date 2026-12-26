@@ -1,5 +1,5 @@
 {
-  "id": "ee1b5bcf-3798-4bce-af93-970f9e3db99e",
+  "id": "48a8e7da-8a87-42f4-a3ea-83afed00cfae",
   "prevId": "f2f7f73b-c111-49d8-a6a4-3103c714424d",
   "version": "7",
   "dialect": "postgresql",
@@ -15519,10 +15519,6 @@
         "duties_kept_version_shaped": {
           "name": "duties_kept_version_shaped",
           "value": "\"duties\".\"kept_version\" is null or \"duties\".\"kept_version\" >= 1"
-        },
-        "duties_kept_state_with_version": {
-          "name": "duties_kept_state_with_version",
-          "value": "\"duties\".\"kept_state\" is null or \"duties\".\"kept_version\" is not null"
         },
         "duties_kept_one_unit": {
           "name": "duties_kept_one_unit",

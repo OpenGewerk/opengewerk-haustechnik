@@ -6,6 +6,7 @@
 -- A decision from before has none and needs none in the state of its duty; in
 -- another state the duty is told of once more.
 --
--- **Fits the version before it**: the column is empty where nobody names it.
-ALTER TABLE "duties" ADD COLUMN "kept_state" "federal_state";--> statement-breakpoint
-ALTER TABLE "duties" ADD CONSTRAINT "duties_kept_state_with_version" CHECK ("duties"."kept_state" is null or "duties"."kept_version" is not null);
+-- **Fits the version before it**: it does not know the column, and where it
+-- takes a new version over, a state may stay behind without a decision. Such
+-- a state says nothing, so no check of the database asks for the two together.
+ALTER TABLE "duties" ADD COLUMN "kept_state" "federal_state";
