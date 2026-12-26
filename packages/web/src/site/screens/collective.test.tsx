@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto'
 
 import { canonicalForm } from '@opengewerk/haustechnik-domain'
 import { act, fireEvent, screen, waitFor, within } from '@testing-library/react'
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import { pageOnDevice } from '../../app/signing.js'
 import { servingCatalogue } from '../../app/test-catalogue.js'
@@ -228,6 +228,45 @@ describe('a wrong day of an asset', () => {
     await waitFor(() => {
       expect(held()).toBe('2026-10-08')
     })
+  })
+
+  it('keeps the screen as well where the device refuses the day while somebody leaves (#748)', async () => {
+    const { client, router } = await mountSite(`/vorgaenge/${atThePump.id}/ergebnis`, {
+      server: collectiveServer({ result: 'without_defects', resultReason: null }),
+      ...withTheForm,
+    })
+    const day = await screen.findByLabelText<HTMLInputElement>('Tag der Prüfung')
+    const update = client.update.bind(client)
+    let refuse: () => void = () => undefined
+    const writing = vi.spyOn(client, 'update').mockImplementation((...change) =>
+      'performedOn' in change[2]
+        ? new Promise((resolve) => {
+            refuse = () => {
+              resolve({ outcome: 'refused', reason: 'changed_elsewhere', fields: [] })
+            }
+          })
+        : update(...change),
+    )
+
+    fireEvent.change(day, { target: { value: '2026-10-08' } })
+    await waitFor(() => {
+      expect(writing.mock.calls.some((change) => 'performedOn' in change[2])).toBe(true)
+    })
+    fireEvent.click(screen.getByRole('button', { name: 'Zur Liste' }))
+    await act(async () => {
+      refuse()
+      await new Promise((resolve) => setTimeout(resolve, 20))
+    })
+
+    expect(router.state.location.pathname).toContain('/ergebnis')
+    expect(
+      screen.getByText('Jemand anderes hat das inzwischen geändert. Bitte neu ansehen.'),
+    ).toBeTruthy()
+    expect(day.value).toBe('2026-10-09')
+
+    // Seen, it may be left as it is.
+    fireEvent.click(screen.getByRole('button', { name: 'Zur Liste' }))
+    await screen.findByRole('list', { name: 'Anlagen' })
   })
 })
 

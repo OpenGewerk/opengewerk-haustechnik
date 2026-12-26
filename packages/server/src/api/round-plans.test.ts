@@ -697,6 +697,9 @@ describe('the plan of a round', () => {
       message: 'Der erste Tag ist ein Tag, geschrieben 2026-10-03.',
     })
     expect((await changed('u-site', id, { startsOn: today })).status).toBe(200)
+    expect(
+      (await admin.query('select starts_on::text from round_plans where id = $1', [id])).rows,
+    ).toEqual([{ starts_on: today }])
   })
 
   it('hands its rounds on to its new person, except those handed to somebody else', async () => {

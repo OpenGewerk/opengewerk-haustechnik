@@ -240,23 +240,10 @@ function ResultOf({ activityId }: { readonly activityId: string }) {
   const [dayLeft, setDayLeft] = useState(false)
   // A part of a collective activity is signed under its list, which names no
   // day: left with a wrong one in the field, the one held from before would be
-  // signed unseen. So nothing leads away until it is right (#748).
-  const holdsWrongDay =
-    inCollective &&
-    !collectiveSigned &&
-    form.editable &&
-    typedDay !== null &&
-    performedOnProblem(typedDay, today()) !== null
+  // signed unseen. So nothing leads away until it is right and written (#748).
+  const typesDay = inCollective && !collectiveSigned && form.editable && typedDay !== null
+  const holdsWrongDay = typesDay && performedOnProblem(typedDay, today()) !== null
 
-  useBlocker({
-    disabled: !holdsWrongDay,
-    enableBeforeUnload: false,
-    shouldBlockFn: () => {
-      setDayLeft(true)
-
-      return true
-    },
-  })
   /** How often the day was typed: only the last write hands the field back. */
   const dayInputs = useRef(0)
   const [trouble, setTrouble] = useState<string | null>(null)
@@ -266,6 +253,25 @@ function ResultOf({ activityId }: { readonly activityId: string }) {
   const refusals = useRef(0)
   /** What of the result a refused write left unwritten: it stands here, and is written before it is signed. */
   const unwritten = useRef<Readonly<Record<string, unknown>>>({})
+
+  useBlocker({
+    disabled: !typesDay,
+    enableBeforeUnload: false,
+    shouldBlockFn: async () => {
+      if (holdsWrongDay) {
+        setDayLeft(true)
+
+        return true
+      }
+
+      // Refused, the day before it stands again, and only this screen says so.
+      const refusedBefore = refusals.current
+
+      await queue.current
+
+      return refusals.current !== refusedBefore
+    },
+  })
 
   /**
    * One write after the other, the activity begun before the first; what went
