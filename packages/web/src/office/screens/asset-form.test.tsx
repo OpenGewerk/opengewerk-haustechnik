@@ -22,6 +22,7 @@ import {
   type WriteAnswer,
   type Written,
 } from '../test-office.js'
+import { assetFormWords } from './asset-form.js'
 
 /**
  * An asset made and changed in the office (#88, 4.2 of the concept): the
@@ -915,6 +916,82 @@ describe('the form of an asset that is there', () => {
     })
     expect(written).toEqual([
       { method: 'PATCH', path: '/assets/a-lift', body: { name: 'Aufzug Schulhaus Nord' } },
+    ])
+  })
+
+  it('is kept from no change by a day held with a year half typed, and asks about one typed anew (#748)', async () => {
+    const [probe, ...others] = testCatalogue.packages
+    const withADay: CatalogueBundle = {
+      ...testCatalogue,
+      sha256: '6'.repeat(64),
+      packages: [
+        {
+          ...(probe as CatalogueBundle['packages'][number]),
+          assetKinds: (probe?.assetKinds ?? []).map((entry) =>
+            entry.key === 'probe.elevator'
+              ? {
+                  ...entry,
+                  definition: {
+                    ...entry.definition,
+                    fields: [
+                      ...entry.definition.fields,
+                      { key: 'cleaned_on', label: 'Gereinigt am', kind: 'date' as const },
+                    ],
+                  },
+                }
+              : entry,
+          ),
+        },
+        ...others,
+      ],
+    }
+    const held = { firefighters_lift: true, stops: 4, cleaned_on: '0026-10-01' }
+    const router = await mount(
+      at,
+      {
+        '/assets/a-lift': file({ commissionedOn: '0012-09-03', values: held }),
+        [itself]: theseDuplicates(),
+      },
+      'technician',
+      withADay,
+    )
+
+    await untilTheKindsAreThere()
+    answerToWrite = answering({ id: 'a-lift' })
+    type('Bezeichnung', 'Aufzug Schulhaus Nord')
+    type('In Betrieb seit', '0013-09-03')
+    type('Gereinigt am', '0026-10-02')
+    press('Speichern')
+    expect(await screen.findByText(assetFormWords.check)).toBeTruthy()
+    expect(screen.getByText('Gereinigt am ist ein Tag, geschrieben 2026-10-03.')).toBeTruthy()
+    expect(screen.getByText('Die Inbetriebnahme ist ein Tag, geschrieben 2026-10-03.')).toBeTruthy()
+    expect(written).toEqual([])
+
+    // Left as they were, neither goes along with the name.
+    type('In Betrieb seit', '0012-09-03')
+    type('Gereinigt am', '0026-10-01')
+    press('Speichern')
+    await waitFor(() => {
+      expect(router.state.location.pathname).toBe('/anlagen/a-lift')
+    })
+    expect(written.map(({ body }) => body)).toEqual([{ name: 'Aufzug Schulhaus Nord' }])
+  })
+
+  it('changes another value beside a day held with a year half typed (#748)', async () => {
+    const router = await mount(at, {
+      '/assets/a-lift': file({ warrantyEndsOn: '0014-09-02' }),
+      [itself]: theseDuplicates(),
+    })
+
+    await untilTheKindsAreThere()
+    answerToWrite = answering({ id: 'a-lift' })
+    type('Haltestellen', '5')
+    press('Speichern')
+    await waitFor(() => {
+      expect(router.state.location.pathname).toBe('/anlagen/a-lift')
+    })
+    expect(written.map(({ body }) => body)).toEqual([
+      { values: { firefighters_lift: true, stops: 5 } },
     ])
   })
 

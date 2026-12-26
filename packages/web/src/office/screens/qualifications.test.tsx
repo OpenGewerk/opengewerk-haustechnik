@@ -1,7 +1,7 @@
 import type { RoleKey } from '@opengewerk/haustechnik-domain'
 import { TestServer } from '@opengewerk/platform-web/testing'
 import { onlineManager } from '@tanstack/react-query'
-import { screen, waitFor, within } from '@testing-library/react'
+import { fireEvent, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
@@ -286,6 +286,40 @@ describe('the dialog of a qualification (#683)', () => {
     await user.type(dialog.getByLabelText(/^Notiz/), 'Schulung im Haus')
     await user.click(dialog.getByRole('button', { name: 'Speichern' }))
 
+    await waitFor(() => {
+      expect(written).toEqual([
+        { method: 'PATCH', path: '/qualifications/yilmaz', body: { note: 'Schulung im Haus' } },
+      ])
+    })
+  })
+
+  it('takes a note beside a last day held with a year half typed, and asks about one typed anew (#748)', async () => {
+    const user = userEvent.setup()
+    const { written, done } = mounted('management', '/qualifikationen', {
+      '/qualifications': {
+        ...list,
+        qualifications: [
+          entry('yilmaz', 'Murat Yilmaz', 'Elektrofachkraft', { validUntil: '0027-03-31' }),
+        ],
+      },
+    })
+
+    await done
+    await user.click(
+      await screen.findByRole('button', { name: 'Elektrofachkraft von Murat Yilmaz bearbeiten' }),
+    )
+
+    const dialog = within(await screen.findByRole('dialog', { name: 'Qualifikation bearbeiten' }))
+    const until = dialog.getByLabelText(/^Gültig bis/)
+
+    await user.type(dialog.getByLabelText(/^Notiz/), 'Schulung im Haus')
+    fireEvent.change(until, { target: { value: '0027-04-30' } })
+    await user.click(dialog.getByRole('button', { name: 'Speichern' }))
+    expect(until.getAttribute('aria-invalid')).toBe('true')
+    expect(written).toEqual([])
+
+    fireEvent.change(until, { target: { value: '0027-03-31' } })
+    await user.click(dialog.getByRole('button', { name: 'Speichern' }))
     await waitFor(() => {
       expect(written).toEqual([
         { method: 'PATCH', path: '/qualifications/yilmaz', body: { note: 'Schulung im Haus' } },

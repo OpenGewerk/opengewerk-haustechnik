@@ -326,7 +326,7 @@ export function kindCorrectionProblem(kind: unknown, assetIds: unknown): string 
 export function assetValueProblems(
   kind: AssetKind,
   values: unknown,
-  isDay: (value: unknown) => boolean = calendarDay,
+  isDay: (value: unknown, key: string) => boolean = calendarDay,
 ): Readonly<Problems> {
   if (typeof values !== 'object' || values === null || Array.isArray(values)) {
     return { values: 'Die Angaben zur Anlagenart stehen als Feld und Wert.' }
@@ -373,7 +373,7 @@ export function assetValueProblems(
         }
         break
       case 'date':
-        if (!isDay(value)) {
+        if (!isDay(value, key)) {
           problems[field] = `${described.label} ist ein Tag, geschrieben 2026-10-03.`
         }
         break

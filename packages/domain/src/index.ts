@@ -107,7 +107,7 @@ export * from './model/import-templates.js'
 export * from './model/asset-values.js'
 export * from './model/import-kind-fields.js'
 // What a device from before may still have waiting (#748).
-export { dayOfAnyYear } from './model/fields.js'
+export { apartFromHeldDays, dayOfAnyYear, dayOrAsHeld } from './model/fields.js'
 
 // The catalogue the packages under pakete/ make up: asset kinds, duty kinds
 // and their rules, each with its review, and the questions asked of it.

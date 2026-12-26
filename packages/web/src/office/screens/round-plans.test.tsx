@@ -639,6 +639,30 @@ describe('a plan that runs', () => {
     expect(written[1]?.body).not.toHaveProperty('startsOn')
   })
 
+  it('changes the lead beside a first day held with a year half typed, and asks about one typed anew (#748)', async () => {
+    answerToWrite = () => ({ status: 200, body: { id: daily.id } })
+    server.put('round_plans', { ...daily, version: 2, startsOn: '0026-10-01' })
+    await mountOffice(`/rundgaenge/plaene/${daily.id}`, server, everything)
+    await screen.findByRole('button', { name: 'Speichern' })
+
+    const first = screen.getByLabelText<HTMLInputElement>(/^Ab/)
+
+    expect(first.value).toBe('0026-10-01')
+    type('Vorlauf', '2')
+    fireEvent.change(first, { target: { value: '0026-10-02' } })
+    press('Speichern')
+    expect(screen.getByText('Der erste Tag ist ein Tag, geschrieben 2026-10-03.')).toBeTruthy()
+    expect(written).toEqual([])
+
+    fireEvent.change(first, { target: { value: '0026-10-01' } })
+    press('Speichern')
+    await waitFor(() => {
+      expect(written).toHaveLength(1)
+    })
+    expect(written[0]?.body).toMatchObject({ leadDays: 2 })
+    expect(written[0]?.body).not.toHaveProperty('startsOn')
+  })
+
   it('removes a plan entered by mistake after asking, and goes back to the plans (#320)', async () => {
     answerToWrite = () => {
       server.put('round_plans', { ...daily, version: 2, deletedAt: '2026-10-15T12:00:00.000Z' })

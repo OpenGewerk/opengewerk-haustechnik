@@ -1,14 +1,15 @@
 import {
+  apartFromHeldDays,
   byNameIn,
-  type Contract,
   centsFrom,
+  type Contract,
   contractLimits,
   contractProblems,
   contractTermProblems,
   type NoticeUnit,
-  type RecordState,
   noticeUnitLabel,
   noticeUnits,
+  type RecordState,
 } from '@opengewerk/haustechnik-domain'
 import {
   Button,
@@ -204,7 +205,9 @@ export function ContractDialog({
     }
     const found: Record<string, string> = {
       ...(contractorId === '' ? { contractorId: 'Wählen Sie die Fremdfirma.' } : {}),
-      ...contractProblems(values),
+      // A day held from before it had a whole year (#748) keeps nobody from
+      // changing the rest.
+      ...apartFromHeldDays(contractProblems(values), values, opened),
     }
 
     if (Object.keys(found).length === 0) {

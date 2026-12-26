@@ -594,6 +594,38 @@ describe('the page of a work order', () => {
     })
   })
 
+  it('is changed beside a day held with a year half typed, and asks about one typed anew (#748)', async () => {
+    const { mounted, written } = mount(
+      '/auftraege/ac-remedy',
+      {
+        '/work-orders/ac-remedy': details({ ...remedy, dueOn: '0026-10-12' }),
+        '/work-orders/candidates?property=p-school&asset=as-door&order=ac-remedy': candidates,
+      },
+      'site_management',
+      () => ({ status: 200, body: { id: 'ac-remedy' } }),
+    )
+
+    await mounted
+    fireEvent.click(await screen.findByRole('button', { name: 'Bearbeiten' }))
+
+    const dialog = within(await screen.findByRole('dialog'))
+    const due = dialog.getByLabelText(/^Frist/)
+
+    fireEvent.click(dialog.getByRole('radio', { name: 'sofort' }))
+    fireEvent.change(due, { target: { value: '0026-10-13' } })
+    fireEvent.click(dialog.getByRole('button', { name: 'Speichern' }))
+    expect(dialog.getByText('Die Frist ist ein Tag, geschrieben 2026-10-03.')).toBeTruthy()
+    expect(written).toEqual([])
+
+    fireEvent.change(due, { target: { value: '0026-10-12' } })
+    fireEvent.click(dialog.getByRole('button', { name: 'Speichern' }))
+    await waitFor(() => {
+      expect(written.map(({ body }) => body)).toMatchObject([
+        { urgency: 'immediate', dueOn: '0026-10-12' },
+      ])
+    })
+  })
+
   it('names the firm of the list that carries it out, and what was taken on site: the briefings and the permit in the version of its form (#330)', async () => {
     const visits: ContractorVisits = {
       briefings: [

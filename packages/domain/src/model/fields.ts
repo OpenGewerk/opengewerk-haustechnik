@@ -104,6 +104,33 @@ export function dayOfAnyYear(value: unknown): value is string {
 }
 
 /**
+ * Whether a value may stand where a day is asked for: a day, or what stood
+ * there before, where that is one with a year half typed from before such
+ * days were refused (#748).
+ */
+export function dayOrAsHeld(value: unknown, held: unknown): boolean {
+  return calendarDay(value) || (value === held && dayOfAnyYear(value))
+}
+
+/**
+ * What is wrong with a record as a change leaves it, without what is said of
+ * a day the change leaves as it was: one with a year half typed, held from
+ * before such days were refused (#748), keeps nobody from changing the rest.
+ * One written anew is asked about like any other.
+ */
+export function apartFromHeldDays(
+  problems: Readonly<Problems>,
+  values: Readonly<Record<string, unknown>>,
+  held: Readonly<Record<string, unknown>>,
+): Readonly<Problems> {
+  return Object.fromEntries(
+    Object.entries(problems).filter(
+      ([field]) => calendarDay(values[field]) || !dayOrAsHeld(values[field], held[field]),
+    ),
+  )
+}
+
+/**
  * The day a cell of a list names, as the foundation reads it, and none before
  * the year 1000: "31.01.0026" is a year cut short in a list as in a form.
  */

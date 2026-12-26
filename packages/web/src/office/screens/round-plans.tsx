@@ -14,6 +14,7 @@ import {
   monthLabel,
   passSearchDays,
   type PlanCalendar,
+  planChangeProblems,
   planLimits,
   planNextPass,
   planProblems,
@@ -874,26 +875,6 @@ function PlanForm({
       performerUserId: draft.everybody ? null : draft.performerUserId,
       ...(holidayState === null ? {} : { skipHolidays: draft.skipHolidays }),
     }
-    const found: Record<string, string> = { ...planProblems(values) }
-
-    if (draft.templateId === '') {
-      found['templateId'] = planWords.noTemplate
-    }
-
-    if (draft.place === '') {
-      found['place'] = planWords.noPlace
-    }
-
-    if (!draft.everybody && draft.performerUserId === '') {
-      found['performerUserId'] = planWords.noPerson
-    }
-
-    setProblems(found)
-
-    if (Object.keys(found).length > 0) {
-      return
-    }
-
     const changes =
       planId === null
         ? {
@@ -924,6 +905,30 @@ function PlanForm({
               ],
             ],
           )
+    // A day held from before it had a whole year (#748) keeps nobody from
+    // changing the rest, on the server as here.
+    const found: Record<string, string> = {
+      ...(planId === null ? planProblems(values) : planChangeProblems(values, changes)),
+    }
+
+    if (draft.templateId === '') {
+      found['templateId'] = planWords.noTemplate
+    }
+
+    if (draft.place === '') {
+      found['place'] = planWords.noPlace
+    }
+
+    if (!draft.everybody && draft.performerUserId === '') {
+      found['performerUserId'] = planWords.noPerson
+    }
+
+    setProblems(found)
+
+    if (Object.keys(found).length > 0) {
+      return
+    }
+
     // Nothing changed is nothing to ask the server for; it refuses an empty change.
     // A refusal of a change since taken back goes with it.
     if (Object.keys(changes).length === 0) {

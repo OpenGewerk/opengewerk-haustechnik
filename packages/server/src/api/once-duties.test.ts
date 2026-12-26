@@ -479,6 +479,21 @@ describe("a duty of the operator's own that falls due once (#441)", () => {
   })
 })
 
+describe('a duty held with a day whose year was half typed (#748)', () => {
+  it('is changed in everything else, and takes only a whole day anew', async () => {
+    const elevator = await elevatorIn(null)
+    const id = (await own(elevator, { counting: 'once', dueOn: '2027-03-31' }).expect(201)).body
+      .id as string
+
+    await admin.query(`update duties set due_on = '0027-03-31' where id = $1`, [id])
+    expect((await patch(id, { responsibleUserId: null }).expect(200)).body).toMatchObject({
+      dueOn: '0027-03-31',
+    })
+    expect((await patch(id, { dueOn: '0027-06-30' }).expect(400)).body.message).toContain('Tag')
+    await patch(id, { dueOn: '2027-06-30' }).expect(200)
+  })
+})
+
 describe('the database', () => {
   it('holds a duty that falls due once to its due day, without an interval, and a day counted from to it', async () => {
     const elevator = await elevatorIn(null)

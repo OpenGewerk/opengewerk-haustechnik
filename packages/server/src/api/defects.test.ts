@@ -316,6 +316,17 @@ describe('keeping a defect', () => {
       defectClass: 'allgemein.significant',
       dueOn: addDays(today, 10),
     })
+    // A term kept with it stays beside a class, one named anew is asked about.
+    await admin.query(`update defects set due_on = '0026-10-15' where id = $1`, [defect])
+    await change({ defectClass: 'allgemein.minor', dueOn: '0026-10-16' }).expect(
+      400,
+      /Die Frist zur Beseitigung ist ein Tag/,
+    )
+    await change({ defectClass: 'allgemein.minor', dueOn: '0026-10-15' }).expect(200)
+    expect(await readingOf(defect)).toMatchObject({
+      defectClass: 'allgemein.minor',
+      dueOn: '0026-10-15',
+    })
     // The default of a class gives no term in the year 26.
     await change({ defectClass: 'allgemein.dangerous' }).expect(200)
     expect(await readingOf(defect)).toMatchObject({

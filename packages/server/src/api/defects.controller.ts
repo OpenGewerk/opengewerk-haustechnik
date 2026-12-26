@@ -17,6 +17,7 @@ import {
   StreamableFile,
 } from '@nestjs/common'
 import {
+  apartFromHeldDays,
   type Catalogue,
   classNotOffered,
   defaultDueOn,
@@ -30,6 +31,7 @@ import {
   type DefectClassSetting,
   defectClassTableColumns,
   defectClassTableRow,
+  defectOriginWord,
   defectProblems,
   type DefectReading,
   type DefectRegister,
@@ -38,7 +40,6 @@ import {
   defectReportWhere,
   defectReportWords,
   type DefectSummary,
-  defectOriginWord,
   defectTermProblem,
   entryShutsDown,
   isAllowed,
@@ -436,7 +437,9 @@ export class DefectsController {
       const today = dayInGermany()
       const foundOn = foundDay(defect, today)
 
-      refuse(defectChangeProblems(values, foundOn, today))
+      // A class goes with its day, also with one held from before days had a
+      // whole year (#748).
+      refuse(apartFromHeldDays(defectChangeProblems(values, foundOn, today), values, { ...defect }))
 
       const decided = classAndDay(
         values,

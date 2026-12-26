@@ -519,6 +519,43 @@ describe('the page of a defect', () => {
     })
   })
 
+  it('changes one whose term was kept with a year half typed, and asks about a term typed anew (#748)', async () => {
+    const { written, mounted } = mount(
+      '/maengel/df-new',
+      {
+        '/defects/df-new': reading({
+          ...unclassed,
+          foundOn: '0026-10-04',
+          dueOn: '0026-10-18',
+        }),
+      },
+      'site_management',
+      () => ({ status: 200, body: { id: 'df-new' } }),
+    )
+    const save = () => fireEvent.click(screen.getByRole('button', { name: 'Speichern' }))
+
+    await mounted
+    fireEvent.click(await screen.findByRole('button', { name: 'Bearbeiten' }))
+    fireEvent.change(screen.getByLabelText('Klasse'), { target: { value: 'probe.slight' } })
+    fireEvent.change(screen.getByLabelText('Frist zur Beseitigung'), {
+      target: { value: '0026-10-19' },
+    })
+    save()
+    expect(screen.getByLabelText('Frist zur Beseitigung').getAttribute('aria-invalid')).toBe('true')
+    expect(written).toEqual([])
+
+    // The class goes with its day, also with the one held.
+    fireEvent.change(screen.getByLabelText('Frist zur Beseitigung'), {
+      target: { value: '0026-10-18' },
+    })
+    save()
+    await waitFor(() => {
+      expect(written.map(({ body }) => body)).toEqual([
+        { defectClass: 'probe.slight', dueOn: '0026-10-18' },
+      ])
+    })
+  })
+
   it('sends only the description where nothing else changed, and nothing where nothing did (#671)', async () => {
     const { written, mounted } = mount(
       '/maengel/df-new',

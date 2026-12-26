@@ -1,4 +1,5 @@
 import {
+  apartFromHeldDays,
   type AssetDetails,
   type AssetDuplicate,
   type AssetDuplicates,
@@ -7,6 +8,8 @@ import {
   assetValueProblems,
   byNameIn,
   type Catalogue,
+  dayOfAnyYear,
+  dayOrAsHeld,
   type DuplicateField,
   duplicateFields,
   duplicateKey,
@@ -488,7 +491,7 @@ function AssetForm({
     if (Object.keys(changes).length > 0 && asset !== undefined && kind !== null) {
       if (
         !('values' in changes) &&
-        Object.keys(assetValueProblems(kind, asset.values)).length > 0
+        Object.keys(assetValueProblems(kind, asset.values, dayOfAnyYear)).length > 0
       ) {
         changes['values'] = valuesOf(kind, typedValues(kind, asset.values))
       }
@@ -511,9 +514,15 @@ function AssetForm({
     setTrouble(null)
 
     const values = wanted()
+    // A day held from before it had a whole year (#748) keeps nobody from
+    // changing the rest.
     const wrong = {
-      ...assetProblems(values),
-      ...(kind && values.values ? assetValueProblems(kind, values.values) : {}),
+      ...apartFromHeldDays(assetProblems(values), values, { ...asset }),
+      ...(kind && values.values
+        ? assetValueProblems(kind, values.values, (value, key) =>
+            dayOrAsHeld(value, asset?.values[key]),
+          )
+        : {}),
       ...(kind ? meterProblems(kind, values) : {}),
       ...(typed.buildingId === '' ? { buildingId: assetFormWords.noBuilding } : {}),
     }

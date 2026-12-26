@@ -552,7 +552,8 @@ export function planProblems(plan: Readonly<Record<string, unknown>>): Readonly<
  * What is wrong with a plan as a change leaves it: as `planProblems` has it,
  * but its first day is asked about only by a change that names it. One held
  * from before days had a whole year (#748) keeps nobody from letting the plan
- * rest or ending it.
+ * rest or ending it. A plan whose last day is one of those has ended, and is
+ * changed no more.
  */
 export function planChangeProblems(
   after: Readonly<Record<string, unknown>>,

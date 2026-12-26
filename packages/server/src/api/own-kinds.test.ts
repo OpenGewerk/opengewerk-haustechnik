@@ -313,6 +313,12 @@ describe("an asset kind of the operator's own", () => {
       .expect(200)
     expect(await held()).toEqual(asHeld)
 
+    // Beside another value it goes along as it was held.
+    await patch(`/assets/${id}`, lead, {
+      values: { [cleaned.key]: '0026-10-01', stops: 5 },
+    }).expect(200)
+    expect((await held()).values).toEqual({ [cleaned.key]: '0026-10-01', stops: 5 })
+
     // Written anew, the day is held to a whole year.
     const refused = await patch(`/assets/${id}`, lead, {
       values: { [cleaned.key]: '0026-10-02' },

@@ -29,6 +29,7 @@ import {
   byNameIn,
   type Catalogue,
   dayOfAnyYear,
+  dayOrAsHeld,
   type DistinctAsset,
   distinctFromProblem,
   type DutyReading,
@@ -539,13 +540,11 @@ export class AssetsController {
       const after = { ...asset, ...values }
       const kind = kindOf(await tenantCatalogue(tx, this.catalogue), after.kind)
 
-      // A value held from before days had a whole year (#748) keeps nobody from
+      // A day held from before it had a whole year (#748) keeps nobody from
       // changing the rest.
       refuse(
-        assetValueProblems(
-          kind,
-          after.values,
-          values['values'] === undefined ? dayOfAnyYear : undefined,
+        assetValueProblems(kind, after.values, (value, key) =>
+          dayOrAsHeld(value, asset.values[key]),
         ),
       )
       refuse(meterProblems(kind, after))
