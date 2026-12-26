@@ -241,8 +241,9 @@ function ResultOf({ activityId }: { readonly activityId: string }) {
   // A part of a collective activity is signed under its list, which names no
   // day: left with a wrong one in the field, the one held from before would be
   // signed unseen. So nothing leads away until it is right and written (#748).
-  const typesDay = inCollective && !collectiveSigned && form.editable && typedDay !== null
-  const holdsWrongDay = typesDay && performedOnProblem(typedDay, today()) !== null
+  const handsBack = inCollective && !collectiveSigned && form.editable
+  const holdsWrongDay =
+    handsBack && typedDay !== null && performedOnProblem(typedDay, today()) !== null
 
   /** The day in the field as it is now, for whoever waited for a write meanwhile. */
   const dayInField = useRef<string | null>(null)
@@ -259,32 +260,9 @@ function ResultOf({ activityId }: { readonly activityId: string }) {
   const unwritten = useRef<Readonly<Record<string, unknown>>>({})
   /** What is said of each input that is not written, until a later one of the same field is. */
   const saidOf = useRef(new Map<string, string>())
-
-  useBlocker({
-    disabled: !typesDay,
-    enableBeforeUnload: false,
-    shouldBlockFn: async () => {
-      let waitedFor
-
-      // A day typed while the one before it is written waits for its own write.
-      do {
-        waitedFor = queue.current
-        await waitedFor
-      } while (waitedFor !== queue.current)
-
-      const day = dayInField.current
-
-      if (day !== null && performedOnProblem(day, today()) !== null) {
-        setDayLeft(true)
-
-        return true
-      }
-
-      // Refused, the day before it stands again, and only this screen says so.
-      // One that a later write of the same field made good leaves nothing to say.
-      return saidOf.current.size > 0
-    },
-  })
+  /** Whether an input was refused since somebody last wanted to leave; and whether they were kept for one. */
+  const refusedAnew = useRef(false)
+  const [keptForOne, setKeptForOne] = useState(false)
 
   /**
    * One write after the other, the activity begun before the first; what went
@@ -326,6 +304,7 @@ function ResultOf({ activityId }: { readonly activityId: string }) {
         }
 
         if (problem !== null) {
+          refusedAnew.current = true
           setTrouble(problem)
         } else if (saidBefore) {
           // Written now, it is said no more; what is said of another input stays.
@@ -368,6 +347,45 @@ function ResultOf({ activityId }: { readonly activityId: string }) {
   const remarkWrite = useDeferredWrite((typed: string) => {
     void writeLines({ remark: typed.trim() === '' ? null : typed.trim() })
   })
+
+  useBlocker({
+    disabled: !handsBack,
+    enableBeforeUnload: false,
+    shouldBlockFn: async () => {
+      // What is typed is on the device before the list shows it, a day typed
+      // while the one before it is written among it.
+      reasonWrite.flush()
+      remarkWrite.flush()
+
+      let waitedFor
+
+      do {
+        waitedFor = queue.current
+        await waitedFor
+      } while (waitedFor !== queue.current)
+
+      const day = dayInField.current
+
+      if (day !== null && performedOnProblem(day, today()) !== null) {
+        setDayLeft(true)
+
+        return true
+      }
+
+      // Refused, what stood before counts again, and only this screen says so:
+      // whoever leaves is kept once for it. One that a later input of the same
+      // field made good leaves nothing to say.
+      if (refusedAnew.current && saidOf.current.size > 0) {
+        refusedAnew.current = false
+        setKeptForOne(true)
+
+        return true
+      }
+
+      return false
+    },
+  })
+
   const filled = useMemo(() => form.answers.map(filledOf), [form.answers])
 
   if (form.activity === null || form.context === null) {
@@ -747,7 +765,10 @@ function ResultOf({ activityId }: { readonly activityId: string }) {
       </SiteScreen>
       {inCollective && collectiveId !== null ? (
         <SiteActionBar
-          note={holdsWrongDay && dayLeft ? (dayProblem ?? undefined) : resultWords.signedBelow}
+          note={
+            (holdsWrongDay && dayLeft ? dayProblem : keptForOne ? trouble : null) ??
+            resultWords.signedBelow
+          }
         >
           <Button
             tone="primary"
@@ -755,9 +776,6 @@ function ResultOf({ activityId }: { readonly activityId: string }) {
             height={60}
             icon={ChevronLeft}
             onClick={() => {
-              // What is typed is on the device before the list shows it.
-              reasonWrite.flush()
-              remarkWrite.flush()
               void navigate({ to: siteForms.form(collectiveId) })
             }}
           >

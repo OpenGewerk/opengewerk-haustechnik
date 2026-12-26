@@ -114,9 +114,27 @@ function foundDay(defect: Defect, today: IsoDate): IsoDate {
 }
 
 /**
+ * The term a defect keeps where nobody names one. What the default of its
+ * class counted from a day that gives way (`foundDay`) is counted from the new
+ * one, or it would never fall due; one somebody entered stays.
+ */
+function termKept(
+  defect: Defect,
+  foundOn: IsoDate,
+  choices: readonly DefectClassChoice[],
+): IsoDate | null {
+  const days = choices.find((each) => each.key === defect.defectClass)?.dueDays ?? null
+
+  return foundOn !== defect.foundOn && defect.dueOn === defaultDueOn(defect.foundOn, days)
+    ? defaultDueOn(foundOn, days)
+    : defect.dueOn
+}
+
+/**
  * The class a body gives a defect, held against the classes it may take; and
  * the day it is to be set right by, which a class without one takes from the
- * default the operator set for it.
+ * default the operator set for it. A day no term counts from (#748) gives
+ * none, and leaves the one there is.
  */
 function classAndDay(
   values: Readonly<Record<string, unknown>>,
@@ -139,8 +157,10 @@ function classAndDay(
 
       decided.defectClass = choice.key
 
-      if (!('dueOn' in values)) {
-        decided.dueOn = defaultDueOn(foundOn, choice.dueDays)
+      const proposed = defaultDueOn(foundOn, choice.dueDays)
+
+      if (!('dueOn' in values) && (proposed !== null || choice.dueDays === null)) {
+        decided.dueOn = proposed
       }
     }
   }
@@ -441,15 +461,13 @@ export class DefectsController {
       // whole year (#748).
       refuse(apartFromHeldDays(defectChangeProblems(values, foundOn, today), values, { ...defect }))
 
-      const decided = classAndDay(
-        values,
-        await classChoicesFor(tx, this.catalogue, defect),
-        foundOn,
-      )
+      const choices = await classChoicesFor(tx, this.catalogue, defect)
+      const decided = classAndDay(values, choices, foundOn)
       const [changed] = await tx
         .update(defects)
         .set({
           ...(values.description === undefined ? {} : { description: String(values.description) }),
+          dueOn: termKept(defect, foundOn, choices),
           ...decided,
           foundOn,
         })
@@ -491,6 +509,7 @@ export class DefectsController {
         .update(defects)
         .set({
           foundOn,
+          dueOn: termKept(defect, foundOn, await classChoicesFor(tx, this.catalogue, defect)),
           status: statusAfterCheck[values.outcome as DefectCheckOutcome],
           checkedOn: values.checkedOn as IsoDate,
           checkNote: (values.note ?? null) as string | null,

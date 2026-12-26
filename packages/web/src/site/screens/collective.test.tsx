@@ -260,15 +260,63 @@ describe('a wrong day of an asset', () => {
     })
 
     expect(router.state.location.pathname).toContain('/ergebnis')
+    // Said on the screen and beside the button, which are a screen apart.
     expect(
-      screen.getByText('Jemand anderes hat das inzwischen geändert. Bitte neu ansehen.'),
-    ).toBeTruthy()
+      screen.getAllByText('Jemand anderes hat das inzwischen geändert. Bitte neu ansehen.'),
+    ).toHaveLength(2)
     expect(day.value).toBe('2026-10-09')
 
     // Seen, it may be left as it is.
     fireEvent.click(screen.getByRole('button', { name: 'Zur Liste' }))
     await screen.findByRole('list', { name: 'Anlagen' })
   })
+
+  it.each([
+    ['day', 'performedOn'],
+    ['remark', 'remark'],
+  ])(
+    'keeps the screen once for a %s refused before somebody leaves (#748)',
+    async (_input, field) => {
+      const { client, router } = await mountSite(`/vorgaenge/${atThePump.id}/ergebnis`, {
+        server: collectiveServer({ result: 'without_defects', resultReason: null }),
+        ...withTheForm,
+      })
+      const day = await screen.findByLabelText<HTMLInputElement>('Tag der Prüfung')
+      const update = client.update.bind(client)
+      const refusal = 'Jemand anderes hat das inzwischen geändert. Bitte neu ansehen.'
+
+      vi.spyOn(client, 'update').mockImplementation((...change) =>
+        field in change[2]
+          ? Promise.resolve({ outcome: 'refused', reason: 'changed_elsewhere', fields: [] })
+          : update(...change),
+      )
+
+      if (field === 'performedOn') {
+        fireEvent.change(day, { target: { value: '2026-10-08' } })
+        expect(await screen.findByText(refusal)).toBeTruthy()
+        expect(day.value).toBe('2026-10-09')
+      } else {
+        // Typed last, it is written only with the button.
+        fireEvent.change(screen.getByRole('textbox', { name: /^Bemerkung/ }), {
+          target: { value: 'Lager läuft warm' },
+        })
+      }
+
+      const toTheList = () => {
+        fireEvent.click(screen.getByRole('button', { name: 'Zur Liste' }))
+      }
+
+      toTheList()
+      await waitFor(() => {
+        expect(screen.getAllByText(refusal)).toHaveLength(2)
+      })
+      expect(router.state.location.pathname).toContain('/ergebnis')
+
+      // Seen, it may be left as it is.
+      toTheList()
+      await screen.findByRole('list', { name: 'Anlagen' })
+    },
+  )
 
   it('keeps the screen for a day typed while the one before it is written (#748)', async () => {
     const { client, router } = await mountSite(`/vorgaenge/${atThePump.id}/ergebnis`, {
