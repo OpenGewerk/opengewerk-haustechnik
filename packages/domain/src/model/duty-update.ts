@@ -507,7 +507,16 @@ export function dutyUpdate(
     another &&
     place.subject !== null &&
     !scopeApplies(catalogue, after.scope, place.subject, later(today, newest.validFrom))
-  const lapse: DutyLapse | null = outOfScope ? 'out_of_scope' : otherState ? 'other_state' : null
+  // Where the version the duty carries was never one of this state either, the
+  // move of the asset is the reason, and not what the newest version changed.
+  const moved = otherState && !isOfState(before, place.state)
+  const lapse: DutyLapse | null = moved
+    ? 'other_state'
+    : outOfScope
+      ? 'out_of_scope'
+      : otherState
+        ? 'other_state'
+        : null
 
   const taken = lapse !== null ? null : adoption(catalogue, duty, place.state, today)
   const becomes =

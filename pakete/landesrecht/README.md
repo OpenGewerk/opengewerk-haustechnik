@@ -135,8 +135,8 @@ wird, dass es die Genehmigung berührt. Der Katalog hält sie dort, solange das 
 Löschen vor: Wann ein Gebäude beseitigt ist, hält die Anwendung nicht fest.
 Die Fristen stehen je Land in `regeln/<land>.json`. Zwei Verordnungen laufen aus, die hessische am
 31.12.2027 und die bayerische am 31.12.2028, und ihre Regeln enden mit ihnen. Danach nennt der Katalog dort
-weder Höchstfrist noch Aufbewahrung, bis die neue Fassung im Paket steht. Ein Nachweis bleibt trotzdem so lange,
-wie die nächstgelegene Fassung es verlangt, auch einer von vor dem Beginn der ersten. Eine bestätigte Pflicht läuft mit
+keine Höchstfrist mehr, bis die neue Fassung im Paket steht. Für die Aufbewahrung zählt dann die nächstgelegene
+Fassung, auch bei einem Nachweis von vor dem Beginn der ersten. Eine bestätigte Pflicht läuft mit
 ihrer Frist weiter; ihre Seite meldet, dass der Katalog keinen Wert mehr nennt. Vorgeschlagen wird die Prüfung
 weiter, bestätigen lässt sie sich erst wieder mit der neuen Fassung. In Bremen lag im Juli 2026 eine Neufassung als Entwurf vor.
 
@@ -164,6 +164,13 @@ Es gilt derselbe Grundsatz wie oben: lieber ein Vorschlag zu viel. Daraus folgt:
   aus. Die Anlagenart unterscheidet das nicht, der Text der Pflichtart sagt es.
 - **Elektrische Anlagen in Hamburg:** Dazu gehört die Sicherheitsbeleuchtung, so stehen sie in den Hamburger
   Grundsätzen für die Prüfung. In einer Schule gilt dort nur die Sicherheitsstromversorgung.
+- **Prüfer in Niedersachsen:** Seit dem 01.10.2023 dürfen die wiederkehrende Prüfung einzelner Anlagen in Schulen,
+  Garagen und kleineren Verkaufs-, Versammlungs- und Beherbergungsstätten auch öffentlich bestellte und vereidigte
+  Sachverständige übernehmen (§ 30 Abs. 4 DVO-NBauO, eingefügt durch Nds. GVBl. 2023 S. 201). Die Pflicht verlangt
+  weiter einen Prüfsachverständigen, weil das für jedes Gebäude stimmt; der Text nennt die Ausnahme.
+- **Erstprüfung in Rheinland-Pfalz:** Die sechs Jahre gelten für die Berichte der wiederkehrenden Prüfungen. Der
+  Bericht der Prüfung vor der ersten Nutzung gehört zu den Bauunterlagen und bleibt dort dauerhaft
+  (§ 5 Abs. 2 und § 16 BauuntPrüfVO). Der Text der Pflichtart sagt das; die Anwendung unterscheidet die beiden nicht.
 - **Aufbewahrung in Schleswig-Holstein:** Die Verordnung nennt die fünf Jahre dem Wortlaut nach nur für die
   Prüfung nach einer wesentlichen Änderung. Der Katalog hebt die wiederkehrenden Berichte genauso lange auf.
 - **Brandmeldung und Alarmierung in Sachsen-Anhalt:** Hat die Anlage nur nichtautomatische Melder, genügt

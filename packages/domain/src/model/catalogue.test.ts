@@ -1,3 +1,4 @@
+import type { FederalState } from '@opengewerk/platform-domain'
 import { describe, expect, it } from 'vitest'
 
 import {
@@ -272,6 +273,47 @@ describe('the catalogue', () => {
     // The years of one state are none of another.
     expect(catalogue.retention(kept, '2026-10-03', 'DE-BY')).toBeNull()
     expect(catalogue.retention(kept, '2026-10-03')).toBeNull()
+  })
+
+  it('keeps the evidence of a duty by the rule of its own state, wherever its asset stands now (#724)', () => {
+    const kept = (...states: DutyKind['scope']['states']): DutyKind => ({
+      ...mainTest,
+      retention: { kind: 'years', rule: 'probe.record_retention' },
+      scope: { ...mainTest.scope, states },
+    })
+    const version = (
+      scope: 'DE-HE' | 'DE-NW' | 'DE-BY',
+      years: number,
+      validUntil: string | null = null,
+    ) => rule('probe.record_retention', '2021-01-01', validUntil, years, { unit: 'years', scope })
+    const catalogue = catalogueOf(
+      bundle({
+        rules: [
+          rule('probe.elevator_main_test_interval', '2015-06-01', null, 24),
+          version('DE-HE', 6, '2027-12-31'),
+          version('DE-NW', 5),
+          version('DE-BY', 9),
+        ],
+      }),
+    )
+    const yearsIn = (kind: DutyKind, on: string, state?: FederalState) => {
+      const retention = catalogue.retention(kind, on, state)
+
+      return retention?.kind === 'years' ? retention.rule.record.value : null
+    }
+
+    // Its own state, one with a rule by the same key, one without any, and none.
+    for (const state of ['DE-HE', 'DE-NW', 'DE-SL', undefined] as const) {
+      expect(yearsIn(kept('DE-HE'), '2026-10-03', state)).toBe(6)
+      expect(yearsIn(kept('DE-HE'), '2028-06-01', state)).toBe(6)
+    }
+
+    // A kind of two states goes by the one the asset stands in, and elsewhere
+    // by the one that keeps the evidence longer.
+    expect(yearsIn(kept('DE-NW', 'DE-HE'), '2026-10-03', 'DE-NW')).toBe(5)
+    expect(yearsIn(kept('DE-NW', 'DE-HE'), '2026-10-03', 'DE-BY')).toBe(6)
+    // A kind for every state goes by the state of the asset.
+    expect(yearsIn(kept(), '2026-10-03', 'DE-NW')).toBe(5)
   })
 
   it('says for evidence kept while the asset is used the years it stays after (#437)', () => {

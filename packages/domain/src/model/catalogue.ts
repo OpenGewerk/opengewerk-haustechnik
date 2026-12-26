@@ -637,7 +637,8 @@ export interface Catalogue {
   /**
    * How long the evidence is kept, with the rule of the years where it has
    * one, for evidence kept while the asset is used the years after (#437). On
-   * a day no version of the rule covers, the closest one counts (#724).
+   * a day no version of the rule covers, the closest one counts, and in a
+   * state the kind is not for, the rule of its own (#724).
    */
   readonly retention: (
     dutyKind: DutyKind,
@@ -870,7 +871,16 @@ export function catalogueOf(bundle: CatalogueBundle): Catalogue {
         return { kind: 'while_in_use', rule: null }
       }
 
-      const years = rule(named, on, state) ?? closestRule(named, on, state)
+      // An asset that stands in another state by now leaves the evidence of its
+      // duty under the regulation the duty is from. Of several states the one
+      // that keeps it longest counts.
+      const states =
+        dutyKind.scope.states.length === 0 || (state !== undefined && isOfState(dutyKind, state))
+          ? [state]
+          : dutyKind.scope.states
+      const [years] = states
+        .flatMap((each) => rule(named, on, each) ?? closestRule(named, on, each) ?? [])
+        .sort((one, other) => other.record.value - one.record.value)
 
       if (!years) {
         return null

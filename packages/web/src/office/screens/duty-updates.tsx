@@ -311,6 +311,13 @@ export function updateLine(packageName: string, update: DutyUpdate, on: IsoDate)
   }
 
   if (update.newest === update.held || update.from === null) {
+    // Nothing changed in the package: the asset stands in another state now (#724).
+    if (update.lapse === 'other_state') {
+      return [packageName, `Fassung ${String(update.held)}`, 'gilt in einem anderen Land'].join(
+        ' · ',
+      )
+    }
+
     return [packageName, `Fassung ${String(update.held)}`, 'geänderte Regel der Frist'].join(' · ')
   }
 

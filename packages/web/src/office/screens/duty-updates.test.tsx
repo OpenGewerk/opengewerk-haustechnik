@@ -487,6 +487,26 @@ describe('a duty the catalogue says something new about', () => {
     expect(screen.queryByText(/Durch Vorschrift verkürzt/)).toBeNull()
   })
 
+  it('says above its duties that a kind without a new version is of another state (#724)', async () => {
+    const elsewhere: DutyUpdate = {
+      ...shorter,
+      newest: shorter.held,
+      from: null,
+      changes: [],
+      maximum: null,
+      shorter: null,
+      lapse: 'other_state',
+      adoptable: false,
+      becomes: null,
+      obstacle: 'Die Pflichtart gilt nicht in dem Land, in dem die Anlage steht.',
+    }
+
+    await listed('technical_management', { '/duties/updates': { entries: [entry(1, elsewhere)] } })
+
+    expect(screen.getByText('Probepaket · Fassung 1 · gilt in einem anderen Land')).toBeTruthy()
+    expect(screen.queryByText(/geänderte Regel der Frist/)).toBeNull()
+  })
+
   it('says on its page that its kind is of another state, and nothing of another interval (#724)', async () => {
     const obstacle = 'Die Pflichtart gilt nicht in dem Land, in dem die Anlage steht.'
 

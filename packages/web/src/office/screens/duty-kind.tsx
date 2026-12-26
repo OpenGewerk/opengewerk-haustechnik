@@ -329,9 +329,10 @@ function Finding({
 
 /**
  * How long the evidence is kept, with the number of years where the rule has
- * one today: of years, or of the years after the use of the asset (#437). In
- * the state of the asset where there is one, and otherwise in the states the
- * kind is for (`ruleWords`).
+ * one: of years, or of the years after the use of the asset (#437). Outside the
+ * versions of the rule it is the closest one, as for the evidence itself
+ * (`Catalogue.retention`). In the state of the asset where there is one, and
+ * otherwise in the states the kind is for (`ruleWords`).
  */
 export function retentionWords(
   catalogue: Catalogue,
@@ -339,14 +340,13 @@ export function retentionWords(
   on: string,
   state?: FederalState,
 ): string {
-  const named = retentionRule(kind.retention)
-
-  if (named === null) {
+  if (retentionRule(kind.retention) === null) {
     return retentionKindLabel[kind.retention.kind]
   }
 
   const years = ruleWords(kind, state, (each) => {
-    const rule = catalogue.rule(named, on, each)
+    const kept = catalogue.retention(kind, on, each)
+    const rule = kept !== null && 'rule' in kept ? kept.rule : null
 
     return rule === null ? null : ruleValueWords(rule.record.value, rule.record.unit)
   }).join(' oder ')

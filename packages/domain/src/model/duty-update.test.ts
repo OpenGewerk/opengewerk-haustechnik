@@ -525,6 +525,30 @@ describe('what the catalogue says differently about a confirmed duty', () => {
       ),
     ).toMatchObject({ lapse: null, adoptable: true })
   })
+
+  it('names the move of the asset where the version the duty carries was not for its state either (#724)', () => {
+    const ofBavaria: DutyKind = { ...mainTest, scope: { ...mainTest.scope, states: ['DE-BY'] } }
+    const catalogue = catalogueWith({
+      dutyKinds: [
+        version(1, '2015-06-01', ofBavaria),
+        version(2, '2026-01-01', { ...ofBavaria, source: '§ 16 Abs. 2 der Probeverordnung' }),
+      ],
+    })
+    const subject = {
+      assetKind: 'probe.elevator',
+      values: {},
+      buildingKinds: [],
+      federalState: state,
+    } as const
+
+    expect(dutyUpdate(catalogue, confirmed(), { state, subject }, today)).toMatchObject({
+      held: 1,
+      newest: 2,
+      lapse: 'other_state',
+      obstacle: 'Die Pflichtart gilt nicht in dem Land, in dem die Anlage steht.',
+      keepable: true,
+    })
+  })
 })
 
 describe('taking the newest version over', () => {
