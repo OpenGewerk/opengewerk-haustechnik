@@ -1028,6 +1028,7 @@ export const syncFieldNames: Readonly<Record<string, string>> = {
   guideDays: 'Richtwert in Tagen',
   guideMonths: 'Richtwert in Monaten',
   keptVersion: 'So gelassen gegenüber Fassung',
+  keptState: 'So gelassen im Bundesland',
   keptDays: 'So gelassen gegenüber einer Frist der Vorschrift in Tagen',
   keptMonths: 'So gelassen gegenüber einer Frist der Vorschrift in Monaten',
   keptReason: 'Begründung, die Pflicht so zu lassen',

@@ -354,11 +354,13 @@ describe('the plan of a list of running deadlines', () => {
     const planIn = (
       federalState: DeadlineImportAsset['federalState'],
       known: readonly unknown[] = [...kinds, ofBrandenburg],
+      duties: readonly DeadlineImportDuty[] = [],
     ) =>
       planDeadlines(
         lines({ ...tested, duty: ofBrandenburg.definition.label, nextDueOn: '' }),
         stock({
           assets: [{ ...extinguisher, federalState }],
+          duties,
           catalogue: {
             ...catalogue,
             dutyKinds: () => known,
@@ -371,6 +373,20 @@ describe('the plan of a list of running deadlines', () => {
       create: { duties: [{ kind: 'law.bb_test' }] },
       problems: [],
     })
+    // One that stands at the asset takes its evidence, though the asset is in another state now.
+    const standsThere = planIn('DE-BY', undefined, [
+      { ...standingTest, id: 'd-bb', kind: 'law.bb_test' },
+    ])
+
+    expect(standsThere.problems).toEqual([])
+    expect(standsThere.create.duties).toEqual([])
+    expect(standsThere.create.evidence).toHaveLength(1)
+    // At another asset it is no duty of this one.
+    expect(
+      planIn('DE-BY', undefined, [
+        { ...standingTest, id: 'd-bb', assetId: lift.id, kind: 'law.bb_test' },
+      ]).problems,
+    ).toHaveLength(1)
     expect(planIn('DE-BY').create).toMatchObject({ duties: [], evidence: [] })
     expect(planIn('DE-BY').problems.map(({ what }) => what)).toEqual([
       'Für AN-00031 kennt der Katalog keine Pflicht „Technische Anlagen prüfen lassen (Brandenburg)“, er nennt: Prüfung der Feuerlöscher, Sichtkontrolle der Feuerlöscher und Prüfung nach Gefährdungsbeurteilung',

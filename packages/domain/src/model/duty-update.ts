@@ -111,6 +111,7 @@ export type UpdatedDuty = Pick<
   | 'guideDays'
   | 'guideMonths'
   | 'keptVersion'
+  | 'keptState'
   | 'keptDays'
   | 'keptMonths'
   | 'confirmedAt'
@@ -424,10 +425,13 @@ export function dutyUpdate(
       : { version: duty.keptVersion, rule: intervalOf(duty.keptDays, duty.keptMonths), day: null }
 
   // The states share the keys of their rules, so the value alone does not say
-  // that the asset stands in another one now.
+  // that the asset stands in another one now, and leaving the duty as it is
+  // counts for the state it was decided in.
   const otherState = !isOfState(newest.definition, place.state)
+  const leftAsItIs =
+    kept !== null && sameStand(kept, target) && (!otherState || duty.keptState === place.state)
 
-  if ((sameStand(carried, target) && !otherState) || (kept !== null && sameStand(kept, target))) {
+  if ((sameStand(carried, target) && !otherState) || leftAsItIs) {
     return null
   }
 
@@ -530,6 +534,7 @@ export interface AdoptedValues {
   readonly guideDays: number | null
   readonly guideMonths: number | null
   readonly keptVersion: null
+  readonly keptState: null
   readonly keptDays: null
   readonly keptMonths: null
   readonly keptReason: null
@@ -585,6 +590,7 @@ export function adoption(
             guideDays: null,
             guideMonths: null,
             keptVersion: null,
+            keptState: null,
             keptDays: null,
             keptMonths: null,
             keptReason: null,
@@ -645,6 +651,7 @@ export function adoption(
       guideDays: inColumns(guide).days,
       guideMonths: inColumns(guide).months,
       keptVersion: null,
+      keptState: null,
       keptDays: null,
       keptMonths: null,
       keptReason: null,
@@ -655,6 +662,7 @@ export function adoption(
 /** What leaving a duty as it is writes to it: what the catalogue said, and why the duty stays. */
 export interface KeptValues {
   readonly keptVersion: number
+  readonly keptState: FederalState
   readonly keptDays: number | null
   readonly keptMonths: number | null
   readonly keptReason: string
@@ -705,6 +713,7 @@ export function keeping(
   return {
     values: {
       keptVersion: reading.target.version,
+      keptState: place.state,
       keptDays: columns.days,
       keptMonths: columns.months,
       keptReason: reason,

@@ -129,6 +129,7 @@ function confirmed(more: Partial<UpdatedDuty> = {}): UpdatedDuty {
     guideDays: null,
     guideMonths: null,
     keptVersion: null,
+    keptState: null,
     keptDays: null,
     keptMonths: null,
     confirmedAt: new Date('2026-09-14T08:00:00Z'),
@@ -404,9 +405,27 @@ describe('what the catalogue says differently about a confirmed duty', () => {
     // Left as it is with a reason, it is not reported again.
     const kept = keeping(catalogue, confirmed(), anywhere, 'Der Versicherer verlangt es.', today)
 
-    expect('values' in kept).toBe(true)
+    expect(kept).toMatchObject({ values: { keptVersion: 1, keptState: state, keptMonths: 24 } })
+
+    const left = confirmed('values' in kept ? kept.values : {})
+
+    expect(dutyUpdate(catalogue, left, anywhere, today)).toBeNull()
+    // The decision counts for the state it was made in, and for no other one,
+    // nor does one from before the state was kept.
+    expect(dutyUpdate(catalogue, left, { state: 'DE-SL', subject: null }, today)).toMatchObject({
+      lapse: 'other_state',
+    })
+    expect(dutyUpdate(catalogue, { ...left, keptState: null }, anywhere, today)).toMatchObject({
+      lapse: 'other_state',
+    })
+    // In the state of its kind the state is not asked for.
     expect(
-      dutyUpdate(catalogue, confirmed('values' in kept ? kept.values : {}), anywhere, today),
+      dutyUpdate(
+        catalogue,
+        confirmed({ intervalMonths: 6, maximumMonths: 12, keptVersion: 1, keptMonths: 24 }),
+        { state: 'DE-BY', subject: null },
+        today,
+      ),
     ).toBeNull()
   })
 
@@ -481,6 +500,7 @@ describe('taking the newest version over', () => {
         guideDays: null,
         guideMonths: null,
         keptVersion: null,
+        keptState: null,
         keptDays: null,
         keptMonths: null,
         keptReason: null,
@@ -508,6 +528,7 @@ describe('taking the newest version over', () => {
         intervalMonths: 6,
         maximumMonths: 12,
         keptVersion: null,
+        keptState: null,
         keptMonths: null,
       },
     })
@@ -592,6 +613,7 @@ describe('leaving a duty as it is', () => {
     ).toEqual({
       values: {
         keptVersion: 1,
+        keptState: state,
         keptDays: null,
         keptMonths: 12,
         keptReason: 'Wir prüfen ohnehin halbjährlich.',
@@ -696,6 +718,7 @@ describe('a new version for a duty that falls due once (#439)', () => {
         guideDays: null,
         guideMonths: null,
         keptVersion: null,
+        keptState: null,
         keptDays: null,
         keptMonths: null,
         keptReason: null,

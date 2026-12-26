@@ -650,6 +650,14 @@ describe('a new version of a package', () => {
       reason: 'Der Versicherer verlangt sie weiter.',
     }).expect(201)
     expect(await reportedAt(ofOneState, place.property)).toEqual([])
+
+    // Left as it is in Bavaria: in the next state it is told of again.
+    await http()
+      .patch(`/properties/${place.property}`)
+      .set(testIdentityHeader, by('u-duties'))
+      .send({ federalState: 'DE-SL' })
+      .expect(200)
+    expect((await reportedAt(ofOneState, place.property)).map((each) => each.id)).toEqual([duty])
   })
 
   it('reports no duty that has ended, and decides on none', async () => {
@@ -779,6 +787,7 @@ describe('leaving a duty as it is', () => {
       intervalMonths: 6,
       maximumMonths: 24,
       keptVersion: 2,
+      keptState: 'DE-BW',
       keptMonths: 12,
       keptDays: null,
       keptReason: 'Wir prüfen ohnehin halbjährlich.',
@@ -841,6 +850,7 @@ describe('the log of changes', () => {
     expect(keeping?.fields.map((moved) => moved.field).sort()).toEqual([
       'kept_months',
       'kept_reason',
+      'kept_state',
       'kept_version',
     ])
   })
@@ -975,6 +985,7 @@ describe('what a duty keeps of a decision', () => {
       ['duties_kept_whole', fromTheCatalogue, sql`kept_version = 2`],
       ['duties_kept_whole', fromTheCatalogue, sql`kept_reason = 'Bleibt so.'`],
       ['duties_kept_whole', fromTheCatalogue, sql`kept_months = 12`],
+      ['duties_kept_state_with_version', fromTheCatalogue, sql`kept_state = 'DE-BW'`],
       ['duties_kept_from_the_catalogue', own, sql`kept_version = 2, kept_reason = 'Bleibt so.'`],
       [
         'duties_kept_version_shaped',

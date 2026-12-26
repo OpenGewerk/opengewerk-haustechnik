@@ -12,6 +12,7 @@ import {
   type Counting,
   countingLabel,
   dutyKindsNaming,
+  isOfState,
   recurringCountings,
   type DutyTask,
   dutyTaskLabel,
@@ -862,8 +863,15 @@ function dutyOf(
     }
   }
 
-  // Only those of its state: a list may name the law of another one (#724).
-  const applying = dutyKindsNaming(stock.catalogue, asset.kind, stock.today, asset.federalState)
+  // Only those of its state, for a list may name the law of another one, and
+  // those that stand at it: their evidence belongs to them, whatever state the
+  // asset came to stand in since (#724).
+  const standing = new Set(
+    stock.duties.filter((duty) => duty.assetId === asset.id).map((duty) => duty.kind),
+  )
+  const applying = dutyKindsNaming(stock.catalogue, asset.kind, stock.today).filter(
+    (each) => isOfState(each.definition, asset.federalState) || standing.has(each.key),
+  )
   const entry =
     applying.find(
       (each) => nameKey(each.definition.label) === nameKey(name) || each.key === name.toLowerCase(),

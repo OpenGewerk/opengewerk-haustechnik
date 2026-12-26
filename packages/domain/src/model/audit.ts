@@ -657,6 +657,7 @@ export const auditVocabulary: AuditVocabulary = {
         guide_days: 'Richtwert in Tagen',
         guide_months: 'Richtwert in Monaten',
         kept_version: 'So gelassen gegenüber Fassung',
+        kept_state: 'So gelassen im Bundesland',
         kept_days: 'So gelassen gegenüber einer Frist der Vorschrift in Tagen',
         kept_months: 'So gelassen gegenüber einer Frist der Vorschrift in Monaten',
         kept_reason: 'Begründung, die Pflicht so zu lassen',
@@ -1658,6 +1659,7 @@ export const auditValues: Readonly<
   duties: {
     basis: dutyBasisLabel,
     counting: countingLabel,
+    kept_state: ruleScopeNames,
     performer: dutyPerformerLabel,
     task: dutyTaskLabel,
   },
