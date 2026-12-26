@@ -216,7 +216,7 @@ Die Regel-Engine von OpenGewerk, um zwei Dinge erweitert:
 - **Einheiten**: Monate, Grad Celsius in Zehnteln, Kilowatt, Kilogramm und Tonnen CO2-Äquivalent, Anzahl je 100 ml, dazu was die Formulare an Messwerten brauchen
 - **Gesetzliche Feiertage** je Land sind Regeln wie alle anderen, mit Fundstelle und Gültigkeit, damit der Plan eines Rundgangs sie auslassen kann (4.5)
 
-Wie dort gilt: jede Abfrage nennt einen Tag, und für einen Tag ohne hinterlegte Regel gibt es keine Antwort statt einer erfundenen.
+Wie dort gilt: jede Abfrage nennt einen Tag, und für einen Tag ohne hinterlegte Regel gibt es keine Antwort statt einer erfundenen. Eine Ausnahme hat nur die Aufbewahrung, für sie zählt dann die nächstgelegene Fassung (2.6).
 
 ---
 
