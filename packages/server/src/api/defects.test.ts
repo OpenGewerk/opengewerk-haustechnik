@@ -436,7 +436,8 @@ describe('keeping a defect', () => {
       const checked = await kept('6002-10-15')
       const classed = await kept('6002-10-15')
 
-      // The office sends the term it holds along with the class.
+      // The office sends the term it shows along with the class, and this class
+      // has no default to take its place.
       await http()
         .patch(`/defects/${classed}`)
         .set(testIdentityHeader, by('u-site'))
