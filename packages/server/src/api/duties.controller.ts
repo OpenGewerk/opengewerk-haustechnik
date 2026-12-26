@@ -67,6 +67,7 @@ import {
   intervalToCheck,
   intervalWords,
   isAllowed,
+  isCalendarDay,
   isLimited,
   lastDayOf,
   type IsoDate,
@@ -752,10 +753,14 @@ function onceTerm(
     )
   }
 
-  // Its shape `dutyProblems` has checked already.
-  if (typeof day !== 'string') {
+  // One that is named `dutyProblems` has checked already. The one of the file
+  // may be held from before days had a whole year (#748), and a due day
+  // counted from it would lie in a year nobody meant.
+  if (!isCalendarDay(day)) {
     throw new BadRequestException(
-      'Der Tag, ab dem gezählt wird, ist ein Tag, geschrieben 2026-10-03.',
+      given(countedFrom)
+        ? 'Der Tag, ab dem gezählt wird, ist ein Tag, geschrieben 2026-10-03.'
+        : `In der Akte der Anlage braucht der ${onceStartWords[interval.from].day} ein Jahr mit vier Ziffern, etwa 2026; von ihm aus zählt der Termin dieser Pflicht.`,
     )
   }
 

@@ -756,8 +756,17 @@ function PlanForm({
   // The next passes of the plan as it is filled in, the days a closure takes among them.
   const passes = useMemo(() => {
     const values = calendarValues(draft)
+    // A first day held from before it had a whole year (#748) counts as it
+    // stands, on the server as here.
+    const problems =
+      planId === null
+        ? planProblems(values)
+        : planChangeProblems(
+            values,
+            draft.startsOn === kept.startsOn ? {} : { startsOn: draft.startsOn },
+          )
 
-    if (Object.keys(planProblems(values)).length > 0) {
+    if (Object.keys(problems).length > 0) {
       return []
     }
 
@@ -797,7 +806,7 @@ function PlanForm({
     }
 
     return found
-  }, [draft, closures, on, catalogue, holidayState])
+  }, [draft, kept.startsOn, planId, closures, on, catalogue, holidayState])
 
   const walkerFor = (day: IsoDate) => {
     // A new plan has no rounds yet, and an activity without a plan is none of its rounds.

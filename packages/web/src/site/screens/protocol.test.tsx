@@ -822,6 +822,9 @@ describe('the result and the signature on site', () => {
       await held
     })
     expect(await screen.findByText('Unterschrieben')).toBeTruthy()
+    expect(heldFor(client, 'activity_duties', maintenance.id)).toMatchObject([
+      { result: 'not_performed', resultReason: 'Anlage abgeschaltet.' },
+    ])
     await expectSignedAsHeld(client, maintenance.id)
   })
 

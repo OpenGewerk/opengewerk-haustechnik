@@ -647,9 +647,14 @@ describe('a plan that runs', () => {
 
     const first = screen.getByLabelText<HTMLInputElement>(/^Ab/)
 
+    const next = () => rowsOf('Die nächsten Durchgänge des Plans mit der Person, die sie geht')
+
     expect(first.value).toBe('0026-10-01')
+    // It runs on the server, and its next passes stand here.
+    expect(next()).toHaveLength(5)
     type('Vorlauf', '2')
     fireEvent.change(first, { target: { value: '0026-10-02' } })
+    expect(next()).toEqual([])
     press('Speichern')
     expect(screen.getByText('Der erste Tag ist ein Tag, geschrieben 2026-10-03.')).toBeTruthy()
     expect(written).toEqual([])

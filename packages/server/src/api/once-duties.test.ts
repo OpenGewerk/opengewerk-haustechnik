@@ -309,6 +309,29 @@ describe('a duty that falls due once', () => {
     expect(rows).toEqual([])
   })
 
+  it('counts from no commissioning whose year was half typed, alone or in a batch (#748)', async () => {
+    const elevator = await elevatorIn('2026-11-02')
+
+    await admin.query(`update assets set commissioned_on = '0026-11-02' where id = $1`, [elevator])
+
+    const said =
+      'In der Akte der Anlage braucht der Tag der Inbetriebnahme ein Jahr mit vier Ziffern, etwa 2026; von ihm aus zählt der Termin dieser Pflicht.'
+    const batch = await http()
+      .post('/duties/batch')
+      .set(testIdentityHeader, by('u-duties'))
+      .send({ kind: firstTest, assetIds: [elevator] })
+      .expect(400)
+
+    expect(batch.body.message).toContain(said)
+    expect((await post({ assetId: elevator, kind: firstTest }).expect(400)).body.message).toBe(said)
+    expect(
+      (await admin.query('select id from duties where asset_id = $1', [elevator])).rows,
+    ).toEqual([])
+
+    // The day named beside it counts, as where the file has none.
+    await post({ assetId: elevator, kind: firstTest, countedFrom: '2026-11-02' }).expect(201)
+  })
+
   it('is outstanding until its day comes near, then due, and met for good by its first evidence from the day it is counted from', async () => {
     const elevator = await elevatorIn(null)
     // Counted from a day a month ago, due in 23 months.
@@ -490,7 +513,10 @@ describe('a duty held with a day whose year was half typed (#748)', () => {
       dueOn: '0027-03-31',
     })
     expect((await patch(id, { dueOn: '0027-06-30' }).expect(400)).body.message).toContain('Tag')
-    await patch(id, { dueOn: '2027-06-30' }).expect(200)
+    expect((await patch(id, { dueOn: '2027-06-30' }).expect(200)).body).toMatchObject({
+      dueOn: '2027-06-30',
+    })
+    expect((await read(id)).appointment).toMatchObject({ dueOn: '2027-06-30' })
   })
 })
 

@@ -386,6 +386,13 @@ describe('what a change of the sign in leaves to be written down', () => {
 
     const at = await notedAt()
 
+    // A run that cannot close them either fails, and leaves the note for the next.
+    await whileNoneCloses(() =>
+      expect(sweepSignIns(instance.database)).rejects.toThrow('tenant_sessions'),
+    )
+    expect(await left(first)).toEqual({ notes: 1, open: 1 })
+    expect(await notedAt()).toEqual(at)
+
     await sweepSignIns(instance.database)
 
     expect(await left(first)).toEqual({ notes: 0, open: 0 })
@@ -442,6 +449,13 @@ describe('what a change of the sign in leaves to be written down', () => {
     expect(await left(tenantId)).toEqual({ notes: 1, open: before.open })
 
     const at = await notedAt()
+
+    // A run that cannot close them either fails, and leaves the note for the next.
+    await whileNoneCloses(() =>
+      expect(sweepSignIns(instance.database)).rejects.toThrow('tenant_sessions'),
+    )
+    expect(await left(tenantId)).toEqual({ notes: 1, open: before.open })
+    expect(await notedAt()).toEqual(at)
 
     await sweepSignIns(instance.database)
 
