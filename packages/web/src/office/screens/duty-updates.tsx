@@ -154,15 +154,20 @@ export function UpdateStatus() {
 
 /** What the page of a duty says first about a new version: which one, and from when. */
 function versionSentence(update: DutyUpdate, on: IsoDate): string {
+  const obstacle = update.lapse === null ? '' : (update.obstacle ?? '')
+
   if (update.newest === null) {
-    return update.obstacle ?? ''
+    return obstacle
   }
 
   if (update.newest === update.held || update.from === null) {
-    return 'Die Vorschrift nennt für diese Pflichtart eine andere Frist.'
+    // No new version, and in another state no other interval either (#724).
+    return obstacle === ''
+      ? 'Die Vorschrift nennt für diese Pflichtart eine andere Frist.'
+      : obstacle
   }
 
-  return `Fassung ${String(update.newest)} der Pflichtart gilt ${update.from <= on ? 'seit dem' : 'ab dem'} ${date(update.from)}.`
+  return `Fassung ${String(update.newest)} der Pflichtart gilt ${update.from <= on ? 'seit dem' : 'ab dem'} ${date(update.from)}. ${obstacle}`.trim()
 }
 
 /**
@@ -177,7 +182,6 @@ export function UpdatePanel({ update }: { readonly update: DutyUpdate }) {
       <div className="flex flex-col gap-2.5">
         <p className="text-[13px] leading-[1.45] text-ink-muted">
           {versionSentence(update, today())}
-          {update.lapse === 'out_of_scope' ? ` ${update.obstacle ?? ''}` : ''}
           {update.lapse === null && update.changes.length === 0
             ? ` ${updateWords.onlyWording}`
             : ''}
@@ -584,9 +588,9 @@ function Group({
           {update.lapse !== null ? (
             <NoteBox tone="waiting" icon={Info}>
               {update.obstacle}{' '}
-              {update.lapse === 'out_of_scope'
-                ? 'Lassen Sie die Pflicht mit Begründung, wie sie ist, oder beenden Sie sie auf ihrer Seite.'
-                : 'Die Pflicht bleibt, bis jemand sie auf ihrer Seite beendet.'}
+              {update.lapse === 'gone'
+                ? 'Die Pflicht bleibt, bis jemand sie auf ihrer Seite beendet.'
+                : 'Lassen Sie die Pflicht mit Begründung, wie sie ist, oder beenden Sie sie auf ihrer Seite.'}
             </NoteBox>
           ) : update.changes.length === 0 ? (
             <p className="text-[13px] text-ink-muted">{updateWords.onlyWording}</p>

@@ -266,36 +266,42 @@ describe('the report of a new version', () => {
     expect(screen.getByRole('button', { name: '3 Pflichten übernehmen' })).toBeTruthy()
   })
 
-  it('offers only leaving it for a duty the new version no longer takes in', async () => {
-    const lapsed: DutyUpdate = {
-      ...shorter,
-      changes: [],
-      maximum: null,
-      shorter: null,
-      lapse: 'out_of_scope',
-      adoptable: false,
-      becomes: null,
-      becomesDue: null,
-      obstacle: 'Nach der neuen Fassung gilt die Pflichtart für diese Anlage nicht mehr.',
-      keepable: true,
-    }
+  it.each([
+    ['out_of_scope', 'Nach der neuen Fassung gilt die Pflichtart für diese Anlage nicht mehr.'],
+    ['other_state', 'Die Pflichtart gilt nicht in dem Land, in dem die Anlage steht.'],
+  ] as const)(
+    'offers only leaving it for a duty that applies there no more: %s',
+    async (lapse, obstacle) => {
+      const lapsed: DutyUpdate = {
+        ...shorter,
+        changes: [],
+        maximum: null,
+        shorter: null,
+        lapse,
+        adoptable: false,
+        becomes: null,
+        becomesDue: null,
+        obstacle,
+        keepable: true,
+      }
 
-    await listed('technical_management', { '/duties/updates': { entries: [entry(1, lapsed)] } })
+      await listed('technical_management', { '/duties/updates': { entries: [entry(1, lapsed)] } })
 
-    expect(
-      screen.getByText(
-        'Nach der neuen Fassung gilt die Pflichtart für diese Anlage nicht mehr. Lassen Sie die Pflicht mit Begründung, wie sie ist, oder beenden Sie sie auf ihrer Seite.',
-      ),
-    ).toBeTruthy()
-    expect(screen.getByRole('button', { name: '0 Pflichten übernehmen' })).toHaveProperty(
-      'disabled',
-      true,
-    )
-    expect(screen.getByRole('button', { name: '1 Pflicht so lassen' })).toHaveProperty(
-      'disabled',
-      false,
-    )
-  })
+      expect(
+        screen.getByText(
+          `${obstacle} Lassen Sie die Pflicht mit Begründung, wie sie ist, oder beenden Sie sie auf ihrer Seite.`,
+        ),
+      ).toBeTruthy()
+      expect(screen.getByRole('button', { name: '0 Pflichten übernehmen' })).toHaveProperty(
+        'disabled',
+        true,
+      )
+      expect(screen.getByRole('button', { name: '1 Pflicht so lassen' })).toHaveProperty(
+        'disabled',
+        false,
+      )
+    },
+  )
 
   it('offers no decision to whoever only reads duties', async () => {
     await listed('technician')
@@ -479,6 +485,35 @@ describe('a duty the catalogue says something new about', () => {
     ).toBeTruthy()
     // Before that day nothing is cut short.
     expect(screen.queryByText(/Durch Vorschrift verkürzt/)).toBeNull()
+  })
+
+  it('says on its page that its kind is of another state, and nothing of another interval (#724)', async () => {
+    const obstacle = 'Die Pflichtart gilt nicht in dem Land, in dem die Anlage steht.'
+
+    await mount('/pflichten/d-1', 'technical_management', {
+      '/duties/d-1': page({
+        update: {
+          ...shorter,
+          newest: shorter.held,
+          from: null,
+          changes: [],
+          maximum: null,
+          shorter: null,
+          lapse: 'other_state',
+          adoptable: false,
+          becomes: null,
+          obstacle,
+        },
+        updated: true,
+      }),
+      '/duties/d-1/evidence': [],
+    })
+
+    const card = (await screen.findByRole('heading', { level: 2, name: updateWords.mark })).closest(
+      'section',
+    ) as HTMLElement
+
+    expect(within(card).getByText(obstacle)).toBeTruthy()
   })
 
   it('says on its page that a regulation cut its interval short, with the interval it counts with', async () => {

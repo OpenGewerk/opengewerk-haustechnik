@@ -469,6 +469,32 @@ describe('confirming a proposal', () => {
     ])
   })
 
+  it('gives no form for a kind of another state than the asset stands in (#724)', async () => {
+    const elsewhere: CatalogueBundle = {
+      ...withMoreKinds,
+      sha256: '5'.repeat(64),
+      packages: withMoreKinds.packages.map((pack) => ({
+        ...pack,
+        dutyKinds: pack.dutyKinds.map((entry) => ({
+          ...entry,
+          definition: {
+            ...entry.definition,
+            scope: { ...entry.definition.scope, states: ['DE-SL' as const] },
+          },
+        })),
+      })),
+    }
+
+    await mount(
+      `/pflichten/bestaetigen?anlage=${lift.id}&pflichtart=${mainTest}`,
+      undefined,
+      servingCatalogue(elsewhere),
+    )
+
+    expect(await screen.findByText(confirmWords.otherState)).toBeTruthy()
+    expect(screen.queryByRole('button', { name: 'Pflicht bestätigen' })).toBeNull()
+  })
+
   it.each(['site_management', 'technician'] as const)(
     'is for whoever keeps the register: "%s" is given no form',
     async (role) => {

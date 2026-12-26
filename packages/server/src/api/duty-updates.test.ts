@@ -190,6 +190,21 @@ const narrowed = updated((pack) => ({
   }),
 }))
 
+/** The main test as one of Baden-Württemberg alone, with the same rule of its interval. */
+const ofOneState = updated((pack) => ({
+  dutyKinds: pack.dutyKinds.map((entry) =>
+    entry.key === mainTest
+      ? {
+          ...entry,
+          definition: {
+            ...entry.definition,
+            scope: { ...entry.definition.scope, states: ['DE-BW'] },
+          },
+        }
+      : entry,
+  ),
+}))
+
 let admin: Pool
 let database: Database
 const apps = new Map<Catalogue, INestApplication>()
@@ -376,7 +391,7 @@ beforeAll(async () => {
 
   database = Database.connect(applicationDatabaseUrl())
 
-  for (const catalogue of [before, later, laterStill, corrected, narrowed]) {
+  for (const catalogue of [before, later, laterStill, corrected, narrowed, ofOneState]) {
     const built = await Test.createTestingModule({
       imports: [ApiModule.create(database, testIdentities, { catalogue })],
     }).compile()
@@ -605,6 +620,36 @@ describe('a new version of a package', () => {
     }).expect(201)
     expect(await reportedAt(narrowed, place.property)).toEqual([])
     expect((await pageOf(narrowed, duty)).ended).toBe(false)
+  })
+
+  it('reports a duty whose property has another state now than the one its kind is of (#724)', async () => {
+    const place = await placeIn()
+    const duty = await mainTestAt(place.elevator)
+
+    expect(await reportedAt(ofOneState, place.property)).toEqual([])
+
+    await http()
+      .patch(`/properties/${place.property}`)
+      .set(testIdentityHeader, by('u-duties'))
+      .send({ federalState: 'DE-BY' })
+      .expect(200)
+
+    const [entry] = await reportedAt(ofOneState, place.property)
+
+    expect(entry?.update).toMatchObject({ held: 1, newest: 1, changes: [], lapse: 'other_state' })
+    expect(
+      (await decide(ofOneState, 'adopt', { dutyIds: [duty] }).expect(409)).body.message,
+    ).toEqual(
+      refusedFor(
+        'Hauptprüfung der Aufzugsanlage',
+        'Die Pflichtart gilt nicht in dem Land, in dem die Anlage steht. Übernommen wird sie deshalb nicht; die Pflicht bleibt, bis jemand sie beendet.',
+      ),
+    )
+    await decide(ofOneState, 'keep', {
+      dutyIds: [duty],
+      reason: 'Der Versicherer verlangt sie weiter.',
+    }).expect(201)
+    expect(await reportedAt(ofOneState, place.property)).toEqual([])
   })
 
   it('reports no duty that has ended, and decides on none', async () => {

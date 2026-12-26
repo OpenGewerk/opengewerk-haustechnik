@@ -384,6 +384,54 @@ describe('what the catalogue says differently about a confirmed duty', () => {
     )
   })
 
+  it('reports a duty of the law of another state than its asset stands in, though the value is the same (#724)', () => {
+    const ofBavaria: DutyKind = { ...mainTest, scope: { ...mainTest.scope, states: ['DE-BY'] } }
+    const catalogue = catalogueWith({ dutyKinds: [version(1, '2015-06-01', ofBavaria)] })
+
+    expect(dutyUpdate(catalogue, confirmed(), { state: 'DE-BY', subject: null }, today)).toBeNull()
+    expect(dutyUpdate(catalogue, confirmed(), anywhere, today)).toMatchObject({
+      held: 1,
+      newest: 1,
+      from: null,
+      changes: [],
+      lapse: 'other_state',
+      adoptable: false,
+      becomes: null,
+      obstacle: 'Die Pflichtart gilt nicht in dem Land, in dem die Anlage steht.',
+      keepable: true,
+    })
+
+    // Left as it is with a reason, it is not reported again.
+    const kept = keeping(catalogue, confirmed(), anywhere, 'Der Versicherer verlangt es.', today)
+
+    expect('values' in kept).toBe(true)
+    expect(
+      dutyUpdate(catalogue, confirmed('values' in kept ? kept.values : {}), anywhere, today),
+    ).toBeNull()
+  })
+
+  it('looks ahead as far as the rules of its own state do, and not as those of another (#724)', () => {
+    const runsOut = rule('2015-06-01', '2028-12-31', 24, { scope: 'DE-BW' })
+    const ofBavaria = rule('2029-06-01', null, 12, { scope: 'DE-BY' })
+
+    expect(
+      dutyUpdate(catalogueWith({ rules: [runsOut, ofBavaria] }), confirmed(), anywhere, today),
+    ).toBeNull()
+    // One of its own or of the whole country is told of ahead.
+    for (const scope of ['DE-BW', undefined] as const) {
+      expect(
+        dutyUpdate(
+          catalogueWith({
+            rules: [runsOut, rule('2029-06-01', null, 12, scope === undefined ? {} : { scope })],
+          }),
+          confirmed(),
+          anywhere,
+          today,
+        ),
+      ).not.toBeNull()
+    }
+  })
+
   it('reports a duty whose asset the newest version no longer takes in, to be left with a reason or ended', () => {
     const narrower: DutyKind = {
       ...mainTest,

@@ -1049,19 +1049,33 @@ export function ruleUnitEntry(unit: RuleUnit): {
 }
 
 /**
+ * Whether a duty kind is one of a state: its scope names the state, or none at
+ * all. The rule of its interval does not say so, for the states share the keys
+ * of theirs (#724).
+ */
+export function isOfState(kind: DutyKind, state: FederalState): boolean {
+  return kind.scope.states.length === 0 || kind.scope.states.includes(state)
+}
+
+/**
  * The duty kinds in force on a day that name an asset kind in their scope
  * (section 2.3 of the concept): what the catalogue holds for assets of the
- * kind. Whether one of them applies to an asset depends on more, on its
- * characteristics, the kind of its building and the federal state.
+ * kind, and where the state is known, there. Whether one of them applies to an
+ * asset depends on more, on its characteristics and the kind of its building.
  */
 export function dutyKindsNaming(
   catalogue: Pick<Catalogue, 'dutyKinds'>,
   assetKind: string,
   on: IsoDate,
+  state?: FederalState,
 ): readonly CatalogueEntry<DutyKind>[] {
   return catalogue
     .dutyKinds(on)
-    .filter((entry) => entry.definition.scope.assetKinds.includes(assetKind))
+    .filter(
+      ({ definition }) =>
+        definition.scope.assetKinds.includes(assetKind) &&
+        (state === undefined || isOfState(definition, state)),
+    )
 }
 
 /**
@@ -1085,7 +1099,7 @@ export function ruleWords(
 export function recordReaches(kind: DutyKind, record: RuleRecord): boolean {
   const scope = scopeOf(record)
 
-  return scope === nationwide || kind.scope.states.length === 0 || kind.scope.states.includes(scope)
+  return scope === nationwide || isOfState(kind, scope)
 }
 
 /**

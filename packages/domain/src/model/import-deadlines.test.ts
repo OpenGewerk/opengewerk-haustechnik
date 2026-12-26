@@ -41,11 +41,12 @@ function kind(
   assetKinds: readonly string[],
   interval: 'maximum' | 'guide' | 'none' | 'once',
   counting: 'from_performance' | 'from_due' | 'betrsichv' | 'once' = 'from_performance',
+  states: readonly string[] = [],
 ) {
   return {
     key,
     version: 3,
-    definition: { label, scope: { assetKinds }, interval: { kind: interval }, counting },
+    definition: { label, scope: { assetKinds, states }, interval: { kind: interval }, counting },
   }
 }
 
@@ -339,6 +340,44 @@ describe('the plan of a list of running deadlines', () => {
       planDeadlines(lines({ ...tested, duty: 'Hauptprüfung der Aufzugsanlage' }), stock()).create
         .duties,
     ).toEqual([])
+  })
+
+  it('knows a duty of a state only there, though the rule of its interval is one of every state (#724)', () => {
+    const ofBrandenburg = kind(
+      'law.bb_test',
+      'Technische Anlagen prüfen lassen (Brandenburg)',
+      ['fire.extinguisher'],
+      'maximum',
+      'from_performance',
+      ['DE-BB'],
+    )
+    const planIn = (
+      federalState: DeadlineImportAsset['federalState'],
+      known: readonly unknown[] = [...kinds, ofBrandenburg],
+    ) =>
+      planDeadlines(
+        lines({ ...tested, duty: ofBrandenburg.definition.label, nextDueOn: '' }),
+        stock({
+          assets: [{ ...extinguisher, federalState }],
+          catalogue: {
+            ...catalogue,
+            dutyKinds: () => known,
+            interval: () => ({ record: { value: 3, unit: 'years' } }),
+          } as unknown as DeadlineImportStock['catalogue'],
+        }),
+      )
+
+    expect(planIn('DE-BB')).toMatchObject({
+      create: { duties: [{ kind: 'law.bb_test' }] },
+      problems: [],
+    })
+    expect(planIn('DE-BY').create).toMatchObject({ duties: [], evidence: [] })
+    expect(planIn('DE-BY').problems.map(({ what }) => what)).toEqual([
+      'Für AN-00031 kennt der Katalog keine Pflicht „Technische Anlagen prüfen lassen (Brandenburg)“, er nennt: Prüfung der Feuerlöscher, Sichtkontrolle der Feuerlöscher und Prüfung nach Gefährdungsbeurteilung',
+    ])
+    expect(planIn('DE-BY', [ofBrandenburg]).problems.map(({ what }) => what)).toEqual([
+      'Für AN-00031 kennt der Katalog keine Pflicht „Technische Anlagen prüfen lassen (Brandenburg)“: für Anlagen dieser Art nennt er im Land der Anlage keine',
+    ])
   })
 
   it('takes no duty of the catalogue that falls due once: that one is confirmed from its proposal (#439)', () => {

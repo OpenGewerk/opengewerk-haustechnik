@@ -132,8 +132,9 @@ Die Berichte sind in Hessen, Nordrhein-Westfalen und Rheinland-Pfalz sechs Jahre
 übrigen Ländern fünf. Hamburg nennt keine Dauer; dort bleibt der letzte Bericht bis zur nächsten Prüfung.
 Die Fristen stehen je Land in `regeln/<land>.json`. Zwei Verordnungen laufen aus, die hessische am
 31.12.2027 und die bayerische am 31.12.2028, und ihre Regeln enden mit ihnen. Danach nennt der Katalog dort
-weder Höchstfrist noch Aufbewahrung, bis die neue Fassung im Paket steht; eine bestätigte Pflicht läuft mit
-ihrer Frist weiter. In Bremen lag im Juli 2026 eine Neufassung als Entwurf vor.
+weder Höchstfrist noch Aufbewahrung, bis die neue Fassung im Paket steht. Eine bestätigte Pflicht läuft mit
+ihrer Frist weiter; ihre Seite meldet, dass der Katalog keinen Wert mehr nennt. Vorgeschlagen wird die Prüfung
+weiter, bestätigen lässt sie sich erst wieder mit der neuen Fassung. In Bremen lag im Juli 2026 eine Neufassung als Entwurf vor.
 
 ### Wie aus dem Gesetz ein Vorschlag wird
 

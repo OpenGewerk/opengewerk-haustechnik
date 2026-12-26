@@ -1,4 +1,10 @@
-import type { DeadlineInterval, FederalState, IsoDate } from '@opengewerk/platform-domain'
+import {
+  type DeadlineInterval,
+  type FederalState,
+  type IsoDate,
+  nationwide,
+  scopeOf,
+} from '@opengewerk/platform-domain'
 
 import {
   type Catalogue,
@@ -6,6 +12,7 @@ import {
   countingLabel,
   type DutyKind,
   intervalKindLabel,
+  isOfState,
   qualificationLevelLabel,
 } from './catalogue.js'
 import { sameInterval, withinCeiling } from './duty.js'
@@ -142,16 +149,19 @@ export interface DutyUpdateChange {
 /**
  * Why a duty kind no longer comes into question for a duty: the catalogue of
  * this server does not know the kind or the version the duty names, or the
- * newest version no longer takes the asset in. Either is reported, and
- * nothing is removed; ending a duty stays a decision of the operator.
+ * newest version no longer takes the asset in, or the kind is one of another
+ * state than the asset stands in now, once its property has another state or
+ * it was moved (#724). Each is reported, and nothing is removed; ending a duty
+ * stays a decision of the operator.
  */
-export const dutyLapses = ['gone', 'out_of_scope'] as const
+export const dutyLapses = ['gone', 'out_of_scope', 'other_state'] as const
 
 export type DutyLapse = (typeof dutyLapses)[number]
 
 export const dutyLapseWords: Readonly<Record<DutyLapse, string>> = {
   gone: 'Der Katalog kennt diese Pflichtart nicht mehr.',
   out_of_scope: 'Nach der neuen Fassung gilt die Pflichtart für diese Anlage nicht mehr.',
+  other_state: 'Die Pflichtart gilt nicht in dem Land, in dem die Anlage steht.',
 }
 
 /** What the catalogue says differently about a confirmed duty. */
@@ -276,6 +286,8 @@ function lastWord(
 
   const horizon = catalogue
     .ruleRecords(interval.rule)
+    // What another state has to come says nothing about this one (#724).
+    .filter(({ record }) => [nationwide, state].includes(scopeOf(record)))
     .map((entry) => entry.record.validFrom)
     .reduce(later, later(today, newest.validFrom))
   const found = catalogue.interval(newest.definition, horizon, state)
@@ -411,7 +423,11 @@ export function dutyUpdate(
       ? null
       : { version: duty.keptVersion, rule: intervalOf(duty.keptDays, duty.keptMonths), day: null }
 
-  if (sameStand(carried, target) || (kept !== null && sameStand(kept, target))) {
+  // The states share the keys of their rules, so the value alone does not say
+  // that the asset stands in another one now.
+  const otherState = !isOfState(newest.definition, place.state)
+
+  if ((sameStand(carried, target) && !otherState) || (kept !== null && sameStand(kept, target))) {
     return null
   }
 
@@ -466,8 +482,9 @@ export function dutyUpdate(
     another &&
     place.subject !== null &&
     !scopeApplies(catalogue, after.scope, place.subject, later(today, newest.validFrom))
+  const lapse: DutyLapse | null = outOfScope ? 'out_of_scope' : otherState ? 'other_state' : null
 
-  const taken = outOfScope ? null : adoption(catalogue, duty, place.state, today)
+  const taken = lapse !== null ? null : adoption(catalogue, duty, place.state, today)
   const becomes =
     taken !== null && 'values' in taken
       ? intervalOf(taken.values.intervalDays, taken.values.intervalMonths)
@@ -481,15 +498,16 @@ export function dutyUpdate(
     changes,
     maximum: tighter,
     shorter: cut === null || ruleFrom === null ? null : { interval: cut, from: ruleFrom },
-    lapse: outOfScope ? 'out_of_scope' : null,
+    lapse,
     adoptable: becomes !== null || becomesDue !== null,
     becomes,
     becomesDue,
-    obstacle: outOfScope
-      ? dutyLapseWords.out_of_scope
-      : taken !== null && 'problem' in taken
-        ? taken.problem
-        : null,
+    obstacle:
+      lapse !== null
+        ? dutyLapseWords[lapse]
+        : taken !== null && 'problem' in taken
+          ? taken.problem
+          : null,
     // A due day follows from its source; it is taken over, never kept (#439).
     keepable: !once && cut === null,
   }

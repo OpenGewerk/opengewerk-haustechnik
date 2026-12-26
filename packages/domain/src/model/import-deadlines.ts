@@ -9,11 +9,10 @@ import {
 import { duplicateKey } from './asset-duplicate.js'
 import {
   type Catalogue,
-  type CatalogueEntry,
   type Counting,
   countingLabel,
+  dutyKindsNaming,
   recurringCountings,
-  type DutyKind,
   type DutyTask,
   dutyTaskLabel,
   dutyTasks,
@@ -316,13 +315,6 @@ const basisWords: Readonly<Record<string, DutyBasis>> = {
   auflage: 'authority',
   versicherer: 'insurer',
   eigen: 'own_decision',
-}
-
-/** The duty kinds of the catalogue that apply to an asset kind today. */
-function kindsFor(stock: DeadlineImportStock, assetKind: string): CatalogueEntry<DutyKind>[] {
-  return stock.catalogue
-    .dutyKinds(stock.today)
-    .filter((entry) => entry.definition.scope.assetKinds.includes(assetKind))
 }
 
 /** A duty a line names, before it is known whether it stands: what identifies it at its asset, and how it counts. */
@@ -870,7 +862,8 @@ function dutyOf(
     }
   }
 
-  const applying = kindsFor(stock, asset.kind)
+  // Only those of its state: a list may name the law of another one (#724).
+  const applying = dutyKindsNaming(stock.catalogue, asset.kind, stock.today, asset.federalState)
   const entry =
     applying.find(
       (each) => nameKey(each.definition.label) === nameKey(name) || each.key === name.toLowerCase(),
@@ -880,7 +873,7 @@ function dutyOf(
     problems.add(
       line,
       applying.length === 0
-        ? `Für ${assetWords(asset)} kennt der Katalog keine Pflicht „${name}“: für Anlagen dieser Art nennt er keine`
+        ? `Für ${assetWords(asset)} kennt der Katalog keine Pflicht „${name}“: für Anlagen dieser Art nennt er im Land der Anlage keine`
         : `Für ${assetWords(asset)} kennt der Katalog keine Pflicht „${name}“, er nennt: ${listed(applying.map((each) => each.definition.label))}`,
       'Die Pflicht nennen, wie der Katalog sie nennt, oder mit Grundlage, Quelle, Tätigkeit und Frist als eigene Pflicht übernehmen',
     )

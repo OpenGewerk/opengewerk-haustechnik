@@ -10,7 +10,6 @@ import {
   proposedKinds,
 } from '@opengewerk/haustechnik-domain'
 import {
-  inForce,
   shippedStateLaw,
   type StateLawBuildingKind,
   type StateLawInspectedSystem,
@@ -181,6 +180,22 @@ function buildingsOf(entry: StateLawInspection): readonly BuildingKind[] {
   ]
 }
 
+/**
+ * What the foundation names in a state today, and what it named last where an
+ * ordinance ran out and no other took its place, as the one of Hesse does at
+ * the end of 2027: the catalogue goes on proposing that, only without an
+ * interval, until the next version is in the package (README there).
+ */
+function namedLast(state: StateLawInspection['state']): readonly StateLawInspection[] {
+  const begun = shippedStateLaw.inspections.filter(
+    (entry) => entry.state === state && entry.validFrom <= today,
+  )
+
+  return begun.filter(
+    (entry) => !begun.some((other) => other.key === entry.key && other.validFrom > entry.validFrom),
+  )
+}
+
 /** The days an entry is asked for on: its first, and its last where it has one, otherwise today. */
 function daysOf(entry: { readonly validFrom: IsoDate; readonly validUntil: IsoDate | null }) {
   return [entry.validFrom, entry.validUntil ?? today]
@@ -253,7 +268,7 @@ describe('the inspections of the state law in the catalogue', () => {
   )
 
   it.each(states)('proposes nothing in %s the foundation does not name there', (state) => {
-    const entries = inForce(shippedStateLaw.inspections, state, today)
+    const entries = namedLast(state)
     const kinds = Object.keys(installations) as StateLawInstallationKind[]
 
     for (const building of buildingKinds) {

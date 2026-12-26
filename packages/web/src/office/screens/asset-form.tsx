@@ -14,6 +14,7 @@ import {
   duplicateFields,
   duplicateKey,
   dutyKindsNaming,
+  type FederalState,
   intervalLine,
   isGeneralKind,
   meterMediumLabel,
@@ -113,9 +114,12 @@ export const assetFormWords = {
   chooseKind:
     'Wählen Sie eine Anlagenart. Dann stehen hier die Pflichten, die der Katalog für sie führt.',
   noDuties: 'Für diese Anlagenart führt der Katalog keine Pflicht.',
+  noDutiesThere: 'Für diese Anlagenart führt der Katalog im Land dieses Gebäudes keine Pflicht.',
   duties: 'Für diese Anlagenart führt der Katalog:',
   whichApply:
     'Welche davon für diese Anlage in Frage kommen, hängt von ihren Angaben, der Gebäudeart und dem Land ab.',
+  whichApplyThere:
+    'Welche davon für diese Anlage in Frage kommen, hängt von ihren Angaben und der Gebäudeart ab.',
   movedAtFile: 'Verlegt wird eine Anlage an ihrer Akte.',
   removeAsks:
     'Mit der Anlage gehen ihre Komponenten, ihr Lebenszyklus und ihr Versorgungsbereich. Eine Anlage mit Nachweis wird nicht entfernt: sie wird stillgelegt.',
@@ -355,6 +359,8 @@ function AssetForm({
 
   const building = byId(buildings, typed.buildingId)
   const costs = useCostsEnabled()
+  const property = building ? byId(properties, building['propertyId']) : null
+  const state = property ? (text(property, 'federalState') as FederalState) : undefined
   const buildingCostCenter = building ? text(building, 'costCenter') : ''
   const here = (records: readonly RecordState[]) =>
     records.filter((record) => record['buildingId'] === typed.buildingId)
@@ -941,7 +947,11 @@ function AssetForm({
               ) : null}
             </div>
           </Panel>
-          <KindDuties catalogue={catalogue} kind={kind === null ? null : typed.kind} />
+          <KindDuties
+            catalogue={catalogue}
+            kind={kind === null ? null : typed.kind}
+            state={state}
+          />
         </div>
         {trouble ? (
           <p role="alert" className="text-[13px] font-semibold text-conflict">
@@ -1057,17 +1067,20 @@ function KindFieldInput({
 
 /**
  * Beside the form: the duty kinds the catalogue holds for the chosen kind,
- * so that nobody enters an asset without seeing what comes with it. Which of
- * them apply to this asset depends on more than its kind, and says so.
+ * so that nobody enters an asset without seeing what comes with it. Once a
+ * building is chosen, those of its state alone (#724). Which of them apply to
+ * this asset depends on more than its kind, and says so.
  */
 function KindDuties({
   catalogue,
   kind,
+  state,
 }: {
   readonly catalogue: Catalogue
   readonly kind: string | null
+  readonly state: FederalState | undefined
 }) {
-  const duties = kind ? dutyKindsNaming(catalogue, kind, today()) : []
+  const duties = kind ? dutyKindsNaming(catalogue, kind, today(), state) : []
   const said = (children: ReactNode) => (
     <p className="text-[13px] leading-[1.4] text-ink-muted">{children}</p>
   )
@@ -1077,7 +1090,7 @@ function KindDuties({
       {kind === null ? (
         said(assetFormWords.chooseKind)
       ) : duties.length === 0 ? (
-        said(assetFormWords.noDuties)
+        said(state === undefined ? assetFormWords.noDuties : assetFormWords.noDutiesThere)
       ) : (
         <div className="flex flex-col gap-2">
           {said(assetFormWords.duties)}
@@ -1088,7 +1101,10 @@ function KindDuties({
                   {duty.definition.label}
                 </Link>
                 <div className="text-[12px] text-ink-faint">
-                  {[duty.definition.source, intervalLine(catalogue, duty.definition, today())]
+                  {[
+                    duty.definition.source,
+                    intervalLine(catalogue, duty.definition, today(), state),
+                  ]
                     .filter(Boolean)
                     .join(' · ')}
                 </div>
@@ -1098,7 +1114,9 @@ function KindDuties({
               </li>
             ))}
           </ul>
-          <p className="text-[12px] leading-[1.4] text-ink-faint">{assetFormWords.whichApply}</p>
+          <p className="text-[12px] leading-[1.4] text-ink-faint">
+            {state === undefined ? assetFormWords.whichApply : assetFormWords.whichApplyThere}
+          </p>
         </div>
       )}
     </Panel>

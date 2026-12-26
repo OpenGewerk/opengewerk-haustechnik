@@ -69,6 +69,7 @@ import {
   isAllowed,
   isCalendarDay,
   isLimited,
+  isOfState,
   lastDayOf,
   type IsoDate,
   keepingProblems,
@@ -821,6 +822,11 @@ async function confirmedFromTheCatalogue(
   { itsKindsInterval = false }: { readonly itsKindsInterval?: boolean } = {},
 ): Promise<Decided> {
   const entry = kindFor(catalogue, values.kind, target.assetKind, today)
+
+  if (!isOfState(entry.definition, target.federalState)) {
+    throw new BadRequestException('Die Pflichtart gilt nicht im Land der Anlage.')
+  }
+
   const counting = entry.definition.counting
   const term: Term =
     counting === 'once'

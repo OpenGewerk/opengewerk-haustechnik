@@ -320,6 +320,64 @@ describe('the form of a new asset', () => {
     expect(duties.getByText('Für diese Anlagenart führt der Katalog keine Pflicht.')).toBeTruthy()
   })
 
+  it('shows those of its state alone once a building is chosen (#724)', async () => {
+    const [probe, ...others] = testCatalogue.packages
+    const main = probe?.dutyKinds.find((entry) => entry.key === 'probe.elevator_main_test')
+    const of = (state: 'DE-BW' | 'DE-BY', key: string, label: string, assetKind: string) => ({
+      ...(main as NonNullable<typeof main>),
+      key,
+      definition: {
+        ...(main as NonNullable<typeof main>).definition,
+        label,
+        scope: {
+          ...(main as NonNullable<typeof main>).definition.scope,
+          assetKinds: [assetKind],
+          states: [state],
+        },
+      },
+    })
+
+    await mount('/anlagen/neu', {}, 'technician', {
+      ...testCatalogue,
+      sha256: '4'.repeat(64),
+      packages: [
+        {
+          ...(probe as CatalogueBundle['packages'][number]),
+          dutyKinds: [
+            ...(probe?.dutyKinds ?? []),
+            of('DE-BW', 'probe.bw_test', 'Prüfung in Baden-Württemberg', 'probe.elevator'),
+            of('DE-BY', 'probe.by_test', 'Prüfung in Bayern', 'probe.elevator'),
+            of('DE-BY', 'probe.by_pump_test', 'Pumpenprüfung in Bayern', 'probe.pump'),
+          ],
+        },
+        ...others,
+      ],
+    })
+    await untilTheKindsAreThere()
+
+    const duties = within(screen.getByRole('region', { name: 'Pflichten aus dem Katalog' }))
+    const named = () => duties.getAllByRole('link').map((link) => link.textContent)
+
+    choose('Anlagenart', 'probe.elevator')
+    expect(named()).toEqual(
+      expect.arrayContaining(['Prüfung in Baden-Württemberg', 'Prüfung in Bayern']),
+    )
+    expect(duties.getByText(/der Gebäudeart und dem Land ab\.$/)).toBeTruthy()
+
+    choose('Gebäude', house.id)
+    expect(named()).toContain('Hauptprüfung der Aufzugsanlage')
+    expect(named()).toContain('Prüfung in Baden-Württemberg')
+    expect(named()).not.toContain('Prüfung in Bayern')
+    expect(duties.getByText(/von ihren Angaben und der Gebäudeart ab\.$/)).toBeTruthy()
+
+    choose('Anlagenart', 'probe.pump')
+    expect(
+      duties.getByText(
+        'Für diese Anlagenart führt der Katalog im Land dieses Gebäudes keine Pflicht.',
+      ),
+    ).toBeTruthy()
+  })
+
   it('says of a general kind that the package of the asset is still missing', async () => {
     const withGeneral: CatalogueBundle = {
       ...testCatalogue,

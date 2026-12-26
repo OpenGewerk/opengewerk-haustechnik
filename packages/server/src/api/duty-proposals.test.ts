@@ -367,6 +367,29 @@ describe('the proposals of the catalogue', () => {
     expect(await proposedFor(elevator)).toEqual([mainTest, firefighters, unguided])
   })
 
+  it('are of a state in which alone a kind is confirmed, one by one and in a batch (#724)', async () => {
+    const there = await assetIn((await placeIn()).building)
+    const elsewhere = await assetIn((await placeIn({ federalState: 'DE-BY' })).building)
+    const confirm = (assetId: string) =>
+      http()
+        .post('/duties')
+        .set(testIdentityHeader, by('u-duties'))
+        .send({ assetId, kind: schoolsInBw, intervalMonths: 24 })
+
+    // Its interval is a rule of every state, so only the scope tells.
+    const refused = await confirm(elsewhere)
+
+    expect(refused.status).toBe(400)
+    expect(refused.body.message).toBe('Die Pflichtart gilt nicht im Land der Anlage.')
+
+    const many = await confirmMany({ kind: schoolsInBw, assetIds: [there, elsewhere] })
+
+    expect(many.status).toBe(400)
+    expect(many.body.message).toMatch(/Die Pflichtart gilt nicht im Land der Anlage\.$/)
+    expect(await standing(schoolsInBw, [there, elsewhere])).toBe(0)
+    await confirm(there).expect(201)
+  })
+
   it('follow a characteristic entered later at once, as nothing is kept of them', async () => {
     const place = await placeIn()
     const elevator = await assetIn(place.building, { values: { firefighters_lift: false } })
