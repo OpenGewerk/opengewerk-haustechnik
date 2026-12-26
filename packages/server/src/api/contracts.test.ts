@@ -376,6 +376,7 @@ describe('a contract', () => {
     expect((await change({ price: '5.000 €' }).expect(200)).body).toMatchObject({
       price: '5.000 €',
       startsOn: '0024-01-01',
+      endsOn: '0024-12-31',
     })
     await change({ startsOn: '0025-01-01' }).expect(400, /Der Beginn ist ein Tag/)
   })

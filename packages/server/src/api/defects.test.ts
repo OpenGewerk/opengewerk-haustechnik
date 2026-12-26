@@ -458,6 +458,18 @@ describe('keeping a defect', () => {
         })
       }
 
+      // A class with a default of its own gives that one.
+      await withDefault('allgemein.minor', 2, async () => {
+        const along = await kept('6002-10-15')
+
+        await http()
+          .patch(`/defects/${along}`)
+          .set(testIdentityHeader, by('u-site'))
+          .send({ defectClass: 'allgemein.minor', dueOn: '6002-10-15' })
+          .expect(200)
+        expect((await readingOf(along)).dueOn).toBe(addDays(writtenDown, 2))
+      })
+
       // One somebody entered stays, for them to change.
       expect(await readingOf(entered)).toMatchObject({ foundOn: writtenDown, dueOn: '6002-12-24' })
 
@@ -535,6 +547,14 @@ describe('keeping a defect', () => {
       .send({ dueOn: addDays(today, 40) })
       .expect(200)
 
+    expect((await readingOf(defect)).dueOn).toBe(addDays(today, 40))
+
+    // Sent along with a class, as the office does, it is the one that counts.
+    await http()
+      .patch(`/defects/${defect}`)
+      .set(testIdentityHeader, by('u-site'))
+      .send({ defectClass: 'allgemein.dangerous', dueOn: addDays(today, 40) })
+      .expect(200)
     expect((await readingOf(defect)).dueOn).toBe(addDays(today, 40))
 
     const before = await http()

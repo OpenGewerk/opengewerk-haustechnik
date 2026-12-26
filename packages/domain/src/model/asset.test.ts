@@ -224,6 +224,14 @@ describe('an asset', () => {
     expect(assetValueProblems(elevator, { last_modernised: '0026-03-01' }, dayOfAnyYear)).toEqual(
       {},
     )
+    // Whoever says it is told which field it is asked for.
+    expect(
+      assetValueProblems(
+        elevator,
+        { last_modernised: '0026-03-01' },
+        (value, key) => key === 'last_modernised' && value === '0026-03-01',
+      ),
+    ).toEqual({})
     expect(assetValueProblems(elevator, ['rated_output'])).toEqual({
       values: 'Die Angaben zur Anlagenart stehen als Feld und Wert.',
     })

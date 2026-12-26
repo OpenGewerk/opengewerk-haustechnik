@@ -463,17 +463,18 @@ export class DefectsController {
       refuse(apartFromHeldDays(defectChangeProblems(values, foundOn, today), values, { ...defect }))
 
       const choices = await classChoicesFor(tx, this.catalogue, defect)
-      const decided = classAndDay(values, choices, foundOn)
+      const kept = termKept(defect, foundOn, choices)
+      // The office sends the term it holds along with a class: where that term
+      // gives way, nobody named it, and the class gives its own.
+      const heldAlong = kept !== defect.dueOn && values.dueOn === defect.dueOn
+      const { dueOn: _held, ...others } = values
+      const decided = classAndDay(heldAlong ? others : values, choices, foundOn)
       const [changed] = await tx
         .update(defects)
         .set({
           ...(values.description === undefined ? {} : { description: String(values.description) }),
           ...decided,
-          // The office sends the term it holds along with a class.
-          dueOn:
-            decided.dueOn === undefined || decided.dueOn === defect.dueOn
-              ? termKept(defect, foundOn, choices)
-              : decided.dueOn,
+          dueOn: decided.dueOn === undefined ? kept : (decided.dueOn ?? (heldAlong ? kept : null)),
           foundOn,
         })
         .where(eq(defects.id, defect.id))

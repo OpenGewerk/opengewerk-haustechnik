@@ -629,13 +629,16 @@ describe('a signature on an activity', () => {
         activity,
       ])
 
-      expect(
-        await refusalOf(
-          as(technician, async (tx, context) =>
-            takeSignature(tx, context, await signatureFor(activity)),
-          ),
+      // Refused by the signature: its evidence would say the same sentence later.
+      await expect(
+        as(technician, async (tx, context) =>
+          takeSignature(tx, context, await signatureFor(activity)),
         ),
-      ).toBe('Der Tag der Durchführung braucht ein Jahr mit vier Ziffern, etwa 2026.')
+      ).rejects.toThrow(
+        new SigningRefusal(
+          'Der Tag der Durchführung braucht ein Jahr mit vier Ziffern, etwa 2026.',
+        ),
+      )
       expect(await countOf('activity_signatures', 'activity_id', activity)).toBe(0)
     },
   )
