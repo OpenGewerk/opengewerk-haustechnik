@@ -337,15 +337,25 @@ describe('what a change of the sign in leaves to be written down', () => {
     return rows[0]?.at
   }
 
-  /** Every stretch written down as ended at the tenant: why, by whom, and whether when the note says. */
-  async function writtenDown(tenantId: TenantId, at: string | undefined) {
+  /** The stretches at the tenant nobody has closed yet. */
+  async function openAt(tenantId: TenantId): Promise<readonly string[]> {
+    const { rows } = await admin.query<{ id: string }>(
+      'select id from tenant_sessions where tenant_id = $1 and ended_at is null',
+      [tenantId],
+    )
+
+    return rows.map(({ id }) => id)
+  }
+
+  /** How each of the stretches was written down as ended: why, by whom, and whether when the note says. */
+  async function writtenDown(stretches: readonly string[], at: string | undefined) {
     const { rows } = await admin.query(
       `select a.reason, a.user_id = t.user_id as "bySelf", t.ended_at = date_trunc('milliseconds', $2::timestamptz) as "asNoted"
          from tenant_sessions t
-         join audit_entries a
+         left join audit_entries a
            on a.table_name = 'tenant_sessions' and a.record_id = t.id and a.field = 'ended_at'
-        where t.tenant_id = $1`,
-      [tenantId, at],
+        where t.id = any($1)`,
+      [stretches, at],
     )
 
     return rows
@@ -393,6 +403,8 @@ describe('what a change of the sign in leaves to be written down', () => {
     expect(await left(first)).toEqual({ notes: 1, open: 1 })
     expect(await notedAt()).toEqual(at)
 
+    const stretches = await openAt(first)
+
     await sweepSignIns(instance.database)
 
     expect(await left(first)).toEqual({ notes: 0, open: 0 })
@@ -400,7 +412,7 @@ describe('what a change of the sign in leaves to be written down', () => {
     expect(await left(second)).toEqual({ notes: 0, open: 1 })
 
     // Written down with when it was and why, and not only closed.
-    expect(await writtenDown(first, at)).toEqual([
+    expect(await writtenDown(stretches, at)).toEqual([
       { reason: 'session.switch', bySelf: true, asNoted: true },
     ])
   })
@@ -413,14 +425,20 @@ describe('what a change of the sign in leaves to be written down', () => {
       await instance.signIn(firstRun.email, password),
       password,
     )
-    const elsewhere = cookiesOf(
-      await instance
-        .authenticate('/two-factor/verify-totp', await instance.signIn(firstRun.email, password))
-        .send({ code: await currentCode(totpUri) })
-        .expect(200),
-    )
+    // Two of them, for each is to be written down.
+    const others: string[] = []
 
-    await instance.chooseTenant(elsewhere, tenantId)
+    for (let each = 0; each < 2; each += 1) {
+      const elsewhere = cookiesOf(
+        await instance
+          .authenticate('/two-factor/verify-totp', await instance.signIn(firstRun.email, password))
+          .send({ code: await currentCode(totpUri) })
+          .expect(200),
+      )
+
+      await instance.chooseTenant(elsewhere, tenantId)
+      others.push(elsewhere)
+    }
 
     const before = await left(tenantId)
 
@@ -445,7 +463,7 @@ describe('what a change of the sign in leaves to be written down', () => {
       (await instance.http().get('/auth/tenants').set('cookie', cookies)).status
     const still = renewed === '' ? here : renewed
 
-    expect([await known(still), await known(elsewhere)]).toEqual([200, 401])
+    expect(await Promise.all([still, ...others].map(known))).toEqual([200, 401, 401])
     expect(await left(tenantId)).toEqual({ notes: 1, open: before.open })
 
     const at = await notedAt()
@@ -457,16 +475,18 @@ describe('what a change of the sign in leaves to be written down', () => {
     expect(await left(tenantId)).toEqual({ notes: 1, open: before.open })
     expect(await notedAt()).toEqual(at)
 
+    const stretches = await openAt(tenantId)
+
+    expect(stretches.length).toBeGreaterThan(1)
     await sweepSignIns(instance.database)
 
     expect(await left(tenantId)).toEqual({ notes: 0, open: 0 })
 
-    expect(await writtenDown(tenantId, at)).toContainEqual({
-      reason: 'recovery-codes.renew',
-      bySelf: true,
-      asNoted: true,
-    })
-    expect([await known(still), await known(elsewhere)]).toEqual([200, 401])
+    // Each of them once, and none only closed.
+    expect(await writtenDown(stretches, at)).toEqual(
+      stretches.map(() => ({ reason: 'recovery-codes.renew', bySelf: true, asNoted: true })),
+    )
+    expect(await Promise.all([still, ...others].map(known))).toEqual([200, 401, 401])
   })
 })
 

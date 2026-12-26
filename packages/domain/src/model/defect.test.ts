@@ -119,6 +119,9 @@ describe('a change of a defect', () => {
     }
 
     expect(countedFoundOn(day, day)).toBe(day)
+    expect(countedFoundOn('2026-10-05', day)).toBe('2026-10-05')
+    // Between the day it was found and today a term is as good as any.
+    expect(defectChangeProblems({ ...change, dueOn: '2026-10-07' }, '2026-10-05', day)).toEqual({})
   })
 
   it('is followed by a check, held against the day it was found where that is one (#748)', () => {
@@ -127,6 +130,9 @@ describe('a change of a defect', () => {
     expect(defectCheckProblems(check, '2026-10-05', day)).toEqual({
       checkedOn: 'Der Tag der Nachprüfung liegt nicht vor dem Tag der Feststellung.',
     })
+    expect(defectCheckProblems({ ...check, checkedOn: '2026-10-07' }, '2026-10-05', day)).toEqual(
+      {},
+    )
     expect(defectCheckProblems(check, '0026-10-05', day)).toEqual({})
     expect(defectCheckProblems(check, '6002-10-05', day)).toEqual({})
   })
