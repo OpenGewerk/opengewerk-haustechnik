@@ -11,9 +11,10 @@ import { today } from '@opengewerk/platform-web/format'
 import { act, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
-import { signActivity } from '../../app/signing.js'
+import { fingerprintOf, pageOnDevice, signActivity } from '../../app/signing.js'
 import { servingCatalogue } from '../../app/test-catalogue.js'
 import { memberIn } from '../../app/test-entry.js'
+import type { SyncClient } from '../../sync/client.js'
 import { formCatalogue, heaterDuty, inspection, maintenance, workServer } from '../test-form.js'
 import { emptiedWords } from './emptied.js'
 import {
@@ -114,6 +115,16 @@ function heldFor(
   activityId = inspection.id,
 ) {
   return client.list(entity).filter((record) => record['activityId'] === activityId)
+}
+
+/** That the one signature given is for the page the device holds in the end, and for no page before it. */
+async function expectSignedAsHeld(client: SyncClient, activityId: string) {
+  const page = pageOnDevice(client, activityId)
+
+  expect(page).not.toBeNull()
+  expect(heldFor(client, 'activity_signatures', activityId)).toMatchObject([
+    { pageFingerprint: await fingerprintOf(page!) },
+  ])
 }
 
 describe('the way to an inspection on site', () => {
@@ -811,6 +822,7 @@ describe('the result and the signature on site', () => {
       await held
     })
     expect(await screen.findByText('Unterschrieben')).toBeTruthy()
+    await expectSignedAsHeld(client, maintenance.id)
   })
 
   it('is not signed with a day the device refused meanwhile, but says so and shows the one it holds (#748)', async () => {
@@ -865,6 +877,7 @@ describe('the result and the signature on site', () => {
     expect(client.list('activities').find(({ id }) => id === maintenance.id)).toMatchObject({
       performedOn: today(),
     })
+    await expectSignedAsHeld(client, maintenance.id)
   })
 
   it('is signed only once the result refused before is written after all (#748)', async () => {
@@ -902,6 +915,7 @@ describe('the result and the signature on site', () => {
     expect(heldFor(client, 'activity_duties', maintenance.id)).toMatchObject([
       { result: 'without_defects' },
     ])
+    await expectSignedAsHeld(client, maintenance.id)
   })
 
   it('is signed with the remark typed last, and not with one before it that was refused (#748)', async () => {
@@ -950,6 +964,7 @@ describe('the result and the signature on site', () => {
     expect(heldFor(client, 'activity_duties', maintenance.id)).toMatchObject([
       { result: 'without_defects', remark: 'Neu' },
     ])
+    await expectSignedAsHeld(client, maintenance.id)
   })
 
   it('writes "nicht durchgeführt" only with its reason, and signs it only then', async () => {
