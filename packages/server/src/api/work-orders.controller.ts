@@ -902,7 +902,8 @@ export class WorkOrdersController {
       const { activity, order } = await orderOf(tx, identity, id)
 
       // The plan comes whole: a due day held from before days had a whole year
-      // (#748) keeps nobody from changing the rest.
+      // (#748) keeps nobody from changing the rest. The turn of the operator is
+      // taken already (`tenantFirst`), so nobody corrects that day meanwhile.
       refuse(apartFromHeldDays(workOrderPlanProblems(plan), plan, { dueOn: activity.dueOn }))
 
       const before = await participantsOf(tx, activity.id)

@@ -919,9 +919,11 @@ describe('the form of an asset that is there', () => {
     ])
   })
 
-  it('is kept from no change by a day held with a year half typed, and asks about one typed anew (#748)', async () => {
+  /** The elevators of the test catalogue, with a day among their values. */
+  function withADay(): CatalogueBundle {
     const [probe, ...others] = testCatalogue.packages
-    const withADay: CatalogueBundle = {
+
+    return {
       ...testCatalogue,
       sha256: '6'.repeat(64),
       packages: [
@@ -945,6 +947,9 @@ describe('the form of an asset that is there', () => {
         ...others,
       ],
     }
+  }
+
+  it('is kept from no change by a day held with a year half typed, and asks about one typed anew (#748)', async () => {
     const held = { firefighters_lift: true, stops: 4, cleaned_on: '0026-10-01' }
     const router = await mount(
       at,
@@ -953,7 +958,7 @@ describe('the form of an asset that is there', () => {
         [itself]: theseDuplicates(),
       },
       'technician',
-      withADay,
+      withADay(),
     )
 
     await untilTheKindsAreThere()
@@ -978,10 +983,16 @@ describe('the form of an asset that is there', () => {
   })
 
   it('changes another value beside a day held with a year half typed (#748)', async () => {
-    const router = await mount(at, {
-      '/assets/a-lift': file({ warrantyEndsOn: '0014-09-02' }),
-      [itself]: theseDuplicates(),
-    })
+    const held = { firefighters_lift: true, stops: 4, cleaned_on: '0026-10-01' }
+    const router = await mount(
+      at,
+      {
+        '/assets/a-lift': file({ warrantyEndsOn: '0014-09-02', values: held }),
+        [itself]: theseDuplicates(),
+      },
+      'technician',
+      withADay(),
+    )
 
     await untilTheKindsAreThere()
     answerToWrite = answering({ id: 'a-lift' })
@@ -990,9 +1001,8 @@ describe('the form of an asset that is there', () => {
     await waitFor(() => {
       expect(router.state.location.pathname).toBe('/anlagen/a-lift')
     })
-    expect(written.map(({ body }) => body)).toEqual([
-      { values: { firefighters_lift: true, stops: 5 } },
-    ])
+    // The values go whole, so the day goes along as it stands.
+    expect(written.map(({ body }) => body)).toEqual([{ values: { ...held, stops: 5 } }])
   })
 
   it('takes a value of a field its kind no longer has out with the next change, as before (#633)', async () => {
