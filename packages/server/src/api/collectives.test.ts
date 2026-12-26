@@ -352,6 +352,19 @@ afterAll(async () => {
 })
 
 describe('composing a collective activity', () => {
+  it('is asked between two days of the calendar (#748)', async () => {
+    for (const days of ['from=2026-13-01', 'to=2026-02-30', 'from=0026-10-01']) {
+      const refused = await http()
+        .get(`/collectives/candidates?property=${property}&${days}`)
+        .set(testIdentityHeader, by('u-duties'))
+        .expect(400)
+
+      expect((refused.body as { message: string }).message, days).toBe(
+        'Ein Tag ist geschrieben 2026-10-03.',
+      )
+    }
+  })
+
   it('offers the duty kinds at a place and the duties of one, and counts those in another area', async () => {
     const a = await extinguishersIn('Haus A', 3)
     const s = await extinguishersIn('Haus S', 1)

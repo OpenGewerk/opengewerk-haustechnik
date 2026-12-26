@@ -13,6 +13,7 @@ import {
   meterProblems,
   supplyPlaceProblem,
 } from './asset.js'
+import { dayOfAnyYear } from './fields.js'
 import type { AssetKind } from './catalogue.js'
 
 const asset = {
@@ -216,6 +217,21 @@ describe('an asset', () => {
       'values.last_modernised': 'Zuletzt modernisiert ist ein Tag, geschrieben 2026-10-03.',
       'values.colour': 'Das Feld colour hat die Anlagenart Aufzugsanlage nicht.',
     })
+    // What counts as a day may be said, for what a device from before sends (#748).
+    expect(Object.keys(assetValueProblems(elevator, { last_modernised: '0026-03-01' }))).toEqual([
+      'values.last_modernised',
+    ])
+    expect(assetValueProblems(elevator, { last_modernised: '0026-03-01' }, dayOfAnyYear)).toEqual(
+      {},
+    )
+    // Whoever says it is told which field it is asked for.
+    expect(
+      assetValueProblems(
+        elevator,
+        { last_modernised: '0026-03-01' },
+        (value, key) => key === 'last_modernised' && value === '0026-03-01',
+      ),
+    ).toEqual({})
     expect(assetValueProblems(elevator, ['rated_output'])).toEqual({
       values: 'Die Angaben zur Anlagenart stehen als Feld und Wert.',
     })

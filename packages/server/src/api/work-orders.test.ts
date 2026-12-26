@@ -727,6 +727,26 @@ describe('the list "Aufträge"', () => {
 })
 
 describe('changing a work order', () => {
+  it('is kept from nothing else by a day held with a year half typed (#748)', async () => {
+    const { asset } = await elevatorIn()
+    const page = await made({ ...plan, origin: 'defect', defectId: await defectAt(asset) })
+    const change = (body: object) =>
+      http()
+        .put(`/work-orders/${page.id}`)
+        .set(testIdentityHeader, by('u-site'))
+        .send({ ...plan, ...body })
+
+    await admin.query(`update activities set due_on = '0026-10-12' where id = $1`, [page.id])
+
+    const changed = (await change({ urgency: 'immediate', dueOn: '0026-10-12' }).expect(200))
+      .body as WorkOrderDetails
+
+    expect(changed).toMatchObject({ urgency: 'immediate', dueOn: '0026-10-12' })
+    await change({ dueOn: '0026-10-13' }).expect(400, /Die Frist ist ein Tag/)
+    // What else is wrong is said beside the day held.
+    await change({ title: '', dueOn: '0026-10-12' }).expect(400, /Die Bezeichnung fehlt/)
+  })
+
   it('changes what it is, how urgent, the day and the people until it is signed', async () => {
     const { asset } = await elevatorIn()
     const page = await made({ ...plan, origin: 'defect', defectId: await defectAt(asset) })

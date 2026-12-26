@@ -198,6 +198,10 @@ describe('a reading of a list', () => {
       'Der Tag der Ablesung fehlt',
       'Der Tag der Ablesung ist kein Tag, geschrieben 02.10.2026 oder 2026-10-02',
     ])
+    // Nor on a day of the year 26, which a list has from a year cut short (#748).
+    expect(whats(plan([{ meterNumber: 'W-2001', day: '31.01.0026', value: '10' }]))).toEqual([
+      'Der Tag der Ablesung ist kein Tag, geschrieben 02.10.2026 oder 2026-10-02',
+    ])
   })
 
   it('is not read on a day that has not come', () => {

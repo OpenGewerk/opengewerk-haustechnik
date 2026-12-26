@@ -1,7 +1,7 @@
 import type { RoleKey } from '@opengewerk/haustechnik-domain'
 import { TestServer } from '@opengewerk/platform-web/testing'
 import { onlineManager } from '@tanstack/react-query'
-import { screen, waitFor, within } from '@testing-library/react'
+import { fireEvent, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
@@ -303,6 +303,40 @@ describe('the dialog of a contract (#683)', () => {
           path: '/contracts/k-lifts',
           body: { noticeAmount: 3, noticeUnit: 'weeks', price: '5.000 € netto im Jahr' },
         },
+      ])
+    })
+  })
+
+  it('takes a price beside a term held with years half typed, and asks about a day typed anew (#748)', async () => {
+    const { written, done } = mounted('technical_management', '/vertraege/k-lifts', {
+      '/contracts/k-lifts': {
+        ...answers['/contracts/k-lifts'],
+        contract: { ...lifts, startsOn: '0024-01-01', endsOn: '0024-12-31' },
+      },
+    })
+
+    await done
+    await untilTheRightsAreKnown()
+    await screen.findByRole('heading', { name: 'Wartung der Aufzüge' })
+    await userEvent.click(screen.getByRole('button', { name: 'Bearbeiten' }))
+
+    const dialog = within(
+      await screen.findByRole('dialog', { name: 'Wartung der Aufzüge bearbeiten' }),
+    )
+    const starts = dialog.getByLabelText(/^Beginn/)
+
+    await userEvent.clear(dialog.getByLabelText(/^Preis/))
+    await userEvent.type(dialog.getByLabelText(/^Preis/), '5.000 €')
+    fireEvent.change(starts, { target: { value: '0025-01-01' } })
+    await userEvent.click(dialog.getByRole('button', { name: 'Speichern' }))
+    expect(dialog.getByText('Der Beginn ist ein Tag, geschrieben 2026-10-03.')).toBeTruthy()
+    expect(written).toEqual([])
+
+    fireEvent.change(starts, { target: { value: '0024-01-01' } })
+    await userEvent.click(dialog.getByRole('button', { name: 'Speichern' }))
+    await waitFor(() => {
+      expect(written).toEqual([
+        { method: 'PATCH', path: '/contracts/k-lifts', body: { price: '5.000 €' } },
       ])
     })
   })

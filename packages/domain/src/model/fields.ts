@@ -1,3 +1,6 @@
+import { dayOfCell as dayWritten, type IsoDate } from '@opengewerk/platform-domain'
+import { isCalendarDay } from '@opengewerk/platform-domain/calendar-day'
+
 /**
  * What the checks of the records share: one sentence per field, and the
  * shapes a text or a whole number has to have. The same functions run in the
@@ -74,23 +77,65 @@ export function wholeFromTo(value: unknown, least: number, most: number): boolea
   return typeof value === 'number' && Number.isInteger(value) && value >= least && value <= most
 }
 
-/** Whether a value is a day of the calendar written in ISO 8601, `2026-10-03` and not `2026-02-30`. */
+/**
+ * Whether a value is a day of the calendar written in ISO 8601, `2026-10-03`
+ * and not `2026-02-30`, as the foundation asks it. A year before 1000 is one
+ * only half typed: a date field hands on `0026` for a year typed with two
+ * digits, and `0266` for one with a digit too many.
+ */
 export function calendarDay(value: unknown): value is string {
-  if (typeof value !== 'string') {
-    return false
-  }
+  return isCalendarDay(value)
+}
 
-  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value)
-
-  if (!match) {
-    return false
-  }
-
-  const [year, month, day] = [Number(match[1]), Number(match[2]), Number(match[3])]
-  const date = new Date(0)
-  date.setUTCFullYear(year, month - 1, day)
-
+/**
+ * Whether a value is a day of the calendar in any year, `0202-10-01` among
+ * them: what a device from before #748 sends on the way to a year typed in
+ * full. Only for what such a device has waiting; what counts is asked with
+ * `calendarDay`.
+ */
+export function dayOfAnyYear(value: unknown): value is string {
+  // The Gregorian calendar repeats after 400 years, leap years included.
   return (
-    date.getUTCFullYear() === year && date.getUTCMonth() === month - 1 && date.getUTCDate() === day
+    typeof value === 'string' &&
+    /^\d{4}-/.test(value) &&
+    value >= '0001' &&
+    isCalendarDay(`${String((Number(value.slice(0, 4)) % 400) + 2000)}${value.slice(4)}`)
   )
+}
+
+/**
+ * Whether a value may stand where a day is asked for: a day, or what stood
+ * there before, where that is one with a year half typed from before such
+ * days were refused (#748).
+ */
+export function dayOrAsHeld(value: unknown, held: unknown): boolean {
+  return calendarDay(value) || (value === held && dayOfAnyYear(value))
+}
+
+/**
+ * What is wrong with a record as a change leaves it, without what is said of
+ * a day the change leaves as it was: one with a year half typed, held from
+ * before such days were refused (#748), keeps nobody from changing the rest.
+ * One written anew is asked about like any other.
+ */
+export function apartFromHeldDays(
+  problems: Readonly<Problems>,
+  values: Readonly<Record<string, unknown>>,
+  held: Readonly<Record<string, unknown>>,
+): Readonly<Problems> {
+  return Object.fromEntries(
+    Object.entries(problems).filter(
+      ([field]) => calendarDay(values[field]) || !dayOrAsHeld(values[field], held[field]),
+    ),
+  )
+}
+
+/**
+ * The day a cell of a list names, as the foundation reads it, and none before
+ * the year 1000: "31.01.0026" is a year cut short in a list as in a form.
+ */
+export function dayOfCell(text: string): IsoDate | null {
+  const day = dayWritten(text)
+
+  return calendarDay(day) ? day : null
 }

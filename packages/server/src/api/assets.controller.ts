@@ -28,6 +28,8 @@ import {
   type BuildingId,
   byNameIn,
   type Catalogue,
+  dayOfAnyYear,
+  dayOrAsHeld,
   type DistinctAsset,
   distinctFromProblem,
   type DutyReading,
@@ -538,7 +540,13 @@ export class AssetsController {
       const after = { ...asset, ...values }
       const kind = kindOf(await tenantCatalogue(tx, this.catalogue), after.kind)
 
-      refuse(assetValueProblems(kind, after.values))
+      // A day held from before it had a whole year (#748) keeps nobody from
+      // changing the rest.
+      refuse(
+        assetValueProblems(kind, after.values, (value, key) =>
+          dayOrAsHeld(value, asset.values[key]),
+        ),
+      )
       refuse(meterProblems(kind, after))
 
       const [changed] = await tx
@@ -581,7 +589,7 @@ export class AssetsController {
           await atTheAsset(tx, assetId, async () => {
             const asset = await placeOf<Asset>(tx, assets, assetId, missing)
 
-            refuse(assetValueProblems(definition, asset.values))
+            refuse(assetValueProblems(definition, asset.values, dayOfAnyYear))
             refuse(meterProblems(definition, { ...asset }))
 
             const [changed] = await tx

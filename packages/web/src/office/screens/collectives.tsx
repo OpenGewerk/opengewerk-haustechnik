@@ -1,4 +1,5 @@
 import {
+  isCalendarDay,
   type ActivityDetails,
   activityLimits,
   byNameIn,
@@ -75,6 +76,7 @@ export const collectiveWords = {
   noKind: 'An diesem Ort läuft keine Pflicht mit einer Pflichtart aus dem Katalog.',
   pickFirst: 'Wählen Sie Liegenschaft und Pflichtart; dann stehen ihre Anlagen hier.',
   loading: 'Die Pflichten werden geladen.',
+  wholeDays: '„Fällig ab“ und „Fällig bis“ brauchen je einen ganzen Tag, etwa 01.10.2026.',
   failed: 'Die Pflichten ließen sich nicht laden. Sie kommen vom Server, mit Verbindung.',
   noConnection: 'Ein Sammelvorgang wird mit Verbindung zusammengestellt. Gerade ist keine da.',
   notForYou: 'Einen Sammelvorgang stellt zusammen, wer Vorgänge plant und verteilt.',
@@ -233,10 +235,12 @@ export function CollectiveComposeScreen() {
     from,
     to,
   })
+  const wholeDays = isCalendarDay(from) && isCalendarDay(to)
   const found = useQuery({
     queryKey: ['collectives', 'candidates', asked.toString()],
     queryFn: () => request<CollectiveCandidates>(`/collectives/candidates?${asked.toString()}`),
-    enabled: plans && propertyId !== '',
+    // Not asked while the year of a day is half typed (#748).
+    enabled: plans && propertyId !== '' && wholeDays,
     retry: (count, error) => !(error instanceof RequestRefused) && count < 2,
   })
   const candidates = kind === '' ? [] : (found.data?.candidates ?? [])
@@ -382,19 +386,23 @@ export function CollectiveComposeScreen() {
     propertyId === '' || kind === '' ? (
       <Panel>
         <Empty>
-          {propertyId !== '' && found.data !== undefined && found.data.kinds.length === 0
-            ? collectiveWords.noKind
-            : collectiveWords.pickFirst}
+          {propertyId !== '' && !wholeDays
+            ? collectiveWords.wholeDays
+            : propertyId !== '' && found.data !== undefined && found.data.kinds.length === 0
+              ? collectiveWords.noKind
+              : collectiveWords.pickFirst}
         </Empty>
       </Panel>
     ) : found.data === undefined ? (
       <Panel>
         <Empty>
-          {found.isError
-            ? collectiveWords.failed
-            : found.fetchStatus === 'paused'
-              ? collectiveWords.noConnection
-              : collectiveWords.loading}
+          {!wholeDays
+            ? collectiveWords.wholeDays
+            : found.isError
+              ? collectiveWords.failed
+              : found.fetchStatus === 'paused'
+                ? collectiveWords.noConnection
+                : collectiveWords.loading}
         </Empty>
       </Panel>
     ) : candidates.length === 0 ? (

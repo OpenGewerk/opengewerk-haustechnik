@@ -20,6 +20,7 @@ import {
   type ActivityId,
   activityProblems,
   amountProblem,
+  apartFromHeldDays,
   type AssetId,
   basicMeasureOf,
   byNameIn,
@@ -895,13 +896,16 @@ export class WorkOrdersController {
     @Body() body: unknown,
   ): Promise<WorkOrderDetails> {
     const plan = planOf(fieldsOf(body, planFields))
-
-    refuse(workOrderPlanProblems(plan))
-
     const planned = plan as unknown as WorkOrderPlan
 
     const was = await this.database.forTenant(identity, async (tx) => {
       const { activity, order } = await orderOf(tx, identity, id)
+
+      // The plan comes whole: a due day held from before days had a whole year
+      // (#748) keeps nobody from changing the rest. The turn of the operator is
+      // taken already (`tenantFirst`), so nobody corrects that day meanwhile.
+      refuse(apartFromHeldDays(workOrderPlanProblems(plan), plan, { dueOn: activity.dueOn }))
+
       const before = await participantsOf(tx, activity.id)
       const { performers } = await candidatesIn(tx, activity.areaId)
 

@@ -1377,6 +1377,59 @@ describe('a signature from a device', () => {
     expect(await statusOf(toSign.activity)).not.toBe('done')
   })
 
+  it('takes what a device from before has waiting, the day once for each digit of its year, and the signature behind it (#748)', async () => {
+    const toSign = await activityToSign({ kind: 'round', duties: 1 })
+    const [begun, ...results] = workDone(toSign)
+
+    if (begun === undefined) {
+      throw new Error('Nothing was done.')
+    }
+
+    const steps = ['2026-10-01', '0002-09-29', '0020-09-29', '0202-09-29', '2026-09-29']
+    const typed = steps
+      .slice(1)
+      .map((day, index) =>
+        operation(
+          'activities',
+          'update',
+          toSign.activity,
+          { performedOn: day },
+          { performedOn: steps[index] ?? null },
+        ),
+      )
+    const signed = signature(
+      toSign.activity,
+      pageOnTheDevice(toSign, { performedOn: '2026-09-29' as IsoDate }),
+    )
+    const waiting = [begun, ...typed, ...results, signed]
+
+    expect(await outcomes('u-tech', waiting)).toEqual(waiting.map(() => applied))
+    expect(await statusOf(toSign.activity)).toBe('done')
+  })
+
+  it('takes a defect found on a day of the activity half typed from a device from before, and what waits behind it (#748)', async () => {
+    const toSign = await activityToSign({ kind: 'round', duties: 1 })
+    const [begun] = workDone(toSign)
+
+    if (begun === undefined) {
+      throw new Error('Nothing was done.')
+    }
+
+    const found = (foundOn: string) =>
+      operation('defects', 'create', newId<'defect'>(), {
+        description: 'Kratzgeräusch an der Schachttür',
+        foundOn,
+        foundInActivityId: toSign.activity,
+        propertyId: place.property,
+        assetId: toSign.asset,
+      })
+    const waiting = [begun, found('0026-09-29'), found('2026-09-29')]
+
+    expect(await outcomes('u-tech', waiting)).toEqual(waiting.map(() => applied))
+    // No day of any year is none for a defect either.
+    await send('u-tech', [found('2026-09-31')]).expect(400, /Der Tag der Feststellung ist ein Tag/)
+  })
+
   it('refuses a signature for a day of the performance yet to come at that operation, with its sentence (#79)', async () => {
     const toSign = await activityToSign({ kind: 'round', duties: 1 })
     const work = workDone(toSign)
@@ -4051,6 +4104,11 @@ describe("an asset of a kind of the operator's own (#62)", () => {
       .set(testIdentityHeader, lead)
       .send({ assetKind: kind.key, label: 'Fördermenge', sort: 'number', unit: 'm³/h' })
       .expect(201)
+    await http()
+      .post('/own-kinds/fields')
+      .set(testIdentityHeader, lead)
+      .send({ assetKind: kind.key, label: 'Gereinigt', sort: 'date' })
+      .expect(201)
 
     const there = await placeIn(large, { areaId: north })
 
@@ -4064,10 +4122,17 @@ describe("an asset of a kind of the operator's own (#62)", () => {
             name: 'Hebeanlage Keller',
             values: '{"eigen_foerdermenge": 4.5}',
           }),
+          // A year half typed, waiting on a device from before (#748).
+          operation('assets', 'create', newId<'asset'>(), {
+            buildingId: there.building,
+            kind: kind.key,
+            name: 'Hebeanlage Garage',
+            values: '{"eigen_gereinigt": "0026-10-01"}',
+          }),
         ],
         large,
       ),
-    ).toEqual([applied])
+    ).toEqual([applied, applied])
 
     const wrong = operation('assets', 'create', newId<'asset'>(), {
       buildingId: there.building,

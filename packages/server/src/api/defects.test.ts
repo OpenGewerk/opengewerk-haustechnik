@@ -302,6 +302,226 @@ describe('keeping a defect', () => {
     )
   })
 
+  /** The days the operator sets for a class while the work runs, and none again after it. */
+  async function withDefault(key: string, dueDays: number, work: () => Promise<void>) {
+    const set = (days: number | null) =>
+      http()
+        .put(`/settings/defect-classes/${key}`)
+        .set(testIdentityHeader, by('u-lead'))
+        .send({ dueDays: days })
+        .expect(200)
+
+    await set(dueDays)
+
+    try {
+      await work()
+    } finally {
+      await set(null)
+    }
+  }
+
+  it('goes on for one whose day was kept with a year half typed (#748)', async () => {
+    const { asset } = await elevatorIn()
+    const defect = await defectAt(asset)
+    const change = (values: Readonly<Record<string, unknown>>) =>
+      http().patch(`/defects/${defect}`).set(testIdentityHeader, by('u-site')).send(values)
+
+    await admin.query(`update defects set found_on = '0026-10-01' where id = $1`, [defect])
+
+    await change({ description: 'Tür klemmt oben' }).expect(200)
+    await change({ defectClass: 'allgemein.significant', dueOn: addDays(today, 10) }).expect(200)
+    expect(await readingOf(defect)).toMatchObject({
+      defectClass: 'allgemein.significant',
+      dueOn: addDays(today, 10),
+    })
+    // A term kept with it stays beside a class, one named anew is asked about.
+    await admin.query(`update defects set due_on = '0026-10-15' where id = $1`, [defect])
+    await change({ defectClass: 'allgemein.minor', dueOn: '0026-10-16' }).expect(
+      400,
+      /Die Frist zur Beseitigung ist ein Tag/,
+    )
+    await change({ defectClass: 'allgemein.minor', dueOn: '0026-10-15' }).expect(200)
+    expect(await readingOf(defect)).toMatchObject({
+      defectClass: 'allgemein.minor',
+      dueOn: '0026-10-15',
+    })
+    // The default of a class gives no term in the year 26, and takes none away.
+    await withDefault('allgemein.dangerous', 2, async () => {
+      await change({ dueOn: addDays(today, 10) }).expect(200)
+      await change({ defectClass: 'allgemein.dangerous' }).expect(200)
+      expect(await readingOf(defect)).toMatchObject({
+        description: 'Tür klemmt oben',
+        defectClass: 'allgemein.dangerous',
+        dueOn: addDays(today, 10),
+      })
+      await change({ dueOn: null }).expect(200)
+      await change({ defectClass: 'allgemein.dangerous' }).expect(200)
+      expect((await readingOf(defect)).dueOn).toBeNull()
+    })
+
+    // Set right, it is checked like any other, and its day stays as it was kept.
+    await standing(defect, 'remedied')
+    await http()
+      .post(`/defects/${defect}/check`)
+      .set(testIdentityHeader, by('u-site'))
+      .send({ outcome: 'verified', checkedOn: today })
+      .expect(201)
+    expect(await readingOf(defect)).toMatchObject({ status: 'verified', foundOn: '0026-10-01' })
+  })
+
+  it('takes one found on a day yet to come for found when it was written down, with the next change or check (#748)', async () => {
+    const { asset } = await elevatorIn()
+    const writtenDown = addDays(today, -3)
+    const kept = async () => {
+      const defect = await defectAt(asset)
+
+      // Written down three days ago, at noon in Germany.
+      await admin.query(
+        `update defects set found_on = '6002-10-01', created_at = $2::date + interval '11 hours'
+          where id = $1`,
+        [defect, writtenDown],
+      )
+
+      return defect
+    }
+    const changed = await kept()
+
+    await http()
+      .patch(`/defects/${changed}`)
+      .set(testIdentityHeader, by('u-site'))
+      .send({ defectClass: 'allgemein.significant', dueOn: addDays(today, 10) })
+      .expect(200)
+    expect(await readingOf(changed)).toMatchObject({
+      foundOn: writtenDown,
+      dueOn: addDays(today, 10),
+    })
+
+    const remedied = await kept()
+
+    await standing(remedied, 'remedied')
+    await http()
+      .post(`/defects/${remedied}/check`)
+      .set(testIdentityHeader, by('u-site'))
+      .send({ outcome: 'verified', checkedOn: today })
+      .expect(201)
+    expect(await readingOf(remedied)).toMatchObject({ status: 'verified', foundOn: writtenDown })
+  })
+
+  it('counts the term its class gave it from the day that takes the place of one yet to come (#748)', async () => {
+    const { asset } = await elevatorIn()
+    const writtenDown = addDays(today, -3)
+    const kept = async (dueOn: IsoDate, foundOn = '6002-10-01' as IsoDate) => {
+      const defect = await defectAt(asset)
+
+      await admin.query(
+        `update defects
+            set found_on = $4, due_on = $3, defect_class = 'allgemein.dangerous',
+                created_at = $2::date + interval '11 hours'
+          where id = $1`,
+        [defect, writtenDown, dueOn, foundOn],
+      )
+
+      return defect
+    }
+    const describe = (defect: string) =>
+      http()
+        .patch(`/defects/${defect}`)
+        .set(testIdentityHeader, by('u-site'))
+        .send({ description: 'Tür klemmt oben' })
+        .expect(200)
+
+    await withDefault('allgemein.dangerous', 14, async () => {
+      const byDefault = await kept('6002-10-15')
+      // Not what the class gives today: entered, or given by a default since changed.
+      const far = await kept('6002-10-31')
+      const nearByDefault = await kept(addDays(today, 19), addDays(today, 5))
+      const entered = await kept(addDays(today, 40), addDays(today, 5))
+      const named = await kept(addDays(today, 19), addDays(today, 5))
+      const checked = await kept('6002-10-15')
+      const classed = await kept('6002-10-15')
+
+      // The office sends the term it shows along with the class, and this class
+      // has no default to take its place.
+      await http()
+        .patch(`/defects/${classed}`)
+        .set(testIdentityHeader, by('u-site'))
+        .send({ defectClass: 'allgemein.minor', dueOn: '6002-10-15' })
+        .expect(200)
+      await describe(byDefault)
+      await describe(far)
+      await describe(nearByDefault)
+      await describe(entered)
+      await standing(checked, 'remedied')
+      await http()
+        .post(`/defects/${checked}/check`)
+        .set(testIdentityHeader, by('u-site'))
+        .send({ outcome: 'not_remedied', checkedOn: today, note: 'Klemmt weiter' })
+        .expect(201)
+
+      for (const [defect, days] of [
+        [byDefault, 14],
+        [checked, 14],
+        [classed, 14],
+        [nearByDefault, 14],
+        [far, 30],
+      ] as const) {
+        expect(await readingOf(defect)).toMatchObject({
+          foundOn: writtenDown,
+          dueOn: addDays(writtenDown, days),
+        })
+      }
+
+      // A class with a default of its own gives that one.
+      await withDefault('allgemein.minor', 2, async () => {
+        const along = await kept('6002-10-15')
+
+        await http()
+          .patch(`/defects/${along}`)
+          .set(testIdentityHeader, by('u-site'))
+          .send({ defectClass: 'allgemein.minor', dueOn: '6002-10-15' })
+          .expect(200)
+        expect((await readingOf(along)).dueOn).toBe(addDays(writtenDown, 2))
+      })
+
+      // Named by itself, a term counts as it is, also the one that is held.
+      await http()
+        .patch(`/defects/${named}`)
+        .set(testIdentityHeader, by('u-site'))
+        .send({ dueOn: addDays(today, 19) })
+        .expect(200)
+      expect(await readingOf(named)).toMatchObject({
+        foundOn: writtenDown,
+        dueOn: addDays(today, 19),
+      })
+
+      // One somebody entered within reach stays.
+      expect(await readingOf(entered)).toMatchObject({
+        foundOn: writtenDown,
+        dueOn: addDays(today, 40),
+      })
+
+      // And a term of a day that stays is moved by no change.
+      await admin.query('update defects set due_on = $2 where id = $1', [byDefault, today])
+      await describe(byDefault)
+      expect((await readingOf(byDefault)).dueOn).toBe(today)
+    })
+  })
+
+  it('says so of a change that names nothing', async () => {
+    const { asset } = await elevatorIn()
+    const defect = await defectAt(asset)
+
+    for (const body of [{}, { foundOn: today }]) {
+      const answer = await http()
+        .patch(`/defects/${defect}`)
+        .set(testIdentityHeader, by('u-site'))
+        .send(body)
+
+      expect(answer.status).toBe(400)
+      expect(answer.body.message).toBe('Die Anfrage enthält keine Änderung.')
+    }
+  })
+
   it('gives the class only one the defect may take', async () => {
     const { asset } = await elevatorIn()
     const defect = await defectAt(asset)
@@ -356,6 +576,14 @@ describe('keeping a defect', () => {
 
     expect((await readingOf(defect)).dueOn).toBe(addDays(today, 40))
 
+    // Sent along with a class, as the office does, it is the one that counts.
+    await http()
+      .patch(`/defects/${defect}`)
+      .set(testIdentityHeader, by('u-site'))
+      .send({ defectClass: 'allgemein.dangerous', dueOn: addDays(today, 40) })
+      .expect(200)
+    expect((await readingOf(defect)).dueOn).toBe(addDays(today, 40))
+
     const before = await http()
       .patch(`/defects/${defect}`)
       .set(testIdentityHeader, by('u-site'))
@@ -365,6 +593,14 @@ describe('keeping a defect', () => {
     expect(before.body.message).toBe(
       'Die Frist zur Beseitigung liegt nicht vor dem Tag der Feststellung.',
     )
+
+    // A class the operator set no days for has no term.
+    await http()
+      .patch(`/defects/${defect}`)
+      .set(testIdentityHeader, by('u-site'))
+      .send({ defectClass: 'allgemein.significant' })
+      .expect(200)
+    expect((await readingOf(defect)).dueOn).toBeNull()
   })
 
   it('changes nothing of a defect that was checked again', async () => {

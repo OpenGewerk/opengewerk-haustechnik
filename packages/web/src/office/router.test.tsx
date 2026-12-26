@@ -28,7 +28,8 @@ const nord: TenantChoice = {
   name: 'Gebäudeverwaltung Nord',
   roles: ['management'],
   roleLabels: ['Leitung'],
-  rights: ['membership.read', 'membership.write', 'location.read', 'duty.read'],
+  // The office shows the exchange to whoever may exchange (opengewerk#326).
+  rights: ['membership.read', 'membership.write', 'location.read', 'duty.read', 'sync.read'],
   secondFactor: true,
 }
 

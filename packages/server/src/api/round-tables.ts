@@ -2,6 +2,7 @@ import { BadRequestException, NotFoundException, type StreamableFile } from '@ne
 import {
   type ActivityId,
   addDays,
+  isCalendarDay,
   type IsoDate,
   type RoundPlanId,
   type RoundRecordState,
@@ -49,11 +50,11 @@ function signedOn(state: RoundRecordState): IsoDate {
 function dayOf(query: Readonly<Record<string, unknown>>, name: string, subject: string): IsoDate {
   const value = said(query, name)
 
-  if (value === undefined || !/^\d{4}-\d{2}-\d{2}$/.test(value)) {
+  if (!isCalendarDay(value)) {
     throw new BadRequestException(`${subject} ist ein Tag, geschrieben 2026-10-03.`)
   }
 
-  return value as IsoDate
+  return value
 }
 
 /**

@@ -361,6 +361,26 @@ describe('a contract', () => {
     expect(page.contract.noticeBy).not.toBeNull()
   })
 
+  it('is kept from no change by a term held with years half typed (#748)', async () => {
+    const kept = await contract(await firm('Heizungsbau Beispiel GmbH'))
+    const change = (body: object) =>
+      http()
+        .patch(`/contracts/${kept.id}`)
+        .set(testIdentityHeader, by('technical_management'))
+        .send(body)
+
+    await admin.query(
+      `update contracts set starts_on = '0024-01-01', ends_on = '0024-12-31' where id = $1`,
+      [kept.id],
+    )
+    expect((await change({ price: '5.000 €' }).expect(200)).body).toMatchObject({
+      price: '5.000 €',
+      startsOn: '0024-01-01',
+      endsOn: '0024-12-31',
+    })
+    await change({ startsOn: '0025-01-01' }).expect(400, /Der Beginn ist ein Tag/)
+  })
+
   it('takes no end before its beginning, no renewal without an end and no notice without its unit', async () => {
     const contractorId = await firm('Elektro Kraus & Sohn')
     const refused = async (body: object) =>

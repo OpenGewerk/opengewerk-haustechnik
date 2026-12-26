@@ -14,6 +14,9 @@ export const failureWords = {
     'Dateien und Unterschriften brauchen eine verschlüsselte Verbindung. Diese ist es nicht: ' +
     'bitte die Adresse mit https öffnen. Die Eingaben stehen noch da.',
   device: 'Auf diesem Gerät ließ sich das nicht festschreiben. Die Eingaben stehen noch da.',
+  // Of an input written as it is made: its field may show what is held again.
+  input:
+    'Die letzte Eingabe ließ sich auf diesem Gerät nicht speichern. Bitte nachsehen und noch einmal eingeben.',
 } as const
 
 /** The sentence for a write that threw, by what the browser offers. */

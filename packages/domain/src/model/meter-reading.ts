@@ -627,6 +627,21 @@ export function meterPauseProblems(pause: Readonly<Record<string, unknown>>): Re
   return problems
 }
 
+/**
+ * What is wrong with the day a pause without one ends on: held against its
+ * first day, which is not asked about itself. It is held, nothing changes it,
+ * and one from before days had a whole year (#748) can still end.
+ */
+export function meterPauseEndProblems(
+  pause: Pick<MeterPause, 'startsOn' | 'reason'>,
+  endsOn: unknown,
+): Readonly<Problems> {
+  const { startsOn, reason } = pause
+  const { startsOn: _held, ...problems } = meterPauseProblems({ startsOn, endsOn, reason })
+
+  return problems
+}
+
 /** The sentence for a multiple a measuring point may not name. */
 export const outlierFactorWords =
   'Das Vielfache ist eine Zahl von 1,1 bis 100 mit höchstens einer Stelle nach dem Komma.'

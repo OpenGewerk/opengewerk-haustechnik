@@ -521,6 +521,10 @@ describe('confirming a duty that falls due once (#439)', () => {
     expect(await screen.findByText('Der Tag der Inbetriebnahme fehlt.')).toBeTruthy()
     expect(written).toEqual([])
 
+    // No due day in the year 28 while the year is half typed (#748).
+    type(/^Tag der Inbetriebnahme/, '0026-11-02')
+    expect(screen.queryByText(/^Fällig bis/)).toBeNull()
+
     type(/^Tag der Inbetriebnahme/, '2026-11-02')
 
     expect(
@@ -587,6 +591,37 @@ describe('confirming a duty that falls due once (#439)', () => {
           body: { countedFrom: '2027-03-01' },
         },
       ])
+    })
+  })
+
+  it('changes who answers for it beside a day held with a year half typed, and asks about one typed anew (#748)', async () => {
+    await mount('/pflichten/d-1/frist', undefined, {
+      '/duties/d-1': duty({
+        kind: firstTest,
+        counting: 'once',
+        dueOn: '0028-11-02',
+        countedFrom: '0026-11-02',
+        intervalMonths: null,
+        maximumMonths: null,
+        intervalReason: null,
+        title: 'Erstprüfung der Aufzugsanlage',
+      }),
+    })
+
+    await screen.findByRole('button', { name: 'Speichern' })
+    answerToWrite = answering(duty(), 200)
+    fireEvent.change(screen.getByRole('combobox', { name: 'Verantwortlich' }), {
+      target: { value: '' },
+    })
+    type(/^Tag der Inbetriebnahme/, '0027-03-01')
+    press('Speichern')
+    expect(await screen.findByText(confirmWords.check)).toBeTruthy()
+    expect(written).toEqual([])
+
+    type(/^Tag der Inbetriebnahme/, '0026-11-02')
+    press('Speichern')
+    await waitFor(() => {
+      expect(written.map(({ body }) => body)).toEqual([{ responsibleUserId: null }])
     })
   })
 })

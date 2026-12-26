@@ -1,4 +1,5 @@
 import {
+  apartFromHeldDays,
   byNameIn,
   type PersonLevel,
   personLevelLabel,
@@ -363,10 +364,13 @@ export function QualificationDialog({
       validUntil: validUntil === '' ? null : validUntil,
       note: note.trim() === '' ? null : note.trim(),
     }
-    const found = qualificationProblems({
-      ...values,
-      kindKey: kind === '' ? null : kind,
-    })
+    // A last day held from before days had a whole year (#748) keeps nobody
+    // from changing the note or the certificate.
+    const found = apartFromHeldDays(
+      qualificationProblems({ ...values, kindKey: kind === '' ? null : kind }),
+      values,
+      opened,
+    )
 
     setProblems(found)
     setTrouble(null)

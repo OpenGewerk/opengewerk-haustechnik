@@ -18,6 +18,7 @@ import {
   type SignedCircuit,
   keyDateFor,
   partAsksForAnswers,
+  performedOnProblem,
   photosOfAnswer,
   pointFulfilling,
   pointOutcome,
@@ -628,17 +629,13 @@ async function checkWork(
   signedAt: Date,
   answersAsked: boolean,
 ): Promise<void> {
-  if (activity.performedOn === null) {
-    throw new SigningRefusal('Der Tag der Durchführung fehlt.')
-  }
-
   // What writing the evidence would refuse is refused here, at the
   // signature it comes with (#79): otherwise it shows only with the last
   // signature, and then for the whole transmission.
-  if (activity.performedOn > dayInGermany(at)) {
-    throw new SigningRefusal(
-      'Der Tag der Durchführung liegt nach heute. Ein Nachweis gilt für einen Tag, der schon war.',
-    )
+  const dayProblem = performedOnProblem(activity.performedOn, dayInGermany(at))
+
+  if (activity.performedOn === null || dayProblem !== null) {
+    throw new SigningRefusal(dayProblem ?? 'Der Tag der Durchführung fehlt.')
   }
 
   if (dayInGermany(signedAt) < activity.performedOn) {

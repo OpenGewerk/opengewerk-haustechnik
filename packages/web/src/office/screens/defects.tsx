@@ -1,8 +1,11 @@
 import {
   activityKindLabel,
   activityStatusLabel,
+  apartFromHeldDays,
   byNameIn,
+  countedFoundOn,
   defaultDueOn,
+  defectChangeProblems,
   type DefectCheckOutcome,
   defectCheckProblems,
   type DefectClassChoice,
@@ -1132,7 +1135,13 @@ function KeepForm({
       defectClass: defectClass === '' ? null : defectClass,
       dueOn: dueOn === '' ? null : dueOn,
     }
-    const found = defectProblems({ ...values, foundOn: defect.foundOn })
+    // A term held from before days had a whole year (#748) keeps nobody from
+    // changing the rest.
+    const found = apartFromHeldDays(
+      defectChangeProblems(values, defect.foundOn, today()),
+      values,
+      opened,
+    )
 
     setProblems(found)
     setTrouble(null)
@@ -1204,7 +1213,7 @@ function KeepForm({
             onChange={(value) => {
               setDefectClass(value)
               const proposed = defaultDueOn(
-                defect.foundOn,
+                countedFoundOn(defect.foundOn, today()),
                 defect.classChoices.find((each) => each.key === value)?.dueDays ?? null,
               )
 
@@ -1589,7 +1598,7 @@ export function NewDefectScreen() {
                       onChange={(value) => {
                         setDefectClass(value)
                         const proposed = defaultDueOn(
-                          foundOn,
+                          countedFoundOn(foundOn, today()),
                           classes.data?.find((each) => each.key === value)?.dueDays ?? null,
                         )
 

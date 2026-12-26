@@ -19,6 +19,7 @@ import {
   type FederalState,
   hasHolidays,
   type PlanRhythm,
+  planChangeProblems,
   planProblems,
   type RoundPlanId,
   type Weekday,
@@ -321,7 +322,7 @@ export class RoundPlansController {
         calendar.leadDays = 0
       }
 
-      refuse(planProblems(calendar))
+      refuse(planChangeProblems(calendar, values))
 
       if (values.skipHolidays !== undefined) {
         const [property] = await tx

@@ -549,6 +549,28 @@ export function planProblems(plan: Readonly<Record<string, unknown>>): Readonly<
 }
 
 /**
+ * What is wrong with a plan as a change leaves it: as `planProblems` has it,
+ * but its first day is asked about only by a change that names it. One held
+ * from before days had a whole year (#748) keeps nobody from letting the plan
+ * rest or ending it. A plan whose last day is one of those has ended, and is
+ * changed no more.
+ */
+export function planChangeProblems(
+  after: Readonly<Record<string, unknown>>,
+  changes: Readonly<Record<string, unknown>>,
+): Readonly<Problems> {
+  const problems = planProblems(after)
+
+  if (changes['startsOn'] !== undefined) {
+    return problems
+  }
+
+  const { startsOn: _held, ...others } = problems
+
+  return others
+}
+
+/**
  * Where a round of a plan stands in the overview of a week (section 4.5):
  * open, begun, waiting for the countersignature, handed in, or not performed.
  * Handed in is signed and, where the template asks for it, countersigned; the

@@ -819,6 +819,31 @@ describe('the form over a duty of the operator own (#178)', () => {
     expect(written[0]?.body).toEqual({ dueOn: '2027-06-30' })
   })
 
+  it('changes the source beside a due day held with a year half typed, and asks about one typed anew (#748)', async () => {
+    await editing(
+      ownDuty({
+        counting: 'once',
+        dueOn: '0027-03-31',
+        intervalDays: null,
+        intervalMonths: null,
+      }),
+    )
+    answerToWrite = answering({ id: 'd-own' }, 200)
+    type('Quelle', 'Betriebsanleitung SW 750, Abschnitt 9.2')
+    type('Termin', '0027-06-30')
+    press('Speichern')
+    expect(await screen.findByText(dutyFormWords.check)).toBeTruthy()
+    expect(written).toEqual([])
+
+    type('Termin', '0027-03-31')
+    press('Speichern')
+    await waitFor(() => {
+      expect(written.map(({ body }) => body)).toEqual([
+        { sourceNote: 'Betriebsanleitung SW 750, Abschnitt 9.2' },
+      ])
+    })
+  })
+
   it('sends the interval under the other unit where the unit changes', async () => {
     await editing()
 

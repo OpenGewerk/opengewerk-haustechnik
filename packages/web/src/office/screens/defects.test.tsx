@@ -490,6 +490,72 @@ describe('the page of a defect', () => {
     })
   })
 
+  it.each([
+    ['with a year half typed', '0026-10-04'],
+    ['yet to come', '6002-10-04'],
+  ] as const)('changes one whose day was kept %s (#748)', async (_words, foundOn) => {
+    const { written, mounted } = mount(
+      '/maengel/df-new',
+      { '/defects/df-new': reading({ ...unclassed, foundOn }) },
+      'site_management',
+      () => ({ status: 200, body: { id: 'df-new' } }),
+    )
+
+    await mounted
+    fireEvent.click(await screen.findByRole('button', { name: 'Bearbeiten' }))
+    fireEvent.change(screen.getByLabelText('Klasse'), { target: { value: 'probe.slight' } })
+    // Its class proposes no term in the year 26, and none in 6002.
+    expect((screen.getByLabelText('Frist zur Beseitigung') as HTMLInputElement).value).toBe('')
+    fireEvent.click(screen.getByRole('button', { name: 'Speichern' }))
+
+    await waitFor(() => {
+      expect(written).toEqual([
+        {
+          method: 'PATCH',
+          path: '/defects/df-new',
+          body: { defectClass: 'probe.slight', dueOn: null },
+        },
+      ])
+    })
+  })
+
+  it('changes one whose term was kept with a year half typed, and asks about a term typed anew (#748)', async () => {
+    const { written, mounted } = mount(
+      '/maengel/df-new',
+      {
+        '/defects/df-new': reading({
+          ...unclassed,
+          foundOn: '0026-10-04',
+          dueOn: '0026-10-18',
+        }),
+      },
+      'site_management',
+      () => ({ status: 200, body: { id: 'df-new' } }),
+    )
+    const save = () => fireEvent.click(screen.getByRole('button', { name: 'Speichern' }))
+
+    await mounted
+    fireEvent.click(await screen.findByRole('button', { name: 'Bearbeiten' }))
+    fireEvent.change(screen.getByLabelText('Klasse'), { target: { value: 'probe.slight' } })
+    fireEvent.change(screen.getByLabelText('Frist zur Beseitigung'), {
+      target: { value: '0026-10-19' },
+    })
+    save()
+    expect(screen.getByLabelText('Frist zur Beseitigung').getAttribute('aria-invalid')).toBe('true')
+    expect(written).toEqual([])
+
+    // The class goes with its day, also with the one held.
+    fireEvent.change(screen.getByLabelText('Frist zur Beseitigung'), {
+      target: { value: '0026-10-18' },
+    })
+    save()
+    await waitFor(() => {
+      expect(written.map(({ body }) => body)).toEqual([
+        { defectClass: 'probe.slight', dueOn: '0026-10-18' },
+      ])
+    })
+  })
+
   it('sends only the description where nothing else changed, and nothing where nothing did (#671)', async () => {
     const { written, mounted } = mount(
       '/maengel/df-new',

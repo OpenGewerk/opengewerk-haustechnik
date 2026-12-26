@@ -4,12 +4,14 @@ import {
   type DelegationPage,
   defaultWorkOrderSettings,
   heldPageOf,
+  performedOnProblem,
   type ServiceReportPage,
   serviceReportLimits,
   serviceReportPageOf,
   type SignedPage,
   signatureLimits,
 } from '@opengewerk/haustechnik-domain'
+import { today } from '@opengewerk/platform-web/format'
 import { refusalFor } from '@opengewerk/platform-web/sync'
 
 import { catalogueKeep, keptCatalogue } from '../sync/catalogue.js'
@@ -58,6 +60,26 @@ export const signingWords = {
 } as const
 
 /**
+ * What keeps a page from being signed for its day, or the pages of its parts
+ * for theirs, each named by its asset, as the server says it.
+ */
+function dayProblem(page: SignedPage): string | null {
+  if (page.parts === undefined) {
+    return performedOnProblem(page.activity.performedOn, today())
+  }
+
+  for (const part of page.parts) {
+    const problem = performedOnProblem(part.activity.performedOn, today())
+
+    if (problem !== null) {
+      return `${part.place.asset?.name ?? part.activity.title}: ${problem}`
+    }
+  }
+
+  return null
+}
+
+/**
  * Signs an activity as the person who did the work, with the drawing or the
  * typed name (#209), for the page as it stands now. The sentence to show
  * when the device turns it down, or null when it is queued.
@@ -71,6 +93,14 @@ export async function signActivity(
 
   if (page === null) {
     return signingWords.notHeld
+  }
+
+  // The server refuses it as well, but only when the signature arrives, which
+  // may be hours after the person has left (#748).
+  const wrongDay = dayProblem(page)
+
+  if (wrongDay !== null) {
+    return wrongDay
   }
 
   const made = await client.create('activity_signatures', {

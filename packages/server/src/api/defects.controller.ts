@@ -17,10 +17,14 @@ import {
   StreamableFile,
 } from '@nestjs/common'
 import {
+  addDays,
+  apartFromHeldDays,
   type Catalogue,
   classNotOffered,
+  daysFrom,
   defaultDueOn,
   type Defect,
+  defectChangeProblems,
   defectChangeRefusal,
   type DefectCheckOutcome,
   defectCheckProblems,
@@ -29,6 +33,7 @@ import {
   type DefectClassSetting,
   defectClassTableColumns,
   defectClassTableRow,
+  defectOriginWord,
   defectProblems,
   type DefectReading,
   type DefectRegister,
@@ -37,7 +42,7 @@ import {
   defectReportWhere,
   defectReportWords,
   type DefectSummary,
-  defectOriginWord,
+  defectTermLimits,
   defectTermProblem,
   entryShutsDown,
   isAllowed,
@@ -49,6 +54,7 @@ import {
   Database,
   FILE_STORE,
   type FileStorage,
+  requireSomething,
   tableAnswer,
   tableFormatOf,
   type TenantTransaction,
@@ -101,9 +107,43 @@ async function heldDefect(tx: TenantTransaction, id: string): Promise<Defect> {
 }
 
 /**
+ * The day a defect was found, as a change or a check leaves it: one yet to
+ * come, kept from before such days were refused (#748), gives way to the day
+ * the defect was written down. It would let the defect take neither a term nor
+ * a check, by the rules and by the database alike, and stay open for good.
+ */
+function foundDay(defect: Defect, today: IsoDate): IsoDate {
+  return defect.foundOn > today ? dayInGermany(defect.createdAt) : defect.foundOn
+}
+
+/**
+ * The term a defect keeps where nobody names another. One that hangs on a day
+ * that gives way (`foundDay`) moves with it, as many days after the new day,
+ * or it would never fall due: the one its class gives, and one further off
+ * than any default may be, such as one in the year 6002. Any other stays.
+ */
+function termKept(
+  defect: Defect,
+  foundOn: IsoDate,
+  choices: readonly DefectClassChoice[],
+): IsoDate | null {
+  if (defect.dueOn === null || foundOn === defect.foundOn) {
+    return defect.dueOn
+  }
+
+  const days = choices.find((each) => each.key === defect.defectClass)?.dueDays ?? null
+
+  return defect.dueOn === defaultDueOn(defect.foundOn, days) ||
+    defect.dueOn > addDays(foundOn, defectTermLimits.most)
+    ? addDays(foundOn, daysFrom(defect.foundOn, defect.dueOn))
+    : defect.dueOn
+}
+
+/**
  * The class a body gives a defect, held against the classes it may take; and
  * the day it is to be set right by, which a class without one takes from the
- * default the operator set for it.
+ * default the operator set for it. A day no term counts from (#748) gives
+ * none, and leaves the one there is.
  */
 function classAndDay(
   values: Readonly<Record<string, unknown>>,
@@ -126,8 +166,10 @@ function classAndDay(
 
       decided.defectClass = choice.key
 
-      if (!('dueOn' in values)) {
-        decided.dueOn = defaultDueOn(foundOn, choice.dueDays)
+      const proposed = defaultDueOn(foundOn, choice.dueDays)
+
+      if (!('dueOn' in values) && (proposed !== null || choice.dueDays === null)) {
+        decided.dueOn = proposed
       }
     }
   }
@@ -411,6 +453,8 @@ export class DefectsController {
   ): Promise<Defect> {
     const values = fieldsOf(body, ['description', 'defectClass', 'dueOn'], ['defectClass', 'dueOn'])
 
+    requireSomething(values)
+
     return this.database.forTenant(identity, async (tx) => {
       const defect = await heldDefect(tx, id)
       const refusal = defectChangeRefusal(defect.status)
@@ -419,18 +463,30 @@ export class DefectsController {
         throw new ConflictException(refusal)
       }
 
-      refuse(defectProblems({ ...values, foundOn: defect.foundOn }))
+      const today = dayInGermany()
+      const foundOn = foundDay(defect, today)
 
-      const decided = classAndDay(
-        values,
-        await classChoicesFor(tx, this.catalogue, defect),
-        defect.foundOn,
-      )
+      // A class goes with its day, also with one held from before days had a
+      // whole year (#748).
+      refuse(apartFromHeldDays(defectChangeProblems(values, foundOn, today), values, { ...defect }))
+
+      const choices = await classChoicesFor(tx, this.catalogue, defect)
+      const kept = termKept(defect, foundOn, choices)
+      // The office sends the term it shows along with a class. Where that term
+      // gives way, the class gives its own; one without a default leaves the
+      // term, as it does where the term sent along still counts. A term sent by
+      // itself is named, whatever day it is.
+      const heldAlong =
+        values.defectClass !== undefined && kept !== defect.dueOn && values.dueOn === defect.dueOn
+      const { dueOn: _held, ...others } = values
+      const decided = classAndDay(heldAlong ? others : values, choices, foundOn)
       const [changed] = await tx
         .update(defects)
         .set({
           ...(values.description === undefined ? {} : { description: String(values.description) }),
           ...decided,
+          dueOn: decided.dueOn === undefined ? kept : (decided.dueOn ?? (heldAlong ? kept : null)),
+          foundOn,
         })
         .where(eq(defects.id, defect.id))
         .returning()
@@ -461,11 +517,16 @@ export class DefectsController {
         throw new ConflictException(refusal)
       }
 
-      refuse(defectCheckProblems(values, defect.foundOn, dayInGermany()))
+      const today = dayInGermany()
+      const foundOn = foundDay(defect, today)
+
+      refuse(defectCheckProblems(values, foundOn, today))
 
       const [checked] = await tx
         .update(defects)
         .set({
+          foundOn,
+          dueOn: termKept(defect, foundOn, await classChoicesFor(tx, this.catalogue, defect)),
           status: statusAfterCheck[values.outcome as DefectCheckOutcome],
           checkedOn: values.checkedOn as IsoDate,
           checkNote: (values.note ?? null) as string | null,

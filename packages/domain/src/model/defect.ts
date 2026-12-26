@@ -162,6 +162,28 @@ export function defectProblems(
 }
 
 /**
+ * The day a defect was found as its term and its check count it, or null for
+ * one kept from before such days were refused (#748): with its year half typed
+ * no term counts from it, and yet to come, as the year 6002, it would keep the
+ * defect from ever being set right. No change names the day.
+ */
+export function countedFoundOn(foundOn: IsoDate, today: IsoDate): IsoDate | null {
+  return calendarDay(foundOn) && foundOn <= today ? foundOn : null
+}
+
+/**
+ * What is wrong with a change of a defect: as `defectProblems` has it, held
+ * against the day it was found where that counts (`countedFoundOn`).
+ */
+export function defectChangeProblems(
+  changes: Readonly<Record<string, unknown>>,
+  foundOn: IsoDate,
+  today: IsoDate,
+): Readonly<Problems> {
+  return defectProblems({ ...changes, foundOn: countedFoundOn(foundOn, today) ?? undefined })
+}
+
+/**
  * The classes a defect may take, in the order they are offered (section 4.6
  * of the concept): one found in a test takes those of the packages of its
  * duty kinds, any other the three general ones of the package Allgemein. A
@@ -249,6 +271,7 @@ export function defectCheckProblems(
 ): Readonly<Problems> {
   const problems: Problems = {}
   const { outcome, checkedOn, note } = check
+  const found = countedFoundOn(foundOn, today)
 
   if (!(defectCheckOutcomes as readonly unknown[]).includes(outcome)) {
     problems['outcome'] = 'Sagen Sie, ob der Mangel behoben ist.'
@@ -258,7 +281,7 @@ export function defectCheckProblems(
     problems['checkedOn'] = 'Der Tag der Nachprüfung ist ein Tag, geschrieben 2026-10-03.'
   } else if (checkedOn > today) {
     problems['checkedOn'] = 'Der Tag der Nachprüfung liegt nicht in der Zukunft.'
-  } else if (checkedOn < foundOn) {
+  } else if (found !== null && checkedOn < found) {
     problems['checkedOn'] = 'Der Tag der Nachprüfung liegt nicht vor dem Tag der Feststellung.'
   }
 
@@ -311,7 +334,10 @@ export function defectTermProblem(days: unknown): string | null {
     : `Die Vorgabe ist eine ganze Zahl von ${String(defectTermLimits.least)} bis ${String(defectTermLimits.most)} Tagen.`
 }
 
-/** The day a defect is to be set right by after the default of its class, or null without one. */
-export function defaultDueOn(foundOn: IsoDate, dueDays: number | null): IsoDate | null {
-  return dueDays === null ? null : addDays(foundOn, dueDays)
+/**
+ * The day a defect is to be set right by after the default of its class, or
+ * null without one; null as well for a day no term counts from (#748).
+ */
+export function defaultDueOn(foundOn: IsoDate | null, dueDays: number | null): IsoDate | null {
+  return dueDays === null || !calendarDay(foundOn) ? null : addDays(foundOn, dueDays)
 }

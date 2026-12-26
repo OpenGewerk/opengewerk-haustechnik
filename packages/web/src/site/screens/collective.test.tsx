@@ -1,9 +1,10 @@
 import { createHash } from 'node:crypto'
 
 import { canonicalForm } from '@opengewerk/haustechnik-domain'
-import { fireEvent, screen, waitFor, within } from '@testing-library/react'
-import { afterEach, describe, expect, it } from 'vitest'
+import { act, fireEvent, screen, waitFor, within } from '@testing-library/react'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 
+import { failureWords } from '../../app/failure.js'
 import { pageOnDevice } from '../../app/signing.js'
 import { servingCatalogue } from '../../app/test-catalogue.js'
 import { formCatalogue, heaterDuty, inspection, lineOf, workServer } from '../test-form.js'
@@ -51,13 +52,18 @@ const pumpDuty = { ...heaterDuty, id: 'du-pump', assetId: pump.id }
  */
 function collectiveServer(
   pumpResult: { result: string; resultReason: string | null } | null = null,
+  pumpDay = '2026-10-09',
 ) {
   const server = workServer()
 
   server.put('duties', pumpDuty)
   server.put('activities', collective)
   server.put('activities', { ...atTheHeater, status: 'started', performedOn: '2026-10-09' })
-  server.put('activities', atThePump)
+  // The day comes with the first input, as the result does.
+  server.put(
+    'activities',
+    pumpResult === null ? atThePump : { ...atThePump, status: 'started', performedOn: pumpDay },
+  )
   server.put('activity_duties', { ...lineOf(atTheHeater.id), result: 'without_defects' })
   server.put('activity_duties', {
     ...lineOf(atThePump.id),
@@ -188,6 +194,318 @@ describe('the result of an asset of a collective activity', () => {
   })
 })
 
+describe('a wrong day of an asset', () => {
+  it('keeps the screen until it is right, for the list names no day before the signature (#748)', async () => {
+    const { client, router } = await mountSite(`/vorgaenge/${atThePump.id}/ergebnis`, {
+      server: collectiveServer({ result: 'without_defects', resultReason: null }),
+      ...withTheForm,
+    })
+    const day = await screen.findByLabelText<HTMLInputElement>('Tag der Prüfung')
+    const toTheList = () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Zur Liste' }))
+    }
+    const held = () => client.get('activities', atThePump.id)?.['performedOn']
+
+    for (const wrong of ['0026-10-08', '6002-10-08', '']) {
+      fireEvent.change(day, { target: { value: wrong } })
+      toTheList()
+
+      // Said under the field and beside the button, which are a screen apart.
+      expect((await screen.findAllByText(/^Der Tag der Durchführung /)).length, wrong).toBe(2)
+      expect(day.value).toBe(wrong)
+      // Nor by any other way: the arrow of the header, the bar, the button of the browser.
+      await act(async () => {
+        void router.navigate({ to: '/' })
+        await new Promise((resolve) => setTimeout(resolve, 20))
+      })
+      expect(router.state.location.pathname).toContain('/ergebnis')
+    }
+
+    expect(held()).toBe('2026-10-09')
+
+    fireEvent.change(day, { target: { value: '2026-10-08' } })
+    toTheList()
+    await screen.findByRole('list', { name: 'Anlagen' })
+    await waitFor(() => {
+      expect(held()).toBe('2026-10-08')
+    })
+  })
+
+  it('keeps the screen as well where the device refuses the day while somebody leaves (#748)', async () => {
+    const { client, router } = await mountSite(`/vorgaenge/${atThePump.id}/ergebnis`, {
+      server: collectiveServer({ result: 'without_defects', resultReason: null }),
+      ...withTheForm,
+    })
+    const day = await screen.findByLabelText<HTMLInputElement>('Tag der Prüfung')
+    const update = client.update.bind(client)
+    let refuse: () => void = () => undefined
+    const writing = vi.spyOn(client, 'update').mockImplementation((...change) =>
+      'performedOn' in change[2]
+        ? new Promise((resolve) => {
+            refuse = () => {
+              resolve({ outcome: 'refused', reason: 'changed_elsewhere', fields: [] })
+            }
+          })
+        : update(...change),
+    )
+
+    fireEvent.change(day, { target: { value: '2026-10-08' } })
+    await waitFor(() => {
+      expect(writing.mock.calls.some((change) => 'performedOn' in change[2])).toBe(true)
+    })
+    fireEvent.click(screen.getByRole('button', { name: 'Zur Liste' }))
+    await act(async () => {
+      refuse()
+      await new Promise((resolve) => setTimeout(resolve, 20))
+    })
+
+    expect(router.state.location.pathname).toContain('/ergebnis')
+    // Said on the screen and beside the button, which are a screen apart.
+    expect(
+      screen.getAllByText('Jemand anderes hat das inzwischen geändert. Bitte neu ansehen.'),
+    ).toHaveLength(2)
+    expect(day.value).toBe('2026-10-09')
+
+    // Seen, it may be left as it is.
+    fireEvent.click(screen.getByRole('button', { name: 'Zur Liste' }))
+    await screen.findByRole('list', { name: 'Anlagen' })
+  })
+
+  it.each([
+    ['a day refused before', 'performedOn', true],
+    ['a remark refused before', 'remark', true],
+    ['a remark written only then', 'remark', false],
+  ])('keeps the screen once for %s somebody leaves (#748)', async (_input, field, before) => {
+    const { client, router } = await mountSite(`/vorgaenge/${atThePump.id}/ergebnis`, {
+      server: collectiveServer({ result: 'without_defects', resultReason: null }),
+      ...withTheForm,
+    })
+    const day = await screen.findByLabelText<HTMLInputElement>('Tag der Prüfung')
+    const update = client.update.bind(client)
+    const refusal = 'Jemand anderes hat das inzwischen geändert. Bitte neu ansehen.'
+
+    vi.spyOn(client, 'update').mockImplementation((...change) =>
+      field in change[2]
+        ? Promise.resolve({ outcome: 'refused', reason: 'changed_elsewhere', fields: [] })
+        : update(...change),
+    )
+
+    if (field === 'performedOn') {
+      fireEvent.change(day, { target: { value: '2026-10-08' } })
+      expect(await screen.findByText(refusal)).toBeTruthy()
+      expect(day.value).toBe('2026-10-09')
+    } else {
+      const remark = screen.getByRole('textbox', { name: /^Bemerkung/ })
+
+      fireEvent.change(remark, { target: { value: 'Lager läuft warm' } })
+
+      // Not left, the field is written only by the way back.
+      if (before) {
+        fireEvent.blur(remark)
+        expect(await screen.findByText(refusal)).toBeTruthy()
+      }
+    }
+
+    const toTheList = () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Zur Liste' }))
+    }
+
+    // Tapped twice in a hurry, it is said all the same.
+    toTheList()
+    toTheList()
+    await waitFor(() => {
+      expect(screen.getAllByText(refusal)).toHaveLength(2)
+    })
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 20))
+    })
+    expect(router.state.location.pathname).toContain('/ergebnis')
+
+    // Seen, it may be left as it is.
+    toTheList()
+    await screen.findByRole('list', { name: 'Anlagen' })
+  })
+
+  it('waits for a remark typed while the day is written, and keeps nobody twice for it (#748)', async () => {
+    const { client, router } = await mountSite(`/vorgaenge/${atThePump.id}/ergebnis`, {
+      server: collectiveServer({ result: 'without_defects', resultReason: null }),
+      ...withTheForm,
+    })
+    const day = await screen.findByLabelText<HTMLInputElement>('Tag der Prüfung')
+    const update = client.update.bind(client)
+    const refused = { outcome: 'refused', reason: 'changed_elsewhere', fields: [] } as const
+    const refusal = 'Jemand anderes hat das inzwischen geändert. Bitte neu ansehen.'
+    const writes: (() => void)[] = []
+    let refusing = false
+
+    vi.spyOn(client, 'update').mockImplementation((...change) =>
+      'remark' in change[2]
+        ? Promise.resolve(refused)
+        : !('performedOn' in change[2])
+          ? update(...change)
+          : refusing
+            ? Promise.resolve(refused)
+            : new Promise((resolve) => {
+                writes.push(() => {
+                  resolve(update(...change))
+                })
+              }),
+    )
+    const toTheList = () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Zur Liste' }))
+    }
+
+    fireEvent.change(day, { target: { value: '2026-10-08' } })
+    await waitFor(() => {
+      expect(writes).toHaveLength(1)
+    })
+    toTheList()
+    // The field is not left, so nothing but the way back writes it down.
+    fireEvent.change(screen.getByRole('textbox', { name: /^Bemerkung/ }), {
+      target: { value: 'Lager läuft warm' },
+    })
+    writes[0]?.()
+    await waitFor(() => {
+      expect(screen.getAllByText(refusal)).toHaveLength(2)
+    })
+    expect(router.state.location.pathname).toContain('/ergebnis')
+
+    // Another input refused after that and made good keeps nobody for the remark again.
+    refusing = true
+    fireEvent.change(day, { target: { value: '2026-10-07' } })
+    await waitFor(() => {
+      expect(day.value).toBe('2026-10-08')
+    })
+    refusing = false
+    fireEvent.change(day, { target: { value: '2026-10-06' } })
+    await waitFor(() => {
+      expect(writes).toHaveLength(2)
+    })
+    writes[1]?.()
+    toTheList()
+    await screen.findByRole('list', { name: 'Anlagen' })
+  })
+
+  it('keeps the screen for a day typed while the one before it is written (#748)', async () => {
+    const { client, router } = await mountSite(`/vorgaenge/${atThePump.id}/ergebnis`, {
+      server: collectiveServer({ result: 'without_defects', resultReason: null }),
+      ...withTheForm,
+    })
+    const day = await screen.findByLabelText<HTMLInputElement>('Tag der Prüfung')
+    const update = client.update.bind(client)
+    const writes: { readonly write: () => void; readonly refuse: () => void }[] = []
+
+    vi.spyOn(client, 'update').mockImplementation((...change) =>
+      'performedOn' in change[2]
+        ? new Promise((resolve) => {
+            writes.push({
+              write: () => {
+                resolve(update(...change))
+              },
+              refuse: () => {
+                resolve({ outcome: 'refused', reason: 'changed_elsewhere', fields: [] })
+              },
+            })
+          })
+        : update(...change),
+    )
+    const type = (typed: string) => {
+      fireEvent.change(day, { target: { value: typed } })
+    }
+    const nextWrite = async (count: number) => {
+      await waitFor(() => {
+        expect(writes).toHaveLength(count)
+      })
+
+      return writes[count - 1]
+    }
+    const settled = (end: (() => void) | undefined) =>
+      act(async () => {
+        end?.()
+        await new Promise((resolve) => setTimeout(resolve, 20))
+      })
+    const toTheList = () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Zur Liste' }))
+    }
+
+    // A wrong one: it is never written, so nothing of it is waited for.
+    type('2026-10-08')
+    const first = await nextWrite(1)
+
+    toTheList()
+    type('0026-10-07')
+    await settled(first?.write)
+    expect(router.state.location.pathname).toContain('/ergebnis')
+    expect(day.value).toBe('0026-10-07')
+    expect(screen.getAllByText(/^Der Tag der Durchführung /)).toHaveLength(2)
+
+    // A right one, which the device refuses after the first is written.
+    type('2026-10-07')
+    const second = await nextWrite(2)
+
+    toTheList()
+    type('2026-10-06')
+    await settled(second?.write)
+    await settled((await nextWrite(3))?.refuse)
+    expect(router.state.location.pathname).toContain('/ergebnis')
+    expect(day.value).toBe('2026-10-07')
+
+    // One refused that the next made good keeps nobody: there is nothing to say.
+    type('2026-10-05')
+    const fourth = await nextWrite(4)
+
+    toTheList()
+    type('2026-10-04')
+    await settled(fourth?.refuse)
+    await settled((await nextWrite(5))?.write)
+    await screen.findByRole('list', { name: 'Anlagen' })
+    expect(client.get('activities', atThePump.id)?.['performedOn']).toBe('2026-10-04')
+  })
+
+  it('says so and leads on where the device cannot write the day at all (#748)', async () => {
+    const { client, router } = await mountSite(`/vorgaenge/${atThePump.id}/ergebnis`, {
+      server: collectiveServer({ result: 'without_defects', resultReason: null }),
+      ...withTheForm,
+    })
+    const day = await screen.findByLabelText<HTMLInputElement>('Tag der Prüfung')
+    const update = client.update.bind(client)
+    let full = true
+
+    vi.spyOn(client, 'update').mockImplementation((...change) =>
+      full && 'performedOn' in change[2]
+        ? Promise.reject(new Error('The storage of the device is full.'))
+        : update(...change),
+    )
+
+    fireEvent.change(day, { target: { value: '2026-10-08' } })
+    expect(await screen.findByText(failureWords.input)).toBeTruthy()
+    expect(router.state.location.pathname).toContain('/ergebnis')
+    expect(day.value).toBe('2026-10-09')
+
+    // Another input that is written leaves it said; the day written does not.
+    const line = () =>
+      client.list('activity_duties').find((each) => each['activityId'] === atThePump.id)
+
+    fireEvent.click(
+      within(screen.getByRole('group', { name: 'Ergebnis' })).getByRole('radio', {
+        name: 'Mit Mängeln',
+      }),
+    )
+    await waitFor(() => {
+      expect(line()?.['result']).toBe('with_defects')
+    })
+    expect(screen.getByText(failureWords.input)).toBeTruthy()
+    full = false
+    fireEvent.change(day, { target: { value: '2026-10-07' } })
+    await waitFor(() => {
+      expect(screen.queryByText(failureWords.input)).toBeNull()
+    })
+    fireEvent.click(screen.getByRole('button', { name: 'Zur Liste' }))
+    await screen.findByRole('list', { name: 'Anlagen' })
+    expect(client.get('activities', atThePump.id)?.['performedOn']).toBe('2026-10-07')
+  })
+})
+
 describe('the one signature', () => {
   it('signs once, for the page of every asset, also without a network', async () => {
     const server = collectiveServer({ result: 'not_performed', resultReason: 'Raum verschlossen' })
@@ -241,5 +559,29 @@ describe('the one signature', () => {
       },
     ])
     expect(atTheSchool.propertyId).toBe(school.id)
+  })
+
+  it('is not given while the day of an asset has its year half typed, and names the asset (#748)', async () => {
+    const { client } = await mountSite(`/vorgaenge/${collective.id}/unterschrift`, {
+      server: collectiveServer({ result: 'without_defects', resultReason: null }, '0026-10-09'),
+      ...withTheForm,
+    })
+
+    await screen.findByRole('list', { name: 'Was Sie unterschreiben' })
+    draw()
+
+    const sign = screen.getByRole<HTMLButtonElement>('button', { name: 'Unterschreiben' })
+
+    await waitFor(() => {
+      expect(sign.disabled).toBe(false)
+    })
+    fireEvent.click(sign)
+
+    expect(
+      await screen.findByText(
+        'Zirkulationspumpe: Der Tag der Durchführung braucht ein Jahr mit vier Ziffern, etwa 2026.',
+      ),
+    ).toBeTruthy()
+    expect(client.list('activity_signatures')).toEqual([])
   })
 })

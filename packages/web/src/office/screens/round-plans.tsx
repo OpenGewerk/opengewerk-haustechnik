@@ -14,6 +14,7 @@ import {
   monthLabel,
   passSearchDays,
   type PlanCalendar,
+  planChangeProblems,
   planLimits,
   planNextPass,
   planProblems,
@@ -755,8 +756,17 @@ function PlanForm({
   // The next passes of the plan as it is filled in, the days a closure takes among them.
   const passes = useMemo(() => {
     const values = calendarValues(draft)
+    // A first day held from before it had a whole year (#748) counts as it
+    // stands, on the server as here.
+    const problems =
+      planId === null
+        ? planProblems(values)
+        : planChangeProblems(
+            values,
+            draft.startsOn === kept.startsOn ? {} : { startsOn: draft.startsOn },
+          )
 
-    if (Object.keys(planProblems(values)).length > 0) {
+    if (Object.keys(problems).length > 0) {
       return []
     }
 
@@ -796,7 +806,7 @@ function PlanForm({
     }
 
     return found
-  }, [draft, closures, on, catalogue, holidayState])
+  }, [draft, kept.startsOn, planId, closures, on, catalogue, holidayState])
 
   const walkerFor = (day: IsoDate) => {
     // A new plan has no rounds yet, and an activity without a plan is none of its rounds.
@@ -874,26 +884,6 @@ function PlanForm({
       performerUserId: draft.everybody ? null : draft.performerUserId,
       ...(holidayState === null ? {} : { skipHolidays: draft.skipHolidays }),
     }
-    const found: Record<string, string> = { ...planProblems(values) }
-
-    if (draft.templateId === '') {
-      found['templateId'] = planWords.noTemplate
-    }
-
-    if (draft.place === '') {
-      found['place'] = planWords.noPlace
-    }
-
-    if (!draft.everybody && draft.performerUserId === '') {
-      found['performerUserId'] = planWords.noPerson
-    }
-
-    setProblems(found)
-
-    if (Object.keys(found).length > 0) {
-      return
-    }
-
     const changes =
       planId === null
         ? {
@@ -924,6 +914,30 @@ function PlanForm({
               ],
             ],
           )
+    // A day held from before it had a whole year (#748) keeps nobody from
+    // changing the rest, on the server as here.
+    const found: Record<string, string> = {
+      ...(planId === null ? planProblems(values) : planChangeProblems(values, changes)),
+    }
+
+    if (draft.templateId === '') {
+      found['templateId'] = planWords.noTemplate
+    }
+
+    if (draft.place === '') {
+      found['place'] = planWords.noPlace
+    }
+
+    if (!draft.everybody && draft.performerUserId === '') {
+      found['performerUserId'] = planWords.noPerson
+    }
+
+    setProblems(found)
+
+    if (Object.keys(found).length > 0) {
+      return
+    }
+
     // Nothing changed is nothing to ask the server for; it refuses an empty change.
     // A refusal of a change since taken back goes with it.
     if (Object.keys(changes).length === 0) {

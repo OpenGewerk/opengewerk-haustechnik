@@ -5,11 +5,23 @@ import {
   tenantNameMaxLength,
   type TenantId,
 } from '@opengewerk/haustechnik-domain'
-import { authenticationPath, largestAuthenticationBodyBytes } from '@opengewerk/platform-server'
+import {
+  authenticationPath,
+  largestAuthenticationBodyBytes,
+  newId,
+  sweepSignIns,
+} from '@opengewerk/platform-server'
+import { currentCode } from '@opengewerk/platform-server/testing'
 import type { Pool } from 'pg'
-import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest'
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 
-import { type TestInstance, testInstance, testOrigin, testSetupCode } from '../api/test-instance.js'
+import {
+  cookiesOf,
+  type TestInstance,
+  testInstance,
+  testOrigin,
+  testSetupCode,
+} from '../api/test-instance.js'
 import { applicationDatabaseUrl, connect, resetToMigrated } from '../database/test-database.js'
 import { access, addStaffMember } from './access.js'
 
@@ -273,6 +285,208 @@ describe('somebody who does not lead', () => {
     expect(
       (await instance.http().get('/auth/tenants').set('cookie', again).expect(200)).body,
     ).toEqual([])
+  })
+})
+
+/**
+ * What a change of tenant leaves to be written down (opengewerk#1377): the
+ * deletion concept promises that the note of it goes once it is done.
+ */
+describe('what a change of the sign in leaves to be written down', () => {
+  /** Runs the work while no stretch at an operator can be closed. */
+  async function whileNoneCloses(work: () => Promise<void>): Promise<void> {
+    await admin.query(`
+      create function refused_by_a_test() returns trigger language plpgsql
+        as $$ begin raise exception 'refused by a test'; end $$;
+      create trigger refused_by_a_test before update on tenant_sessions
+        for each row execute function refused_by_a_test()`)
+
+    const complaints = vi.spyOn(console, 'error').mockImplementation(() => undefined)
+
+    try {
+      await work()
+    } finally {
+      complaints.mockRestore()
+      await admin.query(
+        'drop trigger refused_by_a_test on tenant_sessions; drop function refused_by_a_test()',
+      )
+    }
+  }
+
+  async function left(tenantId: TenantId) {
+    const { rows } = await admin.query(
+      `select (select count(*)::int from auth_verifications
+                where identifier like 'stretches-to-close:%') as notes,
+              (select count(*)::int from tenant_sessions
+                where tenant_id = $1 and ended_at is null) as open`,
+      [tenantId],
+    )
+
+    return rows[0] as { readonly notes: number; readonly open: number }
+  }
+
+  /** When the one note there is says the stretches ended. */
+  async function notedAt(): Promise<string | undefined> {
+    const { rows } = await admin.query<{ at: string }>(
+      `select value::jsonb ->> 'at' as at from auth_verifications
+        where identifier like 'stretches-to-close:%'`,
+    )
+
+    expect(rows).toHaveLength(1)
+
+    return rows[0]?.at
+  }
+
+  /** The stretches at the tenant nobody has closed yet. */
+  async function openAt(tenantId: TenantId): Promise<readonly string[]> {
+    const { rows } = await admin.query<{ id: string }>(
+      'select id from tenant_sessions where tenant_id = $1 and ended_at is null',
+      [tenantId],
+    )
+
+    return rows.map(({ id }) => id)
+  }
+
+  /** How each of the stretches was written down as ended: why, by whom, and whether when the note says. */
+  async function writtenDown(stretches: readonly string[], at: string | undefined) {
+    const { rows } = await admin.query(
+      `select a.reason, a.user_id = t.user_id as "bySelf", t.ended_at = date_trunc('milliseconds', $2::timestamptz) as "asNoted"
+         from tenant_sessions t
+         left join audit_entries a
+           on a.table_name = 'tenant_sessions' and a.record_id = t.id and a.field = 'ended_at'
+        where t.id = any($1)`,
+      [stretches, at],
+    )
+
+    return rows
+  }
+
+  it('writes down later what could not be closed with a change of tenant, and forgets the note with it', async () => {
+    instance = await testInstance(applicationDatabaseUrl())
+
+    const first = await setUp()
+    const second = newId<'tenant'>() as TenantId
+
+    await admin.query("insert into tenants (id, name) values ($1, 'Stadtwerke Musterstadt')", [
+      second,
+    ])
+    await admin.query(
+      `insert into tenant_roles (tenant_id, key, label, rights, leads, second_factor, offered_rights)
+       select $2, key, label, rights, leads, second_factor, offered_rights
+         from tenant_roles where tenant_id = $1 and key = 'technician'`,
+      [first, second],
+    )
+
+    for (const tenantId of [first, second]) {
+      await addStaffMember(instance.authentication, instance.database, {
+        email: 'technik@klinikum.example',
+        name: 'Max Beispiel',
+        password,
+        tenantId,
+        roles: ['technician'],
+      })
+    }
+
+    const cookies = await instance.signIn('technik@klinikum.example', password)
+
+    await instance.chooseTenant(cookies, first)
+    await whileNoneCloses(() => instance.chooseTenant(cookies, second))
+
+    expect(await left(first)).toEqual({ notes: 1, open: 1 })
+
+    const at = await notedAt()
+
+    // A run that cannot close them either fails, and leaves the note for the next.
+    await whileNoneCloses(() =>
+      expect(sweepSignIns(instance.database)).rejects.toThrow('tenant_sessions'),
+    )
+    expect(await left(first)).toEqual({ notes: 1, open: 1 })
+    expect(await notedAt()).toEqual(at)
+
+    const stretches = await openAt(first)
+
+    await sweepSignIns(instance.database)
+
+    expect(await left(first)).toEqual({ notes: 0, open: 0 })
+    // The operator changed to stays open.
+    expect(await left(second)).toEqual({ notes: 0, open: 1 })
+
+    // Written down with when it was and why, and not only closed.
+    expect(await writtenDown(stretches, at)).toEqual([
+      { reason: 'session.switch', bySelf: true, asNoted: true },
+    ])
+  })
+
+  it('writes down later that new recovery codes ended the other sessions, and forgets the note with it', async () => {
+    instance = await testInstance(applicationDatabaseUrl())
+
+    const tenantId = await setUp()
+    const { cookies: here, totpUri } = await instance.setUpSecondFactor(
+      await instance.signIn(firstRun.email, password),
+      password,
+    )
+    // Two of them, for each is to be written down.
+    const others: string[] = []
+
+    for (let each = 0; each < 2; each += 1) {
+      const elsewhere = cookiesOf(
+        await instance
+          .authenticate('/two-factor/verify-totp', await instance.signIn(firstRun.email, password))
+          .send({ code: await currentCode(totpUri) })
+          .expect(200),
+      )
+
+      await instance.chooseTenant(elsewhere, tenantId)
+      others.push(elsewhere)
+    }
+
+    const before = await left(tenantId)
+
+    await instance
+      .authenticate('/reconfirm', here)
+      .send({ password, code: await currentCode(totpUri) })
+      .expect(200)
+
+    let renewed = ''
+
+    await whileNoneCloses(async () => {
+      renewed = cookiesOf(
+        await instance
+          .authenticate('/two-factor/generate-backup-codes', here)
+          .send({ password })
+          .expect(200),
+      )
+    })
+
+    // Whoever renewed them stays signed in, and only there.
+    const known = async (cookies: string) =>
+      (await instance.http().get('/auth/tenants').set('cookie', cookies)).status
+    const still = renewed === '' ? here : renewed
+
+    expect(await Promise.all([still, ...others].map(known))).toEqual([200, 401, 401])
+    expect(await left(tenantId)).toEqual({ notes: 1, open: before.open })
+
+    const at = await notedAt()
+
+    // A run that cannot close them either fails, and leaves the note for the next.
+    await whileNoneCloses(() =>
+      expect(sweepSignIns(instance.database)).rejects.toThrow('tenant_sessions'),
+    )
+    expect(await left(tenantId)).toEqual({ notes: 1, open: before.open })
+    expect(await notedAt()).toEqual(at)
+
+    const stretches = await openAt(tenantId)
+
+    expect(stretches.length).toBeGreaterThan(1)
+    await sweepSignIns(instance.database)
+
+    expect(await left(tenantId)).toEqual({ notes: 0, open: 0 })
+
+    // Each of them once, and none only closed.
+    expect(await writtenDown(stretches, at)).toEqual(
+      stretches.map(() => ({ reason: 'recovery-codes.renew', bySelf: true, asNoted: true })),
+    )
+    expect(await Promise.all([still, ...others].map(known))).toEqual([200, 401, 401])
   })
 })
 

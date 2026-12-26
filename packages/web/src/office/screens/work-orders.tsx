@@ -1,21 +1,22 @@
 import {
-  type BasicMeasure,
-  basicMeasureLabel,
-  basicMeasures,
   activityClosable,
   activityKindOfTask,
   activityLimits,
   activityProblems,
+  apartFromHeldDays,
+  type BasicMeasure,
+  basicMeasureLabel,
+  basicMeasures,
   byNameIn,
   type DefectRegister,
-  faultPlaceLine,
-  type FaultReportEntry,
   durationWords,
   type DutyDetails,
   type DutyPerson,
+  faultPlaceLine,
+  type FaultReportEntry,
+  type QualificationHint,
   type RecordState,
   signatureLimits,
-  type QualificationHint,
   type WorkOrderCandidates,
   type WorkOrderDetails,
   type WorkOrderEntry,
@@ -30,8 +31,8 @@ import {
   workOrderOriginLabel,
   workOrderOrigins,
   workOrderPlanProblems,
-  type WorkOrderUrgency,
   workOrderUrgencies,
+  type WorkOrderUrgency,
   workOrderUrgencyLabel,
 } from '@opengewerk/haustechnik-domain'
 import {
@@ -1548,7 +1549,9 @@ function EditWorkOrderDialog({
 
   async function save() {
     const body = planBody(plan)
-    const found = workOrderPlanProblems(body)
+    // A due day held from before days had a whole year (#748) keeps nobody
+    // from changing the rest.
+    const found = apartFromHeldDays(workOrderPlanProblems(body), body, { dueOn: order.dueOn })
 
     setProblems(found)
     setTrouble(null)

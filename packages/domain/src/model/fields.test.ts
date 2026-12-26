@@ -17,7 +17,15 @@ import {
   faultReportProblems,
   outsideReportProblems,
 } from './fault-report.js'
-import { type Problems, required } from './fields.js'
+import {
+  apartFromHeldDays,
+  calendarDay,
+  dayOfAnyYear,
+  dayOfCell,
+  dayOrAsHeld,
+  type Problems,
+  required,
+} from './fields.js'
 import { buildingProblems, floorProblems, propertyProblems } from './location.js'
 import { meterExchangeProblems, meterPauseProblems } from './meter-reading.js'
 import { ownFieldProblems, ownKindProblems } from './own-kinds.js'
@@ -46,6 +54,107 @@ describe('a text a record has to have', () => {
 
     expect(asked({ name: ' Anlage ' })).toEqual({})
     expect(asked({ name: 'x'.repeat(11) })).toEqual({ name: 'Der Name hat höchstens 10 Zeichen.' })
+  })
+})
+
+describe('a day of the calendar', () => {
+  it('is one written in full, from the year 1000 on', () => {
+    for (const day of ['2026-10-03', '2028-02-29', '1000-01-01', '9999-12-31']) {
+      expect(calendarDay(day), day).toBe(true)
+    }
+
+    for (const none of [
+      '2026-02-30',
+      '2027-02-29',
+      '03.10.2026',
+      '2026-10-3',
+      '',
+      null,
+      20261003,
+    ]) {
+      expect(calendarDay(none), String(none)).toBe(false)
+    }
+  })
+
+  it('is none with a year half typed, which a date field hands on as 0026 or 0266 (#748)', () => {
+    for (const half of ['0002-10-01', '0026-10-01', '0266-10-01', '0999-12-31', '20266-10-01']) {
+      expect(calendarDay(half), half).toBe(false)
+    }
+
+    expect(contractProblems({ startsOn: '0026-03-01' })).toEqual({
+      startsOn: 'Der Beginn ist ein Tag, geschrieben 2026-10-03.',
+    })
+  })
+})
+
+describe('a day from before the year 1000', () => {
+  it('is known as one, leap days included, where a device from before sends it (#748)', () => {
+    for (const day of ['0002-10-01', '0020-10-01', '0202-10-01', '0004-02-29', '2026-10-01']) {
+      expect(dayOfAnyYear(day), day).toBe(true)
+    }
+
+    for (const none of [
+      '0000-10-01',
+      '0003-02-29',
+      '0100-02-29',
+      '0202-13-01',
+      '202-10-01',
+      '',
+      null,
+    ]) {
+      expect(dayOfAnyYear(none), String(none)).toBe(false)
+    }
+  })
+
+  it('is none in the cell of a list (#748)', () => {
+    expect(dayOfCell('31.01.2026')).toBe('2026-01-31')
+    expect(dayOfCell('2026-01-31')).toBe('2026-01-31')
+    expect(dayOfCell('31.01.0026')).toBeNull()
+    expect(dayOfCell('0026-01-31')).toBeNull()
+    expect(dayOfCell('31.02.2026')).toBeNull()
+  })
+})
+
+describe('a day held from before it had a whole year (#748)', () => {
+  it('may stay as it was, and nothing else that is no day', () => {
+    expect(dayOrAsHeld('0026-10-01', '0026-10-01')).toBe(true)
+    expect(dayOrAsHeld('2026-10-01', null)).toBe(true)
+
+    for (const [value, held] of [
+      ['0026-10-02', '0026-10-01'],
+      ['0026-10-01', undefined],
+      ['2026-02-30', '2026-02-30'],
+      ['bald', 'bald'],
+      [null, null],
+    ]) {
+      expect(dayOrAsHeld(value, held), String(value)).toBe(false)
+    }
+  })
+
+  it('is not what keeps the rest from being changed, one written anew or in the wrong order is', () => {
+    const problems = { startsOn: 'Kein Tag.', title: 'Die Bezeichnung fehlt.' }
+
+    expect(
+      apartFromHeldDays(
+        problems,
+        { startsOn: '0026-10-01', title: '' },
+        { startsOn: '0026-10-01' },
+      ),
+    ).toEqual({ title: 'Die Bezeichnung fehlt.' })
+    expect(
+      apartFromHeldDays(
+        problems,
+        { startsOn: '0026-10-02', title: '' },
+        { startsOn: '0026-10-01' },
+      ),
+    ).toEqual(problems)
+    expect(
+      apartFromHeldDays(
+        problems,
+        { startsOn: '2026-10-02', title: '' },
+        { startsOn: '2026-10-02' },
+      ),
+    ).toEqual(problems)
   })
 })
 

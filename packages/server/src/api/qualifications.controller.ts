@@ -391,7 +391,14 @@ export class QualificationsController {
             : held.note,
       }
 
-      refuse(qualificationProblems(values))
+      // A last day held from before days had a whole year (#748) is asked about
+      // only by a change that names it.
+      refuse(
+        qualificationProblems({
+          ...values,
+          validUntil: 'validUntil' in given ? values.validUntil : null,
+        }),
+      )
       await this.checkCertificate(tx, certificate)
 
       await tx

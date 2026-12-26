@@ -263,6 +263,43 @@ describe('composing a collective activity', () => {
     expect(screen.getByText(/Eine Anlage liegt in einem Gebäude mit eigenem Bereich/)).toBeTruthy()
   })
 
+  it('asks for the duties only between two whole days, and says so meanwhile (#748)', async () => {
+    await mount('/pruefungen/sammelvorgang', answers)
+    await untilTheRightsAreKnown()
+
+    const words = '„Fällig ab“ und „Fällig bis“ brauchen je einen ganzen Tag, etwa 01.10.2026.'
+    const from = screen.getByLabelText('Fällig ab')
+    const request = vi.spyOn(globalThis, 'fetch')
+    const askedForAHalfYear = () =>
+      request.mock.calls.filter(([asked]) => String(asked).includes('0026'))
+
+    // Without a property the days are not what is missing.
+    fireEvent.change(from, { target: { value: '0026-10-01' } })
+    expect(screen.queryByText(words)).toBeNull()
+    await choose(/^Liegenschaft/, 'p-school')
+    expect(await screen.findByText(words)).toBeTruthy()
+    // Already the property asks, for the kinds of duty there are between the days.
+    expect(askedForAHalfYear()).toEqual([])
+    fireEvent.change(from, { target: { value: days.from } })
+    expect(screen.queryByText(words)).toBeNull()
+
+    await choose(/^Pflichtart/, 'probe.elevator_main_test')
+    await screen.findByRole('checkbox', { name: 'AN-d1 Feuerlöscher wählen' })
+
+    for (const [label, day] of [
+      ['Fällig ab', days.from],
+      ['Fällig bis', days.to],
+    ] as const) {
+      fireEvent.change(screen.getByLabelText(label), { target: { value: '0026-10-01' } })
+      expect(await screen.findByText(words)).toBeTruthy()
+      expect(askedForAHalfYear()).toEqual([])
+      fireEvent.change(screen.getByLabelText(label), { target: { value: day } })
+      expect(
+        await screen.findByRole('checkbox', { name: 'AN-d1 Feuerlöscher wählen' }),
+      ).toBeTruthy()
+    }
+  })
+
   it('notes when the person chosen lacks the qualification the kind asks for (#515)', async () => {
     await mount('/pruefungen/sammelvorgang', {
       ...answers,

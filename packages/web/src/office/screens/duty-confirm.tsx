@@ -1,10 +1,11 @@
 import {
+  apartFromHeldDays,
   type AssetDetails,
   bearsTheIntervalOf,
   byNameIn,
   type Catalogue,
-  catalogueOriginLabel,
   type CatalogueEntry,
+  catalogueOriginLabel,
   type Counting,
   countingLabel,
   type DeadlineInterval,
@@ -27,6 +28,7 @@ import {
   intervalNeedsReason,
   intervalOfRule,
   intervalWords,
+  isCalendarDay,
   type IsoDate,
   onceDueWords,
   type OnceInterval,
@@ -696,7 +698,10 @@ function IntervalForm({
     event.preventDefault()
     setTrouble(null)
 
-    const wrong = problemsOf(typed, allowed)
+    const was: Readonly<Record<string, unknown>> = described(typedOf(duty), allowed)
+    // A day held from before it had a whole year (#748) keeps nobody from
+    // changing the rest.
+    const wrong = apartFromHeldDays(problemsOf(typed, allowed), described(typed, allowed), was)
 
     setProblems(wrong)
 
@@ -709,7 +714,6 @@ function IntervalForm({
     // What differs from what the duty said, field by field: a unit that
     // changed sends the interval under its own name, and the route lets the
     // other one go.
-    const was: Readonly<Record<string, unknown>> = described(typedOf(duty), allowed)
     const changes = Object.fromEntries(
       Object.entries(described(typed, allowed)).filter(([field, value]) => was[field] !== value),
     )
@@ -1104,7 +1108,7 @@ function OnceFields({
     )
   }
 
-  const from = /^\d{4}-\d{2}-\d{2}$/.test(typed.countedFrom) ? typed.countedFrom : null
+  const from = isCalendarDay(typed.countedFrom) ? typed.countedFrom : null
   const due = from === null ? null : catalogue.onceDue(entry, from, state)
 
   return (

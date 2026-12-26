@@ -8,12 +8,13 @@ import {
   evidenceLimits,
   evidenceResultLabel,
   finishesWorkOrder,
+  performedOnProblem,
   type RecordState,
   resultAgainstFindings,
   statedCircuitWords,
 } from '@opengewerk/haustechnik-domain'
 import { Button, Field, Panel } from '@opengewerk/platform-web'
-import { clockTime, today } from '@opengewerk/platform-web/format'
+import { clockTime, date, today } from '@opengewerk/platform-web/format'
 import { accountQuery, useRight, useWho } from '@opengewerk/platform-web/session'
 import {
   SiteActionBar,
@@ -33,7 +34,7 @@ import {
   useSync,
 } from '@opengewerk/platform-web/sync'
 import { useQuery } from '@tanstack/react-query'
-import { useNavigate, useParams } from '@tanstack/react-router'
+import { useBlocker, useNavigate, useParams } from '@tanstack/react-router'
 import { Check, ChevronLeft, Plus, SearchCheck, Signature } from 'lucide-react'
 import { useCallback, useId, useMemo, useRef, useState } from 'react'
 
@@ -48,7 +49,7 @@ import {
 import { useDeferredWrite } from '../../app/form-points.js'
 import { offeredResults, resultNotes } from '../../app/results.js'
 import { type GivenSignature, SignatureWays } from '../../app/signature-ways.js'
-import { failureSentence } from '../../app/failure.js'
+import { failureSentence, failureWords } from '../../app/failure.js'
 import { signActivity } from '../../app/signing.js'
 import { NotOnDevice, PlainRow } from '../kit.js'
 import { siteForms } from '../places.js'
@@ -57,6 +58,8 @@ import { siteFormWords, useActivityForm, useWhere } from './form.js'
 export const resultWords = {
   title: 'Ergebnis',
   day: 'Tag der Prüfung',
+  /** What stands on the device while the field holds a day that is none. */
+  dayKept: (day: string) => `Gespeichert ist noch der ${day}.`,
   result: 'Ergebnis',
   reason: 'Warum nicht durchgeführt',
   remark: 'Bemerkung',
@@ -229,19 +232,89 @@ function ResultOf({ activityId }: { readonly activityId: string }) {
   const [reason, setReason] = useState(maybeText(first, 'resultReason') ?? '')
   const [remark, setRemark] = useState(maybeText(first, 'remark') ?? '')
   const [given, setGiven] = useState<GivenSignature | null>(null)
+  // What the field of the day holds until it is written: a year half typed
+  // hands on days like 0002 and 0202, which are none, and one typed again
+  // days like 6002, which are yet to come. Neither is written. One left like
+  // that stays in the field, is named under it, and keeps the signature back.
+  const [typedDay, setTypedDay] = useState<string | null>(null)
+  const [dayLeft, setDayLeft] = useState(false)
+  // A part of a collective activity is signed under its list, which names no
+  // day: left with a wrong one in the field, the one held from before would be
+  // signed unseen. So nothing leads away until it is right and written (#748).
+  const handsBack = inCollective && !collectiveSigned && form.editable
+  const holdsWrongDay =
+    handsBack && typedDay !== null && performedOnProblem(typedDay, today()) !== null
+
+  /** The day in the field as it is now, for whoever waited for a write meanwhile. */
+  const dayInField = useRef<string | null>(null)
+  const showDay = (day: string | null) => {
+    dayInField.current = day
+    setTypedDay(day)
+  }
+  /** How often the day was typed: only the last write hands the field back. */
+  const dayInputs = useRef(0)
   const [trouble, setTrouble] = useState<string | null>(null)
   const [working, setWorking] = useState(false)
-  const queue = useRef<Promise<void>>(Promise.resolve())
+  const queue = useRef<Promise<string | null>>(Promise.resolve(null))
+  /** What of the result a refused write left unwritten: it stands here, and is written before it is signed. */
+  const unwritten = useRef<Readonly<Record<string, unknown>>>({})
+  /** What is said of each input that is not written, until a later one of the same field is. */
+  const saidOf = useRef(new Map<string, string>())
+  /** The inputs among them nobody was kept for yet who wanted to leave; and whether somebody was. */
+  const untold = useRef(new Set<string>())
+  const [keptForOne, setKeptForOne] = useState(false)
+  /** The answer whoever leaves is waiting for. */
+  const leaving = useRef<Promise<boolean> | null>(null)
 
-  /** One write after the other, the activity begun before the first; what went wrong is said. */
+  /**
+   * One write after the other, the activity begun before the first; what went
+   * wrong is said. What a write says of the result is kept until it is written,
+   * by this one or by a later one of the same field.
+   */
   const enqueue = useCallback(
-    (write: () => Promise<string | null>) => {
+    (
+      write: () => Promise<string | null>,
+      ofResult: Readonly<Record<string, unknown>> = {},
+      inputs: readonly string[] = Object.keys(ofResult),
+    ) => {
       queue.current = queue.current.then(async () => {
-        const problem = (await beginActivity(client, activityId)) ?? (await write())
+        let problem: string | null
+
+        // A write that breaks off counts as one refused, and does not keep the
+        // ones after it from being tried.
+        try {
+          problem = (await beginActivity(client, activityId)) ?? (await write())
+        } catch {
+          problem = failureWords.input
+        }
+
+        const before = Object.entries(unwritten.current).filter(([field]) => !(field in ofResult))
+
+        unwritten.current = {
+          ...Object.fromEntries(before),
+          ...(problem === null ? {} : ofResult),
+        }
+
+        const saidBefore = inputs.some((input) => saidOf.current.has(input))
+
+        for (const input of inputs) {
+          saidOf.current.delete(input)
+          untold.current.delete(input)
+
+          if (problem !== null) {
+            saidOf.current.set(input, problem)
+            untold.current.add(input)
+          }
+        }
 
         if (problem !== null) {
           setTrouble(problem)
+        } else if (saidBefore) {
+          // Written now, it is said no more; what is said of another input stays.
+          setTrouble([...saidOf.current.values()].at(-1) ?? null)
         }
+
+        return problem
       })
 
       return queue.current
@@ -266,7 +339,7 @@ function ResultOf({ activityId }: { readonly activityId: string }) {
         }
 
         return null
-      }),
+      }, change),
     [enqueue, client, activityId],
   )
   const reasonWrite = useDeferredWrite((typed: string) => {
@@ -277,6 +350,57 @@ function ResultOf({ activityId }: { readonly activityId: string }) {
   const remarkWrite = useDeferredWrite((typed: string) => {
     void writeLines({ remark: typed.trim() === '' ? null : typed.trim() })
   })
+
+  /** Whether whoever wants to leave is kept, once all they typed is on the device. */
+  async function keepsHere(): Promise<boolean> {
+    const typedSoFar = () => {
+      reasonWrite.flush()
+      remarkWrite.flush()
+
+      return queue.current
+    }
+    let settled: Promise<string | null> | null = null
+
+    // What is typed while the input before it is written is waited for as well.
+    for (let writes = typedSoFar(); writes !== settled; writes = typedSoFar()) {
+      await writes
+      settled = writes
+    }
+
+    const day = dayInField.current
+
+    if (day !== null && performedOnProblem(day, today()) !== null) {
+      setDayLeft(true)
+
+      return true
+    }
+
+    // Refused, what stood before counts again, and only this screen says so:
+    // whoever leaves is kept once for it. One that a later input of the same
+    // field made good leaves nothing to say.
+    if (untold.current.size > 0) {
+      untold.current.clear()
+      setKeptForOne(true)
+
+      return true
+    }
+
+    return false
+  }
+
+  useBlocker({
+    disabled: !handsBack,
+    enableBeforeUnload: false,
+    shouldBlockFn: () => {
+      // Tapped twice, both taps get the same answer.
+      leaving.current ??= keepsHere().finally(() => {
+        leaving.current = null
+      })
+
+      return leaving.current
+    },
+  })
+
   const filled = useMemo(() => form.answers.map(filledOf), [form.answers])
 
   if (form.activity === null || form.context === null) {
@@ -424,9 +548,14 @@ function ResultOf({ activityId }: { readonly activityId: string }) {
   }
 
   const editable = form.editable && !(inCollective && collectiveSigned)
+  // What is being signed is what stood here when it was: until that is
+  // through, nothing of it changes under the signature (#748).
+  const takesInput = editable && !working
   const complete = chosen !== null && (chosen !== 'not_performed' || reason.trim() !== '')
+  const dayProblem = performedOnProblem(typedDay ?? performedOn ?? today(), today())
   const canSign =
     editable &&
+    dayProblem === null &&
     finishes &&
     !working &&
     missing.length === 0 &&
@@ -441,13 +570,24 @@ function ResultOf({ activityId }: { readonly activityId: string }) {
 
     setWorking(true)
     setTrouble(null)
+    saidOf.current.clear()
 
     try {
       reasonWrite.flush()
       remarkWrite.flush()
-      await queue.current
       // The day comes with the first input; one opened only to sign has none yet.
-      await enqueue(() => Promise.resolve(null))
+      await enqueue(() => Promise.resolve(null), {}, ['status'])
+
+      // Only what no later write brought is written after all.
+      if (Object.keys(unwritten.current).length > 0) {
+        await writeLines(unwritten.current)
+      }
+
+      // What stood here when it was signed is not what the device holds: it says
+      // why, and nothing is signed that nobody saw.
+      if (saidOf.current.size > 0) {
+        return
+      }
 
       const problem = await signActivity(client, activityId, given)
 
@@ -505,24 +645,53 @@ function ResultOf({ activityId }: { readonly activityId: string }) {
         <Field
           label={resultWords.day}
           type="date"
-          value={performedOn ?? today()}
+          value={typedDay ?? performedOn ?? today()}
           max={today()}
-          disabled={!editable}
+          disabled={!takesInput}
+          {...(dayProblem !== null && editable && (typedDay === null || dayLeft)
+            ? {
+                problem:
+                  performedOn !== null && performedOnProblem(performedOn, today()) === null
+                    ? `${dayProblem} ${resultWords.dayKept(date(performedOn))}`
+                    : dayProblem,
+              }
+            : {})}
+          onBlur={() => {
+            setDayLeft(true)
+          }}
           onChange={(event) => {
             const day = event.target.value
+            const input = ++dayInputs.current
 
-            if (day !== '') {
-              void enqueue(async () => {
-                const done = await client.update('activities', activityId, { performedOn: day })
+            // Typed afresh, it is named once it is left, not at the first digit.
+            if (typedDay === null) {
+              setDayLeft(false)
+            }
 
-                return done.outcome === 'refused' ? refusalFor(done) : null
+            showDay(day)
+
+            if (performedOnProblem(day, today()) === null) {
+              setDayLeft(false)
+              void enqueue(
+                async () => {
+                  const done = await client.update('activities', activityId, { performedOn: day })
+
+                  return done.outcome === 'refused' ? refusalFor(done) : null
+                },
+                {},
+                ['performedOn'],
+              ).then(() => {
+                // From here on the field shows what the device holds.
+                if (dayInputs.current === input) {
+                  showDay(null)
+                }
               })
             }
           }}
         />
         <ResultCards
           value={chosen}
-          disabled={!editable}
+          disabled={!takesInput}
           noteOf={(each) =>
             each === 'without_defects' && found.length > 0
               ? resultWords.withoutDefectsWhileFound
@@ -547,7 +716,7 @@ function ResultOf({ activityId }: { readonly activityId: string }) {
               starred
               maxLength={evidenceLimits.resultReason}
               value={reason}
-              disabled={!editable}
+              disabled={!takesInput}
               onChange={(event) => {
                 setReason(event.target.value)
                 reasonWrite.put(event.target.value)
@@ -562,7 +731,7 @@ function ResultOf({ activityId }: { readonly activityId: string }) {
             hint={resultWords.remarkHint}
             maxLength={activityLimits.remark}
             value={remark}
-            disabled={!editable}
+            disabled={!takesInput}
             onChange={(event) => {
               setRemark(event.target.value)
               remarkWrite.put(event.target.value)
@@ -587,6 +756,7 @@ function ResultOf({ activityId }: { readonly activityId: string }) {
                 icon={Plus}
                 height={48}
                 wide
+                disabled={working}
                 onClick={() => {
                   void navigate({ to: siteForms.defect(activityId) })
                 }}
@@ -609,16 +779,18 @@ function ResultOf({ activityId }: { readonly activityId: string }) {
         {trouble ? <SiteTrouble>{trouble}</SiteTrouble> : null}
       </SiteScreen>
       {inCollective && collectiveId !== null ? (
-        <SiteActionBar note={resultWords.signedBelow}>
+        <SiteActionBar
+          note={
+            (holdsWrongDay && dayLeft ? dayProblem : keptForOne ? trouble : null) ??
+            resultWords.signedBelow
+          }
+        >
           <Button
             tone="primary"
             wide
             height={60}
             icon={ChevronLeft}
             onClick={() => {
-              // What is typed is on the device before the list shows it.
-              reasonWrite.flush()
-              remarkWrite.flush()
               void navigate({ to: siteForms.form(collectiveId) })
             }}
           >

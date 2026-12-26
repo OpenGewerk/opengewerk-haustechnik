@@ -347,6 +347,24 @@ describe('the qualifications', () => {
     expect([list.expired, list.expiring, list.leadDays]).toEqual([1, 1, 60])
   })
 
+  it('take a note also with a last day whose year was half typed (#748)', async () => {
+    await cleared()
+
+    const { id } = await entered()
+    const change = (fields: Readonly<Record<string, unknown>>) =>
+      http().patch(`/qualifications/${id}`).set(testIdentityHeader, by('u-lead')).send(fields)
+
+    await admin.query(`update qualifications set valid_until = '0026-10-01' where id = $1`, [id])
+
+    expect((await change({ note: 'Ausweis liegt vor' }).expect(200)).body).toMatchObject({
+      note: 'Ausweis liegt vor',
+      validUntil: '0026-10-01',
+    })
+    expect((await change({ validUntil: '0026-10-02' }).expect(400)).body.message).toBe(
+      'Gültig bis ist ein Tag, geschrieben 2026-10-03, oder leer.',
+    )
+  })
+
   it('are a deadline at their last day, named by their kind, and none once taken out', async () => {
     await cleared()
 
