@@ -4,6 +4,7 @@ import { canonicalForm } from '@opengewerk/haustechnik-domain'
 import { act, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
+import { failureWords } from '../../app/failure.js'
 import { pageOnDevice } from '../../app/signing.js'
 import { servingCatalogue } from '../../app/test-catalogue.js'
 import { formCatalogue, heaterDuty, inspection, lineOf, workServer } from '../test-form.js'
@@ -267,6 +268,102 @@ describe('a wrong day of an asset', () => {
     // Seen, it may be left as it is.
     fireEvent.click(screen.getByRole('button', { name: 'Zur Liste' }))
     await screen.findByRole('list', { name: 'Anlagen' })
+  })
+
+  it('keeps the screen for a day typed while the one before it is written (#748)', async () => {
+    const { client, router } = await mountSite(`/vorgaenge/${atThePump.id}/ergebnis`, {
+      server: collectiveServer({ result: 'without_defects', resultReason: null }),
+      ...withTheForm,
+    })
+    const day = await screen.findByLabelText<HTMLInputElement>('Tag der Prüfung')
+    const update = client.update.bind(client)
+    const writes: { readonly write: () => void; readonly refuse: () => void }[] = []
+
+    vi.spyOn(client, 'update').mockImplementation((...change) =>
+      'performedOn' in change[2]
+        ? new Promise((resolve) => {
+            writes.push({
+              write: () => {
+                resolve(update(...change))
+              },
+              refuse: () => {
+                resolve({ outcome: 'refused', reason: 'changed_elsewhere', fields: [] })
+              },
+            })
+          })
+        : update(...change),
+    )
+    const type = (typed: string) => {
+      fireEvent.change(day, { target: { value: typed } })
+    }
+    const nextWrite = async (count: number) => {
+      await waitFor(() => {
+        expect(writes).toHaveLength(count)
+      })
+
+      return writes[count - 1]
+    }
+    const settled = (end: (() => void) | undefined) =>
+      act(async () => {
+        end?.()
+        await new Promise((resolve) => setTimeout(resolve, 20))
+      })
+    const toTheList = () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Zur Liste' }))
+    }
+
+    // A wrong one: it is never written, so nothing of it is waited for.
+    type('2026-10-08')
+    const first = await nextWrite(1)
+
+    toTheList()
+    type('0026-10-07')
+    await settled(first?.write)
+    expect(router.state.location.pathname).toContain('/ergebnis')
+    expect(day.value).toBe('0026-10-07')
+    expect(screen.getAllByText(/^Der Tag der Durchführung /)).toHaveLength(2)
+
+    // A right one, which the device refuses after the first is written.
+    type('2026-10-07')
+    const second = await nextWrite(2)
+
+    toTheList()
+    type('2026-10-06')
+    await settled(second?.write)
+    await settled((await nextWrite(3))?.refuse)
+    expect(router.state.location.pathname).toContain('/ergebnis')
+    expect(day.value).toBe('2026-10-07')
+
+    toTheList()
+    await screen.findByRole('list', { name: 'Anlagen' })
+  })
+
+  it('says so and leads on where the device cannot write the day at all (#748)', async () => {
+    const { client, router } = await mountSite(`/vorgaenge/${atThePump.id}/ergebnis`, {
+      server: collectiveServer({ result: 'without_defects', resultReason: null }),
+      ...withTheForm,
+    })
+    const day = await screen.findByLabelText<HTMLInputElement>('Tag der Prüfung')
+    const update = client.update.bind(client)
+    let full = true
+
+    vi.spyOn(client, 'update').mockImplementation((...change) =>
+      full && 'performedOn' in change[2]
+        ? Promise.reject(new Error('The storage of the device is full.'))
+        : update(...change),
+    )
+
+    fireEvent.change(day, { target: { value: '2026-10-08' } })
+    expect(await screen.findByText(failureWords.input)).toBeTruthy()
+    expect(router.state.location.pathname).toContain('/ergebnis')
+    expect(day.value).toBe('2026-10-09')
+
+    // What is typed after it is written again.
+    full = false
+    fireEvent.change(day, { target: { value: '2026-10-07' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Zur Liste' }))
+    await screen.findByRole('list', { name: 'Anlagen' })
+    expect(client.get('activities', atThePump.id)?.['performedOn']).toBe('2026-10-07')
   })
 })
 

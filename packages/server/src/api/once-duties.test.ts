@@ -509,9 +509,8 @@ describe('a duty held with a day whose year was half typed (#748)', () => {
       .id as string
 
     await admin.query(`update duties set due_on = '0027-03-31' where id = $1`, [id])
-    expect((await patch(id, { responsibleUserId: null }).expect(200)).body).toMatchObject({
-      dueOn: '0027-03-31',
-    })
+    await patch(id, { responsibleUserId: 'u-tech' }).expect(200)
+    expect(await read(id)).toMatchObject({ responsibleUserId: 'u-tech', dueOn: '0027-03-31' })
     expect((await patch(id, { dueOn: '0027-06-30' }).expect(400)).body.message).toContain('Tag')
     expect((await patch(id, { dueOn: '2027-06-30' }).expect(200)).body).toMatchObject({
       dueOn: '2027-06-30',

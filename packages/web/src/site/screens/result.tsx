@@ -49,7 +49,7 @@ import {
 import { useDeferredWrite } from '../../app/form-points.js'
 import { offeredResults, resultNotes } from '../../app/results.js'
 import { type GivenSignature, SignatureWays } from '../../app/signature-ways.js'
-import { failureSentence } from '../../app/failure.js'
+import { failureSentence, failureWords } from '../../app/failure.js'
 import { signActivity } from '../../app/signing.js'
 import { NotOnDevice, PlainRow } from '../kit.js'
 import { siteForms } from '../places.js'
@@ -244,6 +244,12 @@ function ResultOf({ activityId }: { readonly activityId: string }) {
   const typesDay = inCollective && !collectiveSigned && form.editable && typedDay !== null
   const holdsWrongDay = typesDay && performedOnProblem(typedDay, today()) !== null
 
+  /** The day in the field as it is now, for whoever waited for a write meanwhile. */
+  const dayInField = useRef<string | null>(null)
+  const showDay = (day: string | null) => {
+    dayInField.current = day
+    setTypedDay(day)
+  }
   /** How often the day was typed: only the last write hands the field back. */
   const dayInputs = useRef(0)
   const [trouble, setTrouble] = useState<string | null>(null)
@@ -258,17 +264,24 @@ function ResultOf({ activityId }: { readonly activityId: string }) {
     disabled: !typesDay,
     enableBeforeUnload: false,
     shouldBlockFn: async () => {
-      if (holdsWrongDay) {
+      const refusedBefore = refusals.current
+      let waitedFor
+
+      // A day typed while the one before it is written waits for its own write.
+      do {
+        waitedFor = queue.current
+        await waitedFor
+      } while (waitedFor !== queue.current)
+
+      const day = dayInField.current
+
+      if (day !== null && performedOnProblem(day, today()) !== null) {
         setDayLeft(true)
 
         return true
       }
 
       // Refused, the day before it stands again, and only this screen says so.
-      const refusedBefore = refusals.current
-
-      await queue.current
-
       return refusals.current !== refusedBefore
     },
   })
@@ -281,7 +294,16 @@ function ResultOf({ activityId }: { readonly activityId: string }) {
   const enqueue = useCallback(
     (write: () => Promise<string | null>, ofResult: Readonly<Record<string, unknown>> = {}) => {
       queue.current = queue.current.then(async () => {
-        const problem = (await beginActivity(client, activityId)) ?? (await write())
+        let problem: string | null
+
+        // A write that breaks off counts as one refused, and does not keep the
+        // ones after it from being tried.
+        try {
+          problem = (await beginActivity(client, activityId)) ?? (await write())
+        } catch {
+          problem = failureWords.input
+        }
+
         const before = Object.entries(unwritten.current).filter(([field]) => !(field in ofResult))
 
         unwritten.current = {
@@ -598,7 +620,7 @@ function ResultOf({ activityId }: { readonly activityId: string }) {
               setDayLeft(false)
             }
 
-            setTypedDay(day)
+            showDay(day)
 
             if (performedOnProblem(day, today()) === null) {
               setDayLeft(false)
@@ -609,7 +631,7 @@ function ResultOf({ activityId }: { readonly activityId: string }) {
               }).then(() => {
                 // From here on the field shows what the device holds.
                 if (dayInputs.current === input) {
-                  setTypedDay(null)
+                  showDay(null)
                 }
               })
             }
