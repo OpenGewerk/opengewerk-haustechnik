@@ -334,8 +334,16 @@ describe('a wrong day of an asset', () => {
     expect(router.state.location.pathname).toContain('/ergebnis')
     expect(day.value).toBe('2026-10-07')
 
+    // One refused that the next made good keeps nobody: there is nothing to say.
+    type('2026-10-05')
+    const fourth = await nextWrite(4)
+
     toTheList()
+    type('2026-10-04')
+    await settled(fourth?.refuse)
+    await settled((await nextWrite(5))?.write)
     await screen.findByRole('list', { name: 'Anlagen' })
+    expect(client.get('activities', atThePump.id)?.['performedOn']).toBe('2026-10-04')
   })
 
   it('says so and leads on where the device cannot write the day at all (#748)', async () => {

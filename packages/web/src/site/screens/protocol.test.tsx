@@ -15,7 +15,14 @@ import { fingerprintOf, pageOnDevice, signActivity } from '../../app/signing.js'
 import { servingCatalogue } from '../../app/test-catalogue.js'
 import { memberIn } from '../../app/test-entry.js'
 import type { SyncClient } from '../../sync/client.js'
-import { formCatalogue, heaterDuty, inspection, maintenance, workServer } from '../test-form.js'
+import {
+  formCatalogue,
+  heaterDuty,
+  inspection,
+  lineOf,
+  maintenance,
+  workServer,
+} from '../test-form.js'
 import { emptiedWords } from './emptied.js'
 import {
   afterEachSiteTest,
@@ -892,6 +899,34 @@ describe('the result and the signature on site', () => {
     await expectSignedAsHeld(client, maintenance.id)
   })
 
+  it('is not signed where the device refuses to begin it, but says so (#748)', async () => {
+    const server = workServer()
+
+    server.put('activities', { ...maintenance, status: 'open', performedOn: null })
+    server.put('activity_duties', { ...lineOf(maintenance.id), result: 'without_defects' })
+
+    const { client } = await mountSite(result(maintenance.id), { server, ...withTheForm })
+
+    await screen.findByRole('group', { name: 'Ergebnis' })
+    draw()
+
+    const update = client.update.bind(client)
+
+    vi.spyOn(client, 'update').mockImplementation((...change) =>
+      'status' in change[2]
+        ? Promise.resolve({ outcome: 'refused', reason: 'changed_elsewhere', fields: [] })
+        : update(...change),
+    )
+    fireEvent.click(signButton())
+
+    expect(await screen.findByText(changedElsewhere)).toBeTruthy()
+    await waitFor(() => {
+      expect(signButton().disabled).toBe(false)
+    })
+    expect(client.list('activity_signatures')).toEqual([])
+    expect(screen.getByText(changedElsewhere)).toBeTruthy()
+  })
+
   it('is signed only once the result refused before is written after all (#748)', async () => {
     const { client } = await mountSite(result(maintenance.id), {
       server: workServer(),
@@ -930,54 +965,66 @@ describe('the result and the signature on site', () => {
     await expectSignedAsHeld(client, maintenance.id)
   })
 
-  it('is signed with the remark typed last, and not with one before it that was refused (#748)', async () => {
-    const { client } = await mountSite(result(maintenance.id), {
-      server: workServer(),
-      ...withTheForm,
-    })
+  it.each([
+    ['before the button', false],
+    ['only after it', true],
+  ])(
+    'is signed with the remark typed last, and not with one before it, refused %s (#748)',
+    async (_when, waits) => {
+      const { client } = await mountSite(result(maintenance.id), {
+        server: workServer(),
+        ...withTheForm,
+      })
 
-    await screen.findByRole('group', { name: 'Ergebnis' })
-    choose('Ohne Mangel')
-    draw()
-    await waitFor(() => {
-      expect(heldFor(client, 'activity_duties', maintenance.id)).toMatchObject([
-        { result: 'without_defects' },
-      ])
-    })
+      await screen.findByRole('group', { name: 'Ergebnis' })
+      choose('Ohne Mangel')
+      draw()
+      await waitFor(() => {
+        expect(heldFor(client, 'activity_duties', maintenance.id)).toMatchObject([
+          { result: 'without_defects' },
+        ])
+      })
 
-    const update = client.update.bind(client)
-    let release: () => void = () => undefined
-    const later = new Promise<void>((resolve) => {
-      release = resolve
-    })
+      const update = client.update.bind(client)
+      let release: () => void = () => undefined
+      const later = new Promise<void>((resolve) => {
+        release = resolve
+      })
 
-    // The first remark is refused, the second still under way at the button.
-    vi.spyOn(client, 'update').mockImplementation(async (...change) => {
-      if (change[2]['remark'] === 'Alt') {
-        return { outcome: 'refused', reason: 'changed_elsewhere', fields: [] }
+      // The second remark is still under way at the button, the first refused by then or not yet.
+      vi.spyOn(client, 'update').mockImplementation(async (...change) => {
+        if (waits || change[2]['remark'] !== 'Alt') {
+          await later
+        }
+
+        if (change[2]['remark'] === 'Alt') {
+          return { outcome: 'refused', reason: 'changed_elsewhere', fields: [] }
+        }
+
+        return update(...change)
+      })
+
+      const remark = screen.getByRole('textbox', { name: /^Bemerkung/ })
+
+      fireEvent.change(remark, { target: { value: 'Alt' } })
+      fireEvent.blur(remark)
+
+      if (!waits) {
+        await screen.findByText(changedElsewhere)
       }
 
-      await later
+      fireEvent.change(remark, { target: { value: 'Neu' } })
+      fireEvent.blur(remark)
+      fireEvent.click(signButton())
+      release()
 
-      return update(...change)
-    })
-
-    const remark = screen.getByRole('textbox', { name: /^Bemerkung/ })
-
-    fireEvent.change(remark, { target: { value: 'Alt' } })
-    fireEvent.blur(remark)
-    expect(await screen.findByText(changedElsewhere)).toBeTruthy()
-    fireEvent.change(remark, { target: { value: 'Neu' } })
-    fireEvent.blur(remark)
-    fireEvent.click(signButton())
-    release()
-
-    expect(await screen.findByText('Unterschrieben')).toBeTruthy()
-    expect(heldFor(client, 'activity_duties', maintenance.id)).toMatchObject([
-      { result: 'without_defects', remark: 'Neu' },
-    ])
-    await expectSignedAsHeld(client, maintenance.id)
-  })
+      expect(await screen.findByText('Unterschrieben')).toBeTruthy()
+      expect(heldFor(client, 'activity_duties', maintenance.id)).toMatchObject([
+        { result: 'without_defects', remark: 'Neu' },
+      ])
+      await expectSignedAsHeld(client, maintenance.id)
+    },
+  )
 
   it('writes "nicht durchgeführt" only with its reason, and signs it only then', async () => {
     const { server } = await mountSite(result(maintenance.id), {

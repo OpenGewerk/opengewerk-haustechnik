@@ -255,8 +255,6 @@ function ResultOf({ activityId }: { readonly activityId: string }) {
   const [trouble, setTrouble] = useState<string | null>(null)
   const [working, setWorking] = useState(false)
   const queue = useRef<Promise<string | null>>(Promise.resolve(null))
-  /** How many writes the device refused: a signature stops at one while it waits (#748). */
-  const refusals = useRef(0)
   /** What of the result a refused write left unwritten: it stands here, and is written before it is signed. */
   const unwritten = useRef<Readonly<Record<string, unknown>>>({})
   /** What is said of each input that is not written, until a later one of the same field is. */
@@ -266,7 +264,6 @@ function ResultOf({ activityId }: { readonly activityId: string }) {
     disabled: !typesDay,
     enableBeforeUnload: false,
     shouldBlockFn: async () => {
-      const refusedBefore = refusals.current
       let waitedFor
 
       // A day typed while the one before it is written waits for its own write.
@@ -284,7 +281,8 @@ function ResultOf({ activityId }: { readonly activityId: string }) {
       }
 
       // Refused, the day before it stands again, and only this screen says so.
-      return refusals.current !== refusedBefore
+      // One that a later write of the same field made good leaves nothing to say.
+      return saidOf.current.size > 0
     },
   })
 
@@ -328,7 +326,6 @@ function ResultOf({ activityId }: { readonly activityId: string }) {
         }
 
         if (problem !== null) {
-          refusals.current += 1
           setTrouble(problem)
         } else if (saidBefore) {
           // Written now, it is said no more; what is said of another input stays.
@@ -538,8 +535,6 @@ function ResultOf({ activityId }: { readonly activityId: string }) {
       return
     }
 
-    const refusedBefore = refusals.current
-
     setWorking(true)
     setTrouble(null)
     saidOf.current.clear()
@@ -548,16 +543,16 @@ function ResultOf({ activityId }: { readonly activityId: string }) {
       reasonWrite.flush()
       remarkWrite.flush()
       // The day comes with the first input; one opened only to sign has none yet.
-      await enqueue(() => Promise.resolve(null))
+      await enqueue(() => Promise.resolve(null), {}, ['status'])
 
       // Only what no later write brought is written after all.
-      if (refusals.current === refusedBefore && Object.keys(unwritten.current).length > 0) {
+      if (Object.keys(unwritten.current).length > 0) {
         await writeLines(unwritten.current)
       }
 
       // What stood here when it was signed is not what the device holds: it says
       // why, and nothing is signed that nobody saw.
-      if (refusals.current !== refusedBefore) {
+      if (saidOf.current.size > 0) {
         return
       }
 
