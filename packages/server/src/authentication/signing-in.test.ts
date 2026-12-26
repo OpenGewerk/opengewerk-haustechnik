@@ -389,6 +389,8 @@ describe('what a change of the sign in leaves to be written down', () => {
     await sweepSignIns(instance.database)
 
     expect(await left(first)).toEqual({ notes: 0, open: 0 })
+    // The operator changed to stays open.
+    expect(await left(second)).toEqual({ notes: 0, open: 1 })
 
     // Written down with when it was and why, and not only closed.
     expect(await writtenDown(first, at)).toEqual([
