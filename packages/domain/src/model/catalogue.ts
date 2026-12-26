@@ -204,8 +204,13 @@ export const evidenceKindLabel: Readonly<Record<EvidenceKind, string>> = {
   work_order: 'Abgenommener Arbeitsauftrag',
 }
 
-/** How long the evidence of a duty is kept, the three forms of section 2.6 of the concept. */
-export const retentionKinds = ['years', 'until_next_inspection', 'while_in_use'] as const
+/** How long the evidence of a duty is kept, the four forms of section 2.6 of the concept. */
+export const retentionKinds = [
+  'years',
+  'until_next_inspection',
+  'while_in_use',
+  'while_building_stands',
+] as const
 
 export type RetentionKind = (typeof retentionKinds)[number]
 
@@ -213,6 +218,7 @@ export const retentionKindLabel: Readonly<Record<RetentionKind, string>> = {
   years: 'Eine Zahl von Jahren',
   until_next_inspection: 'Mindestens bis zur nächsten Prüfung',
   while_in_use: 'Solange die Anlage verwendet wird',
+  while_building_stands: 'Solange das Gebäude steht',
 }
 
 export interface ChoiceOption {
@@ -364,18 +370,22 @@ export interface DutyScope {
 
 /**
  * How long the evidence of a duty kind is kept (2.6 of the concept): a number
- * of years by a rule, until the next inspection, or as long as the asset is
- * used. Kept while it is used, it may stay for the years of a rule after the
- * end of its use as well, as the book of an asset must (#437).
+ * of years by a rule, until the next inspection, as long as the asset is used,
+ * or as long as its building stands. Kept while the asset is used, it may stay
+ * for the years of a rule after the end of its use as well, as the book of an
+ * asset must (#437). Kept while the building stands, it outlives the asset, and
+ * nobody proposes it for deletion: no record says when a building is gone
+ * (#724).
  */
 export type Retention =
   | { readonly kind: 'years'; readonly rule: string }
   | { readonly kind: 'until_next_inspection' }
   | { readonly kind: 'while_in_use'; readonly rule?: string }
+  | { readonly kind: 'while_building_stands' }
 
 /** The rule of years a retention names, if it names one: its years, or the years after the end of use (#437). */
 export function retentionRule(retention: Retention): string | null {
-  return retention.kind === 'until_next_inspection' ? null : (retention.rule ?? null)
+  return 'rule' in retention ? (retention.rule ?? null) : null
 }
 
 /** A duty kind, the same for every operator (section 2.3 of the concept). */
@@ -515,9 +525,11 @@ export interface CataloguePackage {
  * names the kinds it covers (opengewerk-haustechnik#406), eight since a duty
  * kind may fall due once (opengewerk-haustechnik#439), nine since an asset
  * kind may name the book of its assets and evidence kept while an asset is
- * used may stay for years after (opengewerk-haustechnik#437).
+ * used may stay for years after (opengewerk-haustechnik#437), ten since
+ * evidence can be kept while its building stands
+ * (opengewerk-haustechnik#724).
  */
-export const catalogueFormat = 9
+export const catalogueFormat = 10
 
 /**
  * What the build writes and server and interface load. The checksum is taken
@@ -624,7 +636,8 @@ export interface Catalogue {
   ) => IsoDate | null
   /**
    * How long the evidence is kept, with the rule of the years where it has
-   * one, for evidence kept while the asset is used the years after (#437).
+   * one, for evidence kept while the asset is used the years after (#437). On
+   * a day no version of the rule covers, the closest one counts (#724).
    */
   readonly retention: (
     dutyKind: DutyKind,
@@ -634,6 +647,7 @@ export interface Catalogue {
     | { readonly kind: 'years'; readonly rule: CatalogueRule }
     | { readonly kind: 'until_next_inspection' }
     | { readonly kind: 'while_in_use'; readonly rule: CatalogueRule | null }
+    | { readonly kind: 'while_building_stands' }
     | null
   /** A defect class by the key a defect keeps, `<package>.<key>`. */
   readonly defectClass: (key: string) => CatalogueDefectClass | null
@@ -755,6 +769,29 @@ export function catalogueOf(bundle: CatalogueBundle): Catalogue {
     return record && review ? { record: record as CatalogueRuleRecord, review } : null
   }
 
+  /**
+   * The rule of a retention on a day none of its versions covers: the last one
+   * that ended before it, or else the first that begins after it. The package
+   * holds the versions of a regulation somebody read, and evidence from
+   * outside them has to be kept as well (#724). Nothing where it has no
+   * version for the state at all.
+   */
+  const closestRule = (key: string, on: IsoDate, state?: FederalState): CatalogueRule | null => {
+    const versions = records
+      .all()
+      .filter(
+        (record) =>
+          record.key === key && (scopeOf(record) === nationwide || scopeOf(record) === state),
+      )
+    const ended = versions.flatMap(({ validUntil }) =>
+      validUntil !== null && validUntil < on ? [validUntil] : [],
+    )
+    const begins = versions.flatMap(({ validFrom }) => (validFrom > on ? [validFrom] : []))
+    const closest = ended.sort().at(-1) ?? begins.sort()[0]
+
+    return closest === undefined ? null : rule(key, closest, state)
+  }
+
   const everyKey = <Definition>(
     grouped: ReadonlyMap<string, readonly CatalogueEntry<Definition>[]>,
     on: IsoDate,
@@ -823,7 +860,7 @@ export function catalogueOf(bundle: CatalogueBundle): Catalogue {
     retention: (dutyKind, on, state) => {
       const kept = dutyKind.retention
 
-      if (kept.kind === 'until_next_inspection') {
+      if (kept.kind === 'until_next_inspection' || kept.kind === 'while_building_stands') {
         return { kind: kept.kind }
       }
 
@@ -833,7 +870,7 @@ export function catalogueOf(bundle: CatalogueBundle): Catalogue {
         return { kind: 'while_in_use', rule: null }
       }
 
-      const years = rule(named, on, state)
+      const years = rule(named, on, state) ?? closestRule(named, on, state)
 
       if (!years) {
         return null

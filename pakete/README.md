@@ -133,7 +133,7 @@ Wasser.
 | `counting` | Zählweise des nächsten Termins: `from_performance` (ab dem Tag der Durchführung), `from_due` (ab dem fälligen Tag; eine Durchführung höchstens ein Zwölftel der Frist vor dem Termin erfüllt ihn, eine frühere zählt neu ab ihrem Tag), `betrsichv` (nach § 14 Abs. 5 BetrSichV: Termin als Monat und Jahr, fristgerecht bis zwei Monate danach; die Regel der Frist zählt dann in Monaten oder Jahren) oder `once` (einmalig, nur mit einer einmaligen Frist) |
 | `qualification` | `level`: `instructed_person`, `skilled_person`, `competent_person`, `approved_body`, `certified_expert` oder `accredited_laboratory`; auf Wunsch eine `note` |
 | `evidence` | `kinds`, eine oder mehrere von `protocol`, `report`, `round_point`, `work_order`; bei einem Protokoll auf Wunsch das `form` |
-| `retention` | Aufbewahrung: `kind` ist `years` mit der `rule` der Jahre, `until_next_inspection` oder `while_in_use`, dieses auf Wunsch mit der `rule` der Jahre nach dem Ende der Verwendung (#437) |
+| `retention` | Aufbewahrung: `kind` ist `years` mit der `rule` der Jahre, `until_next_inspection`, `while_in_use`, dieses auf Wunsch mit der `rule` der Jahre nach dem Ende der Verwendung (#437), oder `while_building_stands`, solange das Gebäude steht, ohne `rule` (#724) |
 | `scope` | Geltungsbereich: `assetKinds` (mindestens eine), dazu auf Wunsch `conditions`, `buildingKinds` und `states`; eine leere Liste heißt: alle |
 
 Eine einmalige Pflichtart (#439) ist mit ihrem ersten Nachweis erledigt und kehrt nicht wieder. Ihr

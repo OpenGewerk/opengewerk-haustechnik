@@ -254,9 +254,9 @@ describe('the inspections of the state law in the catalogue', () => {
               )
 
               // Where the ordinance names no years, the certificates are kept
-              // until the building is gone: as long as the asset is in use.
+              // until the building is gone, whatever becomes of the asset.
               if (entry.retentionYears === null) {
-                expect(retention?.kind, where).toBe('while_in_use')
+                expect(retention?.kind, where).toBe('while_building_stands')
               }
 
               const inWords = saidInWords[system.kind]

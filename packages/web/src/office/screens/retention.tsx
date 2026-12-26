@@ -32,7 +32,7 @@ export const retentionWords = {
   title: 'Aufbewahrung',
   what: 'Wie lange Nachweise und was an keinem Nachweis hängt bleiben, und was gelöscht werden kann.',
   card: 'Aufbewahrung der Nachweise',
-  rule: 'Wie lange ein Nachweis bleibt, sagt das Regelpaket seiner Pflichtart: eine Zahl von Jahren, bis zur nächsten Prüfung oder solange die Anlage verwendet wird. Ein Nachweis einer eigenen Pflicht bleibt bis zur nächsten Prüfung.',
+  rule: 'Wie lange ein Nachweis bleibt, sagt das Regelpaket seiner Pflichtart: eine Zahl von Jahren, bis zur nächsten Prüfung, solange die Anlage verwendet wird oder solange das Gebäude steht. Ein Nachweis einer eigenen Pflicht bleibt bis zur nächsten Prüfung.',
   minimum: 'Mindestens aufbewahren',
   years: 'Jahre',
   hint: 'Ab dem Tag der Durchführung. Länger als die Regel geht, kürzer nicht: es gilt das spätere Ende. Leer heißt: nur die Regel.',

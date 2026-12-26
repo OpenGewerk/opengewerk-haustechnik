@@ -34,6 +34,21 @@ export function yearsAfterWords(years: number | null): string {
   return years === null ? '' : ` und ${String(years)} ${years === 1 ? 'Jahr' : 'Jahre'} danach`
 }
 
+function ruleInWords(retention: StatedRetention | null): string {
+  switch (retention?.kind) {
+    case undefined:
+      return 'Bis zur nächsten Prüfung, eigene Pflicht'
+    case 'years':
+      return `${String(retention.years)} ${retention.years === 1 ? 'Jahr' : 'Jahre'}`
+    case 'until_next_inspection':
+      return 'Bis zur nächsten Prüfung'
+    case 'while_in_use':
+      return `Solange die Anlage verwendet wird${yearsAfterWords(retention.yearsAfter)}`
+    case 'while_building_stands':
+      return 'Solange das Gebäude steht'
+  }
+}
+
 /**
  * The retention of an evidence in words, as the proposals and an emptied
  * evidence say it: the form of its rule and the longer retention of the
@@ -44,14 +59,7 @@ export function retentionInWords(
   retention: StatedRetention | null,
   minimumYears: number | null,
 ): string {
-  const rule =
-    retention === null
-      ? 'Bis zur nächsten Prüfung, eigene Pflicht'
-      : retention.kind === 'years'
-        ? `${String(retention.years)} ${retention.years === 1 ? 'Jahr' : 'Jahre'}`
-        : retention.kind === 'until_next_inspection'
-          ? 'Bis zur nächsten Prüfung'
-          : `Solange die Anlage verwendet wird${yearsAfterWords(retention.yearsAfter)}`
+  const rule = ruleInWords(retention)
 
   return minimumYears === null
     ? rule

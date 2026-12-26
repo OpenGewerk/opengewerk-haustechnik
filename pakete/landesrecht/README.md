@@ -131,11 +131,12 @@ und die Alarmierungsanlage und die Sicherheitsstromversorgung.
 Die Berichte sind in Hessen, Nordrhein-Westfalen und Rheinland-Pfalz sechs Jahre aufzuheben, in den
 übrigen Ländern fünf. In Hamburg nennt die Prüfverordnung keine Dauer, aber § 17 BauVorlVO verlangt, die
 Bescheinigungen der Prüfsachverständigen aufzuheben, bis das Gebäude beseitigt oder so geändert oder umgenutzt
-wird, dass es die Genehmigung berührt. Der Katalog hält sie dort, solange die Anlage verwendet wird; wer sie danach
-noch braucht, legt sie zu den Bauunterlagen.
+wird, dass es die Genehmigung berührt. Der Katalog hält sie dort, solange das Gebäude steht, und schlägt sie nie zum
+Löschen vor: Wann ein Gebäude beseitigt ist, hält die Anwendung nicht fest.
 Die Fristen stehen je Land in `regeln/<land>.json`. Zwei Verordnungen laufen aus, die hessische am
 31.12.2027 und die bayerische am 31.12.2028, und ihre Regeln enden mit ihnen. Danach nennt der Katalog dort
-weder Höchstfrist noch Aufbewahrung, bis die neue Fassung im Paket steht. Eine bestätigte Pflicht läuft mit
+weder Höchstfrist noch Aufbewahrung, bis die neue Fassung im Paket steht. Ein Nachweis bleibt trotzdem so lange,
+wie die nächstgelegene Fassung es verlangt, auch einer von vor dem Beginn der ersten. Eine bestätigte Pflicht läuft mit
 ihrer Frist weiter; ihre Seite meldet, dass der Katalog keinen Wert mehr nennt. Vorgeschlagen wird die Prüfung
 weiter, bestätigen lässt sie sich erst wieder mit der neuen Fassung. In Bremen lag im Juli 2026 eine Neufassung als Entwurf vor.
 

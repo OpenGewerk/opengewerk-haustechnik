@@ -129,9 +129,10 @@ export const evidenceLimits = {
  * it is kept after (#437), 13 since an answer keeps the photos of its point
  * after the first (#451), 14 since an evidence of a form with a group over
  * the circuits keeps the circuits and each answer of such a group names its
- * circuit (#350).
+ * circuit (#350), 15 since an evidence can be kept while its building stands
+ * (#724).
  */
-export const evidenceStateVersion = 14
+export const evidenceStateVersion = 15
 
 /** The place of an evidence in words, as it was on the day it was written down. */
 export interface StatedPlace {
@@ -171,6 +172,8 @@ export type StatedPerformer =
 export type StatedRetention =
   | { readonly kind: 'years'; readonly years: number; readonly rule: string; readonly on: IsoDate }
   | { readonly kind: 'until_next_inspection'; readonly on: IsoDate }
+  /** Since version 15 (#724). */
+  | { readonly kind: 'while_building_stands'; readonly on: IsoDate }
   | {
       readonly kind: 'while_in_use'
       readonly on: IsoDate
@@ -442,11 +445,16 @@ export class UnknownEvidenceStateError extends Error {
   }
 }
 
+/** No evidence before version 15 is kept while its building stands (#724); the shape is the same. */
+type EvidenceStateOfVersion14 = Omit<EvidenceState, 'version'> & { readonly version: 14 }
+
 /**
  * No evidence before version 14 keeps circuits, and no answer names one
  * (#350); the shape is the same.
  */
-type EvidenceStateOfVersion13 = Omit<EvidenceState, 'version'> & { readonly version: 13 }
+type EvidenceStateOfVersion13 = Omit<EvidenceStateOfVersion14, 'version'> & {
+  readonly version: 13
+}
 
 /** No answer before version 13 keeps more than one photo (#451); the shape is the same. */
 type EvidenceStateOfVersion12 = Omit<EvidenceStateOfVersion13, 'version'> & {
@@ -626,7 +634,11 @@ const readers: Readonly<Record<number, (stored: StoredEvidenceState) => Evidence
     ...(stored as unknown as EvidenceStateOfVersion13),
     version: evidenceStateVersion,
   }),
-  14: (stored) => stored as unknown as EvidenceState,
+  14: (stored) => ({
+    ...(stored as unknown as EvidenceStateOfVersion14),
+    version: evidenceStateVersion,
+  }),
+  15: (stored) => stored as unknown as EvidenceState,
 }
 
 /** A state of the tenth version or an earlier one read up to the tenth, in the newest shape: its duty states no due day. */

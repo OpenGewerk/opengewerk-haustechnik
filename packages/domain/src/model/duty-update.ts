@@ -55,7 +55,9 @@ import { dayInWords } from './office-table.js'
  * The maximum the catalogue sets for the interval of a duty kind on a day, in
  * a federal state: that of the version in force on the day, whichever the
  * duty names. Nothing for a duty of the operator's own, for a kind with a
- * guide or without a value, and for a day its rule does not answer.
+ * guide or without a value, for a day its rule does not answer, and for a kind
+ * of another state: the states share the keys of their rules, and what one of
+ * them allows its own inspection says nothing about that of another (#724).
  */
 export function ceilingOf(
   catalogue: Pick<Catalogue, 'dutyKind' | 'interval'>,
@@ -65,7 +67,11 @@ export function ceilingOf(
   return (day) => {
     const entry = kind === null ? null : catalogue.dutyKind(kind, day)
 
-    if (entry === null || entry.definition.interval.kind !== 'maximum') {
+    if (
+      entry === null ||
+      entry.definition.interval.kind !== 'maximum' ||
+      !isOfState(entry.definition, state)
+    ) {
       return null
     }
 
@@ -363,16 +369,31 @@ function readingOf(
     return null
   }
 
+  const carried = {
+    version: held.version,
+    rule: carriedRule(catalogue, duty, held, state),
+    day: duty.dueOn,
+  }
+
+  // The kind of another state sets nothing here, and what this state sets for
+  // its own under the same key is no word on it: the duty is held against what
+  // it carries, so that it can be left as it is (#724).
+  if (!isOfState(newest.definition, state)) {
+    return {
+      held,
+      newest,
+      carried,
+      target: { ...carried, version: newest.version },
+      ruleFrom: null,
+    }
+  }
+
   const last = lastWord(catalogue, held, newest, state, today)
 
   return {
     held,
     newest,
-    carried: {
-      version: held.version,
-      rule: carriedRule(catalogue, duty, held, state),
-      day: duty.dueOn,
-    },
+    carried,
     target: {
       version: newest.version,
       rule: last.rule,

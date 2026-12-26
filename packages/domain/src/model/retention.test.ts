@@ -34,4 +34,10 @@ describe('the retention of an evidence in words', () => {
       retentionInWords({ kind: 'while_in_use', on: '2026-10-02', yearsAfter: null, rule: null }, 2),
     ).toBe('Solange die Anlage verwendet wird, mindestens 2 Jahre')
   })
+
+  it('says that an evidence stays as long as its building stands (#724)', () => {
+    expect(retentionInWords({ kind: 'while_building_stands', on: '2026-12-26' }, null)).toBe(
+      'Solange das Gebäude steht',
+    )
+  })
 })

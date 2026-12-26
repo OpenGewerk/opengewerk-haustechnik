@@ -222,6 +222,31 @@ describe('a duty kind', () => {
     ])
   })
 
+  it('keeps its evidence as long as the building stands, and takes no rule of years for it (#724)', () => {
+    const loaded = loadCatalogue(
+      withFiles({
+        [dutyKindFile]: { ...dutyKind, retention: { kind: 'while_building_stands' } },
+      }),
+      options,
+    )
+
+    expect(loaded.problems).toEqual([])
+    expect(
+      loaded.bundle?.packages[0]?.dutyKinds.find((each) => each.key === 'probe.elevator_main_test')
+        ?.definition.retention,
+    ).toEqual({ kind: 'while_building_stands' })
+    expect(
+      problems({
+        [dutyKindFile]: {
+          ...dutyKind,
+          retention: { kind: 'while_building_stands', rule: 'elevator_main_test_interval' },
+        },
+      }),
+    ).toEqual([
+      `${dutyKindFile}, retention.rule: Eine Regel hat nur die Aufbewahrung über eine Zahl von Jahren und die Jahre nach der Verwendung.`,
+    ])
+  })
+
   it('keeps its evidence while the asset is used, and for the years of a rule after that (#437)', () => {
     const kept = { ...rule, key: 'book_retention', unit: 'years', value: 5 }
     const files = {

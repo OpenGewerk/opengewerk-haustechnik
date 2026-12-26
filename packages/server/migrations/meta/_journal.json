@@ -995,6 +995,13 @@
       "when": 1798267850139,
       "tag": "0141_duty_kept_state",
       "breakpoints": true
+    },
+    {
+      "idx": 142,
+      "version": "7",
+      "when": 1798270375641,
+      "tag": "0142_retention_while_building_stands",
+      "breakpoints": true
     }
   ]
 }

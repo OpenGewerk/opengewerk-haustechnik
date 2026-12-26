@@ -17,7 +17,7 @@ import {
   circuitProtectionWords,
   circuitsInChartOrder,
 } from './electrical.js'
-import { readEvidenceState, statedPointWords } from './evidence.js'
+import { evidenceStateVersion, readEvidenceState, statedPointWords } from './evidence.js'
 import type { FormDefinition } from './forms.js'
 import type { FormVersions } from './round-template.js'
 import { type HeldRecord, heldPageOf } from './signature.js'
@@ -611,6 +611,6 @@ describe('the circuits in the evidence (#350)', () => {
   it('reads a state with circuits as it was written', () => {
     const stored = { version: 14, circuits: statedCircuitsOf(charted), answers: stated }
 
-    expect(readEvidenceState(stored)).toBe(stored)
+    expect(readEvidenceState(stored)).toEqual({ ...stored, version: evidenceStateVersion })
   })
 })

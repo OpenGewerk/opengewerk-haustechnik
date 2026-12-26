@@ -159,6 +159,20 @@ describe('the maximum of a duty on a day', () => {
     expect(ceilingOf(catalogueWith(), null, state)('2026-10-12')).toBeNull()
   })
 
+  it('is none for a kind of another state, whatever this one sets for its own under the same key (#724)', () => {
+    const ofBavaria: DutyKind = { ...mainTest, scope: { ...mainTest.scope, states: ['DE-BY'] } }
+    const catalogue = catalogueWith({
+      dutyKinds: [version(1, '2015-06-01', ofBavaria)],
+      rules: [
+        rule('2015-06-01', null, 24, { scope: 'DE-BY' }),
+        rule('2015-06-01', null, 12, { scope: state }),
+      ],
+    })
+
+    expect(ceilingOf(catalogue, key, 'DE-BY')('2026-10-12')).toEqual({ months: 24 })
+    expect(ceilingOf(catalogue, key, state)('2026-10-12')).toBeNull()
+  })
+
   it('is none where the version of the day names a guide or no value', () => {
     const later = catalogueWith({
       dutyKinds: [version(1, '2015-06-01'), version(2, '2027-01-01', guided)],
@@ -426,6 +440,33 @@ describe('what the catalogue says differently about a confirmed duty', () => {
         { state: 'DE-BY', subject: null },
         today,
       ),
+    ).toBeNull()
+  })
+
+  it('leaves a duty of another state as it is, though this one allows its own less under the same key (#724)', () => {
+    const ofBavaria: DutyKind = { ...mainTest, scope: { ...mainTest.scope, states: ['DE-BY'] } }
+    const catalogue = catalogueWith({
+      dutyKinds: [version(1, '2015-06-01', ofBavaria)],
+      rules: [
+        rule('2015-06-01', null, 24, { scope: 'DE-BY' }),
+        rule('2015-06-01', null, 12, { scope: state }),
+      ],
+    })
+
+    expect(dutyUpdate(catalogue, confirmed(), anywhere, today)).toMatchObject({
+      changes: [],
+      maximum: null,
+      shorter: null,
+      lapse: 'other_state',
+      adoptable: false,
+      keepable: true,
+    })
+
+    const kept = keeping(catalogue, confirmed(), anywhere, 'Der Versicherer verlangt es.', today)
+
+    expect(kept).toMatchObject({ values: { keptVersion: 1, keptState: state, keptMonths: 24 } })
+    expect(
+      dutyUpdate(catalogue, confirmed('values' in kept ? kept.values : {}), anywhere, today),
     ).toBeNull()
   })
 
