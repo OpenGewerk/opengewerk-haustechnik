@@ -8,9 +8,24 @@
 <p align="center"><strong>Self-hosted Open-Source-CAFM für Betreiber von Gebäuden und ihre Haustechnik</strong></p>
 
 <p align="center">
-  <a href="https://github.com/OpenGewerk/opengewerk-haustechnik/actions/workflows/ci.yml"><img alt="CI" src="https://github.com/OpenGewerk/opengewerk-haustechnik/actions/workflows/ci.yml/badge.svg"></a>
-  <a href="https://github.com/OpenGewerk/opengewerk-haustechnik/releases"><img alt="Neueste Fassung" src="https://img.shields.io/github/v/release/opengewerk/opengewerk-haustechnik"></a>
-  <a href="LICENSE"><img alt="Lizenz AGPL-3.0" src="https://img.shields.io/github/license/opengewerk/opengewerk-haustechnik"></a>
+  <a href="https://github.com/OpenGewerk/opengewerk-haustechnik/actions/workflows/ci.yml"><img alt="CI" src="https://github.com/OpenGewerk/opengewerk-haustechnik/actions/workflows/ci.yml/badge.svg?branch=main"></a>
+  <a href="https://github.com/OpenGewerk/opengewerk-haustechnik/actions/workflows/codeql.yml"><img alt="CodeQL" src="https://github.com/OpenGewerk/opengewerk-haustechnik/actions/workflows/codeql.yml/badge.svg?branch=main"></a>
+  <a href="https://github.com/OpenGewerk/opengewerk-haustechnik/releases/latest"><img alt="Neueste Fassung" src="https://img.shields.io/github/v/release/OpenGewerk/opengewerk-haustechnik?label=Fassung&color=2ea44f"></a>
+  <a href="LICENSE"><img alt="Lizenz AGPL-3.0" src="https://img.shields.io/badge/Lizenz-AGPL--3.0-2ea44f"></a>
+  <a href="https://hub.docker.com/r/opengewerk/opengewerk-haustechnik"><img alt="Abrufe auf Docker Hub" src="https://img.shields.io/docker/pulls/opengewerk/opengewerk-haustechnik?label=Docker%20Pulls&color=2ea44f"></a>
+</p>
+
+<p align="center">
+  <a href="#schnellstart"><img alt="Self-hosted mit Docker Compose" src="https://img.shields.io/badge/self--hosted-Docker%20Compose-2496ed?logo=docker&logoColor=white"></a>
+  <a href="https://github.com/OpenGewerk/opengewerk/blob/main/docs/adr/0002-sprache-und-backend-framework.md"><img alt="Geschrieben in TypeScript" src="https://img.shields.io/badge/gebaut%20mit-TypeScript-3178c6?logo=typescript&logoColor=white"></a>
+  <a href="https://github.com/OpenGewerk/opengewerk/blob/main/docs/adr/0003-datenbank-und-datenzugriff.md"><img alt="Datenbank PostgreSQL 19" src="https://img.shields.io/badge/PostgreSQL-19-4169e1?logo=postgresql&logoColor=white"></a>
+  <a href="docs/adr/0006-abgleich-ohne-netz.md"><img alt="Rundgänge und Prüfungen vor Ort gehen ohne Netz" src="https://img.shields.io/badge/vor%20Ort-ohne%20Netz-c8671f"></a>
+  <a href="https://discord.gg/NRrEvbQdxz"><img alt="Discord-Server" src="https://img.shields.io/badge/Discord-beitreten-5865f2?logo=discord&logoColor=white"></a>
+</p>
+
+<p align="center">
+  <a href="https://www.bestpractices.dev/projects/18587"><img alt="OpenSSF Best Practices" src="https://www.bestpractices.dev/projects/18587/badge"></a>
+  <a href="https://scorecard.dev/viewer/?uri=github.com/OpenGewerk/opengewerk-haustechnik"><img alt="OpenSSF Scorecard" src="https://api.scorecard.dev/projects/github.com/OpenGewerk/opengewerk-haustechnik/badge"></a>
 </p>
 
 ## Was ist OpenGewerk Haustechnik?
@@ -48,6 +63,7 @@ Sicherung, Rückspielen, Speicher, die Kommandozeile und der Betrieb neben OpenG
 | Abgrenzung, Verhältnis zu OpenGewerk, Stand und Fahrplan | [`docs/funktionsumfang.md`](docs/funktionsumfang.md) |
 | Betrieb: Installation, Sicherung, Rückspielen, Reverse Proxy, Kommandozeile | [`docs/betrieb.md`](docs/betrieb.md) |
 | Entwicklung: Checkout mit Submodul, Datenbank, Vorschau und jeder Baustein | [`docs/entwicklung.md`](docs/entwicklung.md) |
+| Sicherheitsmodell: was geschützt ist, wovor und wo die Grenzen liegen | [`docs/sicherheit.md`](docs/sicherheit.md) |
 | Planungskonzept, die verbindliche Quelle für den Funktionsumfang | [`docs/konzept/`](docs/konzept/) |
 | Pflichtenpakete und wie ein Paket aufgebaut ist | [`pakete/`](pakete/README.md) |
 | Welche Daten über Beschäftigte die Anwendung hält, für eine Arbeitnehmervertretung | [`docs/verfahrensbeschreibung/`](docs/verfahrensbeschreibung/Verfahrensbeschreibung.md) |
@@ -70,7 +86,7 @@ Am meisten helfen Rückmeldungen aus dem Betrieb: welche Prüfung im Alltag unte
 - Fragen und Ideen gehören in die [Discussions](https://github.com/OpenGewerk/opengewerk-haustechnik/discussions), kurze Fragen auch auf den [Discord-Server](https://discord.gg/NRrEvbQdxz). Zum Austausch gibt es [r/OpenGewerk](https://www.reddit.com/r/OpenGewerk/).
 - Fehler und Wünsche laufen über die [Issue-Vorlagen](https://github.com/OpenGewerk/opengewerk-haustechnik/issues/new/choose).
 - Sicherheitslücken bitte nicht als öffentliches Issue, sondern über das [private Sicherheitsformular](https://github.com/OpenGewerk/opengewerk-haustechnik/security/advisories/new). Das Verfahren steht in der [SECURITY.md](https://github.com/OpenGewerk/.github/blob/main/SECURITY.md) der Organisation.
-- Wer Code beitragen will, liest die [CONTRIBUTING.md](https://github.com/OpenGewerk/.github/blob/main/CONTRIBUTING.md) und die [Entwicklung](docs/entwicklung.md); es gilt der [Verhaltenskodex](https://github.com/OpenGewerk/.github/blob/main/CODE_OF_CONDUCT.md).
+- Wer Code beitragen will, liest die [CONTRIBUTING.md](https://github.com/OpenGewerk/.github/blob/main/CONTRIBUTING.md) und die [Entwicklung](docs/entwicklung.md); es gilt der [Verhaltenskodex](https://github.com/OpenGewerk/.github/blob/main/CODE_OF_CONDUCT.md). Wer was entscheidet, sagt die [GOVERNANCE.md](https://github.com/OpenGewerk/.github/blob/main/GOVERNANCE.md).
 
 ## Lizenz
 
