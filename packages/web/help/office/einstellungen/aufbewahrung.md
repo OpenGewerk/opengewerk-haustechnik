@@ -2,6 +2,8 @@
 
 Wie lange ein Nachweis bleibt, sagt das Regelpaket seiner Pflichtart: eine Zahl von Jahren, bis zur nächsten Prüfung, solange die Anlage verwendet wird oder solange das Gebäude steht. Ein Nachweis einer eigenen Pflicht bleibt bis zur nächsten Prüfung.
 
+Wann ein Gebäude abgerissen ist, hält die Anwendung nicht fest. Einen Nachweis, der so lange bleibt wie das Gebäude, schlägt sie deshalb nie zum Löschen vor, auch nicht nach dem Abriss.
+
 ## Länger aufbewahren
 
 Unter „Mindestens aufbewahren“ legen Sie eine Zahl von Jahren ab dem Tag der Durchführung fest. Es gilt das spätere Ende von Regel und Einstellung; kürzer als die Regel wird nichts aufbewahrt.
