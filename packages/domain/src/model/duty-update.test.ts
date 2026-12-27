@@ -669,6 +669,23 @@ describe('what the catalogue says differently about a confirmed duty', () => {
       expect(from(['DE-BY'])).toBe('2026-08-01')
     })
 
+    it('counts a maximum two rules set one after the other from the first of them', () => {
+      expect(
+        leaving(
+          [
+            version(1, '2015-06-01', of(maximum(ruleKey))),
+            version(2, '2026-01-01', of(maximum(other))),
+            version(3, '2026-08-01', of(maximum(ruleKey))),
+          ],
+          [
+            rule('2015-06-01', '2026-06-30', 24),
+            rule('2026-07-01', null, 12),
+            rule('2015-06-01', null, 12, { key: other }),
+          ],
+        ),
+      ).toMatchObject({ maximum: { from: '2026-01-01' }, shorter: { from: '2026-01-01' } })
+    })
+
     it('holds to a shorter one that ends again before that', () => {
       expect(
         leaving(

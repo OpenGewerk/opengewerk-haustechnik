@@ -288,9 +288,35 @@ function sameRuleNamed(left: DutyKind['interval'], right: DutyKind['interval']):
  * The day a value of the rule of a version applies to a duty from. Under the
  * version the duty names the same rule applied already; under another, the
  * value counts from the day the first of the versions in a row that name this
- * rule for this state begins.
+ * rule for this state begins. Where another rule set the same maximum until
+ * then, it counts from the day that one did.
  */
 function appliesFrom(
+  catalogue: UpdateCatalogue,
+  held: CatalogueEntry<DutyKind>,
+  under: CatalogueEntry<DutyKind>,
+  found: CatalogueRule,
+  state: FederalState,
+): IsoDate {
+  const from = ruleAppliesFrom(catalogue, held, under, found, state)
+  const rule = intervalOfRule(found.record)
+
+  if (under.definition.interval.kind !== 'maximum' || rule === null) {
+    return from
+  }
+
+  const dayBefore = addDays(from, -1)
+  const ceiling = ceilingOf(catalogue, held.key, state)(dayBefore)
+  const before = catalogue.dutyKind(held.key, dayBefore)
+  const earlier = before === null ? null : catalogue.interval(before.definition, dayBefore, state)
+
+  return ceiling === null || before === null || earlier === null || !sameInterval(ceiling, rule)
+    ? from
+    : appliesFrom(catalogue, held, before, earlier, state)
+}
+
+/** The same for the rule itself, whatever another one set before it. */
+function ruleAppliesFrom(
   catalogue: Pick<Catalogue, 'dutyKindVersion'>,
   held: CatalogueEntry<DutyKind>,
   under: CatalogueEntry<DutyKind>,
@@ -322,7 +348,7 @@ function appliesFrom(
  * record to come included, and the day that value applies from.
  */
 function lastWord(
-  catalogue: Pick<Catalogue, 'interval' | 'ruleRecords' | 'dutyKindVersion'>,
+  catalogue: UpdateCatalogue,
   held: CatalogueEntry<DutyKind>,
   newest: CatalogueEntry<DutyKind>,
   state: FederalState,
