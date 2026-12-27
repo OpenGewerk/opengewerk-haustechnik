@@ -575,6 +575,39 @@ describe('what the catalogue says differently about a confirmed duty', () => {
     }
   })
 
+  it('dates that maximum by the version that names its rule first (#724)', () => {
+    const of = (rule: string, states: DutyKind['scope']['states']): DutyKind => ({
+      ...mainTest,
+      interval: { kind: 'maximum', rule },
+      scope: { ...mainTest.scope, states },
+    })
+    const other = 'probe.elevator_short_interval'
+    const update = (second: string) =>
+      dutyUpdate(
+        catalogueWith({
+          dutyKinds: [
+            version(1, '2015-06-01', of(ruleKey, [state])),
+            version(2, '2027-01-01', of(second, [state])),
+            version(3, '2028-01-01', of(ruleKey, ['DE-BY'])),
+          ],
+          rules: [
+            rule('2015-06-01', '2026-06-30', 24),
+            rule('2026-07-01', null, 12),
+            rule('2015-06-01', null, 12, { key: other }),
+          ],
+        }),
+        confirmed(),
+        anywhere,
+        today,
+      )
+
+    // Another rule counts from the version that names it, and the rule the
+    // duty has already from its own day.
+    expect(update(other)?.maximum).toMatchObject({ from: '2027-01-01' })
+    expect(update(other)?.shorter).toMatchObject({ from: '2027-01-01' })
+    expect(update(ruleKey)?.maximum).toMatchObject({ from: '2026-07-01' })
+  })
+
   it('names the move of the asset where the version the duty carries was not for its state either (#724)', () => {
     const ofBavaria: DutyKind = { ...mainTest, scope: { ...mainTest.scope, states: ['DE-BY'] } }
     const catalogue = catalogueWith({
