@@ -1,3 +1,4 @@
+import { addDays } from '@opengewerk/platform-domain'
 import { describe, expect, it } from 'vitest'
 
 import {
@@ -524,6 +525,54 @@ describe('what the catalogue says differently about a confirmed duty', () => {
         today,
       ),
     ).toMatchObject({ lapse: null, adoptable: true })
+  })
+
+  it('cuts a duty short by the maximum of its state until the newest version leaves it to another (#724)', () => {
+    const here: DutyKind = { ...mainTest, scope: { ...mainTest.scope, states: [state] } }
+    const there: DutyKind = { ...mainTest, scope: { ...mainTest.scope, states: ['DE-BY'] } }
+    const update = (from: string, months: number, on: string) =>
+      dutyUpdate(
+        catalogueWith({
+          dutyKinds: [version(1, '2015-06-01', here), version(2, '2028-01-01', there)],
+          rules: [
+            rule('2015-06-01', addDays(from, -1), 24, { scope: state }),
+            rule(from, null, months, { scope: state }),
+            // What the other state asks for sets nothing here.
+            rule('2015-06-01', null, 6, { scope: 'DE-BY' }),
+          ],
+        }),
+        confirmed(),
+        anywhere,
+        on,
+      )
+
+    // In force already, and to come before the newest version begins.
+    for (const from of ['2026-07-01', '2027-06-01']) {
+      expect(update(from, 12, today)).toMatchObject({
+        lapse: 'other_state',
+        maximum: { interval: { months: 12 }, from },
+        shorter: { interval: { months: 12 }, from },
+        adoptable: false,
+        keepable: false,
+      })
+    }
+
+    // A longer one, one that comes with the newest version, and any from the
+    // day the kind is of another state.
+    for (const [from, months, on] of [
+      ['2026-07-01', 36, today],
+      ['2028-01-01', 12, today],
+      ['2026-07-01', 12, '2028-01-01'],
+    ] as const) {
+      expect(update(from, months, on)).toMatchObject({
+        lapse: 'other_state',
+        changes: [],
+        maximum: null,
+        shorter: null,
+        adoptable: false,
+        keepable: true,
+      })
+    }
   })
 
   it('names the move of the asset where the version the duty carries was not for its state either (#724)', () => {

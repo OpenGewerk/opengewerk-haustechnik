@@ -145,7 +145,7 @@ weiter, bestätigen lässt sie sich erst wieder mit der neuen Fassung. In Bremen
 Es gilt derselbe Grundsatz wie oben: lieber ein Vorschlag zu viel. Daraus folgt:
 
 - **Gebäude:** Wo eine Verordnung auch für andere Gebäude gilt, sobald das Bauordnungsrecht die Anlage
-  fordert (Berlin, Brandenburg, Rheinland-Pfalz, Sachsen-Anhalt), wird die Prüfung in jedem Gebäude
+  fordert (Berlin, Rheinland-Pfalz, Sachsen-Anhalt und, in den zwei Fällen des § 1 Abs. 2 BbgSGPrüfV, Brandenburg), wird die Prüfung in jedem Gebäude
   vorgeschlagen; ob die Anlage gefordert ist, weiß die Software nicht. Ebenso in Niedersachsen, wo ein
   Sicherheitstreppenraum genügt. Eine Gewerbe- oder Industriehalle ist hier ein Gewerbegebäude, eine Messehalle ein
   sonstiges Gebäude. Bayern meint jeden Sonderbau, deshalb stehen dort auch Büro, Gaststätte und
