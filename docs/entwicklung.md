@@ -39,6 +39,14 @@ pnpm run test --filter=@opengewerk/haustechnik-domain --force -- --coverage
 
 Die Tabelle steht danach im Terminal, der Bericht unter `coverage/` im Paket. Bei einem roten Test entsteht beides nicht. Ohne `--force` wiederholt Turborepo nach einem unveränderten Lauf nur dessen Ausgabe. In der CI misst der Job "Codeabdeckung" die vier Pakete dieses Repositorys, führt ihre Teilberichte zu einem zusammen und meldet ihn an GitHub, das ihn am Pull Request mit `main` vergleicht. Die Pakete des Fundaments misst ihr eigenes Repository. Eine Mindestzahl gibt es nicht. Pull Requests aus Forks und von Dependabot werden nicht gemessen, weil ihr Token das Ergebnis nicht melden darf. Ein roter Test hält diesen Job nicht auf; ob die Tests bestehen, entscheidet "Typprüfung, Lint und Tests". Ein neues Paket mit Tests gehört in die Matrix des Jobs, sonst wird "Codeabdeckung zusammenführen" rot und nennt es.
 
+Derselbe Stand ergibt beim Bauen dieselben Dateien, Byte für Byte, auch in einem anderen Ordner. Nachprüfen lässt es sich mit zwei Klonen desselben Commits samt Submodul: in beiden `pnpm install --frozen-lockfile` und `pnpm run build --force`, dann in beiden dieser Befehl, und beide Ausgaben sind gleich (zuletzt geprüft am 27.12.2026 mit `0c488954`):
+
+```bash
+find packages upstream/opengewerk/packages/platform -type d -name node_modules -prune -o -type f -path '*/dist/*' -print0 | LC_ALL=C sort -z | xargs -0 sha256sum | sha256sum
+```
+
+Das gilt für das, was aus dem Quelltext entsteht. Die Abbilder darum herum tragen Zeitstempel und unterscheiden sich von Bau zu Bau; welches Abbild zu einer Fassung gehört, sagen Digest und Signatur.
+
 | Paket | Inhalt |
 | --- | --- |
 | [`packages/domain`](../packages/domain) | Fachlichkeit ohne I/O: der Katalog der Rechte, die Rollen, mit denen ein Betreiber beginnt, die Wörter des Änderungsprotokolls, das Modell des Orts und der Technik und die Fragen an den Katalog der Pakete. Reicht weiter, was das Fundament exportiert, damit Server und Oberfläche ein Paket fragen |
