@@ -1,0 +1,25 @@
+{
+  "note": "Die Fristen und die Aufbewahrung der Prüfungen technischer Anlagen nach dem Bauordnungsrecht in Brandenburg: Brandenburgische Sicherheitstechnische Gebäudeausrüstungs-Prüfverordnung (BbgSGPrüfV) vom 1. September 2003 (GVBl. II/03, Nr. 24, S. 557), zuletzt geändert durch Art. 5 der Verordnung vom 26. April 2024 (GVBl. II/24, Nr. 25). Gelesen am 15. Dezember 2026 an der amtlichen Quelle, zusammen mit dem Paket des Fundaments (opengewerk/opengewerk#1298), fachlich noch nicht abgenommen.",
+  "records": [
+    {
+      "key": "installation_inspection_interval",
+      "scope": "DE-BB",
+      "validFrom": "2021-04-09",
+      "validUntil": null,
+      "unit": "years",
+      "value": 3,
+      "source": "§§ 1 bis 3 BbgSGPrüfV",
+      "origin": "state_law"
+    },
+    {
+      "key": "inspection_report_retention",
+      "scope": "DE-BB",
+      "validFrom": "2021-04-09",
+      "validUntil": null,
+      "unit": "years",
+      "value": 5,
+      "source": "§§ 1 bis 3 BbgSGPrüfV",
+      "origin": "state_law"
+    }
+  ]
+}

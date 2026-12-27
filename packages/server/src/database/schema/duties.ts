@@ -38,7 +38,14 @@ import { contracts } from './contracts.js'
 import { contractors } from './contractors.js'
 import { dutyDelegations } from './delegations.js'
 import { kindOfItsAsset, withinLimits } from './limit-policies.js'
-import { buildings, optionalTrimmed, properties, rooms, trimmed } from './locations.js'
+import {
+  buildings,
+  federalState,
+  optionalTrimmed,
+  properties,
+  rooms,
+  trimmed,
+} from './locations.js'
 
 // The duties of an operator (section 2.3 of the concept, ADR 0002, points 10
 // and 11): a duty at exactly one of an asset, a room, a building or the
@@ -127,6 +134,7 @@ export const duties = pgTable(
     guideDays: integer('guide_days'),
     guideMonths: integer('guide_months'),
     keptVersion: integer('kept_version'),
+    keptState: federalState('kept_state'),
     keptDays: integer('kept_days'),
     keptMonths: integer('kept_months'),
     keptReason: text('kept_reason'),

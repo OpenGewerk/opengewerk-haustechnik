@@ -91,6 +91,74 @@ const withThresholds: CatalogueBundle = {
   ),
 }
 
+/** The test catalogue with the times its rules of years apply in, and what the main test keeps for them. */
+function withYears(
+  validFrom: string,
+  validUntil: string | null,
+  keptAs: 'years' | 'while_in_use',
+): CatalogueBundle {
+  return {
+    ...testCatalogue,
+    packages: testCatalogue.packages.map((entry) => ({
+      ...entry,
+      dutyKinds: entry.dutyKinds.map((held) =>
+        held.key === 'probe.elevator_main_test' && held.definition.retention.kind === 'years'
+          ? {
+              ...held,
+              definition: {
+                ...held.definition,
+                retention: { kind: keptAs, rule: held.definition.retention.rule },
+              },
+            }
+          : held,
+      ),
+      rules: entry.rules.map((rule) =>
+        rule.record.unit === 'years'
+          ? { ...rule, record: { ...rule.record, validFrom, validUntil } }
+          : rule,
+      ),
+    })),
+  }
+}
+
+/** The catalogue with the interval and the years of the main test in two states, by one key each. */
+const withStates: CatalogueBundle = {
+  ...testCatalogue,
+  packages: testCatalogue.packages.map((entry) => {
+    const kind = entry.dutyKinds.find(({ key }) => key === 'probe.elevator_main_test')?.definition
+
+    if (kind?.interval.kind !== 'maximum' || kind.retention.kind !== 'years') {
+      return entry
+    }
+
+    const [interval, kept] = [kind.interval.rule, kind.retention.rule]
+
+    return {
+      ...entry,
+      rules: (['DE-BW', 'DE-NW'] as const).flatMap((scope) =>
+        (
+          [
+            [interval, 'months', scope === 'DE-BW' ? 36 : 72],
+            [kept, 'years', scope === 'DE-BW' ? 6 : 5],
+          ] as const
+        ).map(([key, unit, value]) => ({
+          record: {
+            key,
+            scope,
+            validFrom: '2015-06-01',
+            validUntil: null,
+            unit,
+            value,
+            source: '§ 2 der Probeverordnung',
+            origin: 'state_law' as const,
+          },
+          review: unacceptedReview,
+        })),
+      ),
+    }
+  }),
+}
+
 async function mount(at: string, title: string, bundle: CatalogueBundle = testCatalogue) {
   signedInOffice('technician', [], servingCatalogue(bundle))
 
@@ -246,6 +314,36 @@ describe('the page of a duty kind', () => {
       ['Schwelle im Geltungsbereichbundesweit', '75 kW'],
     ])
   })
+
+  it('shows the rules of the state it is for, and not those of the others that share their key (#724)', async () => {
+    await mount(mainTest, 'Hauptprüfung der Aufzugsanlage', withStates)
+
+    expect(fact('Bundesland')).toBe('Baden-Württemberg')
+    expect(fact('Aufbewahrung')).toBe('6 Jahre')
+    expect(rowsOf('Regeln dieser Pflichtart').map(([rule, value]) => [rule, value])).toEqual([
+      ['HöchstfristBaden-Württemberg', '36 Monate'],
+      ['AufbewahrungBaden-Württemberg', '6 Jahre'],
+    ])
+  })
+
+  it.each([
+    ['before the first version', '2099-01-01', null, 'years', '10 Jahre'],
+    ['after the last version', '2015-06-01', '2020-12-31', 'years', '10 Jahre'],
+    [
+      'after the last version, in use',
+      '2015-06-01',
+      '2020-12-31',
+      'while_in_use',
+      'Solange die Anlage verwendet wird und 10 Jahre danach',
+    ],
+  ] as const)(
+    'names the years of the closest version of its rule, as the evidence is kept: %s (#724)',
+    async (_when, from, until, keptAs, words) => {
+      await mount(mainTest, 'Hauptprüfung der Aufzugsanlage', withYears(from, until, keptAs))
+
+      expect(fact('Aufbewahrung')).toBe(words)
+    },
+  )
 
   it('says that the operator enters the interval where it runs by no rule', async () => {
     await mount(interimCheck, 'Zwischenprüfung')

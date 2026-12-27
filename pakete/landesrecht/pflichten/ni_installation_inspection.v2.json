@@ -1,0 +1,45 @@
+{
+  "validFrom": "2026-09-01",
+  "label": "Technische Anlagen prüfen lassen (DVO-NBauO)",
+  "description": "In Niedersachsen lässt der Betreiber die Lüftungsanlagen, CO-Warnanlagen, Rauchabzugs- und Druckbelüftungsanlagen, die selbsttätigen und nichtselbsttätigen Feuerlöschanlagen, die Brandmelde- und Alarmierungsanlagen, die Sicherheitsstromversorgung und die Sicherheitsbeleuchtung von einem Prüfsachverständigen prüfen. Das gilt für Verkaufs- und Versammlungsstätten, Krankenhäuser, Pflege- und Betreuungseinrichtungen, Hochhäuser, Beherbergungsstätten mit mehr als 12 Betten, Schulen, Mittel- und Großgaragen und automatische Garagen und für jedes andere Gebäude, das einen Sicherheitstreppenraum hat. Gemeint sind nur Anlagen, die bauordnungsrechtliche Anforderungen erfüllen. Geprüft wird vor der ersten Nutzung, unverzüglich nach einer wesentlichen Änderung und danach spätestens alle drei Jahre. Nach § 30 Abs. 4 darf die wiederkehrende Prüfung der einzelnen Anlage auch ein für das Sachgebiet öffentlich bestellter und vereidigter Sachverständiger übernehmen, der noch keine 70 Jahre alt ist, und zwar in Schulen, in Garagen, in Verkaufsstätten bis 7000 m², in Versammlungsstätten bis 2000 Besucher und in Beherbergungsstätten bis 60 Betten. Ob die Anlagen richtig zusammenwirken, prüft er nicht. Ausgenommen sind Lüftungsanlagen, die einzelne Räume im selben Geschoss unmittelbar ins Freie be- oder entlüften, und trockene Steigleitungen ohne Druckerhöhung. Zur Brandmeldeanlage gehört auch die Steuerung der Aufzüge im Brandfall. Die Berichte der wiederkehrenden Prüfungen hebt der Betreiber mindestens fünf Jahre auf.",
+  "task": "inspection",
+  "origin": "state_law",
+  "bindingness": "statute",
+  "source": "§ 30 DVO-NBauO",
+  "interval": {
+    "kind": "maximum",
+    "rule": "installation_inspection_interval"
+  },
+  "counting": "from_performance",
+  "qualification": {
+    "level": "certified_expert",
+    "note": "anerkannt für technische Anlagen nach § 23 oder § 27 NBauPrüfVO; wiederkehrend in manchen Gebäuden auch öffentlich bestellt und vereidigt (§ 30 Abs. 4 DVO-NBauO)"
+  },
+  "evidence": {
+    "kinds": [
+      "report"
+    ]
+  },
+  "retention": {
+    "kind": "years",
+    "rule": "inspection_report_retention"
+  },
+  "scope": {
+    "assetKinds": [
+      "raumluft.ventilation_system",
+      "raumluft.air_conditioning_system",
+      "raumluft.co_warning_system",
+      "brandschutz.smoke_extraction",
+      "brandschutz.pressurisation_system",
+      "brandschutz.extinguishing_system",
+      "brandschutz.wall_hydrant",
+      "brandschutz.fire_alarm_system",
+      "brandschutz.alarm_system",
+      "elektro.safety_power_supply",
+      "elektro.safety_lighting"
+    ],
+    "states": [
+      "DE-NI"
+    ]
+  }
+}

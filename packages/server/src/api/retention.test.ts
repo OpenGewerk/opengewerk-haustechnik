@@ -1,4 +1,4 @@
-import { mkdtempSync, rmSync } from 'node:fs'
+import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
@@ -29,6 +29,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import {
   applicationDatabaseUrl,
   connect,
+  migrationsFolder,
   resetToMigrated,
   testIdentityHeader,
   waitingForALock,
@@ -74,8 +75,8 @@ let whilePrinting: (html: string) => Promise<void> = () => Promise.resolve()
 const folder = mkdtempSync(join(tmpdir(), 'retention-'))
 
 /** One duty for each form of the rule, each at an asset of its own. */
-const duty = { years: '', next: '', inUse: '', own: '', book: '', bookLater: '' }
-const asset = { inUse: '', book: '', bookLater: '' }
+const duty = { years: '', next: '', inUse: '', own: '', book: '', bookLater: '', standing: '' }
+const asset = { inUse: '', book: '', bookLater: '', standing: '' }
 /** The evidence: a first one whose retention ends, and a later one whose does not. */
 const proof = {
   years1: '',
@@ -86,6 +87,8 @@ const proof = {
   inUse1: '',
   book1: '',
   bookLater1: '',
+  standing1: '',
+  standing2: '',
   own1: '',
   own2: '',
 }
@@ -102,6 +105,11 @@ const whileInUse: StatedRetention = {
   on: '2020-01-01' as IsoDate,
   yearsAfter: null,
   rule: null,
+}
+/** Kept as long as the building stands, whatever becomes of the asset (#724). */
+const whileBuildingStands: StatedRetention = {
+  kind: 'while_building_stands',
+  on: '2020-01-01' as IsoDate,
 }
 /** Kept while the asset is used and five years after, as the book of an asset (#437). */
 const fiveYearsAfter: StatedRetention = {
@@ -284,6 +292,8 @@ beforeAll(async () => {
   duty.book = await dutyAt(asset.book)
   asset.bookLater = await elevatorAt('Aufzug F')
   duty.bookLater = await dutyAt(asset.bookLater)
+  asset.standing = await elevatorAt('Aufzug G')
+  duty.standing = await dutyAt(asset.standing)
 
   proof.years1 = await evidenceOf(duty.years, '2020-03-14', retainedYears(2))
   proof.years2 = await evidenceOf(duty.years, '2020-01-10', retainedYears(10))
@@ -299,6 +309,8 @@ beforeAll(async () => {
   proof.inUse1 = await evidenceOf(duty.inUse, '2022-09-09', whileInUse)
   proof.book1 = await evidenceOf(duty.book, '2018-05-02', fiveYearsAfter)
   proof.bookLater1 = await evidenceOf(duty.bookLater, '2018-05-02', fiveYearsAfter)
+  proof.standing1 = await evidenceOf(duty.standing, '2019-02-11', whileBuildingStands)
+  proof.standing2 = await evidenceOf(duty.standing, '2022-02-11', whileBuildingStands)
   proof.own1 = await evidenceOf(duty.own, '2021-04-01', null)
   proof.own2 = await evidenceOf(duty.own, '2023-04-01', null)
 })
@@ -375,6 +387,49 @@ describe('the retention of an evidence (#340)', () => {
     await takenBack(earlier)
     await takenBack(later)
     expect((await proposed()).map((each) => each.id)).not.toContain(proof.book1)
+  })
+
+  it('has no end while the building stands, not by the next inspection and not by the removal of its asset (#724)', async () => {
+    const standing = [proof.standing1, proof.standing2]
+    const ids = async () => (await proposed()).map((each) => each.id)
+
+    for (const id of standing) {
+      expect(await ids()).not.toContain(id)
+    }
+
+    await admin.query(
+      `insert into asset_lifecycle (tenant_id, property_id, area_id, asset_id, state, valid_from)
+       select tenant_id, property_id, area_id, id, 'removed', $2 from assets where id = $1`,
+      [asset.standing, addDays(today, -1)],
+    )
+
+    for (const id of standing) {
+      expect(await ids()).not.toContain(id)
+    }
+
+    // The database holds it as well, past every proposal.
+    const { rows } = await admin.query<{ ends: string | null }>(
+      'select evidence_retention_ends(id)::text as ends from evidence where id = any($1)',
+      [standing],
+    )
+
+    expect(rows).toEqual([{ ends: null }, { ends: null }])
+  })
+
+  it('stops the rollback that would let such an evidence end with the next inspection (#724)', async () => {
+    const down = readFileSync(
+      join(migrationsFolder, 'down', '0142_retention_while_building_stands.sql'),
+      'utf8',
+    )
+    const connection = await admin.connect()
+
+    try {
+      await connection.query('begin')
+      await expect(connection.query(down)).rejects.toThrow('solange das Gebäude steht')
+    } finally {
+      await connection.query('rollback')
+      connection.release()
+    }
   })
 
   it('is told the engine for one evidence alone as among all of them', async () => {

@@ -30,6 +30,7 @@ import {
   intervalWords,
   isCalendarDay,
   type IsoDate,
+  isOfState,
   onceDueWords,
   type OnceInterval,
   onceStartWords,
@@ -112,6 +113,7 @@ export const confirmWords = {
   mayNotChange: 'Die Frist einer Pflicht festlegen kann nur, wer das Pflichtenverzeichnis führt.',
   unknownKind: 'Diese Pflichtart kennt der Katalog dieses Geräts nicht.',
   otherKind: 'Diese Pflichtart gilt nicht für Anlagen dieser Art.',
+  otherState: 'Diese Pflichtart gilt nicht in dem Land, in dem die Anlage steht.',
   notNamed: 'Die Adresse nennt keine Anlage und keine Pflichtart.',
   ownDuty: 'Eine eigene Pflicht ändern Sie in ihrem Formular, unter „Bearbeiten“ auf ihrer Seite.',
   ended: 'Diese Pflicht ist beendet; eine beendete Pflicht ändert sich nicht mehr.',
@@ -386,6 +388,10 @@ export function ConfirmDutyScreen() {
 
   const property = properties.find((record) => record['id'] === asset.propertyId) ?? null
   const state = stateOf(property)
+
+  if (state !== undefined && !isOfState(entry.definition, state)) {
+    return unread(confirmWords.otherState)
+  }
 
   // A new form once the place of the asset is known: its state may name an
   // interval of its own.
@@ -1280,7 +1286,7 @@ function KindPanel({
               label: 'Nachweis',
               value: kind.evidence.kinds.map((each) => evidenceKindLabel[each]).join(', '),
             },
-            { label: 'Aufbewahrung', value: retentionWords(catalogue, kind, on) },
+            { label: 'Aufbewahrung', value: retentionWords(catalogue, kind, on, state) },
           ]}
         />
         <p className="border-t border-line pt-[9px] text-[12px] leading-[1.5] text-ink-faint">

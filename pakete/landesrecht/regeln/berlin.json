@@ -1,0 +1,25 @@
+{
+  "note": "Die Fristen und die Aufbewahrung der Prüfungen technischer Anlagen nach dem Bauordnungsrecht in Berlin: BetrVO Berlin vom 10. Oktober 2007 (GVBl. S. 516), § 2 in der Fassung ab 8. April 2017, zuletzt geändert durch Verordnung vom 10. Mai 2019 (GVBl. S. 273). Gelesen am 15. Dezember 2026 an der amtlichen Quelle, zusammen mit dem Paket des Fundaments (opengewerk/opengewerk#1298), fachlich noch nicht abgenommen.",
+  "records": [
+    {
+      "key": "installation_inspection_interval",
+      "scope": "DE-BE",
+      "validFrom": "2017-04-08",
+      "validUntil": null,
+      "unit": "years",
+      "value": 3,
+      "source": "§ 2 BetrVO BE",
+      "origin": "state_law"
+    },
+    {
+      "key": "inspection_report_retention",
+      "scope": "DE-BE",
+      "validFrom": "2017-04-08",
+      "validUntil": null,
+      "unit": "years",
+      "value": 5,
+      "source": "§ 2 BetrVO BE",
+      "origin": "state_law"
+    }
+  ]
+}

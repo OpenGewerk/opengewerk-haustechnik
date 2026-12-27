@@ -69,6 +69,7 @@ import {
   isAllowed,
   isCalendarDay,
   isLimited,
+  isOfState,
   lastDayOf,
   type IsoDate,
   keepingProblems,
@@ -325,6 +326,30 @@ function kindInterval(
     : { maximum: null, guide: interval }
 }
 
+/**
+ * What asks a duty that stands for the reason of its interval on a day. Its
+ * asset may be in another state by now, or the regulation may have ended
+ * (#724): a maximum is held beside the duty and asks for none, and where there
+ * is no guide any more, the operator determines the interval.
+ */
+function guidedBy(
+  catalogue: Catalogue,
+  { definition }: CatalogueEntry<DutyKind>,
+  on: IsoDate,
+  state: FederalState,
+): { readonly kind: IntervalKind; readonly guide: DeadlineInterval | null } {
+  const { kind } = definition.interval
+
+  if (kind !== 'guide') {
+    return { kind, guide: null }
+  }
+
+  const rule = isOfState(definition, state) ? catalogue.interval(definition, on, state) : null
+  const guide = rule === null ? null : intervalOfRule(rule.record)
+
+  return guide === null ? { kind: 'none', guide } : { kind, guide }
+}
+
 /** What a change of a duty may name. */
 type ChangeValues = Partial<Record<(typeof changeFields)[number], unknown>>
 
@@ -381,13 +406,10 @@ function intervalChanged(
     const reason = values.intervalReason === undefined ? duty.intervalReason : values.intervalReason
 
     if (entry !== null) {
-      const { guide } = kindInterval(catalogue, entry, today, state)
+      const { kind, guide } = guidedBy(catalogue, entry, today, state)
 
-      if (
-        intervalNeedsReason(entry.definition.interval.kind, intervalIn(interval), guide) &&
-        !given(reason)
-      ) {
-        throw new BadRequestException(reasonSentence(entry.definition.interval.kind, guide))
+      if (intervalNeedsReason(kind, intervalIn(interval), guide) && !given(reason)) {
+        throw new BadRequestException(reasonSentence(kind, guide))
       }
     }
   }
@@ -821,6 +843,11 @@ async function confirmedFromTheCatalogue(
   { itsKindsInterval = false }: { readonly itsKindsInterval?: boolean } = {},
 ): Promise<Decided> {
   const entry = kindFor(catalogue, values.kind, target.assetKind, today)
+
+  if (!isOfState(entry.definition, target.federalState)) {
+    throw new BadRequestException('Die Pflichtart gilt nicht im Land der Anlage.')
+  }
+
   const counting = entry.definition.counting
   const term: Term =
     counting === 'once'

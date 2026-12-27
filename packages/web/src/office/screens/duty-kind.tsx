@@ -8,13 +8,16 @@ import {
   type DutyRegister,
   dutyTaskLabel,
   evidenceKindLabel,
+  type FederalState,
   intervalKindLabel,
   qualificationLevelLabel,
+  recordReaches,
   retentionKindLabel,
   retentionRule,
   reviewMarks,
   ruleScopeNames,
   ruleValueWords,
+  ruleWords,
   scopeOf,
   scopeWords,
 } from '@opengewerk/haustechnik-domain'
@@ -326,26 +329,35 @@ function Finding({
 
 /**
  * How long the evidence is kept, with the number of years where the rule has
- * one today: of years, or of the years after the use of the asset (#437).
+ * one: of years, or of the years after the use of the asset (#437). Outside the
+ * versions of the rule it is the closest one, as for the evidence itself
+ * (`Catalogue.retention`). In the state of the asset where there is one, and
+ * otherwise in the states the kind is for (`ruleWords`).
  */
-export function retentionWords(catalogue: Catalogue, kind: DutyKind, on: string): string {
-  const named = retentionRule(kind.retention)
-
-  if (named === null) {
+export function retentionWords(
+  catalogue: Catalogue,
+  kind: DutyKind,
+  on: string,
+  state?: FederalState,
+): string {
+  if (retentionRule(kind.retention) === null) {
     return retentionKindLabel[kind.retention.kind]
   }
 
-  const kept = catalogue.retention(kind, on)
+  const years = ruleWords(kind, state, (each) => {
+    const kept = catalogue.retention(kind, on, each)
+    const rule = kept !== null && 'rule' in kept ? kept.rule : null
+
+    return rule === null ? null : ruleValueWords(rule.record.value, rule.record.unit)
+  }).join(' oder ')
 
   if (kind.retention.kind === 'while_in_use') {
-    return kept?.kind === 'while_in_use' && kept.rule !== null
-      ? `${retentionKindLabel.while_in_use} und ${ruleValueWords(kept.rule.record.value, kept.rule.record.unit)} danach`
-      : `${retentionKindLabel.while_in_use}, die Jahre danach heute ohne Wert`
+    return years === ''
+      ? `${retentionKindLabel.while_in_use}, die Jahre danach heute ohne Wert`
+      : `${retentionKindLabel.while_in_use} und ${years} danach`
   }
 
-  return kept?.kind === 'years'
-    ? ruleValueWords(kept.rule.record.value, kept.rule.record.unit)
-    : `${retentionKindLabel.years}, heute ohne Wert`
+  return years === '' ? `${retentionKindLabel.years}, heute ohne Wert` : years
 }
 
 /** A rule a duty kind names, with what it is to the kind. */
@@ -393,7 +405,10 @@ function rulesOf(kind: DutyKind): readonly NamedRule[] {
 
 function Rules({ catalogue, kind }: { readonly catalogue: Catalogue; readonly kind: DutyKind }) {
   const rows = rulesOf(kind).flatMap(({ role, key }) =>
-    catalogue.ruleRecords(key).map((rule: CatalogueRule) => ({ role, rule })),
+    catalogue
+      .ruleRecords(key)
+      .filter((rule: CatalogueRule) => recordReaches(kind, rule.record))
+      .map((rule) => ({ role, rule })),
   )
 
   if (rows.length === 0) {

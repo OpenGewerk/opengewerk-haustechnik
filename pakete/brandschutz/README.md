@@ -1,8 +1,8 @@
 # Paket Brandschutz
 
 Feuerlöscher, Brandmelde- und Alarmierungsanlagen, Rauch- und Wärmeabzug, Feststellanlagen,
-Brandschutzklappen, Wandhydranten, Löschanlagen und Brandschutztüren (Abschnitt 5 des
-Planungskonzepts). Diese erste Fassung bringt die Einträge aus der Arbeitsstättenverordnung und aus
+Brandschutzklappen, Wandhydranten, Löschanlagen, Brandschutztüren und Rauchwarnmelder (Abschnitt 5 des
+Planungskonzepts). Die erste Fassung brachte die Einträge aus der Arbeitsstättenverordnung und aus
 den Technischen Regeln für Arbeitsstätten. Viele Fristen dieses Bereichs stehen in privaten Normen;
 deren Verweise kommen als neue Fassung, sobald die rechtliche Prüfung sie trägt und sie am Text der
 Norm geprüft sind.
@@ -24,11 +24,20 @@ weg, und die Oberfläche kennzeichnet ihn wieder, bis er erneut abgenommen ist.
 | `fire_damper` | Brandschutzklappe | 431 |
 | `fire_door` | Brandschutztür oder -tor | 344 |
 | `hold_open_device` | Feststellanlage | 344 |
+| `smoke_alarm` | Rauchwarnmelder | 456 |
+| `pressurisation_system` | Druckbelüftungsanlage | 431 |
+| `door_locking` | Elektrische Verriegelung einer Tür im Rettungsweg | 344 |
+| `safety_curtain` | Schutzvorhang einer Bühne | 476 |
 
 Die Kostengruppen sind eine eigene Zuordnung auf der dritten Ebene der DIN 276, Ausgabe 2018-12, wie
 im Paket `messstellen`, und nicht am Text der Norm geprüft. Ein natürlicher Rauchabzug im Dach oder in
 der Fassade kann in einer Kostenplanung auch unter der Baukonstruktion stehen. Brandschutztür und
 Feststellanlage sind Bauteile einer Innenwand und stehen deshalb unter 344 und nicht unter 400.
+
+Die letzten vier kamen mit der Fassung 1.2.0 (#724) für das Landesrecht der übrigen Länder dazu; eine eigene
+Pflichtart haben sie hier nicht. Die Rauch- und Wärmeabzugsanlage hat in ihrer zweiten Fassung ihre Art,
+natürlich oder maschinell, als Merkmal für den Geltungsbereich, denn drei Länder unterscheiden danach. Was an einer
+Anlage schon eingetragen ist, bleibt.
 
 Das Paket für das Landesrecht nennt diese Anlagenarten für die Prüfungen, die das Bauordnungsrecht
 eines Landes verlangt, etwa `brandschutz.smoke_extraction`.
@@ -87,10 +96,10 @@ eine solche Einrichtung unverzüglich instand gesetzt oder ausgetauscht.
 ## Was das Paket nicht abdeckt
 
 - Fristen und Prüfungen aus privaten Normen und Richtlinien, etwa für Brandmeldeanlagen, die
-  Instandhaltung von Feuerlöschern, Wandhydranten, Rauch- und Wärmeabzug, Feststellanlagen und
+  Instandhaltung von Rauchwarnmeldern, Feuerlöschern, Wandhydranten, Rauch- und Wärmeabzug, Feststellanlagen und
   Löschanlagen. Bis die rechtliche Prüfung sie trägt, trägt der Betreiber die Frist ein.
 - Die Prüfungen nach dem Bauordnungsrecht der Länder in Sonderbauten: sie stehen im Paket
-  [`landesrecht`](../landesrecht/README.md). Rauchwarnmelder in Wohnungen hat noch kein Paket.
+  [`landesrecht`](../landesrecht/README.md), ebenso die Pflichten zu Rauchwarnmeldern.
 - Die wiederkehrende Druckprüfung von Feuerlöschern und Behältern einer Gaslöschanlage nach der
   Betriebssicherheitsverordnung.
 - Brandschutzklappen nach ihrer Zulassung und den Angaben des Herstellers; das Paket schlägt für sie

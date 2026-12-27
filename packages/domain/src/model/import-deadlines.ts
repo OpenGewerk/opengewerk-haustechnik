@@ -9,11 +9,11 @@ import {
 import { duplicateKey } from './asset-duplicate.js'
 import {
   type Catalogue,
-  type CatalogueEntry,
   type Counting,
   countingLabel,
+  dutyKindsNaming,
+  isOfState,
   recurringCountings,
-  type DutyKind,
   type DutyTask,
   dutyTaskLabel,
   dutyTasks,
@@ -318,13 +318,6 @@ const basisWords: Readonly<Record<string, DutyBasis>> = {
   eigen: 'own_decision',
 }
 
-/** The duty kinds of the catalogue that apply to an asset kind today. */
-function kindsFor(stock: DeadlineImportStock, assetKind: string): CatalogueEntry<DutyKind>[] {
-  return stock.catalogue
-    .dutyKinds(stock.today)
-    .filter((entry) => entry.definition.scope.assetKinds.includes(assetKind))
-}
-
 /** A duty a line names, before it is known whether it stands: what identifies it at its asset, and how it counts. */
 interface NamedDuty {
   /** What tells it from the other duties of the asset: the key of its kind, or the name of one of the operator's own. */
@@ -381,7 +374,7 @@ export function planDeadlines(
   const standing = new Map<string, DeadlineImportDuty>()
 
   for (const duty of stock.duties) {
-    standing.set(`${duty.assetId}\u0000${duty.kind ?? `own ${nameKey(duty.label ?? '')}`}`, duty)
+    standing.set(standingKey(duty.assetId, duty.kind ?? `own ${nameKey(duty.label ?? '')}`), duty)
   }
 
   /** The lines that name a duty, by the duty at its asset, in the order they were first named. */
@@ -474,7 +467,7 @@ export function planDeadlines(
       problems.add(line, `Der Vermerk hat höchstens ${String(deadlineImportLimits.remark)} Zeichen`)
     }
 
-    const duty = asset === null ? null : dutyOf(line, cell, asset, stock, problems)
+    const duty = asset === null ? null : dutyOf(line, cell, asset, stock, standing, problems)
 
     if (
       asset === null ||
@@ -487,7 +480,7 @@ export function planDeadlines(
       continue
     }
 
-    const key = `${asset.id}\u0000${duty.identity}`
+    const key = standingKey(asset.id, duty.identity)
 
     named.set(key, [
       ...(named.get(key) ?? []),
@@ -567,12 +560,7 @@ export function planDeadlines(
       continue
     }
 
-    const interval =
-      there === undefined
-        ? taken.named.interval
-        : there.intervalMonths !== null
-          ? { months: there.intervalMonths }
-          : { days: there.intervalDays ?? 0 }
+    const interval = there === undefined ? taken.named.interval : ownInterval(there)
     const counting = there?.counting ?? taken.named.counting
     const appointment = nextAppointment(
       {
@@ -764,6 +752,16 @@ function intervalOf(
 const asColumns = (interval: DeadlineInterval) =>
   'days' in interval ? { intervalDays: interval.days } : { intervalMonths: interval.months }
 
+/** A duty at its asset, by its kind or the name of one of the operator's own. */
+const standingKey = (assetId: string, identity: string) => `${assetId}\u0000${identity}`
+
+/** The interval a duty that stands was confirmed with. */
+function ownInterval(duty: DeadlineImportDuty): DeadlineInterval {
+  return duty.intervalMonths !== null
+    ? { months: duty.intervalMonths }
+    : { days: duty.intervalDays ?? 0 }
+}
+
 /**
  * The duty a line names at its asset: one of the operator's own where the
  * line gives a basis, else a duty kind of the catalogue that applies to the
@@ -774,6 +772,7 @@ function dutyOf(
   cell: (field: string) => string,
   asset: DeadlineImportAsset,
   stock: DeadlineImportStock,
+  standing: ReadonlyMap<string, DeadlineImportDuty>,
   problems: ImportProblems,
 ): NamedDuty | null {
   const before = problems.added
@@ -870,7 +869,14 @@ function dutyOf(
     }
   }
 
-  const applying = kindsFor(stock, asset.kind)
+  // Only those of its state, for a list may name the law of another one, and
+  // those that stand at it: their evidence belongs to them, whatever state the
+  // asset came to stand in since (#724).
+  const applying = dutyKindsNaming(stock.catalogue, asset.kind, stock.today).filter(
+    (each) =>
+      isOfState(each.definition, asset.federalState) ||
+      standing.has(standingKey(asset.id, each.key)),
+  )
   const entry =
     applying.find(
       (each) => nameKey(each.definition.label) === nameKey(name) || each.key === name.toLowerCase(),
@@ -880,7 +886,7 @@ function dutyOf(
     problems.add(
       line,
       applying.length === 0
-        ? `Für ${assetWords(asset)} kennt der Katalog keine Pflicht „${name}“: für Anlagen dieser Art nennt er keine`
+        ? `Für ${assetWords(asset)} kennt der Katalog keine Pflicht „${name}“: für Anlagen dieser Art nennt er im Land der Anlage keine`
         : `Für ${assetWords(asset)} kennt der Katalog keine Pflicht „${name}“, er nennt: ${listed(applying.map((each) => each.definition.label))}`,
       'Die Pflicht nennen, wie der Katalog sie nennt, oder mit Grundlage, Quelle, Tätigkeit und Frist als eigene Pflicht übernehmen',
     )
@@ -902,13 +908,19 @@ function dutyOf(
     return null
   }
 
+  // The states share the keys of their rules: what the state of the asset sets
+  // for its own kinds says nothing about one of another state (#724).
   const rule =
-    kind === 'none'
+    kind === 'none' || !isOfState(entry.definition, asset.federalState)
       ? null
       : stock.catalogue.interval(entry.definition, stock.today, asset.federalState)
   const ofItsKind = rule === null ? null : intervalOfRule(rule.record)
+  // One that stands goes on with the interval it was confirmed with, also
+  // where the state of the asset has no rule for it, or none any more (#724).
+  const there = standing.get(standingKey(asset.id, entry.key))
+  const confirmedWith = there === undefined ? null : ownInterval(there)
 
-  if (kind !== 'none' && ofItsKind === null) {
+  if (kind !== 'none' && ofItsKind === null && confirmedWith === null) {
     problems.add(
       line,
       `Die Frist der Pflicht ${entry.definition.label} hat heute im Land der Anlage keine Regel`,
@@ -921,7 +933,7 @@ function dutyOf(
   const maximum = kind === 'maximum' ? ofItsKind : null
   const guide = kind === 'guide' ? ofItsKind : null
   const counting = entry.definition.counting
-  const taken = interval ?? ofItsKind
+  const taken = interval ?? confirmedWith ?? ofItsKind
 
   if (interval === undefined) {
     return null
@@ -936,7 +948,9 @@ function dutyOf(
     return null
   }
 
-  const problem = dutyIntervalProblem(asColumns(taken), counting, maximum)
+  // Held against the catalogue is what the line says, not what stands.
+  const said = interval !== null || confirmedWith === null
+  const problem = said ? dutyIntervalProblem(asColumns(taken), counting, maximum) : null
 
   if (problem !== null) {
     problems.addSentence(line, entry.definition.label, problem)
@@ -944,7 +958,7 @@ function dutyOf(
     return null
   }
 
-  if (intervalNeedsReason(kind, taken, guide) && reason === '') {
+  if (said && intervalNeedsReason(kind, taken, guide) && reason === '') {
     problems.add(
       line,
       kind === 'guide' && guide !== null

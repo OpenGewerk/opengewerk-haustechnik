@@ -1,0 +1,15 @@
+{
+  "note": "Die Fristen der Prüfungen technischer Anlagen nach dem Bauordnungsrecht in Hamburg: Prüfverordnung (PrüfVO) vom 11. November 2025 (HmbGVBl. S. 653, 665). Gelesen am 15. Dezember 2026 an der amtlichen Quelle, zusammen mit dem Paket des Fundaments (opengewerk/opengewerk#1298), fachlich noch nicht abgenommen.",
+  "records": [
+    {
+      "key": "installation_inspection_interval",
+      "scope": "DE-HH",
+      "validFrom": "2026-01-01",
+      "validUntil": null,
+      "unit": "years",
+      "value": 3,
+      "source": "§§ 1 und 2 PrüfVO HH",
+      "origin": "state_law"
+    }
+  ]
+}

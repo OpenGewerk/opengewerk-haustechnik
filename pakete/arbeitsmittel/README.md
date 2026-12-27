@@ -27,7 +27,7 @@ selbst eine nennt: bei Aufzügen und Druckbehältern.
 | Schlüssel | Anlagenart | Kostengruppe | Merkmale für den Geltungsbereich |
 | --- | --- | --- | --- |
 | `elevator` | Aufzugsanlage | 461 | |
-| `powered_door` | Kraftbetätigte Tür oder kraftbetätigtes Tor | 334 | |
+| `powered_door` | Kraftbetätigte Tür oder kraftbetätigtes Tor | 334 | Bauart, in einem Rettungsweg |
 | `ladder` | Leiter oder Tritt | 610 | |
 | `shelving` | Regal | 610 | |
 | `pressure_vessel` | Druckbehälter | 473 | wer prüft, beheizt, einfacher Druckbehälter, Festigkeitsprüfung verlängert |
@@ -35,6 +35,10 @@ selbst eine nennt: bei Aufzügen und Druckbehältern.
 Die Kostengruppen folgen der DIN 276, Ausgabe 2018-12, auf der dritten Ebene. Leitern, Tritte und
 Regale sind Ausstattung und stehen deshalb in 610, eine kraftbetätigte Tür oder ein Tor bei den
 Außentüren in 334, ein Druckbehälter bei der Medienversorgung in 473.
+
+Die kraftbetätigte Tür hat seit der Fassung 1.1.0 (#724) ihre Bauart und die Lage in einem Rettungsweg als
+Merkmale, weil Bayern und Sachsen-Anhalt automatische Schiebetüren in Rettungswegen prüfen lassen; diese
+Pflichtarten stehen im Paket [`landesrecht`](../landesrecht/README.md).
 
 Wer einen Aufzug bisher mit der allgemeinen Anlagenart „Förderanlage“ erfasst hat, berichtigt ihn im
 Verzeichnis der Anlagen mit „Anlagenart berichtigen“, viele auf einmal, ebenso eine andere Anlage, die

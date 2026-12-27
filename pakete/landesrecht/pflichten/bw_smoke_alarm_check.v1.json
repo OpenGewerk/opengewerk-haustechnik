@@ -1,0 +1,34 @@
+{
+  "validFrom": "2026-02-28",
+  "label": "Rauchwarnmelder betriebsbereit halten (LBO BW)",
+  "description": "In Baden-Württemberg brauchen in jedem Gebäude die Räume, in denen Menschen bestimmungsgemäß schlafen, und die Rettungswege aus ihnen in derselben Nutzungseinheit Rauchwarnmelder. Dass sie betriebsbereit sind, stellen die unmittelbaren Besitzer sicher, in einer vermieteten Wohnung also die Mieter; der Eigentümer kann das nicht übernehmen. Den Betreiber trifft die Pflicht, wo er selbst unmittelbarer Besitzer ist. Eine Frist für die Prüfung nennt das Gesetz nicht; den Abstand legt der Betreiber fest, nach den Angaben des Herstellers.",
+  "task": "function_check",
+  "origin": "state_law",
+  "bindingness": "statute",
+  "source": "§ 15 Abs. 9 LBO BW",
+  "interval": {
+    "kind": "none"
+  },
+  "counting": "from_due",
+  "qualification": {
+    "level": "instructed_person",
+    "note": "das Gesetz nennt keine Stufe"
+  },
+  "evidence": {
+    "kinds": [
+      "round_point",
+      "report"
+    ]
+  },
+  "retention": {
+    "kind": "until_next_inspection"
+  },
+  "scope": {
+    "assetKinds": [
+      "brandschutz.smoke_alarm"
+    ],
+    "states": [
+      "DE-BW"
+    ]
+  }
+}

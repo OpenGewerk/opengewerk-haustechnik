@@ -22,7 +22,7 @@ import {
   type WriteAnswer,
   type Written,
 } from '../test-office.js'
-import { updateWords } from './duty-updates.js'
+import { shorterNote, updateWords } from './duty-updates.js'
 
 /**
  * What a new version of a package changes for the duties that are confirmed
@@ -266,36 +266,42 @@ describe('the report of a new version', () => {
     expect(screen.getByRole('button', { name: '3 Pflichten übernehmen' })).toBeTruthy()
   })
 
-  it('offers only leaving it for a duty the new version no longer takes in', async () => {
-    const lapsed: DutyUpdate = {
-      ...shorter,
-      changes: [],
-      maximum: null,
-      shorter: null,
-      lapse: 'out_of_scope',
-      adoptable: false,
-      becomes: null,
-      becomesDue: null,
-      obstacle: 'Nach der neuen Fassung gilt die Pflichtart für diese Anlage nicht mehr.',
-      keepable: true,
-    }
+  it.each([
+    ['out_of_scope', 'Nach der neuen Fassung gilt die Pflichtart für diese Anlage nicht mehr.'],
+    ['other_state', 'Die Pflichtart gilt nicht in dem Land, in dem die Anlage steht.'],
+  ] as const)(
+    'offers only leaving it for a duty that applies there no more: %s',
+    async (lapse, obstacle) => {
+      const lapsed: DutyUpdate = {
+        ...shorter,
+        changes: [],
+        maximum: null,
+        shorter: null,
+        lapse,
+        adoptable: false,
+        becomes: null,
+        becomesDue: null,
+        obstacle,
+        keepable: true,
+      }
 
-    await listed('technical_management', { '/duties/updates': { entries: [entry(1, lapsed)] } })
+      await listed('technical_management', { '/duties/updates': { entries: [entry(1, lapsed)] } })
 
-    expect(
-      screen.getByText(
-        'Nach der neuen Fassung gilt die Pflichtart für diese Anlage nicht mehr. Lassen Sie die Pflicht mit Begründung, wie sie ist, oder beenden Sie sie auf ihrer Seite.',
-      ),
-    ).toBeTruthy()
-    expect(screen.getByRole('button', { name: '0 Pflichten übernehmen' })).toHaveProperty(
-      'disabled',
-      true,
-    )
-    expect(screen.getByRole('button', { name: '1 Pflicht so lassen' })).toHaveProperty(
-      'disabled',
-      false,
-    )
-  })
+      expect(
+        screen.getByText(
+          `${obstacle} Lassen Sie die Pflicht mit Begründung, wie sie ist, oder beenden Sie sie auf ihrer Seite.`,
+        ),
+      ).toBeTruthy()
+      expect(screen.getByRole('button', { name: '0 Pflichten übernehmen' })).toHaveProperty(
+        'disabled',
+        true,
+      )
+      expect(screen.getByRole('button', { name: '1 Pflicht so lassen' })).toHaveProperty(
+        'disabled',
+        false,
+      )
+    },
+  )
 
   it('offers no decision to whoever only reads duties', async () => {
     await listed('technician')
@@ -481,6 +487,85 @@ describe('a duty the catalogue says something new about', () => {
     expect(screen.queryByText(/Durch Vorschrift verkürzt/)).toBeNull()
   })
 
+  it('says above its duties that a kind without a new version is of another state (#724)', async () => {
+    const elsewhere: DutyUpdate = {
+      ...shorter,
+      newest: shorter.held,
+      from: null,
+      changes: [],
+      maximum: null,
+      shorter: null,
+      lapse: 'other_state',
+      adoptable: false,
+      becomes: null,
+      obstacle: 'Die Pflichtart gilt nicht in dem Land, in dem die Anlage steht.',
+    }
+
+    await listed('technical_management', { '/duties/updates': { entries: [entry(1, elsewhere)] } })
+
+    expect(screen.getByText('Probepaket · Fassung 1 · gilt in einem anderen Land')).toBeTruthy()
+    expect(screen.queryByText(/geänderte Regel der Frist/)).toBeNull()
+  })
+
+  it('names shortening as the way where a duty of another state runs longer than its maximum (#724)', async () => {
+    const cut: DutyUpdate = {
+      ...shorter,
+      lapse: 'other_state',
+      shorter: { interval: { months: 12 }, from: '2026-07-01' },
+      adoptable: false,
+      keepable: false,
+      becomes: null,
+      obstacle: 'Die Pflichtart gilt nicht in dem Land, in dem die Anlage steht.',
+    }
+
+    await listed('technical_management', { '/duties/updates': { entries: [entry(1, cut)] } })
+
+    expect(await screen.findByText(new RegExp(updateWords.shortenFirst))).toBeTruthy()
+    expect(screen.queryByText(/lässt sich nur übernehmen/)).toBeNull()
+
+    // And the note on the page of the duty asks for no new version either.
+    expect(
+      shorterNote(
+        { interval: { months: 12 }, from: '2026-07-01' },
+        { months: 24 },
+        '2026-10-12',
+        false,
+      ),
+    ).toBe(
+      'Seit dem 01.07.2026 beträgt die Höchstfrist 12 Monate. Der Termin rechnet mit ihr; die Pflicht nennt weiter 24 Monate, bis jemand sie verkürzt.',
+    )
+  })
+
+  it('says on its page that its kind is of another state, and nothing of another interval (#724)', async () => {
+    const obstacle = 'Die Pflichtart gilt nicht in dem Land, in dem die Anlage steht.'
+
+    await mount('/pflichten/d-1', 'technical_management', {
+      '/duties/d-1': page({
+        update: {
+          ...shorter,
+          newest: shorter.held,
+          from: null,
+          changes: [],
+          maximum: null,
+          shorter: null,
+          lapse: 'other_state',
+          adoptable: false,
+          becomes: null,
+          obstacle,
+        },
+        updated: true,
+      }),
+      '/duties/d-1/evidence': [],
+    })
+
+    const card = (await screen.findByRole('heading', { level: 2, name: updateWords.mark })).closest(
+      'section',
+    ) as HTMLElement
+
+    expect(within(card).getByText(obstacle)).toBeTruthy()
+    expect(within(card).queryByText(/andere Frist/)).toBeNull()
+  })
+
   it('says on its page that a regulation cut its interval short, with the interval it counts with', async () => {
     const since = {
       ...shorter,
@@ -498,6 +583,27 @@ describe('a duty the catalogue says something new about', () => {
       screen.getByText(
         'Seit dem 01.01.2026 beträgt die Höchstfrist 12 Monate. Der Termin rechnet mit ihr; die Pflicht nennt weiter 24 Monate, bis jemand die neue Fassung übernimmt.',
       ),
+    ).toBeTruthy()
+  })
+
+  it('asks on its page to shorten the interval where there is no version to take over (#724)', async () => {
+    const since = {
+      ...shorter,
+      shorter: { interval: { months: 12 }, from: '2026-01-01' },
+      lapse: 'other_state',
+      adoptable: false,
+      keepable: false,
+      becomes: null,
+      obstacle: 'Die Pflichtart gilt nicht in dem Land, in dem die Anlage steht.',
+    }
+
+    await mount('/pflichten/d-1', 'technical_management', {
+      '/duties/d-1': page({ update: since, updated: true, shortened: { months: 12 } }),
+      '/duties/d-1/evidence': [],
+    })
+
+    expect(
+      await screen.findByText(/die Pflicht nennt weiter 24 Monate, bis jemand sie verkürzt\./),
     ).toBeTruthy()
   })
 

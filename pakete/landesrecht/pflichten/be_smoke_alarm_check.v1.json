@@ -1,0 +1,34 @@
+{
+  "validFrom": "2026-07-23",
+  "label": "Rauchwarnmelder betriebsbereit halten (BauO Bln)",
+  "description": "In Berlin brauchen in einer Wohnung alle Aufenthaltsräume außer der Küche und die Flure, über die Rettungswege aus Aufenthaltsräumen führen, Rauchwarnmelder. Dass sie betriebsbereit sind, stellt sicher, wer die Wohnung bewohnt, es sei denn, der Eigentümer übernimmt das; dann ist es seine Pflicht. Bestehende Wohnungen waren bis zum 31. Dezember 2020 auszustatten. Eine Frist für die Prüfung nennt das Gesetz nicht; den Abstand legt der Betreiber fest, nach den Angaben des Herstellers.",
+  "task": "function_check",
+  "origin": "state_law",
+  "bindingness": "statute",
+  "source": "§ 48 Abs. 4 BauO Bln",
+  "interval": {
+    "kind": "none"
+  },
+  "counting": "from_due",
+  "qualification": {
+    "level": "instructed_person",
+    "note": "das Gesetz nennt keine Stufe"
+  },
+  "evidence": {
+    "kinds": [
+      "round_point",
+      "report"
+    ]
+  },
+  "retention": {
+    "kind": "until_next_inspection"
+  },
+  "scope": {
+    "assetKinds": [
+      "brandschutz.smoke_alarm"
+    ],
+    "states": [
+      "DE-BE"
+    ]
+  }
+}

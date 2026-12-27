@@ -1,0 +1,41 @@
+{
+  "validFrom": "2005-01-01",
+  "label": "Rauch- und Wärmeabzugsanlage",
+  "costGroup": "431",
+  "characteristics": [
+    {
+      "key": "kind",
+      "label": "Art",
+      "kind": "choice",
+      "options": [
+        {
+          "value": "natural",
+          "label": "natürlicher Rauchabzug"
+        },
+        {
+          "value": "mechanical",
+          "label": "maschineller Rauchabzug"
+        }
+      ]
+    },
+    {
+      "key": "release",
+      "label": "Auslösung",
+      "kind": "choice",
+      "options": [
+        {
+          "value": "manual",
+          "label": "nur von Hand"
+        },
+        {
+          "value": "fusible_link",
+          "label": "von Hand und durch Schmelzlot"
+        },
+        {
+          "value": "automatic",
+          "label": "automatisch, etwa durch Rauchmelder"
+        }
+      ]
+    }
+  ]
+}

@@ -1106,9 +1106,9 @@ function qualified(dutyKind: DutyKind, home: string): DutyKind {
         ? dutyKind.evidence
         : { ...dutyKind.evidence, form: name(dutyKind.evidence.form) },
     retention:
-      dutyKind.retention.kind === 'until_next_inspection' || dutyKind.retention.rule === undefined
-        ? dutyKind.retention
-        : { ...dutyKind.retention, rule: name(dutyKind.retention.rule) },
+      'rule' in dutyKind.retention && dutyKind.retention.rule !== undefined
+        ? { ...dutyKind.retention, rule: name(dutyKind.retention.rule) }
+        : dutyKind.retention,
     scope: {
       ...dutyKind.scope,
       assetKinds: dutyKind.scope.assetKinds.map(name),

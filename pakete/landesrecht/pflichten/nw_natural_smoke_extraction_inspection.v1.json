@@ -1,0 +1,55 @@
+{
+  "validFrom": "2009-12-28",
+  "label": "Natürlichen Rauchabzug prüfen lassen (PrüfVO NRW)",
+  "description": "In Nordrhein-Westfalen lässt der Betreiber natürliche Rauchabzugsanlagen von einem Prüfsachverständigen prüfen. Die Verordnung gilt für Verkaufs- und Versammlungsstätten, für Messebauten, Abfertigungsgebäude von Flughäfen und Bahnhöfen und Hallenbauten für gewerbliche oder industrielle Betriebe, je über 2000 m² Geschossfläche, für Beherbergungsstätten, Mittel- und Großgaragen, Krankenhäuser, Hochhäuser, Schulen und Pflege- und Betreuungseinrichtungen über 500 m² Brutto-Grundfläche. In einem anderen Sonderbau gilt sie nur, wenn die Bauaufsicht die Prüfung im Einzelfall anordnet; dann legt der Betreiber sie als eigene Pflicht an. Geprüft wird vor der ersten Inbetriebnahme, nach einer wesentlichen Änderung vor der Wiederinbetriebnahme und danach spätestens alle sechs Jahre. Ein maschineller Rauchabzug hat eine kürzere Frist und eine eigene Pflicht. Die Berichte der wiederkehrenden Prüfungen hebt der Betreiber mindestens sechs Jahre auf.",
+  "task": "inspection",
+  "origin": "state_law",
+  "bindingness": "statute",
+  "source": "§§ 1 und 2 PrüfVO NRW",
+  "interval": {
+    "kind": "maximum",
+    "rule": "installation_inspection_interval_long"
+  },
+  "counting": "from_performance",
+  "qualification": {
+    "level": "certified_expert",
+    "note": "anerkannt für technische Anlagen seiner Fachrichtung"
+  },
+  "evidence": {
+    "kinds": [
+      "report"
+    ]
+  },
+  "retention": {
+    "kind": "years",
+    "rule": "inspection_report_retention"
+  },
+  "scope": {
+    "assetKinds": [
+      "brandschutz.smoke_extraction"
+    ],
+    "conditions": [
+      {
+        "characteristic": "kind",
+        "oneOf": [
+          "natural"
+        ]
+      }
+    ],
+    "buildingKinds": [
+      "high_rise",
+      "retail",
+      "commercial",
+      "school",
+      "care",
+      "assembly",
+      "hospital",
+      "accommodation",
+      "garage",
+      "other"
+    ],
+    "states": [
+      "DE-NW"
+    ]
+  }
+}

@@ -1,0 +1,12 @@
+-- The state a duty was left as it is in (#724). The states share the keys and
+-- often the values of their rules, so a decision kept as a version and a value
+-- looked the same once the asset stood in another state, and the report said
+-- nothing of a duty that is not one of that state.
+--
+-- A decision from before has none and needs none in the state of its duty; in
+-- another state the duty is told of once more.
+--
+-- **Fits the version before it**: it does not know the column, and where it
+-- takes a new version over, a state may stay behind without a decision. Such
+-- a state says nothing, so no check of the database asks for the two together.
+ALTER TABLE "duties" ADD COLUMN "kept_state" "federal_state";

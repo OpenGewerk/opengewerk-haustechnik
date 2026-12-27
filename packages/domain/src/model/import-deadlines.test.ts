@@ -41,11 +41,12 @@ function kind(
   assetKinds: readonly string[],
   interval: 'maximum' | 'guide' | 'none' | 'once',
   counting: 'from_performance' | 'from_due' | 'betrsichv' | 'once' = 'from_performance',
+  states: readonly string[] = [],
 ) {
   return {
     key,
     version: 3,
-    definition: { label, scope: { assetKinds }, interval: { kind: interval }, counting },
+    definition: { label, scope: { assetKinds, states }, interval: { kind: interval }, counting },
   }
 }
 
@@ -339,6 +340,129 @@ describe('the plan of a list of running deadlines', () => {
       planDeadlines(lines({ ...tested, duty: 'Hauptprüfung der Aufzugsanlage' }), stock()).create
         .duties,
     ).toEqual([])
+  })
+
+  it('knows a duty of a state only there, though the rule of its interval is one of every state (#724)', () => {
+    const ofBrandenburg = kind(
+      'law.bb_test',
+      'Technische Anlagen prüfen lassen (Brandenburg)',
+      ['fire.extinguisher'],
+      'maximum',
+      'from_performance',
+      ['DE-BB'],
+    )
+    const planIn = (
+      federalState: DeadlineImportAsset['federalState'],
+      known: readonly unknown[] = [...kinds, ofBrandenburg],
+      duties: readonly DeadlineImportDuty[] = [],
+      more: object = {},
+    ) =>
+      planDeadlines(
+        lines({ ...tested, duty: ofBrandenburg.definition.label, nextDueOn: '', ...more }),
+        stock({
+          assets: [{ ...extinguisher, federalState }],
+          duties,
+          catalogue: {
+            ...catalogue,
+            dutyKinds: () => known,
+            interval: () => ({ record: { value: 3, unit: 'years' } }),
+          } as unknown as DeadlineImportStock['catalogue'],
+        }),
+      )
+
+    expect(planIn('DE-BB')).toMatchObject({
+      create: { duties: [{ kind: 'law.bb_test' }] },
+      problems: [],
+    })
+    // One that stands at the asset takes its evidence, though the asset is in another state now.
+    const standsThere = planIn('DE-BY', undefined, [
+      { ...standingTest, id: 'd-bb', kind: 'law.bb_test' },
+    ])
+
+    expect(standsThere.problems).toEqual([])
+    expect(standsThere.create.duties).toEqual([])
+    expect(standsThere.create.evidence).toHaveLength(1)
+    // The three years Bavaria sets for its own kinds under the same key hold no
+    // line against it, those of Brandenburg do.
+    const inFive = (federalState: DeadlineImportAsset['federalState']) =>
+      planIn(
+        federalState,
+        undefined,
+        [{ ...standingTest, id: 'd-bb', kind: 'law.bb_test', intervalMonths: 60 }],
+        { interval: '60 Monate' },
+      ).problems
+
+    expect(inFive('DE-BY')).toEqual([])
+    expect(inFive('DE-BB')).toHaveLength(1)
+    // At another asset it is no duty of this one.
+    expect(
+      planIn('DE-BY', undefined, [
+        { ...standingTest, id: 'd-bb', assetId: lift.id, kind: 'law.bb_test' },
+      ]).problems,
+    ).toHaveLength(1)
+    expect(planIn('DE-BY').create).toMatchObject({ duties: [], evidence: [] })
+    expect(planIn('DE-BY').problems.map(({ what }) => what)).toEqual([
+      'Für AN-00031 kennt der Katalog keine Pflicht „Technische Anlagen prüfen lassen (Brandenburg)“, er nennt: Prüfung der Feuerlöscher, Sichtkontrolle der Feuerlöscher und Prüfung nach Gefährdungsbeurteilung',
+    ])
+    expect(planIn('DE-BY', [ofBrandenburg]).problems.map(({ what }) => what)).toEqual([
+      'Für AN-00031 kennt der Katalog keine Pflicht „Technische Anlagen prüfen lassen (Brandenburg)“: für Anlagen dieser Art nennt er im Land der Anlage keine',
+    ])
+  })
+
+  it('takes the evidence of a duty that stands with its own interval, where the state has no rule for it (#724)', () => {
+    const withoutRules = {
+      ...catalogue,
+      interval: () => null,
+    } as unknown as DeadlineImportStock['catalogue']
+    const planOf = (duty: string, duties: readonly DeadlineImportDuty[], more: object = {}) =>
+      planDeadlines(
+        lines({ ...tested, nextDueOn: '', duty, ...more }),
+        stock({ duties, catalogue: withoutRules }),
+      )
+
+    expect(planOf('Prüfung der Feuerlöscher', []).problems.map(({ what }) => what)).toEqual([
+      'Die Frist der Pflicht Prüfung der Feuerlöscher hat heute im Land der Anlage keine Regel',
+    ])
+
+    // A duty of the same kind at another asset lends this one no interval.
+    expect(
+      planOf('Prüfung der Feuerlöscher', [{ ...standingTest, assetId: lift.id }]).problems,
+    ).toHaveLength(1)
+
+    const standing = planOf('Prüfung der Feuerlöscher', [standingTest])
+
+    expect(standing.problems).toEqual([])
+    expect(standing.create.duties).toEqual([])
+    expect(standing.create.evidence).toHaveLength(1)
+    // Its own twelve months count from the evidence.
+    expect(standing.rows.map((row) => row.dueOn)).toEqual(['2025-09-14'])
+    // A list that repeats the interval says nothing wrong either.
+    expect(
+      planOf('Prüfung der Feuerlöscher', [standingTest], { interval: '12 Monate' }).problems,
+    ).toEqual([])
+
+    // One whose interval the operator determines need not be told it again.
+    const ofTheRisk: DeadlineImportDuty = {
+      ...standingTest,
+      id: 'd-risk',
+      kind: 'fire.extinguisher_risk',
+    }
+
+    expect(planOf('Prüfung nach Gefährdungsbeurteilung', [ofTheRisk])).toMatchObject({
+      create: { duties: [] },
+      problems: [],
+    })
+    expect(planOf('Prüfung nach Gefährdungsbeurteilung', []).problems).toHaveLength(1)
+  })
+
+  it('takes the evidence of a duty beyond a maximum shortened since, and refuses the line that names such an interval (#724)', () => {
+    const beyond: DeadlineImportDuty = { ...standingTest, intervalMonths: 36 }
+    const planOf = (more: object = {}) =>
+      planDeadlines(lines({ ...tested, nextDueOn: '', ...more }), stock({ duties: [beyond] }))
+
+    expect(planOf().problems).toEqual([])
+    expect(planOf().create.evidence).toHaveLength(1)
+    expect(planOf({ interval: '36 Monate' }).problems).toHaveLength(1)
   })
 
   it('takes no duty of the catalogue that falls due once: that one is confirmed from its proposal (#439)', () => {

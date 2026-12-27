@@ -303,7 +303,7 @@ Wer eine Seite in die Navigation hängt, schreibt ihren Text im selben Pull Requ
 
 ## Die Pakete
 
-Welche Anlagenarten es gibt, welche Pflichten für sie in Frage kommen und nach welcher Regel ihre Frist läuft, steht als JSON unter `pakete/<name>/` (ADR 0005), mit dem Tag der letzten Prüfung gegen die Quelle und der Abnahme je Eintrag in `abnahmen.json`. Wie ein Paket aufgebaut ist und was ein Beitrag beachten muss, steht in [`pakete/README.md`](../pakete/README.md); ein vollständiges Beispiel ist das Probepaket unter `packages/catalogue/test/pakete/probe/`.
+Welche Anlagenarten es gibt, welche Pflichten für sie in Frage kommen und nach welcher Regel ihre Frist läuft, steht als JSON unter `pakete/<name>/` (ADR 0005), mit dem Tag der letzten Prüfung gegen die Quelle und der Abnahme je Eintrag in `abnahmen.json`. Wie ein Paket aufgebaut ist und was ein Beitrag beachten muss, steht in [`pakete/README.md`](../pakete/README.md); ein vollständiges Beispiel ist das Probepaket unter `packages/catalogue/test/pakete/probe/`. Was das Landesrecht je Land vorschlägt und warum, steht in [Das Landesrecht im Katalog](landesrecht.md).
 
 Das Paket [`allgemein`](../pakete/allgemein/README.md) ist der Auffang für jede Anlage, die kein Fachpaket beschreibt: je Kostengruppe der technischen Anlagen (DIN 276, zweite Ebene unter 400) eine allgemeine Anlagenart ohne Merkmale und ohne Pflichtarten. Kommt das Fachpaket, wird die Anlagenart der Anlage berichtigt. Der Bau lehnt jede Pflichtart ab, die eine allgemeine Anlagenart in ihrem Geltungsbereich nennt. Dazu bringt das Paket die drei allgemeinen Mängelklassen mit; die Klassen eines Pakets stehen in seiner `mangelklassen.json`, mit Bezeichnung und der Angabe, ob ein Mangel der Klasse die Anlage unsicher macht.
 

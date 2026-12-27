@@ -1,0 +1,25 @@
+{
+  "note": "Die Fristen und die Aufbewahrung der Prüfungen technischer Anlagen nach dem Bauordnungsrecht in Bayern: Sicherheitsanlagen-Prüfverordnung (SPrüfV) vom 3. August 2001 (GVBl. S. 593), zuletzt geändert durch § 5 der Verordnung vom 7. August 2018 (GVBl. S. 694); tritt mit Ablauf des 31. Dezember 2028 außer Kraft. Gelesen am 15. Dezember 2026 an der amtlichen Quelle, zusammen mit dem Paket des Fundaments (opengewerk/opengewerk#1298), fachlich noch nicht abgenommen. Die Verordnung tritt mit Ablauf des 31. Dezember 2028 außer Kraft; bis dahin gelten die Regeln.",
+  "records": [
+    {
+      "key": "installation_inspection_interval",
+      "scope": "DE-BY",
+      "validFrom": "2018-09-01",
+      "validUntil": "2028-12-31",
+      "unit": "years",
+      "value": 3,
+      "source": "§§ 1 und 2 SPrüfV BY",
+      "origin": "state_law"
+    },
+    {
+      "key": "inspection_report_retention",
+      "scope": "DE-BY",
+      "validFrom": "2018-09-01",
+      "validUntil": "2028-12-31",
+      "unit": "years",
+      "value": 5,
+      "source": "§§ 1 und 2 SPrüfV BY",
+      "origin": "state_law"
+    }
+  ]
+}

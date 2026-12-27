@@ -36,12 +36,14 @@ const names: Readonly<Record<string, string>> = {
 const mainTest = 'probe.elevator_main_test'
 const keptTest = 'probe.elevator_kept_test'
 const bookTest = 'probe.elevator_book_test'
+const standingTest = 'probe.elevator_standing_test'
 const at = new Date('2026-10-03T08:00:00.000Z')
 
 /**
  * The probe package with two more duty kinds, like the main test: one taking
  * a protocol as well and keeping its evidence for a number of years from a
- * rule, and one keeping it while the asset is used and those years after (#437).
+ * rule, one keeping it while the asset is used and those years after (#437),
+ * and one keeping it as long as the building stands (#724).
  */
 function withAKeptTest(bundle: CatalogueBundle): CatalogueBundle {
   return {
@@ -86,6 +88,15 @@ function withAKeptTest(bundle: CatalogueBundle): CatalogueBundle {
               ...main.definition,
               label: 'Prüfung mit Anlagenbuch',
               retention: { kind: 'while_in_use', rule: keepYears },
+            },
+          },
+          {
+            ...main,
+            key: standingTest,
+            definition: {
+              ...main.definition,
+              label: 'Prüfung nach dem Bauordnungsrecht',
+              retention: { kind: 'while_building_stands' },
             },
           },
         ],
@@ -480,6 +491,21 @@ describe('an evidence written down', () => {
       yearsAfter: 10,
       rule: 'probe.kept_years',
     })
+  })
+
+  it('states that an evidence is kept as long as its building stands (#724)', async () => {
+    const place = await placeIn()
+    const duty = await dutyOfKind(place, standingTest, 24)
+    const written = await write({
+      ...protocol(duty, null),
+      origin: 'report',
+      result: 'without_defects',
+      performedBy: null,
+      examiner: { name: 'Erika Muster', organisation: 'Prüfstelle Süd' },
+      signatures: [],
+    })
+
+    expect(written.state.retention).toEqual({ kind: 'while_building_stands', on: '2026-10-01' })
   })
 
   it('states the interval the duty counted with on the day, where a regulation cut its own short (#139)', async () => {

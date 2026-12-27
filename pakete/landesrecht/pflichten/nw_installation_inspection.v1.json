@@ -1,0 +1,55 @@
+{
+  "validFrom": "2009-12-28",
+  "label": "Technische Anlagen prüfen lassen (PrüfVO NRW)",
+  "description": "In Nordrhein-Westfalen lässt der Betreiber die Lüftungsanlagen, die CO-Warnanlagen geschlossener Großgaragen, die Druckbelüftungsanlagen, die selbsttätigen Feuerlöschanlagen, die Brandmelde- und Alarmierungsanlagen, die Sicherheitsstromversorgung und die Sicherheitsbeleuchtung von einem Prüfsachverständigen prüfen. Dazu gehört die maschinelle Lüftung geschlossener Mittel- und Großgaragen. Die Verordnung gilt für Verkaufs- und Versammlungsstätten, für Messebauten, Abfertigungsgebäude von Flughäfen und Bahnhöfen und Hallenbauten für gewerbliche oder industrielle Betriebe, je über 2000 m² Geschossfläche, für Beherbergungsstätten, Mittel- und Großgaragen, Krankenhäuser, Hochhäuser, Schulen und Pflege- und Betreuungseinrichtungen über 500 m² Brutto-Grundfläche. In einem anderen Sonderbau gilt sie nur, wenn die Bauaufsicht die Prüfung im Einzelfall anordnet; dann legt der Betreiber sie als eigene Pflicht an. Geprüft wird vor der ersten Inbetriebnahme, nach einer wesentlichen Änderung vor der Wiederinbetriebnahme und danach spätestens alle drei Jahre. Die Berichte der wiederkehrenden Prüfungen hebt der Betreiber mindestens sechs Jahre auf.",
+  "task": "inspection",
+  "origin": "state_law",
+  "bindingness": "statute",
+  "source": "§§ 1 und 2 PrüfVO NRW",
+  "interval": {
+    "kind": "maximum",
+    "rule": "installation_inspection_interval"
+  },
+  "counting": "from_performance",
+  "qualification": {
+    "level": "certified_expert",
+    "note": "anerkannt für technische Anlagen seiner Fachrichtung"
+  },
+  "evidence": {
+    "kinds": [
+      "report"
+    ]
+  },
+  "retention": {
+    "kind": "years",
+    "rule": "inspection_report_retention"
+  },
+  "scope": {
+    "assetKinds": [
+      "raumluft.ventilation_system",
+      "raumluft.air_conditioning_system",
+      "raumluft.co_warning_system",
+      "brandschutz.pressurisation_system",
+      "brandschutz.extinguishing_system",
+      "brandschutz.fire_alarm_system",
+      "brandschutz.alarm_system",
+      "elektro.safety_power_supply",
+      "elektro.safety_lighting"
+    ],
+    "buildingKinds": [
+      "high_rise",
+      "retail",
+      "commercial",
+      "school",
+      "care",
+      "assembly",
+      "hospital",
+      "accommodation",
+      "garage",
+      "other"
+    ],
+    "states": [
+      "DE-NW"
+    ]
+  }
+}

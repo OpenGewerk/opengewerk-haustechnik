@@ -1,0 +1,40 @@
+{
+  "validFrom": "2022-07-30",
+  "label": "Technische Anlagen prüfen lassen (AnlPrüfVO RP)",
+  "description": "In Rheinland-Pfalz lässt der Betreiber die Lüftungsanlagen, die CO-Warnanlagen geschlossener Großgaragen, die Druckbelüftungsanlagen, die selbsttätigen Feuerlöschanlagen, die Brandmelde- und Alarmierungsanlagen, die Sicherheitsstromversorgung und die Sicherheitsbeleuchtung von einem Prüfsachverständigen prüfen. Dazu gehört die maschinelle Lüftung geschlossener Mittel- und Großgaragen. Die Verordnung gilt für Sonderbauten, darunter Verkaufs- und Versammlungsstätten, Krankenhäuser, Hochhäuser, Schulen, Mittel- und Großgaragen, Messebauten, Abfertigungsgebäude von Flughäfen und Bahnhöfen und Hallenbauten für gewerbliche oder industrielle Betriebe, je über 2000 m² Geschossfläche, Pflege- und Betreuungseinrichtungen und Gast- und Beherbergungsstätten mit mehr als 400 Gastplätzen oder 60 Gastbetten. Gemeint sind nur Anlagen, die das Bauordnungsrecht fordert oder an die es Anforderungen des Brandschutzes stellt; in jedem anderen Gebäude gilt die Pflicht nur, wenn die Anlage nach § 15 Abs. 4 Satz 4 Nr. 1 oder § 69 Abs. 1 LBauO gefordert wird. Geprüft wird vor der ersten Nutzung, nach einer wesentlichen Änderung vor der Wiederinbetriebnahme und danach spätestens alle drei Jahre. Ausgenommen sind Geräte, die einzelne Räume im selben Geschoss unmittelbar ins Freie be- oder entlüften; bis zum 25. August 2023 waren es Lüftungsanlagen, deren Leitungen durch keine Decke oder Wand mit vorgeschriebenem Feuerwiderstand führen. Die Berichte der wiederkehrenden Prüfungen hebt der Betreiber mindestens sechs Jahre auf. Der Bericht der Prüfung vor der ersten Nutzung gehört zu den Bauunterlagen und bleibt dort dauerhaft (§ 16 BauuntPrüfVO). Welcher Bericht es ist, hält die Anwendung nicht fest; sie bewahrt deshalb alle auf, solange das Gebäude steht.",
+  "task": "inspection",
+  "origin": "state_law",
+  "bindingness": "statute",
+  "source": "§§ 1 und 2 und Anlage AnlPrüfVO RP",
+  "interval": {
+    "kind": "maximum",
+    "rule": "installation_inspection_interval"
+  },
+  "counting": "from_performance",
+  "qualification": {
+    "level": "certified_expert",
+    "note": "anerkannt für technische Anlagen seiner Fachrichtung"
+  },
+  "evidence": {
+    "kinds": [
+      "report"
+    ]
+  },
+  "retention": { "kind": "while_building_stands" },
+  "scope": {
+    "assetKinds": [
+      "raumluft.ventilation_system",
+      "raumluft.air_conditioning_system",
+      "raumluft.co_warning_system",
+      "brandschutz.pressurisation_system",
+      "brandschutz.extinguishing_system",
+      "brandschutz.fire_alarm_system",
+      "brandschutz.alarm_system",
+      "elektro.safety_power_supply",
+      "elektro.safety_lighting"
+    ],
+    "states": [
+      "DE-RP"
+    ]
+  }
+}

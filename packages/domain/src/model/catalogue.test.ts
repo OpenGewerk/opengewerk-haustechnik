@@ -1,3 +1,4 @@
+import type { FederalState } from '@opengewerk/platform-domain'
 import { describe, expect, it } from 'vitest'
 
 import {
@@ -15,6 +16,7 @@ import {
   intervalLine,
   type PackagedForm,
   reviewMarks,
+  recordReaches,
   ruleUnitEntry,
   ruleValueWords,
   scopeWords,
@@ -227,7 +229,91 @@ describe('the catalogue', () => {
       kind: 'years',
       rule: { record: { value: 10, unit: 'years' } },
     })
-    expect(catalogue.retention(kept, '2023-06-23')).toBeNull()
+  })
+
+  it('keeps the evidence of a day no version of the rule covers as long as the closest one says (#724)', () => {
+    const kept: DutyKind = {
+      ...mainTest,
+      retention: { kind: 'years', rule: 'probe.record_retention' },
+    }
+    const version = (validFrom: string, validUntil: string, years: number) =>
+      rule('probe.record_retention', validFrom, validUntil, years, {
+        unit: 'years',
+        scope: 'DE-HE',
+      })
+    const catalogue = catalogueOf(
+      bundle({
+        rules: [
+          rule('probe.elevator_main_test_interval', '2015-06-01', null, 24),
+          version('2021-01-01', '2023-12-31', 6),
+          version('2025-01-01', '2027-12-31', 8),
+          // A version of another state that lies closer to the days asked for.
+          rule('probe.record_retention', '2020-06-01', '2029-12-31', 3, {
+            unit: 'years',
+            scope: 'DE-NW',
+          }),
+        ],
+      }),
+    )
+    const yearsOn = (on: string) => {
+      const retention = catalogue.retention(kept, on, 'DE-HE')
+
+      return retention?.kind === 'years' ? retention.rule.record.value : null
+    }
+
+    // Before the first, in between, and after the last.
+    expect(yearsOn('2020-05-31')).toBe(6)
+    expect(yearsOn('2020-12-31')).toBe(6)
+    expect(yearsOn('2024-06-01')).toBe(6)
+    expect(yearsOn('2028-01-01')).toBe(8)
+    expect(yearsOn('2030-01-01')).toBe(8)
+    // On a day of its own each counts itself.
+    expect(yearsOn('2021-01-01')).toBe(6)
+    expect(yearsOn('2027-12-31')).toBe(8)
+    // The years of one state are none of another.
+    expect(catalogue.retention(kept, '2026-10-03', 'DE-BY')).toBeNull()
+    expect(catalogue.retention(kept, '2026-10-03')).toBeNull()
+  })
+
+  it('keeps the evidence of a duty by the rule of its own state, wherever its asset stands now (#724)', () => {
+    const kept = (...states: DutyKind['scope']['states']): DutyKind => ({
+      ...mainTest,
+      retention: { kind: 'years', rule: 'probe.record_retention' },
+      scope: { ...mainTest.scope, states },
+    })
+    const version = (
+      scope: 'DE-HE' | 'DE-NW' | 'DE-BY',
+      years: number,
+      validUntil: string | null = null,
+    ) => rule('probe.record_retention', '2021-01-01', validUntil, years, { unit: 'years', scope })
+    const catalogue = catalogueOf(
+      bundle({
+        rules: [
+          rule('probe.elevator_main_test_interval', '2015-06-01', null, 24),
+          version('DE-HE', 6, '2027-12-31'),
+          version('DE-NW', 5),
+          version('DE-BY', 9),
+        ],
+      }),
+    )
+    const yearsIn = (kind: DutyKind, on: string, state?: FederalState) => {
+      const retention = catalogue.retention(kind, on, state)
+
+      return retention?.kind === 'years' ? retention.rule.record.value : null
+    }
+
+    // Its own state, one with a rule by the same key, one without any, and none.
+    for (const state of ['DE-HE', 'DE-NW', 'DE-SL', undefined] as const) {
+      expect(yearsIn(kept('DE-HE'), '2026-10-03', state)).toBe(6)
+      expect(yearsIn(kept('DE-HE'), '2028-06-01', state)).toBe(6)
+    }
+
+    // A kind of two states goes by the one the asset stands in, and elsewhere
+    // by the one that keeps the evidence longer.
+    expect(yearsIn(kept('DE-NW', 'DE-HE'), '2026-10-03', 'DE-NW')).toBe(5)
+    expect(yearsIn(kept('DE-NW', 'DE-HE'), '2026-10-03', 'DE-BY')).toBe(6)
+    // A kind for every state goes by the state of the asset.
+    expect(yearsIn(kept(), '2026-10-03', 'DE-NW')).toBe(5)
   })
 
   it('says for evidence kept while the asset is used the years it stays after (#437)', () => {
@@ -248,7 +334,18 @@ describe('the catalogue', () => {
       kind: 'while_in_use',
       rule: { record: { value: 5, unit: 'years' } },
     })
-    expect(catalogue.retention(after, '2017-08-18')).toBeNull()
+    expect(catalogue.retention(after, '2017-08-18')).toMatchObject({
+      kind: 'while_in_use',
+      rule: { record: { value: 5, unit: 'years' } },
+    })
+  })
+
+  it('says for evidence kept while its building stands that it is, and no years (#724)', () => {
+    const standing: DutyKind = { ...mainTest, retention: { kind: 'while_building_stands' } }
+
+    expect(catalogueOf(bundle({})).retention(standing, '2026-10-03')).toEqual({
+      kind: 'while_building_stands',
+    })
   })
 
   it('hands out no entry and no rule without its review', () => {
@@ -297,7 +394,7 @@ describe('the catalogue', () => {
     // Format 2 had no defect classes at its packages (#61): a device that
     // kept such a bundle is told so, and fetches the one of its server.
     expect(() => catalogueOf({ ...bundle(), format: 2 as never })).toThrow(
-      'Der Katalog hat das Format 2, gelesen wird 9.',
+      'Der Katalog hat das Format 2, gelesen wird 10.',
     )
     // Format 3 had no kinds of qualification at its packages (#337).
     expect(() => catalogueOf({ ...bundle(), format: 3 as never })).toThrow(/Format 3/)
@@ -649,6 +746,57 @@ describe('the words of a rule', () => {
     expect(intervalLine(catalogue, mainTest, '2015-05-31')).toBe(
       'Höchstfrist, an diesem Tag ohne Wert',
     )
+  })
+})
+
+describe('the rules of a duty kind for states (#724)', () => {
+  const byState = (states: DutyKind['scope']['states']): DutyKind => ({
+    ...mainTest,
+    scope: { ...mainTest.scope, states },
+  })
+  const catalogue = catalogueOf(
+    bundle({
+      rules: [
+        rule('probe.elevator_main_test_interval', '2015-06-01', null, 36, { scope: 'DE-BB' }),
+        rule('probe.elevator_main_test_interval', '2015-06-01', null, 36, { scope: 'DE-BE' }),
+        rule('probe.elevator_main_test_interval', '2015-06-01', null, 72, { scope: 'DE-NW' }),
+      ],
+    }),
+  )
+
+  it('say the interval of the state asked for, and without one that of each state the kind names', () => {
+    const line = (...states: DutyKind['scope']['states']) =>
+      intervalLine(catalogue, byState(states), '2026-10-05')
+
+    expect(line('DE-BB')).toBe('Höchstfrist 36 Monate')
+    expect(line('DE-NW')).toBe('Höchstfrist 72 Monate')
+    expect(line('DE-BB', 'DE-BE')).toBe('Höchstfrist 36 Monate')
+    expect(line('DE-BB', 'DE-NW')).toBe('Höchstfrist 36 Monate oder 72 Monate')
+    expect(intervalLine(catalogue, byState(['DE-BB', 'DE-NW']), '2026-10-05', 'DE-NW')).toBe(
+      'Höchstfrist 72 Monate',
+    )
+    // Neither a state without a record nor a kind for no state in particular gets the number of another.
+    expect(line('DE-HE')).toBe('Höchstfrist, an diesem Tag ohne Wert')
+    expect(line()).toBe('Höchstfrist, an diesem Tag ohne Wert')
+  })
+
+  it('are those of the states it names and those of the whole country', () => {
+    const inBrandenburg = byState(['DE-BB'])
+    const recordIn = (scope: string) =>
+      catalogue
+        .ruleRecords('probe.elevator_main_test_interval')
+        .find(({ record }) => record.scope === scope)
+    const [brandenburg, northRhine] = [recordIn('DE-BB'), recordIn('DE-NW')]
+    const everywhere = rule('probe.elevator_main_test_interval', '2015-06-01', null, 24)
+
+    expect(
+      [brandenburg, northRhine, everywhere].map(
+        (each) => each && recordReaches(inBrandenburg, each.record),
+      ),
+    ).toEqual([true, false, true])
+    expect(
+      [brandenburg, northRhine].map((each) => each && recordReaches(byState([]), each.record)),
+    ).toEqual([true, true])
   })
 })
 

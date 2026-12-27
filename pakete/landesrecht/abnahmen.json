@@ -1,6 +1,30 @@
 {
   "entries": [
     {
+      "file": "pflichten/bb_installation_inspection.v1.json",
+      "checkedOn": "2026-12-15"
+    },
+    {
+      "file": "pflichten/bb_smoke_alarm_check.v1.json",
+      "checkedOn": "2026-12-15"
+    },
+    {
+      "file": "pflichten/be_installation_inspection.v1.json",
+      "checkedOn": "2026-12-15"
+    },
+    {
+      "file": "pflichten/be_safety_curtain_inspection.v1.json",
+      "checkedOn": "2026-12-15"
+    },
+    {
+      "file": "pflichten/be_safety_lighting_inspection.v1.json",
+      "checkedOn": "2026-12-15"
+    },
+    {
+      "file": "pflichten/be_smoke_alarm_check.v1.json",
+      "checkedOn": "2026-12-15"
+    },
+    {
       "file": "pflichten/bw_assembly_inspection.v1.json",
       "checkedOn": "2026-10-14",
       "accepted": {
@@ -43,6 +67,198 @@
         "on": "2026-10-16",
         "sha256": "2a61478cfb15056ec24c836fdaedf027dbb267f138941e3a2781482902916c6c"
       }
+    },
+    {
+      "file": "pflichten/bw_smoke_alarm_check.v1.json",
+      "checkedOn": "2026-12-15"
+    },
+    {
+      "file": "pflichten/by_alarm_and_power_inspection.v1.json",
+      "checkedOn": "2026-12-15"
+    },
+    {
+      "file": "pflichten/by_fire_safety_component_check.v1.json",
+      "checkedOn": "2026-12-27"
+    },
+    {
+      "file": "pflichten/by_installation_inspection.v1.json",
+      "checkedOn": "2026-12-15"
+    },
+    {
+      "file": "pflichten/by_lightning_protection_check.v1.json",
+      "checkedOn": "2026-12-27"
+    },
+    {
+      "file": "pflichten/by_sliding_door_check.v1.json",
+      "checkedOn": "2026-12-27"
+    },
+    {
+      "file": "pflichten/by_smoke_alarm_check.v1.json",
+      "checkedOn": "2026-12-15"
+    },
+    {
+      "file": "pflichten/hb_installation_inspection.v1.json",
+      "checkedOn": "2026-12-15"
+    },
+    {
+      "file": "pflichten/hb_smoke_alarm_check.v1.json",
+      "checkedOn": "2026-12-15"
+    },
+    {
+      "file": "pflichten/he_installation_inspection.v1.json",
+      "checkedOn": "2026-12-15"
+    },
+    {
+      "file": "pflichten/he_smoke_alarm_check.v1.json",
+      "checkedOn": "2026-12-15"
+    },
+    {
+      "file": "pflichten/he_smoke_alarm_check.v2.json",
+      "checkedOn": "2026-12-15"
+    },
+    {
+      "file": "pflichten/hh_installation_inspection.v1.json",
+      "checkedOn": "2026-12-15"
+    },
+    {
+      "file": "pflichten/hh_school_safety_power_inspection.v1.json",
+      "checkedOn": "2026-12-15"
+    },
+    {
+      "file": "pflichten/hh_smoke_alarm_check.v1.json",
+      "checkedOn": "2026-12-15"
+    },
+    {
+      "file": "pflichten/hh_smoke_alarm_check.v2.json",
+      "checkedOn": "2026-12-15"
+    },
+    {
+      "file": "pflichten/mv_installation_inspection.v1.json",
+      "checkedOn": "2026-12-15"
+    },
+    {
+      "file": "pflichten/mv_smoke_alarm_check.v1.json",
+      "checkedOn": "2026-12-19"
+    },
+    {
+      "file": "pflichten/ni_installation_inspection.v1.json",
+      "checkedOn": "2026-12-15"
+    },
+    {
+      "file": "pflichten/ni_installation_inspection.v2.json",
+      "checkedOn": "2026-12-15"
+    },
+    {
+      "file": "pflichten/ni_smoke_alarm_check.v1.json",
+      "checkedOn": "2026-12-15"
+    },
+    {
+      "file": "pflichten/nw_electrical_and_hydrant_inspection.v1.json",
+      "checkedOn": "2026-12-15"
+    },
+    {
+      "file": "pflichten/nw_installation_inspection.v1.json",
+      "checkedOn": "2026-12-15"
+    },
+    {
+      "file": "pflichten/nw_mechanical_smoke_extraction_inspection.v1.json",
+      "checkedOn": "2026-12-15"
+    },
+    {
+      "file": "pflichten/nw_natural_smoke_extraction_inspection.v1.json",
+      "checkedOn": "2026-12-15"
+    },
+    {
+      "file": "pflichten/nw_smoke_alarm_check.v1.json",
+      "checkedOn": "2026-12-27"
+    },
+    {
+      "file": "pflichten/nw_smoke_alarm_check.v2.json",
+      "checkedOn": "2026-12-27"
+    },
+    {
+      "file": "pflichten/rp_electrical_and_hydrant_inspection.v1.json",
+      "checkedOn": "2026-12-15"
+    },
+    {
+      "file": "pflichten/rp_installation_inspection.v1.json",
+      "checkedOn": "2026-12-15"
+    },
+    {
+      "file": "pflichten/rp_mechanical_smoke_extraction_inspection.v1.json",
+      "checkedOn": "2026-12-15"
+    },
+    {
+      "file": "pflichten/rp_natural_smoke_extraction_inspection.v1.json",
+      "checkedOn": "2026-12-15"
+    },
+    {
+      "file": "pflichten/rp_smoke_alarm_check.v1.json",
+      "checkedOn": "2026-12-15"
+    },
+    {
+      "file": "pflichten/sh_installation_inspection.v1.json",
+      "checkedOn": "2026-12-15"
+    },
+    {
+      "file": "pflichten/sh_smoke_alarm_check.v1.json",
+      "checkedOn": "2026-12-15"
+    },
+    {
+      "file": "pflichten/sl_installation_inspection.v1.json",
+      "checkedOn": "2026-12-15"
+    },
+    {
+      "file": "pflichten/sl_smoke_alarm_check.v1.json",
+      "checkedOn": "2026-12-15"
+    },
+    {
+      "file": "pflichten/sn_installation_inspection.v1.json",
+      "checkedOn": "2026-12-19"
+    },
+    {
+      "file": "pflichten/sn_smoke_alarm_check.v1.json",
+      "checkedOn": "2026-12-19"
+    },
+    {
+      "file": "pflichten/st_automatic_smoke_extraction_inspection.v1.json",
+      "checkedOn": "2026-12-15"
+    },
+    {
+      "file": "pflichten/st_door_inspection.v1.json",
+      "checkedOn": "2026-12-15"
+    },
+    {
+      "file": "pflichten/st_installation_inspection.v1.json",
+      "checkedOn": "2026-12-15"
+    },
+    {
+      "file": "pflichten/st_lightning_protection_inspection.v1.json",
+      "checkedOn": "2026-12-15"
+    },
+    {
+      "file": "pflichten/st_mechanical_smoke_extraction_inspection.v1.json",
+      "checkedOn": "2026-12-15"
+    },
+    {
+      "file": "pflichten/st_natural_smoke_extraction_inspection.v1.json",
+      "checkedOn": "2026-12-15"
+    },
+    {
+      "file": "pflichten/st_sliding_door_inspection.v1.json",
+      "checkedOn": "2026-12-15"
+    },
+    {
+      "file": "pflichten/st_smoke_alarm_check.v1.json",
+      "checkedOn": "2026-12-19"
+    },
+    {
+      "file": "pflichten/th_installation_inspection.v1.json",
+      "checkedOn": "2026-12-15"
+    },
+    {
+      "file": "pflichten/th_smoke_alarm_check.v1.json",
+      "checkedOn": "2026-12-19"
     }
   ],
   "rules": [
@@ -111,12 +327,198 @@
         "on": "2026-10-16",
         "sha256": "34fc72617f02b72263227c25cd78c872c737e3d403f5012a063e2b115d690ac7"
       }
+    },
+    {
+      "key": "installation_inspection_interval",
+      "scope": "DE-BB",
+      "validFrom": "2021-04-09",
+      "checkedOn": "2026-12-15"
+    },
+    {
+      "key": "inspection_report_retention",
+      "scope": "DE-BB",
+      "validFrom": "2021-04-09",
+      "checkedOn": "2026-12-15"
+    },
+    {
+      "key": "installation_inspection_interval",
+      "scope": "DE-BY",
+      "validFrom": "2018-09-01",
+      "checkedOn": "2026-12-15"
+    },
+    {
+      "key": "inspection_report_retention",
+      "scope": "DE-BY",
+      "validFrom": "2018-09-01",
+      "checkedOn": "2026-12-15"
+    },
+    {
+      "key": "installation_inspection_interval",
+      "scope": "DE-BE",
+      "validFrom": "2017-04-08",
+      "checkedOn": "2026-12-15"
+    },
+    {
+      "key": "inspection_report_retention",
+      "scope": "DE-BE",
+      "validFrom": "2017-04-08",
+      "checkedOn": "2026-12-15"
+    },
+    {
+      "key": "installation_inspection_interval",
+      "scope": "DE-HH",
+      "validFrom": "2026-01-01",
+      "checkedOn": "2026-12-15"
+    },
+    {
+      "key": "installation_inspection_interval",
+      "scope": "DE-HB",
+      "validFrom": "2016-03-01",
+      "checkedOn": "2026-12-15"
+    },
+    {
+      "key": "inspection_report_retention",
+      "scope": "DE-HB",
+      "validFrom": "2016-03-01",
+      "checkedOn": "2026-12-15"
+    },
+    {
+      "key": "installation_inspection_interval",
+      "scope": "DE-NI",
+      "validFrom": "2012-11-01",
+      "checkedOn": "2026-12-15"
+    },
+    {
+      "key": "inspection_report_retention",
+      "scope": "DE-NI",
+      "validFrom": "2012-11-01",
+      "checkedOn": "2026-12-15"
+    },
+    {
+      "key": "installation_inspection_interval",
+      "scope": "DE-HE",
+      "validFrom": "2021-01-01",
+      "checkedOn": "2026-12-15"
+    },
+    {
+      "key": "inspection_report_retention",
+      "scope": "DE-HE",
+      "validFrom": "2021-01-01",
+      "checkedOn": "2026-12-15"
+    },
+    {
+      "key": "installation_inspection_interval",
+      "scope": "DE-MV",
+      "validFrom": "2016-04-30",
+      "checkedOn": "2026-12-15"
+    },
+    {
+      "key": "inspection_report_retention",
+      "scope": "DE-MV",
+      "validFrom": "2016-04-30",
+      "checkedOn": "2026-12-15"
+    },
+    {
+      "key": "installation_inspection_interval",
+      "scope": "DE-NW",
+      "validFrom": "2009-12-28",
+      "checkedOn": "2026-12-15"
+    },
+    {
+      "key": "installation_inspection_interval_long",
+      "scope": "DE-NW",
+      "validFrom": "2009-12-28",
+      "checkedOn": "2026-12-15"
+    },
+    {
+      "key": "inspection_report_retention",
+      "scope": "DE-NW",
+      "validFrom": "2009-12-28",
+      "checkedOn": "2026-12-15"
+    },
+    {
+      "key": "installation_inspection_interval",
+      "scope": "DE-RP",
+      "validFrom": "2022-07-30",
+      "checkedOn": "2026-12-15"
+    },
+    {
+      "key": "installation_inspection_interval_long",
+      "scope": "DE-RP",
+      "validFrom": "2022-07-30",
+      "checkedOn": "2026-12-15"
+    },
+    {
+      "key": "installation_inspection_interval",
+      "scope": "DE-SH",
+      "validFrom": "2024-01-26",
+      "checkedOn": "2026-12-15"
+    },
+    {
+      "key": "inspection_report_retention",
+      "scope": "DE-SH",
+      "validFrom": "2024-01-26",
+      "checkedOn": "2026-12-15"
+    },
+    {
+      "key": "installation_inspection_interval",
+      "scope": "DE-SL",
+      "validFrom": "2011-02-11",
+      "checkedOn": "2026-12-15"
+    },
+    {
+      "key": "inspection_report_retention",
+      "scope": "DE-SL",
+      "validFrom": "2011-02-11",
+      "checkedOn": "2026-12-15"
+    },
+    {
+      "key": "installation_inspection_interval",
+      "scope": "DE-SN",
+      "validFrom": "2014-11-11",
+      "checkedOn": "2026-12-19"
+    },
+    {
+      "key": "inspection_report_retention",
+      "scope": "DE-SN",
+      "validFrom": "2014-11-11",
+      "checkedOn": "2026-12-19"
+    },
+    {
+      "key": "installation_inspection_interval",
+      "scope": "DE-ST",
+      "validFrom": "2014-12-01",
+      "checkedOn": "2026-12-15"
+    },
+    {
+      "key": "lightning_protection_inspection_interval",
+      "scope": "DE-ST",
+      "validFrom": "2014-12-01",
+      "checkedOn": "2026-12-15"
+    },
+    {
+      "key": "inspection_report_retention",
+      "scope": "DE-ST",
+      "validFrom": "2014-12-01",
+      "checkedOn": "2026-12-15"
+    },
+    {
+      "key": "installation_inspection_interval",
+      "scope": "DE-TH",
+      "validFrom": "2004-06-11",
+      "checkedOn": "2026-12-15"
+    },
+    {
+      "key": "inspection_report_retention",
+      "scope": "DE-TH",
+      "validFrom": "2004-06-11",
+      "checkedOn": "2026-12-15"
     }
   ],
   "qualifications": [
     {
       "key": "lightning_protection_expert",
-      "checkedOn": "2026-10-17"
+      "checkedOn": "2026-12-15"
     }
   ]
 }

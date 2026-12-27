@@ -1,11 +1,20 @@
-import type { DeadlineInterval, FederalState, IsoDate } from '@opengewerk/platform-domain'
+import {
+  addDays,
+  type DeadlineInterval,
+  type FederalState,
+  type IsoDate,
+  nationwide,
+  scopeOf,
+} from '@opengewerk/platform-domain'
 
 import {
   type Catalogue,
   type CatalogueEntry,
+  type CatalogueRule,
   countingLabel,
   type DutyKind,
   intervalKindLabel,
+  isOfState,
   qualificationLevelLabel,
 } from './catalogue.js'
 import { sameInterval, withinCeiling } from './duty.js'
@@ -48,7 +57,9 @@ import { dayInWords } from './office-table.js'
  * The maximum the catalogue sets for the interval of a duty kind on a day, in
  * a federal state: that of the version in force on the day, whichever the
  * duty names. Nothing for a duty of the operator's own, for a kind with a
- * guide or without a value, and for a day its rule does not answer.
+ * guide or without a value, for a day its rule does not answer, and for a kind
+ * of another state: the states share the keys of their rules, and what one of
+ * them allows its own inspection says nothing about that of another (#724).
  */
 export function ceilingOf(
   catalogue: Pick<Catalogue, 'dutyKind' | 'interval'>,
@@ -58,7 +69,11 @@ export function ceilingOf(
   return (day) => {
     const entry = kind === null ? null : catalogue.dutyKind(kind, day)
 
-    if (entry === null || entry.definition.interval.kind !== 'maximum') {
+    if (
+      entry === null ||
+      entry.definition.interval.kind !== 'maximum' ||
+      !isOfState(entry.definition, state)
+    ) {
       return null
     }
 
@@ -104,6 +119,7 @@ export type UpdatedDuty = Pick<
   | 'guideDays'
   | 'guideMonths'
   | 'keptVersion'
+  | 'keptState'
   | 'keptDays'
   | 'keptMonths'
   | 'confirmedAt'
@@ -142,16 +158,19 @@ export interface DutyUpdateChange {
 /**
  * Why a duty kind no longer comes into question for a duty: the catalogue of
  * this server does not know the kind or the version the duty names, or the
- * newest version no longer takes the asset in. Either is reported, and
- * nothing is removed; ending a duty stays a decision of the operator.
+ * newest version no longer takes the asset in, or the kind is one of another
+ * state than the asset stands in now, once its property has another state or
+ * it was moved (#724). Each is reported, and nothing is removed; ending a duty
+ * stays a decision of the operator.
  */
-export const dutyLapses = ['gone', 'out_of_scope'] as const
+export const dutyLapses = ['gone', 'out_of_scope', 'other_state'] as const
 
 export type DutyLapse = (typeof dutyLapses)[number]
 
 export const dutyLapseWords: Readonly<Record<DutyLapse, string>> = {
   gone: 'Der Katalog kennt diese Pflichtart nicht mehr.',
   out_of_scope: 'Nach der neuen Fassung gilt die Pflichtart für diese Anlage nicht mehr.',
+  other_state: 'Die Pflichtart gilt nicht in dem Land, in dem die Anlage steht.',
 }
 
 /** What the catalogue says differently about a confirmed duty. */
@@ -256,13 +275,80 @@ function carriedRule(
   }
 }
 
+/** Whether two versions of a kind take their interval from the same rule. */
+function sameRuleNamed(left: DutyKind['interval'], right: DutyKind['interval']): boolean {
+  return (
+    (left.kind === 'maximum' || left.kind === 'guide') &&
+    left.kind === right.kind &&
+    left.rule === right.rule
+  )
+}
+
+/**
+ * The day a value of the rule of a version applies to a duty from. Under the
+ * version the duty names the same rule applied already; under another, the
+ * value counts from the day the first of the versions in a row that name this
+ * rule for this state begins. Where another rule set the same maximum until
+ * then, it counts from the day that one did.
+ */
+function appliesFrom(
+  catalogue: UpdateCatalogue,
+  held: CatalogueEntry<DutyKind>,
+  under: CatalogueEntry<DutyKind>,
+  found: CatalogueRule,
+  state: FederalState,
+): IsoDate {
+  const from = ruleAppliesFrom(catalogue, held, under, found, state)
+  const rule = intervalOfRule(found.record)
+
+  if (under.definition.interval.kind !== 'maximum' || rule === null) {
+    return from
+  }
+
+  const dayBefore = addDays(from, -1)
+  const ceiling = ceilingOf(catalogue, held.key, state)(dayBefore)
+  const before = catalogue.dutyKind(held.key, dayBefore)
+  const earlier = before === null ? null : catalogue.interval(before.definition, dayBefore, state)
+
+  return ceiling === null || before === null || earlier === null || !sameInterval(ceiling, rule)
+    ? from
+    : appliesFrom(catalogue, held, before, earlier, state)
+}
+
+/** The same for the rule itself, whatever another one set before it. */
+function ruleAppliesFrom(
+  catalogue: Pick<Catalogue, 'dutyKindVersion'>,
+  held: CatalogueEntry<DutyKind>,
+  under: CatalogueEntry<DutyKind>,
+  found: CatalogueRule,
+  state: FederalState,
+): IsoDate {
+  let first = under
+
+  while (first.version > held.version) {
+    const before = catalogue.dutyKindVersion(held.key, first.version - 1)
+
+    if (
+      before === null ||
+      !isOfState(before.definition, state) ||
+      !sameRuleNamed(before.definition.interval, under.definition.interval)
+    ) {
+      return later(found.record.validFrom, first.validFrom)
+    }
+
+    first = before
+  }
+
+  return found.record.validFrom
+}
+
 /**
  * The last word of the catalogue on the interval of a duty kind in a state:
  * the value of its rule on the latest day the catalogue names, a version or a
  * record to come included, and the day that value applies from.
  */
 function lastWord(
-  catalogue: Pick<Catalogue, 'interval' | 'ruleRecords'>,
+  catalogue: UpdateCatalogue,
   held: CatalogueEntry<DutyKind>,
   newest: CatalogueEntry<DutyKind>,
   state: FederalState,
@@ -276,6 +362,8 @@ function lastWord(
 
   const horizon = catalogue
     .ruleRecords(interval.rule)
+    // What another state has to come says nothing about this one (#724).
+    .filter(({ record }) => [nationwide, state].includes(scopeOf(record)))
     .map((entry) => entry.record.validFrom)
     .reduce(later, later(today, newest.validFrom))
   const found = catalogue.interval(newest.definition, horizon, state)
@@ -284,17 +372,9 @@ function lastWord(
     return { rule: null, from: null }
   }
 
-  // Under the version the duty names the same rule applied already; under
-  // another, the value counts from the day the newest version begins.
-  const before = held.definition.interval
-  const sameRuleAsHeld =
-    (before.kind === 'maximum' || before.kind === 'guide') &&
-    before.kind === interval.kind &&
-    before.rule === interval.rule
-
   return {
     rule: intervalOfRule(found.record),
-    from: sameRuleAsHeld ? found.record.validFrom : later(found.record.validFrom, newest.validFrom),
+    from: appliesFrom(catalogue, held, newest, found, state),
   }
 }
 
@@ -326,12 +406,91 @@ interface Reading {
   readonly carried: Stand
   readonly target: Stand
   readonly ruleFrom: IsoDate | null
+  /** Whether that rule is a maximum, which no duty may exceed. */
+  readonly bindingRule: boolean
 }
 
 type UpdateCatalogue = Pick<
   Catalogue,
-  'dutyKindVersion' | 'newestDutyKind' | 'interval' | 'ruleRecords' | 'rule' | 'onceDue'
+  | 'dutyKind'
+  | 'dutyKindVersion'
+  | 'newestDutyKind'
+  | 'interval'
+  | 'ruleRecords'
+  | 'rule'
+  | 'onceDue'
 >
+
+/** The shortest maximum a kind sets in a state between two days, and the first day it does. */
+function shortestMaximum(
+  catalogue: UpdateCatalogue,
+  newest: CatalogueEntry<DutyKind>,
+  state: FederalState,
+  from: IsoDate,
+  until: IsoDate,
+): { readonly rule: DeadlineInterval; readonly day: IsoDate } | null {
+  const ceiling = ceilingOf(catalogue, newest.key, state)
+  const days = new Set([from])
+
+  // A maximum changes where a version begins or a record of its rule does.
+  for (let version = 1; version <= newest.version; version += 1) {
+    const entry = catalogue.dutyKindVersion(newest.key, version)
+
+    if (entry !== null) {
+      days.add(entry.validFrom)
+
+      if (entry.definition.interval.kind === 'maximum') {
+        for (const { record } of catalogue.ruleRecords(entry.definition.interval.rule)) {
+          days.add(record.validFrom)
+        }
+      }
+    }
+  }
+
+  return [...days]
+    .filter((day) => day >= from && day <= until)
+    .sort()
+    .reduce<{ rule: DeadlineInterval; day: IsoDate } | null>((shortest, day) => {
+      const rule = ceiling(day)
+
+      return rule === null ||
+        (shortest !== null && sameInterval(withinCeiling(shortest.rule, rule), shortest.rule))
+        ? shortest
+        : { rule, day }
+    }, null)
+}
+
+/**
+ * The maximum that cuts a duty short in a state before the newest version, one
+ * for other states only, begins: the shortest the versions in force until then
+ * set for this state (#724). Nothing where neither the value the duty carries
+ * nor its own interval is longer.
+ */
+function maximumUntilItLeaves(
+  catalogue: UpdateCatalogue,
+  duty: UpdatedDuty,
+  held: CatalogueEntry<DutyKind>,
+  newest: CatalogueEntry<DutyKind>,
+  carried: DeadlineInterval | null,
+  state: FederalState,
+  today: IsoDate,
+): { readonly rule: DeadlineInterval; readonly from: IsoDate } | null {
+  const until = newest.validFrom > today ? addDays(newest.validFrom, -1) : today
+  const shortest = shortestMaximum(catalogue, newest, state, today, until)
+
+  if (shortest === null) {
+    return null
+  }
+
+  const { rule, day } = shortest
+  const withinCarried = carried === null || sameInterval(withinCeiling(carried, rule), carried)
+  const current = catalogue.dutyKind(held.key, day)
+  const found = current === null ? null : catalogue.interval(current.definition, day, state)
+
+  return current === null || found === null || (withinCarried && cutShortTo(duty, rule) === null)
+    ? null
+    : { rule, from: appliesFrom(catalogue, held, current, found, state) }
+}
 
 function readingOf(
   catalogue: UpdateCatalogue,
@@ -350,16 +509,35 @@ function readingOf(
     return null
   }
 
+  const carried = {
+    version: held.version,
+    rule: carriedRule(catalogue, duty, held, state),
+    day: duty.dueOn,
+  }
+
+  // The kind of another state sets nothing here, and what this state sets for
+  // its own under the same key is no word on it: the duty is held against what
+  // it carries, so that it can be left as it is (#724). Only a version still in
+  // force here may cut it short until then.
+  if (!isOfState(newest.definition, state)) {
+    const cut = maximumUntilItLeaves(catalogue, duty, held, newest, carried.rule, state, today)
+
+    return {
+      held,
+      newest,
+      carried,
+      target: { ...carried, version: newest.version, rule: cut?.rule ?? carried.rule },
+      ruleFrom: cut?.from ?? null,
+      bindingRule: cut !== null,
+    }
+  }
+
   const last = lastWord(catalogue, held, newest, state, today)
 
   return {
     held,
     newest,
-    carried: {
-      version: held.version,
-      rule: carriedRule(catalogue, duty, held, state),
-      day: duty.dueOn,
-    },
+    carried,
     target: {
       version: newest.version,
       rule: last.rule,
@@ -368,6 +546,7 @@ function readingOf(
       day: catalogue.onceDue(newest, duty.countedFrom, state),
     },
     ruleFrom: last.from,
+    bindingRule: newest.definition.interval.kind === 'maximum',
   }
 }
 
@@ -405,13 +584,20 @@ export function dutyUpdate(
     }
   }
 
-  const { held, newest, carried, target, ruleFrom } = reading
+  const { held, newest, carried, target, ruleFrom, bindingRule } = reading
   const kept =
     duty.keptVersion === null
       ? null
       : { version: duty.keptVersion, rule: intervalOf(duty.keptDays, duty.keptMonths), day: null }
 
-  if (sameStand(carried, target) || (kept !== null && sameStand(kept, target))) {
+  // The states share the keys of their rules, so the value alone does not say
+  // that the asset stands in another one now, and leaving the duty as it is
+  // counts for the state it was decided in.
+  const otherState = !isOfState(newest.definition, place.state)
+  const leftAsItIs =
+    kept !== null && sameStand(kept, target) && (!otherState || duty.keptState === place.state)
+
+  if ((sameStand(carried, target) && !otherState) || leftAsItIs) {
     return null
   }
 
@@ -453,21 +639,30 @@ export function dutyUpdate(
   const another = newest.version !== held.version
   const tighter =
     before.interval.kind === 'maximum' &&
-    after.interval.kind === 'maximum' &&
+    bindingRule &&
     carried.rule !== null &&
     target.rule !== null &&
     ruleFrom !== null &&
     !sameInterval(withinCeiling(carried.rule, target.rule), carried.rule)
       ? { interval: target.rule, from: ruleFrom }
       : null
-  const cut =
-    after.interval.kind === 'maximum' && ruleFrom !== null ? cutShortTo(duty, target.rule) : null
+  const cut = bindingRule && ruleFrom !== null ? cutShortTo(duty, target.rule) : null
   const outOfScope =
     another &&
     place.subject !== null &&
     !scopeApplies(catalogue, after.scope, place.subject, later(today, newest.validFrom))
+  // Where the version the duty carries was never one of this state either, the
+  // move of the asset is the reason, and not what the newest version changed.
+  const moved = otherState && !isOfState(before, place.state)
+  const lapse: DutyLapse | null = moved
+    ? 'other_state'
+    : outOfScope
+      ? 'out_of_scope'
+      : otherState
+        ? 'other_state'
+        : null
 
-  const taken = outOfScope ? null : adoption(catalogue, duty, place.state, today)
+  const taken = lapse !== null ? null : adoption(catalogue, duty, place.state, today)
   const becomes =
     taken !== null && 'values' in taken
       ? intervalOf(taken.values.intervalDays, taken.values.intervalMonths)
@@ -481,15 +676,16 @@ export function dutyUpdate(
     changes,
     maximum: tighter,
     shorter: cut === null || ruleFrom === null ? null : { interval: cut, from: ruleFrom },
-    lapse: outOfScope ? 'out_of_scope' : null,
+    lapse,
     adoptable: becomes !== null || becomesDue !== null,
     becomes,
     becomesDue,
-    obstacle: outOfScope
-      ? dutyLapseWords.out_of_scope
-      : taken !== null && 'problem' in taken
-        ? taken.problem
-        : null,
+    obstacle:
+      lapse !== null
+        ? dutyLapseWords[lapse]
+        : taken !== null && 'problem' in taken
+          ? taken.problem
+          : null,
     // A due day follows from its source; it is taken over, never kept (#439).
     keepable: !once && cut === null,
   }
@@ -512,6 +708,7 @@ export interface AdoptedValues {
   readonly guideDays: number | null
   readonly guideMonths: number | null
   readonly keptVersion: null
+  readonly keptState: null
   readonly keptDays: null
   readonly keptMonths: null
   readonly keptReason: null
@@ -567,6 +764,7 @@ export function adoption(
             guideDays: null,
             guideMonths: null,
             keptVersion: null,
+            keptState: null,
             keptDays: null,
             keptMonths: null,
             keptReason: null,
@@ -627,6 +825,7 @@ export function adoption(
       guideDays: inColumns(guide).days,
       guideMonths: inColumns(guide).months,
       keptVersion: null,
+      keptState: null,
       keptDays: null,
       keptMonths: null,
       keptReason: null,
@@ -637,6 +836,7 @@ export function adoption(
 /** What leaving a duty as it is writes to it: what the catalogue said, and why the duty stays. */
 export interface KeptValues {
   readonly keptVersion: number
+  readonly keptState: FederalState
   readonly keptDays: number | null
   readonly keptMonths: number | null
   readonly keptReason: string
@@ -678,7 +878,9 @@ export function keeping(
   if (!update.keepable) {
     return {
       problem:
-        'Die neue Höchstfrist ist kürzer als die Frist dieser Pflicht. Sie lässt sich nicht so lassen, sondern wird übernommen; eine Höchstfrist lässt sich nur verkürzen.',
+        update.lapse === null
+          ? 'Die neue Höchstfrist ist kürzer als die Frist dieser Pflicht. Sie lässt sich nicht so lassen, sondern wird übernommen; eine Höchstfrist lässt sich nur verkürzen.'
+          : 'Die Höchstfrist ist kürzer als die Frist dieser Pflicht. Sie lässt sich erst so lassen, wenn ihre Frist auf ihrer Seite verkürzt ist.',
     }
   }
 
@@ -687,6 +889,7 @@ export function keeping(
   return {
     values: {
       keptVersion: reading.target.version,
+      keptState: place.state,
       keptDays: columns.days,
       keptMonths: columns.months,
       keptReason: reason,

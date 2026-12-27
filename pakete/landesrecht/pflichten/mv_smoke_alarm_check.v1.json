@@ -1,0 +1,34 @@
+{
+  "validFrom": "2015-10-31",
+  "label": "Rauchwarnmelder betriebsbereit halten (LBauO M-V)",
+  "description": "In Mecklenburg-Vorpommern brauchen in einer Wohnung die Schlafräume, die Kinderzimmer und die Flure, die zu Aufenthaltsräumen führen, Rauchwarnmelder. Bis zum 11. Juni 2026 nannte das Gesetz die Flure, über die Rettungswege aus Aufenthaltsräumen führen. Wer dafür sorgt, dass sie betriebsbereit sind, regelt das Gesetz nicht. Nach gängiger Ansicht ist das Sache des Eigentümers. Eine Frist für die Prüfung nennt das Gesetz nicht; den Abstand legt der Betreiber fest, nach den Angaben des Herstellers.",
+  "task": "function_check",
+  "origin": "state_law",
+  "bindingness": "statute",
+  "source": "§ 48 Abs. 4 LBauO M-V",
+  "interval": {
+    "kind": "none"
+  },
+  "counting": "from_due",
+  "qualification": {
+    "level": "instructed_person",
+    "note": "das Gesetz nennt keine Stufe"
+  },
+  "evidence": {
+    "kinds": [
+      "round_point",
+      "report"
+    ]
+  },
+  "retention": {
+    "kind": "until_next_inspection"
+  },
+  "scope": {
+    "assetKinds": [
+      "brandschutz.smoke_alarm"
+    ],
+    "states": [
+      "DE-MV"
+    ]
+  }
+}

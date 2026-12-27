@@ -1,0 +1,36 @@
+{
+  "validFrom": "2005-01-01",
+  "label": "Rauchwarnmelder",
+  "costGroup": "456",
+  "fields": [
+    {
+      "key": "power",
+      "label": "Stromversorgung",
+      "kind": "choice",
+      "options": [
+        {
+          "value": "fixed_battery",
+          "label": "fest eingebaute Batterie"
+        },
+        {
+          "value": "replaceable_battery",
+          "label": "wechselbare Batterie"
+        },
+        {
+          "value": "mains",
+          "label": "Stromnetz mit Pufferbatterie"
+        }
+      ]
+    },
+    {
+      "key": "interconnected",
+      "label": "Mit anderen Meldern vernetzt",
+      "kind": "flag"
+    },
+    {
+      "key": "replace_by",
+      "label": "Austausch vorgesehen bis",
+      "kind": "date"
+    }
+  ]
+}

@@ -5,7 +5,9 @@
       "label": "Sachkundiger für Blitzschutzanlagen",
       "level": "skilled_person",
       "requiredFor": [
-        "bw_assembly_lightning_protection_inspection"
+        "bw_assembly_lightning_protection_inspection",
+        "by_lightning_protection_check",
+        "st_lightning_protection_inspection"
       ]
     }
   ]

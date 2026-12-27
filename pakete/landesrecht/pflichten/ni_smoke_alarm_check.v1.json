@@ -1,0 +1,34 @@
+{
+  "validFrom": "2012-11-01",
+  "label": "Rauchwarnmelder betriebsbereit halten (NBauO)",
+  "description": "In Niedersachsen brauchen in einer Wohnung die Schlafräume, die Kinderzimmer und die Flure, über die Rettungswege aus Aufenthaltsräumen führen, Rauchwarnmelder. Dass sie betriebsbereit sind, stellt sicher, wer die Wohnung bewohnt, es sei denn, der Eigentümer übernimmt das; dann ist es seine Pflicht. Nachzurüsten waren Wohnungen, die bis zum 31. Oktober 2012 errichtet oder genehmigt waren, bis zum 31. Dezember 2015. Eine Frist für die Prüfung nennt das Gesetz nicht; den Abstand legt der Betreiber fest, nach den Angaben des Herstellers.",
+  "task": "function_check",
+  "origin": "state_law",
+  "bindingness": "statute",
+  "source": "§ 44 Abs. 5 NBauO",
+  "interval": {
+    "kind": "none"
+  },
+  "counting": "from_due",
+  "qualification": {
+    "level": "instructed_person",
+    "note": "das Gesetz nennt keine Stufe"
+  },
+  "evidence": {
+    "kinds": [
+      "round_point",
+      "report"
+    ]
+  },
+  "retention": {
+    "kind": "until_next_inspection"
+  },
+  "scope": {
+    "assetKinds": [
+      "brandschutz.smoke_alarm"
+    ],
+    "states": [
+      "DE-NI"
+    ]
+  }
+}

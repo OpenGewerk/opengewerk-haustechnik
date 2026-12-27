@@ -619,7 +619,12 @@ export function DutyScreen() {
               ) : null}
               {duty.update?.shorter && ownInterval !== null ? (
                 <NoteBox tone="waiting">
-                  {shorterNote(duty.update.shorter, ownInterval, today())}
+                  {shorterNote(
+                    duty.update.shorter,
+                    ownInterval,
+                    today(),
+                    duty.update.lapse === null,
+                  )}
                 </NoteBox>
               ) : null}
             </div>

@@ -1,0 +1,53 @@
+{
+  "validFrom": "2004-06-11",
+  "label": "Technische Anlagen prüfen lassen (ThürTechPrüfVO)",
+  "description": "In Thüringen lässt der Betreiber die Lüftungsanlagen, CO-Warnanlagen und Rauchabzugsanlagen, die maschinellen Anlagen, die Rettungswege rauchfrei halten, also auch Druckbelüftungsanlagen, die selbsttätigen und nichtselbsttätigen Feuerlöschanlagen, die Brandmelde- und Alarmierungsanlagen und die Sicherheitsstromversorgung von einem Prüfsachverständigen prüfen. Die Verordnung gilt für Verkaufs- und Versammlungsstätten, Krankenhäuser, Beherbergungsstätten, Hochhäuser, Mittel- und Großgaragen und Schulen. Gemeint sind nur Anlagen, die das Bauordnungsrecht fordert oder an die es Anforderungen des Brandschutzes stellt. Geprüft wird vor der ersten Nutzung, unverzüglich nach einer wesentlichen Änderung und danach spätestens alle drei Jahre. Ausgenommen sind Lüftungsanlagen, die einzelne Räume im selben Geschoss unmittelbar ins Freie be- oder entlüften. Von den nichtselbsttätigen Feuerlöschanlagen sind nur die mit nassen Steigleitungen und Druckerhöhung gemeint. Die Berichte der wiederkehrenden Prüfungen hebt der Betreiber mindestens fünf Jahre auf.",
+  "task": "inspection",
+  "origin": "state_law",
+  "bindingness": "statute",
+  "source": "§§ 1 bis 3 ThürTechPrüfVO",
+  "interval": {
+    "kind": "maximum",
+    "rule": "installation_inspection_interval"
+  },
+  "counting": "from_performance",
+  "qualification": {
+    "level": "certified_expert",
+    "note": "anerkannt für technische Anlagen seiner Fachrichtung"
+  },
+  "evidence": {
+    "kinds": [
+      "report"
+    ]
+  },
+  "retention": {
+    "kind": "years",
+    "rule": "inspection_report_retention"
+  },
+  "scope": {
+    "assetKinds": [
+      "raumluft.ventilation_system",
+      "raumluft.air_conditioning_system",
+      "raumluft.co_warning_system",
+      "brandschutz.smoke_extraction",
+      "brandschutz.pressurisation_system",
+      "brandschutz.extinguishing_system",
+      "brandschutz.wall_hydrant",
+      "brandschutz.fire_alarm_system",
+      "brandschutz.alarm_system",
+      "elektro.safety_power_supply"
+    ],
+    "buildingKinds": [
+      "high_rise",
+      "retail",
+      "school",
+      "assembly",
+      "hospital",
+      "accommodation",
+      "garage"
+    ],
+    "states": [
+      "DE-TH"
+    ]
+  }
+}

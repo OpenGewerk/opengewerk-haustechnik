@@ -1,3 +1,4 @@
+import { addDays } from '@opengewerk/platform-domain'
 import { describe, expect, it } from 'vitest'
 
 import {
@@ -129,6 +130,7 @@ function confirmed(more: Partial<UpdatedDuty> = {}): UpdatedDuty {
     guideDays: null,
     guideMonths: null,
     keptVersion: null,
+    keptState: null,
     keptDays: null,
     keptMonths: null,
     confirmedAt: new Date('2026-09-14T08:00:00Z'),
@@ -156,6 +158,20 @@ describe('the maximum of a duty on a day', () => {
     // Before the kind begins there is none, and none for a duty of the operator's own.
     expect(ceiling('2015-05-31')).toBeNull()
     expect(ceilingOf(catalogueWith(), null, state)('2026-10-12')).toBeNull()
+  })
+
+  it('is none for a kind of another state, whatever this one sets for its own under the same key (#724)', () => {
+    const ofBavaria: DutyKind = { ...mainTest, scope: { ...mainTest.scope, states: ['DE-BY'] } }
+    const catalogue = catalogueWith({
+      dutyKinds: [version(1, '2015-06-01', ofBavaria)],
+      rules: [
+        rule('2015-06-01', null, 24, { scope: 'DE-BY' }),
+        rule('2015-06-01', null, 12, { scope: state }),
+      ],
+    })
+
+    expect(ceilingOf(catalogue, key, 'DE-BY')('2026-10-12')).toEqual({ months: 24 })
+    expect(ceilingOf(catalogue, key, state)('2026-10-12')).toBeNull()
   })
 
   it('is none where the version of the day names a guide or no value', () => {
@@ -384,6 +400,99 @@ describe('what the catalogue says differently about a confirmed duty', () => {
     )
   })
 
+  it('reports a duty of the law of another state than its asset stands in, though the value is the same (#724)', () => {
+    const ofBavaria: DutyKind = { ...mainTest, scope: { ...mainTest.scope, states: ['DE-BY'] } }
+    const catalogue = catalogueWith({ dutyKinds: [version(1, '2015-06-01', ofBavaria)] })
+
+    expect(dutyUpdate(catalogue, confirmed(), { state: 'DE-BY', subject: null }, today)).toBeNull()
+    expect(dutyUpdate(catalogue, confirmed(), anywhere, today)).toMatchObject({
+      held: 1,
+      newest: 1,
+      from: null,
+      changes: [],
+      lapse: 'other_state',
+      adoptable: false,
+      becomes: null,
+      obstacle: 'Die Pflichtart gilt nicht in dem Land, in dem die Anlage steht.',
+      keepable: true,
+    })
+
+    // Left as it is with a reason, it is not reported again.
+    const kept = keeping(catalogue, confirmed(), anywhere, 'Der Versicherer verlangt es.', today)
+
+    expect(kept).toMatchObject({ values: { keptVersion: 1, keptState: state, keptMonths: 24 } })
+
+    const left = confirmed('values' in kept ? kept.values : {})
+
+    expect(dutyUpdate(catalogue, left, anywhere, today)).toBeNull()
+    // The decision counts for the state it was made in, and for no other one,
+    // nor does one from before the state was kept.
+    expect(dutyUpdate(catalogue, left, { state: 'DE-SL', subject: null }, today)).toMatchObject({
+      lapse: 'other_state',
+    })
+    expect(dutyUpdate(catalogue, { ...left, keptState: null }, anywhere, today)).toMatchObject({
+      lapse: 'other_state',
+    })
+    // In the state of its kind the state is not asked for.
+    expect(
+      dutyUpdate(
+        catalogue,
+        confirmed({ intervalMonths: 6, maximumMonths: 12, keptVersion: 1, keptMonths: 24 }),
+        { state: 'DE-BY', subject: null },
+        today,
+      ),
+    ).toBeNull()
+  })
+
+  it('leaves a duty of another state as it is, though this one allows its own less under the same key (#724)', () => {
+    const ofBavaria: DutyKind = { ...mainTest, scope: { ...mainTest.scope, states: ['DE-BY'] } }
+    const catalogue = catalogueWith({
+      dutyKinds: [version(1, '2015-06-01', ofBavaria)],
+      rules: [
+        rule('2015-06-01', null, 24, { scope: 'DE-BY' }),
+        rule('2015-06-01', null, 12, { scope: state }),
+      ],
+    })
+
+    expect(dutyUpdate(catalogue, confirmed(), anywhere, today)).toMatchObject({
+      changes: [],
+      maximum: null,
+      shorter: null,
+      lapse: 'other_state',
+      adoptable: false,
+      keepable: true,
+    })
+
+    const kept = keeping(catalogue, confirmed(), anywhere, 'Der Versicherer verlangt es.', today)
+
+    expect(kept).toMatchObject({ values: { keptVersion: 1, keptState: state, keptMonths: 24 } })
+    expect(
+      dutyUpdate(catalogue, confirmed('values' in kept ? kept.values : {}), anywhere, today),
+    ).toBeNull()
+  })
+
+  it('looks ahead as far as the rules of its own state do, and not as those of another (#724)', () => {
+    const runsOut = rule('2015-06-01', '2028-12-31', 24, { scope: 'DE-BW' })
+    const ofBavaria = rule('2029-06-01', null, 12, { scope: 'DE-BY' })
+
+    expect(
+      dutyUpdate(catalogueWith({ rules: [runsOut, ofBavaria] }), confirmed(), anywhere, today),
+    ).toBeNull()
+    // One of its own or of the whole country is told of ahead.
+    for (const scope of ['DE-BW', undefined] as const) {
+      expect(
+        dutyUpdate(
+          catalogueWith({
+            rules: [runsOut, rule('2029-06-01', null, 12, scope === undefined ? {} : { scope })],
+          }),
+          confirmed(),
+          anywhere,
+          today,
+        ),
+      ).not.toBeNull()
+    }
+  })
+
   it('reports a duty whose asset the newest version no longer takes in, to be left with a reason or ended', () => {
     const narrower: DutyKind = {
       ...mainTest,
@@ -417,6 +526,274 @@ describe('what the catalogue says differently about a confirmed duty', () => {
       ),
     ).toMatchObject({ lapse: null, adoptable: true })
   })
+
+  it('cuts a duty short by the maximum of its state until the newest version leaves it to another (#724)', () => {
+    const here: DutyKind = { ...mainTest, scope: { ...mainTest.scope, states: [state] } }
+    const there: DutyKind = { ...mainTest, scope: { ...mainTest.scope, states: ['DE-BY'] } }
+    const update = (from: string, months: number, on: string) =>
+      dutyUpdate(
+        catalogueWith({
+          dutyKinds: [version(1, '2015-06-01', here), version(2, '2028-01-01', there)],
+          rules: [
+            rule('2015-06-01', addDays(from, -1), 24, { scope: state }),
+            rule(from, null, months, { scope: state }),
+            // What the other state asks for sets nothing here.
+            rule('2015-06-01', null, 6, { scope: 'DE-BY' }),
+          ],
+        }),
+        confirmed(),
+        anywhere,
+        on,
+      )
+
+    // In force already, and to come before the newest version begins.
+    for (const from of ['2026-07-01', '2027-06-01']) {
+      expect(update(from, 12, today)).toMatchObject({
+        lapse: 'other_state',
+        maximum: { interval: { months: 12 }, from },
+        shorter: { interval: { months: 12 }, from },
+        adoptable: false,
+        keepable: false,
+      })
+    }
+
+    // A longer one, one that comes with the newest version, and any from the
+    // day the kind is of another state.
+    for (const [from, months, on] of [
+      ['2026-07-01', 36, today],
+      ['2028-01-01', 12, today],
+      ['2026-07-01', 12, '2028-01-01'],
+    ] as const) {
+      expect(update(from, months, on)).toMatchObject({
+        lapse: 'other_state',
+        changes: [],
+        maximum: null,
+        shorter: null,
+        adoptable: false,
+        keepable: true,
+      })
+    }
+  })
+
+  it('holds to that maximum whatever the newest version leaves to the other state (#724)', () => {
+    const catalogue = catalogueWith({
+      dutyKinds: [
+        version(1, '2015-06-01', { ...mainTest, scope: { ...mainTest.scope, states: [state] } }),
+        version(2, '2028-01-01', {
+          ...mainTest,
+          interval: { kind: 'none' },
+          scope: { ...mainTest.scope, states: ['DE-BY'] },
+        }),
+      ],
+      rules: [rule('2015-06-01', '2026-06-30', 24), rule('2026-07-01', null, 12)],
+    })
+
+    expect(dutyUpdate(catalogue, confirmed(), anywhere, today)).toMatchObject({
+      maximum: { interval: { months: 12 } },
+      shorter: { interval: { months: 12 } },
+      keepable: false,
+    })
+    expect(
+      keeping(catalogue, confirmed(), anywhere, 'Der Versicherer verlangt es.', today),
+    ).toEqual({
+      problem:
+        'Die Höchstfrist ist kürzer als die Frist dieser Pflicht. Sie lässt sich erst so lassen, wenn ihre Frist auf ihrer Seite verkürzt ist.',
+    })
+    // Shortened, it can be left as it is.
+    expect(
+      keeping(
+        catalogue,
+        confirmed({ intervalMonths: 12 }),
+        anywhere,
+        'Der Versicherer verlangt es.',
+        today,
+      ),
+    ).toMatchObject({ values: { keptVersion: 2, keptState: state } })
+  })
+
+  describe('of a version still in force here, until the newest leaves it to another state (#724)', () => {
+    const other = 'probe.elevator_short_interval'
+    const of = (
+      interval: DutyKind['interval'],
+      states: DutyKind['scope']['states'] = [state],
+    ): DutyKind => ({ ...mainTest, interval, scope: { ...mainTest.scope, states } })
+    const maximum = (rule: string) => ({ kind: 'maximum', rule }) as const
+    const leaving = (
+      versions: readonly CatalogueEntry<DutyKind>[],
+      rules: readonly CatalogueRule[],
+      more: Partial<UpdatedDuty> = {},
+    ) =>
+      dutyUpdate(
+        catalogueWith({
+          dutyKinds: [
+            ...versions,
+            version(versions.length + 1, '2028-01-01', of(maximum(ruleKey), ['DE-BY'])),
+          ],
+          rules: [...rules],
+        }),
+        confirmed(more),
+        anywhere,
+        today,
+      )
+
+    it('counts another rule from the version that names it, and its own from the day of the record', () => {
+      const first = version(1, '2015-06-01', of(maximum(ruleKey)))
+
+      expect(
+        leaving(
+          [first, version(2, '2027-01-01', of(maximum(other)))],
+          [rule('2015-06-01', null, 24), rule('2015-06-01', null, 12, { key: other })],
+        ),
+      ).toMatchObject({ maximum: { from: '2027-01-01' }, shorter: { from: '2027-01-01' } })
+      expect(
+        leaving(
+          [first, version(2, '2027-01-01', of(maximum(ruleKey)))],
+          [rule('2015-06-01', '2026-06-30', 24), rule('2026-07-01', null, 12)],
+        ),
+      ).toMatchObject({ maximum: { from: '2026-07-01' }, shorter: { from: '2026-07-01' } })
+    })
+
+    it('counts a rule several versions name from the first of them for this state', () => {
+      const rules = [rule('2015-06-01', null, 24), rule('2015-06-01', null, 12, { key: other })]
+      const from = (second: DutyKind['scope']['states']) =>
+        leaving(
+          [
+            version(1, '2015-06-01', of(maximum(ruleKey))),
+            version(2, '2026-01-01', of(maximum(other), second)),
+            version(3, '2026-08-01', of(maximum(other))),
+          ],
+          rules,
+        )?.shorter?.from
+
+      expect(from([state])).toBe('2026-01-01')
+      expect(from(['DE-BY'])).toBe('2026-08-01')
+    })
+
+    it('counts a maximum two rules set one after the other from the first of them', () => {
+      expect(
+        leaving(
+          [
+            version(1, '2015-06-01', of(maximum(ruleKey))),
+            version(2, '2026-01-01', of(maximum(other))),
+            version(3, '2026-08-01', of(maximum(ruleKey))),
+          ],
+          [
+            rule('2015-06-01', '2026-06-30', 24),
+            rule('2026-07-01', null, 12),
+            rule('2015-06-01', null, 12, { key: other }),
+          ],
+        ),
+      ).toMatchObject({ maximum: { from: '2026-01-01' }, shorter: { from: '2026-01-01' } })
+    })
+
+    it('holds to a shorter one that ends again before that', () => {
+      expect(
+        leaving(
+          [version(1, '2015-06-01', of(maximum(ruleKey)))],
+          [
+            rule('2015-06-01', '2026-06-30', 24),
+            rule('2026-07-01', '2027-06-30', 12),
+            rule('2027-07-01', null, 24),
+          ],
+        ),
+      ).toMatchObject({
+        maximum: { interval: { months: 12 }, from: '2026-07-01' },
+        shorter: { interval: { months: 12 }, from: '2026-07-01' },
+        keepable: false,
+      })
+    })
+
+    it('is named to a duty whose own interval is within it, which can be left as it is', () => {
+      expect(
+        leaving(
+          [version(1, '2015-06-01', of(maximum(ruleKey)))],
+          [rule('2015-06-01', '2026-06-30', 24), rule('2026-07-01', null, 12)],
+          { intervalMonths: 12 },
+        ),
+      ).toMatchObject({
+        maximum: { interval: { months: 12 }, from: '2026-07-01' },
+        shorter: null,
+        keepable: true,
+      })
+    })
+
+    it('names the shortest of several', () => {
+      expect(
+        leaving(
+          [version(1, '2015-06-01', of(maximum(ruleKey)))],
+          [
+            rule('2015-06-01', '2026-06-30', 24),
+            rule('2026-07-01', '2026-12-31', 12),
+            rule('2027-01-01', '2027-06-30', 6),
+            rule('2027-07-01', null, 12),
+          ],
+        ),
+      ).toMatchObject({ shorter: { interval: { months: 6 }, from: '2027-01-01' } })
+    })
+
+    it('holds the interval of the duty itself to it where the duty carries no value, or a shorter guide', () => {
+      const own = { maximumMonths: null, counting: 'from_performance' } as const
+      const second = version(2, '2026-08-01', of(maximum(ruleKey)))
+      const free = [version(1, '2015-06-01', of({ kind: 'none' })), second]
+      const advised = [version(1, '2015-06-01', of({ kind: 'guide', rule: other })), second]
+      const rules = [rule('2015-06-01', null, 36), rule('2015-06-01', null, 24, { key: other })]
+      const cut = { shorter: { interval: { months: 36 }, from: '2026-08-01' }, keepable: false }
+
+      expect(leaving(free, rules, { ...own, intervalMonths: 48 })).toMatchObject(cut)
+      expect(leaving(free, rules, { ...own, intervalMonths: 36 })).toMatchObject({
+        shorter: null,
+        keepable: true,
+      })
+      expect(
+        leaving(advised, rules, { ...own, intervalMonths: 48, guideMonths: 24 }),
+      ).toMatchObject(cut)
+    })
+  })
+
+  it('dates a rule several versions name from the first of them for a duty of this state too (#724)', () => {
+    const other = 'probe.elevator_short_interval'
+    const short: DutyKind = { ...mainTest, interval: { kind: 'maximum', rule: other } }
+
+    expect(
+      dutyUpdate(
+        catalogueWith({
+          dutyKinds: [
+            version(1, '2015-06-01'),
+            version(2, '2026-01-01', short),
+            version(3, '2027-01-01', short),
+          ],
+          rules: [rule('2015-06-01', null, 24), rule('2015-06-01', null, 12, { key: other })],
+        }),
+        confirmed(),
+        anywhere,
+        today,
+      ),
+    ).toMatchObject({ shorter: { from: '2026-01-01' }, adoptable: true })
+  })
+
+  it('names the move of the asset where the version the duty carries was not for its state either (#724)', () => {
+    const ofBavaria: DutyKind = { ...mainTest, scope: { ...mainTest.scope, states: ['DE-BY'] } }
+    const catalogue = catalogueWith({
+      dutyKinds: [
+        version(1, '2015-06-01', ofBavaria),
+        version(2, '2026-01-01', { ...ofBavaria, source: '§ 16 Abs. 2 der Probeverordnung' }),
+      ],
+    })
+    const subject = {
+      assetKind: 'probe.elevator',
+      values: {},
+      buildingKinds: [],
+      federalState: state,
+    } as const
+
+    expect(dutyUpdate(catalogue, confirmed(), { state, subject }, today)).toMatchObject({
+      held: 1,
+      newest: 2,
+      lapse: 'other_state',
+      obstacle: 'Die Pflichtart gilt nicht in dem Land, in dem die Anlage steht.',
+      keepable: true,
+    })
+  })
 })
 
 describe('taking the newest version over', () => {
@@ -433,6 +810,7 @@ describe('taking the newest version over', () => {
         guideDays: null,
         guideMonths: null,
         keptVersion: null,
+        keptState: null,
         keptDays: null,
         keptMonths: null,
         keptReason: null,
@@ -460,6 +838,7 @@ describe('taking the newest version over', () => {
         intervalMonths: 6,
         maximumMonths: 12,
         keptVersion: null,
+        keptState: null,
         keptMonths: null,
       },
     })
@@ -544,6 +923,7 @@ describe('leaving a duty as it is', () => {
     ).toEqual({
       values: {
         keptVersion: 1,
+        keptState: state,
         keptDays: null,
         keptMonths: 12,
         keptReason: 'Wir prüfen ohnehin halbjährlich.',
@@ -648,6 +1028,7 @@ describe('a new version for a duty that falls due once (#439)', () => {
         guideDays: null,
         guideMonths: null,
         keptVersion: null,
+        keptState: null,
         keptDays: null,
         keptMonths: null,
         keptReason: null,

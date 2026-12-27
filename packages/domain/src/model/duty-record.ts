@@ -2,6 +2,7 @@ import {
   type AttachmentId,
   type AttachmentVersionId,
   type DeadlineInterval,
+  type FederalState,
   type Id,
   intervalMonthsProblem,
   intervalProblem,
@@ -122,10 +123,12 @@ export interface Duty extends Synced, PlaceTarget {
   /**
    * What the catalogue said when the operator left the duty as it is, with a
    * reason (section 2.3, #139): the newest version of its kind and the value
-   * of the rule of its interval. The duty is reported again only when the
-   * catalogue says something else than this.
+   * of the rule of its interval, and the state its asset stood in, which is
+   * nothing for a decision from before it was kept (#724). The duty is
+   * reported again only when the catalogue says something else than this.
    */
   readonly keptVersion: number | null
+  readonly keptState: FederalState | null
   readonly keptDays: number | null
   readonly keptMonths: number | null
   readonly keptReason: string | null

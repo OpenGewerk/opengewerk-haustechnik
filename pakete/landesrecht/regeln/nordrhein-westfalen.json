@@ -1,0 +1,35 @@
+{
+  "note": "Die Fristen und die Aufbewahrung der Prüfungen technischer Anlagen nach dem Bauordnungsrecht in Nordrhein-Westfalen: Prüfverordnung NRW (PrüfVO NRW) vom 24. November 2009, in der Fassung vom 26. November 2024; § 6 geändert durch Art. 9 der Verordnung vom 17. November 2026 (GV. NRW. S. 832). Gelesen am 15. Dezember 2026 an der amtlichen Quelle, zusammen mit dem Paket des Fundaments (opengewerk/opengewerk#1298), fachlich noch nicht abgenommen.",
+  "records": [
+    {
+      "key": "installation_inspection_interval",
+      "scope": "DE-NW",
+      "validFrom": "2009-12-28",
+      "validUntil": null,
+      "unit": "years",
+      "value": 3,
+      "source": "§§ 1 und 2 PrüfVO NRW",
+      "origin": "state_law"
+    },
+    {
+      "key": "installation_inspection_interval_long",
+      "scope": "DE-NW",
+      "validFrom": "2009-12-28",
+      "validUntil": null,
+      "unit": "years",
+      "value": 6,
+      "source": "§§ 1 und 2 PrüfVO NRW",
+      "origin": "state_law"
+    },
+    {
+      "key": "inspection_report_retention",
+      "scope": "DE-NW",
+      "validFrom": "2009-12-28",
+      "validUntil": null,
+      "unit": "years",
+      "value": 6,
+      "source": "§§ 1 und 2 PrüfVO NRW",
+      "origin": "state_law"
+    }
+  ]
+}

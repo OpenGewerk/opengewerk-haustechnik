@@ -2,19 +2,15 @@ import { describe, expect, it } from 'vitest'
 
 import manifest from '../package.json' with { type: 'json' }
 
-const sections = [
-  'dependencies',
-  'devDependencies',
-  'peerDependencies',
-  'optionalDependencies',
-] as const
+const shipped = ['dependencies', 'peerDependencies', 'optionalDependencies'] as const
 
-function declared(): readonly string[] {
+/** The packages of the organisation the manifest names in these sections. */
+function declared(sections: readonly string[]): readonly string[] {
   const read = manifest as Readonly<Record<string, unknown>>
 
-  return sections.flatMap((section) =>
-    Object.keys((read[section] ?? {}) as Readonly<Record<string, unknown>>),
-  )
+  return sections
+    .flatMap((section) => Object.keys((read[section] ?? {}) as Readonly<Record<string, unknown>>))
+    .filter((name) => name.startsWith('@opengewerk/'))
 }
 
 describe('the catalogue package', () => {
@@ -22,9 +18,10 @@ describe('the catalogue package', () => {
     // The loader reads files and hands on data. A package of the server or
     // the interface underneath it would make the catalogue wait for them,
     // and the Handwerkersoftware is no part of this application (ADR 0001).
-    expect(declared().filter((name) => name.startsWith('@opengewerk/'))).toEqual([
-      '@opengewerk/haustechnik-domain',
-    ])
+    expect(declared(shipped)).toEqual(['@opengewerk/haustechnik-domain'])
+    // For the test alone that holds the packages against the state law of the
+    // foundation (`foundation-law.test.ts`).
+    expect(declared(['devDependencies'])).toEqual(['@opengewerk/platform-domain'])
   })
 
   it('hands on the built bundle, and the one of the probe package for the tests of the server', () => {
