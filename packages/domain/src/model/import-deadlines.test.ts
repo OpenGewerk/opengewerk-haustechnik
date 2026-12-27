@@ -355,9 +355,10 @@ describe('the plan of a list of running deadlines', () => {
       federalState: DeadlineImportAsset['federalState'],
       known: readonly unknown[] = [...kinds, ofBrandenburg],
       duties: readonly DeadlineImportDuty[] = [],
+      more: object = {},
     ) =>
       planDeadlines(
-        lines({ ...tested, duty: ofBrandenburg.definition.label, nextDueOn: '' }),
+        lines({ ...tested, duty: ofBrandenburg.definition.label, nextDueOn: '', ...more }),
         stock({
           assets: [{ ...extinguisher, federalState }],
           duties,
@@ -381,6 +382,18 @@ describe('the plan of a list of running deadlines', () => {
     expect(standsThere.problems).toEqual([])
     expect(standsThere.create.duties).toEqual([])
     expect(standsThere.create.evidence).toHaveLength(1)
+    // The three years Bavaria sets for its own kinds under the same key hold no
+    // line against it, those of Brandenburg do.
+    const inFive = (federalState: DeadlineImportAsset['federalState']) =>
+      planIn(
+        federalState,
+        undefined,
+        [{ ...standingTest, id: 'd-bb', kind: 'law.bb_test', intervalMonths: 60 }],
+        { interval: '60 Monate' },
+      ).problems
+
+    expect(inFive('DE-BY')).toEqual([])
+    expect(inFive('DE-BB')).toHaveLength(1)
     // At another asset it is no duty of this one.
     expect(
       planIn('DE-BY', undefined, [

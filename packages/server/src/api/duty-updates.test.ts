@@ -190,10 +190,10 @@ const narrowed = updated((pack) => ({
   }),
 }))
 
-/** The main test as one of Baden-Württemberg alone, with the same rule of its interval. */
+/** The main test and the one with a guide as ones of Baden-Württemberg alone, with the same rule. */
 const ofOneState = updated((pack) => ({
   dutyKinds: pack.dutyKinds.map((entry) =>
-    entry.key === mainTest
+    entry.key === mainTest || entry.key === guided
       ? {
           ...entry,
           definition: {
@@ -203,6 +203,14 @@ const ofOneState = updated((pack) => ({
         }
       : entry,
   ),
+}))
+
+/** Every rule ended yesterday, and none follows: a regulation that ran out. */
+const ranOut = updated((pack) => ({
+  rules: pack.rules.map((rule) => ({
+    ...rule,
+    record: { ...rule.record, validUntil: addDays(today, -1) },
+  })),
 }))
 
 let admin: Pool
@@ -391,7 +399,7 @@ beforeAll(async () => {
 
   database = Database.connect(applicationDatabaseUrl())
 
-  for (const catalogue of [before, later, laterStill, corrected, narrowed, ofOneState]) {
+  for (const catalogue of [before, later, laterStill, corrected, narrowed, ofOneState, ranOut]) {
     const built = await Test.createTestingModule({
       imports: [ApiModule.create(database, testIdentities, { catalogue })],
     }).compile()
@@ -945,6 +953,33 @@ describe('a maximum a regulation shortens', () => {
     await change(later, 18).expect(200)
   })
 
+  it('goes on beside a duty whose regulation ran out: its interval may still be shortened (#724)', async () => {
+    const place = await placeIn()
+    const duty = await mainTestAt(place.elevator)
+    const change = (id: string, body: object) =>
+      http(ranOut).patch(`/duties/${id}`).set(testIdentityHeader, by('u-duties')).send(body)
+
+    await change(duty, { intervalMonths: 18 }).expect(200)
+    await change(duty, { intervalReason: 'Der Versicherer verlangt es.' }).expect(200)
+    // The maximum it was confirmed with stands beside it.
+    expect((await change(duty, { intervalMonths: 25 }).expect(400)).body.message).toBe(
+      'Die Höchstfrist beträgt 24 Monate, länger darf die Frist nicht sein; eine Höchstfrist lässt sich nur verkürzen.',
+    )
+
+    // Without a guide the operator determines the interval, and says why.
+    const visual = String(
+      (await confirmed({ assetId: place.elevator, kind: guided, intervalMonths: 24 })).id,
+    )
+
+    expect((await change(visual, { intervalMonths: 12 }).expect(400)).body.message).toBe(
+      'Die Frist dieser Pflichtart legt der Betreiber fest; sie braucht eine Begründung, etwa den Verweis auf die Gefährdungsbeurteilung.',
+    )
+    await change(visual, {
+      intervalMonths: 12,
+      intervalReason: 'Gefährdungsbeurteilung vom Dezember',
+    }).expect(200)
+  })
+
   it('is noticed where a guide was corrected in its record, by the guide the duty carries', async () => {
     const place = await placeIn()
     const duty = String(
@@ -954,6 +989,29 @@ describe('a maximum a regulation shortens', () => {
     expect((await reportedAt(corrected, place.property)).map((entry) => entry.id)).toEqual([duty])
     // A guide cuts nothing short: the duty counts with its own interval.
     expect(await pageOf(corrected, duty)).toMatchObject({ shortened: null, intervalMonths: 24 })
+  })
+})
+
+describe('a guide of another state (#724)', () => {
+  it('counts for nothing: the operator determines the interval and says why', async () => {
+    const place = await placeIn()
+    const duty = String(
+      (await confirmed({ assetId: place.elevator, kind: guided, intervalMonths: 24 })).id,
+    )
+    const change = (body: object) =>
+      http(ofOneState).patch(`/duties/${duty}`).set(testIdentityHeader, by('u-duties')).send(body)
+
+    await change({ intervalMonths: 24 }).expect(200)
+    await http()
+      .patch(`/properties/${place.property}`)
+      .set(testIdentityHeader, by('u-duties'))
+      .send({ federalState: 'DE-BY' })
+      .expect(200)
+
+    expect((await change({ intervalMonths: 24 }).expect(400)).body.message).toBe(
+      'Die Frist dieser Pflichtart legt der Betreiber fest; sie braucht eine Begründung, etwa den Verweis auf die Gefährdungsbeurteilung.',
+    )
+    await change({ intervalMonths: 24, intervalReason: 'Wie bisher.' }).expect(200)
   })
 })
 

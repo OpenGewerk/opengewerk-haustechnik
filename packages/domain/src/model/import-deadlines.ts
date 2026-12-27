@@ -908,8 +908,10 @@ function dutyOf(
     return null
   }
 
+  // The states share the keys of their rules: what the state of the asset sets
+  // for its own kinds says nothing about one of another state (#724).
   const rule =
-    kind === 'none'
+    kind === 'none' || !isOfState(entry.definition, asset.federalState)
       ? null
       : stock.catalogue.interval(entry.definition, stock.today, asset.federalState)
   const ofItsKind = rule === null ? null : intervalOfRule(rule.record)
