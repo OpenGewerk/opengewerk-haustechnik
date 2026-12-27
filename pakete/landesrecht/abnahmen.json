@@ -78,7 +78,7 @@
     },
     {
       "file": "pflichten/by_fire_safety_component_check.v1.json",
-      "checkedOn": "2026-12-15"
+      "checkedOn": "2026-12-27"
     },
     {
       "file": "pflichten/by_installation_inspection.v1.json",
@@ -86,11 +86,11 @@
     },
     {
       "file": "pflichten/by_lightning_protection_check.v1.json",
-      "checkedOn": "2026-12-15"
+      "checkedOn": "2026-12-27"
     },
     {
       "file": "pflichten/by_sliding_door_check.v1.json",
-      "checkedOn": "2026-12-15"
+      "checkedOn": "2026-12-27"
     },
     {
       "file": "pflichten/by_smoke_alarm_check.v1.json",
@@ -170,7 +170,11 @@
     },
     {
       "file": "pflichten/nw_smoke_alarm_check.v1.json",
-      "checkedOn": "2026-12-15"
+      "checkedOn": "2026-12-27"
+    },
+    {
+      "file": "pflichten/nw_smoke_alarm_check.v2.json",
+      "checkedOn": "2026-12-27"
     },
     {
       "file": "pflichten/rp_electrical_and_hydrant_inspection.v1.json",

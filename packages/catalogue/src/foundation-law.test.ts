@@ -378,24 +378,36 @@ describe('the inspections of the state law in the catalogue', () => {
 })
 
 /**
- * The entries of the foundation, with Hamburg as its law has it: the building
- * code of 2025 is in force since 2026-01-01, and until then the one before
- * asked for the same. The foundation has the new one from the day only its
- * power to make ordinances came into force (opengewerk/opengewerk#1410).
+ * The entries of the foundation, with Hamburg and North Rhine-Westphalia as
+ * their law has it (opengewerk/opengewerk#1410). In Hamburg the building code
+ * of 2025 is in force since 2026-01-01, and until then the one before asked for
+ * the same; the foundation has the new one from the day only its power to make
+ * ordinances came into force. In North Rhine-Westphalia the duty stood in
+ * paragraph 3 until the end of 2023, and the foundation has the number of today
+ * from 2019 on.
  */
-const smokeAlarms = shippedStateLaw.smokeAlarms.flatMap((entry) =>
-  entry.state === 'DE-HH' && entry.validFrom === '2025-01-15'
-    ? [
-        {
-          ...entry,
-          source: '§ 45 Abs. 6 HBauO',
-          validUntil: '2025-12-31' as IsoDate,
-          retrofitUntil: '2010-12-31' as IsoDate,
-        },
-        { ...entry, validFrom: '2026-01-01' as IsoDate },
-      ]
-    : [entry],
-)
+const smokeAlarms = shippedStateLaw.smokeAlarms.flatMap((entry) => {
+  if (entry.state === 'DE-HH' && entry.validFrom === '2025-01-15') {
+    return [
+      {
+        ...entry,
+        source: '§ 45 Abs. 6 HBauO',
+        validUntil: '2025-12-31' as IsoDate,
+        retrofitUntil: '2010-12-31' as IsoDate,
+      },
+      { ...entry, validFrom: '2026-01-01' as IsoDate },
+    ]
+  }
+
+  if (entry.state === 'DE-NW' && entry.validFrom === '2019-01-01') {
+    return [
+      { ...entry, source: '§ 47 Abs. 3 BauO NRW 2018', validUntil: '2023-12-31' as IsoDate },
+      { ...entry, validFrom: '2024-01-01' as IsoDate },
+    ]
+  }
+
+  return [entry]
+})
 
 describe('the smoke alarms of the state law in the catalogue', () => {
   const alarm: Installation = { kind: 'brandschutz.smoke_alarm' }

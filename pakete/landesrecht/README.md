@@ -206,7 +206,8 @@ Hängt der Melder nicht in einer Wohnung, lehnt der Betreiber den Vorschlag ab.
 | Hessen | `he_smoke_alarm_check` v2 | § 14 Abs. 2 HBO | jedes Gebäude, in dem Menschen schlafen | 11.06.2020 |
 | Mecklenburg-Vorpommern | `mv_smoke_alarm_check` v1 | § 48 Abs. 4 LBauO M-V | Wohnungen | 31.10.2015 |
 | Niedersachsen | `ni_smoke_alarm_check` v1 | § 44 Abs. 5 NBauO | Wohnungen | 01.11.2012 |
-| Nordrhein-Westfalen | `nw_smoke_alarm_check` v1 | § 47 Abs. 2 BauO NRW 2018 | Wohnungen | 01.01.2019 |
+| Nordrhein-Westfalen | `nw_smoke_alarm_check` v1 | § 47 Abs. 3 BauO NRW 2018 | Wohnungen | 01.01.2019 |
+| Nordrhein-Westfalen | `nw_smoke_alarm_check` v2 | § 47 Abs. 2 BauO NRW 2018 | Wohnungen | 01.01.2024 |
 | Rheinland-Pfalz | `rp_smoke_alarm_check` v1 | § 44 Abs. 7 LBauO RP | Wohnungen | 19.11.2025 |
 | Saarland | `sl_smoke_alarm_check` v1 | § 46 Abs. 4 LBO SL | Wohnungen | 27.08.2025 |
 | Sachsen | `sn_smoke_alarm_check` v1 | § 47 Abs. 4 SächsBO | jedes Gebäude, in dem Menschen schlafen | 08.06.2022 |
@@ -217,7 +218,8 @@ Hängt der Melder nicht in einer Wohnung, lehnt der Betreiber den Vorschlag ab.
 <!-- /Rauchwarnmelder -->
 
 Der Tag ist der Beginn der Fassung, die gelesen wurde. In Hamburg gilt die neue Bauordnung seit dem 1. Januar
-2026; davor stand dasselbe in § 45 der alten. Die Pflicht selbst ist in den meisten Ländern älter.
+2026; davor stand dasselbe in § 45 der alten. In Nordrhein-Westfalen wurde aus Absatz 3 am 1. Januar 2024
+Absatz 2, mit demselben Wortlaut. Die Pflicht selbst ist in den meisten Ländern älter.
 
 ## Arten der Qualifikation
 
