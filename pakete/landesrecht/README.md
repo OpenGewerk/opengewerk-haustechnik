@@ -4,9 +4,10 @@ Je Land die Prüfung technischer Anlagen in Sonderbauten und die Rauchwarnmelder
 Planungskonzepts), für alle 16 Länder.
 Bauordnungsrecht ist Landesrecht: eine Prüfung, die ein Land vorschreibt, gibt es im nächsten
 nicht, und die Fristen weichen je Land und Anlagenart ab (Abschnitt 2.9). Jede Pflichtart nennt
-deshalb ihr Land in `states` und die Gebäudeart, für die ihre Verordnung gilt, in `buildingKinds`;
-jede Regel nennt ihr Land in `scope`. Für ein Gebäude in einem anderen Land oder einer anderen
-Gebäudeart schlägt eine Pflichtart nichts vor.
+deshalb ihr Land in `states`, und jede Regel nennt ihres in `scope`. Gilt eine Verordnung nur für bestimmte
+Gebäude, stehen deren Arten in `buildingKinds`; ohne die Angabe gilt die Pflichtart für jedes Gebäude ihres
+Landes, etwa in Berlin und Brandenburg. Für ein Gebäude in einem anderen Land oder einer Art, die nicht
+genannt ist, schlägt eine Pflichtart nichts vor.
 
 Baden-Württemberg, das Land des Pilotbetriebs, war das erste; seit der Fassung 1.2.0 (#724) sind die
 übrigen 15 dabei. Das Paket nennt die Anlagenarten der Pakete [`brandschutz`](../brandschutz/README.md),
