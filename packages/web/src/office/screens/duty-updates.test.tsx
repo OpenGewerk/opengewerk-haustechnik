@@ -586,6 +586,27 @@ describe('a duty the catalogue says something new about', () => {
     ).toBeTruthy()
   })
 
+  it('asks on its page to shorten the interval where there is no version to take over (#724)', async () => {
+    const since = {
+      ...shorter,
+      shorter: { interval: { months: 12 }, from: '2026-01-01' },
+      lapse: 'other_state',
+      adoptable: false,
+      keepable: false,
+      becomes: null,
+      obstacle: 'Die Pflichtart gilt nicht in dem Land, in dem die Anlage steht.',
+    }
+
+    await mount('/pflichten/d-1', 'technical_management', {
+      '/duties/d-1': page({ update: since, updated: true, shortened: { months: 12 } }),
+      '/duties/d-1/evidence': [],
+    })
+
+    expect(
+      await screen.findByText(/die Pflicht nennt weiter 24 Monate, bis jemand sie verkürzt\./),
+    ).toBeTruthy()
+  })
+
   it('has no card and no mark on its page while the catalogue says nothing new', async () => {
     await mount('/pflichten/d-1', 'technical_management', {
       '/duties/d-1': page({}),

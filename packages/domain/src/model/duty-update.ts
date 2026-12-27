@@ -275,24 +275,45 @@ function carriedRule(
   }
 }
 
+/** Whether two versions of a kind take their interval from the same rule. */
+function sameRuleNamed(left: DutyKind['interval'], right: DutyKind['interval']): boolean {
+  return (
+    (left.kind === 'maximum' || left.kind === 'guide') &&
+    left.kind === right.kind &&
+    left.rule === right.rule
+  )
+}
+
 /**
  * The day a value of the rule of a version applies to a duty from. Under the
  * version the duty names the same rule applied already; under another, the
- * value counts from the day that version begins.
+ * value counts from the day the first of the versions in a row that name this
+ * rule for this state begins.
  */
 function appliesFrom(
+  catalogue: Pick<Catalogue, 'dutyKindVersion'>,
   held: CatalogueEntry<DutyKind>,
   under: CatalogueEntry<DutyKind>,
   found: CatalogueRule,
+  state: FederalState,
 ): IsoDate {
-  const before = held.definition.interval
-  const interval = under.definition.interval
-  const sameRuleAsHeld =
-    (before.kind === 'maximum' || before.kind === 'guide') &&
-    before.kind === interval.kind &&
-    before.rule === interval.rule
+  let first = under
 
-  return sameRuleAsHeld ? found.record.validFrom : later(found.record.validFrom, under.validFrom)
+  while (first.version > held.version) {
+    const before = catalogue.dutyKindVersion(held.key, first.version - 1)
+
+    if (
+      before === null ||
+      !isOfState(before.definition, state) ||
+      !sameRuleNamed(before.definition.interval, under.definition.interval)
+    ) {
+      return later(found.record.validFrom, first.validFrom)
+    }
+
+    first = before
+  }
+
+  return found.record.validFrom
 }
 
 /**
@@ -301,7 +322,7 @@ function appliesFrom(
  * record to come included, and the day that value applies from.
  */
 function lastWord(
-  catalogue: Pick<Catalogue, 'interval' | 'ruleRecords'>,
+  catalogue: Pick<Catalogue, 'interval' | 'ruleRecords' | 'dutyKindVersion'>,
   held: CatalogueEntry<DutyKind>,
   newest: CatalogueEntry<DutyKind>,
   state: FederalState,
@@ -325,7 +346,10 @@ function lastWord(
     return { rule: null, from: null }
   }
 
-  return { rule: intervalOfRule(found.record), from: appliesFrom(held, newest, found) }
+  return {
+    rule: intervalOfRule(found.record),
+    from: appliesFrom(catalogue, held, newest, found, state),
+  }
 }
 
 function ruleWords(rule: DeadlineInterval | null, kind: DutyKind['interval']['kind']): string {
@@ -371,14 +395,54 @@ type UpdateCatalogue = Pick<
   | 'onceDue'
 >
 
+/** The shortest maximum a kind sets in a state between two days, and the first day it does. */
+function shortestMaximum(
+  catalogue: UpdateCatalogue,
+  newest: CatalogueEntry<DutyKind>,
+  state: FederalState,
+  from: IsoDate,
+  until: IsoDate,
+): { readonly rule: DeadlineInterval; readonly day: IsoDate } | null {
+  const ceiling = ceilingOf(catalogue, newest.key, state)
+  const days = new Set([from])
+
+  // A maximum changes where a version begins or a record of its rule does.
+  for (let version = 1; version <= newest.version; version += 1) {
+    const entry = catalogue.dutyKindVersion(newest.key, version)
+
+    if (entry !== null) {
+      days.add(entry.validFrom)
+
+      if (entry.definition.interval.kind === 'maximum') {
+        for (const { record } of catalogue.ruleRecords(entry.definition.interval.rule)) {
+          days.add(record.validFrom)
+        }
+      }
+    }
+  }
+
+  return [...days]
+    .filter((day) => day >= from && day <= until)
+    .sort()
+    .reduce<{ rule: DeadlineInterval; day: IsoDate } | null>((shortest, day) => {
+      const rule = ceiling(day)
+
+      return rule === null ||
+        (shortest !== null && sameInterval(withinCeiling(shortest.rule, rule), shortest.rule))
+        ? shortest
+        : { rule, day }
+    }, null)
+}
+
 /**
  * The maximum that cuts a duty short in a state before the newest version, one
- * for other states only, begins: that of the version in force until then,
- * where that one is still of this state (#724). Nothing where the duty carries
- * no more than that already.
+ * for other states only, begins: the shortest the versions in force until then
+ * set for this state (#724). Nothing where neither the value the duty carries
+ * nor its own interval is longer.
  */
 function maximumUntilItLeaves(
   catalogue: UpdateCatalogue,
+  duty: UpdatedDuty,
   held: CatalogueEntry<DutyKind>,
   newest: CatalogueEntry<DutyKind>,
   carried: DeadlineInterval | null,
@@ -386,23 +450,20 @@ function maximumUntilItLeaves(
   today: IsoDate,
 ): { readonly rule: DeadlineInterval; readonly from: IsoDate } | null {
   const until = newest.validFrom > today ? addDays(newest.validFrom, -1) : today
-  const current = catalogue.dutyKind(held.key, until)
+  const shortest = shortestMaximum(catalogue, newest, state, today, until)
 
-  if (
-    carried === null ||
-    current === null ||
-    current.definition.interval.kind !== 'maximum' ||
-    !isOfState(current.definition, state)
-  ) {
+  if (shortest === null) {
     return null
   }
 
-  const found = catalogue.interval(current.definition, until, state)
-  const rule = found === null ? null : intervalOfRule(found.record)
+  const { rule, day } = shortest
+  const withinCarried = carried === null || sameInterval(withinCeiling(carried, rule), carried)
+  const current = catalogue.dutyKind(held.key, day)
+  const found = current === null ? null : catalogue.interval(current.definition, day, state)
 
-  return found === null || rule === null || sameInterval(withinCeiling(carried, rule), carried)
+  return current === null || found === null || (withinCarried && cutShortTo(duty, rule) === null)
     ? null
-    : { rule, from: appliesFrom(held, current, found) }
+    : { rule, from: appliesFrom(catalogue, held, current, found, state) }
 }
 
 function readingOf(
@@ -433,7 +494,7 @@ function readingOf(
   // it carries, so that it can be left as it is (#724). Only a version still in
   // force here may cut it short until then.
   if (!isOfState(newest.definition, state)) {
-    const cut = maximumUntilItLeaves(catalogue, held, newest, carried.rule, state, today)
+    const cut = maximumUntilItLeaves(catalogue, duty, held, newest, carried.rule, state, today)
 
     return {
       held,
