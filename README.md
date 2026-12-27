@@ -12,6 +12,7 @@
   <a href="https://github.com/OpenGewerk/opengewerk-haustechnik/actions/workflows/codeql.yml"><img alt="CodeQL" src="https://github.com/OpenGewerk/opengewerk-haustechnik/actions/workflows/codeql.yml/badge.svg?branch=main"></a>
   <a href="https://github.com/OpenGewerk/opengewerk-haustechnik/releases/latest"><img alt="Neueste Fassung" src="https://img.shields.io/github/v/release/OpenGewerk/opengewerk-haustechnik?label=Fassung&color=2ea44f"></a>
   <a href="LICENSE"><img alt="Lizenz AGPL-3.0" src="https://img.shields.io/badge/Lizenz-AGPL--3.0-2ea44f"></a>
+  <a href="https://hub.docker.com/r/opengewerk/opengewerk-haustechnik"><img alt="Abrufe auf Docker Hub" src="https://img.shields.io/docker/pulls/opengewerk/opengewerk-haustechnik?label=Docker%20Pulls&color=2ea44f"></a>
 </p>
 
 <p align="center">
