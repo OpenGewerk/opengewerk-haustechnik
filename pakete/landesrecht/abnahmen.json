@@ -449,12 +449,6 @@
       "checkedOn": "2026-12-15"
     },
     {
-      "key": "inspection_report_retention",
-      "scope": "DE-RP",
-      "validFrom": "2022-07-30",
-      "checkedOn": "2026-12-15"
-    },
-    {
       "key": "installation_inspection_interval",
       "scope": "DE-SH",
       "validFrom": "2024-01-26",

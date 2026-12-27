@@ -20,16 +20,6 @@
       "value": 6,
       "source": "§§ 1 und 2 und Anlage AnlPrüfVO RP",
       "origin": "state_law"
-    },
-    {
-      "key": "inspection_report_retention",
-      "scope": "DE-RP",
-      "validFrom": "2022-07-30",
-      "validUntil": null,
-      "unit": "years",
-      "value": 6,
-      "source": "§§ 1 und 2 und Anlage AnlPrüfVO RP",
-      "origin": "state_law"
     }
   ]
 }

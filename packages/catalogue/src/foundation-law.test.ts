@@ -207,6 +207,9 @@ function levelOf(system: StateLawInspectedSystem): string {
     : 'certified_expert'
 }
 
+/** Where the report of the first inspection stays with the papers of the building (§ 16 BauuntPrüfVO). */
+const keepsFirstReports: ReadonlySet<string> = new Set(['DE-RP'])
+
 describe('the inspections of the state law in the catalogue', () => {
   it('covers all sixteen states', () => {
     expect(states).toHaveLength(16)
@@ -249,14 +252,17 @@ describe('the inspections of the state law in the catalogue', () => {
               ).toEqual(
                 system.intervalMonths === null ? null : [system.intervalMonths / 12, 'years'],
               )
-              expect(retention?.kind === 'years' ? retention.rule.record.value : null, where).toBe(
-                entry.retentionYears,
-              )
 
-              // Where the ordinance names no years, the certificates are kept
+              // Where the ordinance names no years, or the first report stays
+              // for good and nothing tells it from the later ones, all are kept
               // until the building is gone, whatever becomes of the asset.
-              if (entry.retentionYears === null) {
+              if (entry.retentionYears === null || keepsFirstReports.has(entry.state)) {
                 expect(retention?.kind, where).toBe('while_building_stands')
+              } else {
+                expect(
+                  retention?.kind === 'years' ? retention.rule.record.value : null,
+                  where,
+                ).toBe(entry.retentionYears)
               }
 
               const inWords = saidInWords[system.kind]
