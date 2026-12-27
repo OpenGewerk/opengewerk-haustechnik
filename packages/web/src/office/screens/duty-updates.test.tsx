@@ -22,7 +22,7 @@ import {
   type WriteAnswer,
   type Written,
 } from '../test-office.js'
-import { updateWords } from './duty-updates.js'
+import { shorterNote, updateWords } from './duty-updates.js'
 
 /**
  * What a new version of a package changes for the duties that are confirmed
@@ -505,6 +505,35 @@ describe('a duty the catalogue says something new about', () => {
 
     expect(screen.getByText('Probepaket · Fassung 1 · gilt in einem anderen Land')).toBeTruthy()
     expect(screen.queryByText(/geänderte Regel der Frist/)).toBeNull()
+  })
+
+  it('names shortening as the way where a duty of another state runs longer than its maximum (#724)', async () => {
+    const cut: DutyUpdate = {
+      ...shorter,
+      lapse: 'other_state',
+      shorter: { interval: { months: 12 }, from: '2026-07-01' },
+      adoptable: false,
+      keepable: false,
+      becomes: null,
+      obstacle: 'Die Pflichtart gilt nicht in dem Land, in dem die Anlage steht.',
+    }
+
+    await listed('technical_management', { '/duties/updates': { entries: [entry(1, cut)] } })
+
+    expect(await screen.findByText(new RegExp(updateWords.shortenFirst))).toBeTruthy()
+    expect(screen.queryByText(/lässt sich nur übernehmen/)).toBeNull()
+
+    // And the note on the page of the duty asks for no new version either.
+    expect(
+      shorterNote(
+        { interval: { months: 12 }, from: '2026-07-01' },
+        { months: 24 },
+        '2026-10-12',
+        false,
+      ),
+    ).toBe(
+      'Seit dem 01.07.2026 beträgt die Höchstfrist 12 Monate. Der Termin rechnet mit ihr; die Pflicht nennt weiter 24 Monate, bis jemand sie verkürzt.',
+    )
   })
 
   it('says on its page that its kind is of another state, and nothing of another interval (#724)', async () => {

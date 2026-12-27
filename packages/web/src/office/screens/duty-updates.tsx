@@ -75,6 +75,8 @@ export const updateWords = {
     'Öffnen Sie eine Pflichtart. Was Sie dort auswählen, übernehmen Sie hier oder lassen es mit Begründung, wie es ist.',
   intervalStays:
     'Ihre Frist bleibt, wo sie innerhalb der neuen Höchstfrist liegt; sonst wird sie die neue Höchstfrist.',
+  shortenFirst:
+    'Ist ihre Frist länger als die Höchstfrist, verkürzen Sie sie vorher auf ihrer Seite.',
   keepHint:
     'Pflicht beim Lassen. Begründung und Fassung bleiben an der Pflicht festgehalten, wer entschieden hat im Änderungsprotokoll.',
   keepPlaceholder: 'Warum die Pflicht bleibt, wie sie ist',
@@ -206,16 +208,18 @@ export function UpdatePanel({ update }: { readonly update: DutyUpdate }) {
 /**
  * The note in the card "Frist" of a duty a shorter maximum applies to: from
  * its day the appointment counts with it, and the duty keeps the interval it
- * was confirmed with until somebody takes the new version over.
+ * was confirmed with until somebody takes the new version over, or shortens
+ * it where there is none to take over.
  */
 export function shorterNote(
   shorter: NonNullable<DutyUpdate['shorter']>,
   own: DeadlineInterval,
   on: IsoDate,
+  adoptable: boolean,
 ): string {
   return shorter.from <= on
-    ? `Seit dem ${date(shorter.from)} beträgt die Höchstfrist ${intervalWords(shorter.interval)}. Der Termin rechnet mit ihr; die Pflicht nennt weiter ${intervalWords(own)}, bis jemand die neue Fassung übernimmt.`
-    : `Ab dem ${date(shorter.from)} beträgt die Höchstfrist ${intervalWords(shorter.interval)}. Von diesem Tag an rechnet der Termin mit ihr, auch ohne Übernahme.`
+    ? `Seit dem ${date(shorter.from)} beträgt die Höchstfrist ${intervalWords(shorter.interval)}. Der Termin rechnet mit ihr; die Pflicht nennt weiter ${intervalWords(own)}, bis jemand ${adoptable ? 'die neue Fassung übernimmt' : 'sie verkürzt'}.`
+    : `Ab dem ${date(shorter.from)} beträgt die Höchstfrist ${intervalWords(shorter.interval)}. Von diesem Tag an rechnet der Termin mit ihr${adoptable ? ', auch ohne Übernahme' : ''}.`
 }
 
 /** The title of a package as this device knows it, or its name. */
@@ -598,6 +602,9 @@ function Group({
               {update.lapse === 'gone'
                 ? 'Die Pflicht bleibt, bis jemand sie auf ihrer Seite beendet.'
                 : 'Lassen Sie die Pflicht mit Begründung, wie sie ist, oder beenden Sie sie auf ihrer Seite.'}
+              {update.lapse !== 'gone' && group.entries.some(({ update: each }) => each.shorter)
+                ? ` ${updateWords.shortenFirst}`
+                : ''}
             </NoteBox>
           ) : update.changes.length === 0 ? (
             <p className="text-[13px] text-ink-muted">{updateWords.onlyWording}</p>
@@ -835,7 +842,7 @@ function Decision({
         <Button wide disabled={waiting || toKeep.length === 0} onClick={keep}>
           {`${dutiesWords(toKeep.length)} so lassen`}
         </Button>
-        {beyond > 0 ? (
+        {beyond > 0 && update.lapse === null ? (
           <p className="text-[12px] leading-[1.45] text-ink-muted">
             {chosen.length === 1
               ? 'Diese Pflicht hat eine längere Frist als die neue Höchstfrist. Sie lässt sich nur übernehmen.'

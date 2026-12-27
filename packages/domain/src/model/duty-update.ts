@@ -356,6 +356,8 @@ interface Reading {
   readonly carried: Stand
   readonly target: Stand
   readonly ruleFrom: IsoDate | null
+  /** Whether that rule is a maximum, which no duty may exceed. */
+  readonly bindingRule: boolean
 }
 
 type UpdateCatalogue = Pick<
@@ -439,6 +441,7 @@ function readingOf(
       carried,
       target: { ...carried, version: newest.version, rule: cut?.rule ?? carried.rule },
       ruleFrom: cut?.from ?? null,
+      bindingRule: cut !== null,
     }
   }
 
@@ -456,6 +459,7 @@ function readingOf(
       day: catalogue.onceDue(newest, duty.countedFrom, state),
     },
     ruleFrom: last.from,
+    bindingRule: newest.definition.interval.kind === 'maximum',
   }
 }
 
@@ -493,7 +497,7 @@ export function dutyUpdate(
     }
   }
 
-  const { held, newest, carried, target, ruleFrom } = reading
+  const { held, newest, carried, target, ruleFrom, bindingRule } = reading
   const kept =
     duty.keptVersion === null
       ? null
@@ -548,15 +552,14 @@ export function dutyUpdate(
   const another = newest.version !== held.version
   const tighter =
     before.interval.kind === 'maximum' &&
-    after.interval.kind === 'maximum' &&
+    bindingRule &&
     carried.rule !== null &&
     target.rule !== null &&
     ruleFrom !== null &&
     !sameInterval(withinCeiling(carried.rule, target.rule), carried.rule)
       ? { interval: target.rule, from: ruleFrom }
       : null
-  const cut =
-    after.interval.kind === 'maximum' && ruleFrom !== null ? cutShortTo(duty, target.rule) : null
+  const cut = bindingRule && ruleFrom !== null ? cutShortTo(duty, target.rule) : null
   const outOfScope =
     another &&
     place.subject !== null &&
@@ -788,7 +791,9 @@ export function keeping(
   if (!update.keepable) {
     return {
       problem:
-        'Die neue Höchstfrist ist kürzer als die Frist dieser Pflicht. Sie lässt sich nicht so lassen, sondern wird übernommen; eine Höchstfrist lässt sich nur verkürzen.',
+        update.lapse === null
+          ? 'Die neue Höchstfrist ist kürzer als die Frist dieser Pflicht. Sie lässt sich nicht so lassen, sondern wird übernommen; eine Höchstfrist lässt sich nur verkürzen.'
+          : 'Die Höchstfrist ist kürzer als die Frist dieser Pflicht. Sie lässt sich erst so lassen, wenn ihre Frist auf ihrer Seite verkürzt ist.',
     }
   }
 

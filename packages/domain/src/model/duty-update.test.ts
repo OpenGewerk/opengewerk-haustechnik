@@ -575,6 +575,42 @@ describe('what the catalogue says differently about a confirmed duty', () => {
     }
   })
 
+  it('holds to that maximum whatever the newest version leaves to the other state (#724)', () => {
+    const catalogue = catalogueWith({
+      dutyKinds: [
+        version(1, '2015-06-01', { ...mainTest, scope: { ...mainTest.scope, states: [state] } }),
+        version(2, '2028-01-01', {
+          ...mainTest,
+          interval: { kind: 'none' },
+          scope: { ...mainTest.scope, states: ['DE-BY'] },
+        }),
+      ],
+      rules: [rule('2015-06-01', '2026-06-30', 24), rule('2026-07-01', null, 12)],
+    })
+
+    expect(dutyUpdate(catalogue, confirmed(), anywhere, today)).toMatchObject({
+      maximum: { interval: { months: 12 } },
+      shorter: { interval: { months: 12 } },
+      keepable: false,
+    })
+    expect(
+      keeping(catalogue, confirmed(), anywhere, 'Der Versicherer verlangt es.', today),
+    ).toEqual({
+      problem:
+        'Die Höchstfrist ist kürzer als die Frist dieser Pflicht. Sie lässt sich erst so lassen, wenn ihre Frist auf ihrer Seite verkürzt ist.',
+    })
+    // Shortened, it can be left as it is.
+    expect(
+      keeping(
+        catalogue,
+        confirmed({ intervalMonths: 12 }),
+        anywhere,
+        'Der Versicherer verlangt es.',
+        today,
+      ),
+    ).toMatchObject({ values: { keptVersion: 2, keptState: state } })
+  })
+
   it('dates that maximum by the version that names its rule first (#724)', () => {
     const of = (rule: string, states: DutyKind['scope']['states']): DutyKind => ({
       ...mainTest,
