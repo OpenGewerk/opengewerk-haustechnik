@@ -1196,8 +1196,7 @@ function KeepForm({
       })
 
       if (result.outcome === 'refused') {
-        // Only the server knows of a new state, and it says so with a sentence.
-        if (result.message !== undefined) {
+        if (result.conflict === true) {
           await showDecidedSince()
         }
 

@@ -577,7 +577,7 @@ describe('the page of a defect', () => {
           return { status: 200, body: { id: 'df-new' } }
         }
 
-        Object.assign(held, { dueOn: '2099-01-20' })
+        Object.assign(held, { defectClass: 'probe.severe', dueOn: '2099-01-20' })
 
         return { status: 409, body: { message } }
       },
@@ -597,7 +597,7 @@ describe('the page of a defect', () => {
 
     expect((await screen.findByRole('alert')).textContent).toBe(message)
     expect(term()).toBe('2099-01-20')
-    expect(chosen()).toBe('')
+    expect(chosen()).toBe('probe.severe')
     expect((screen.getByLabelText(/^Beschreibung/) as HTMLTextAreaElement).value).toBe(
       'Kratzt laut',
     )
@@ -621,10 +621,49 @@ describe('the page of a defect', () => {
           description: 'Kratzt laut',
           defectClass: 'probe.slight',
           dueOn: '2099-01-20',
-          classBefore: null,
+          classBefore: 'probe.severe',
           dueOnBefore: '2099-01-20',
         },
       ])
+    })
+  })
+
+  it('keeps the class and the term chosen where the server only has no room for it now (#755)', async () => {
+    const held = { ...reading({ ...unclassed, dueOn: '2099-01-10' }) }
+    const { written, mounted } = mount(
+      '/maengel/df-new',
+      { '/defects/df-new': held },
+      'site_management',
+      () => {
+        // Somebody else has moved the term too, which this answer does not say.
+        Object.assign(held, { dueOn: '2099-01-20' })
+
+        return { status: 503, body: { message: 'Der Server ist gerade ausgelastet.' } }
+      },
+    )
+    const save = () => fireEvent.click(screen.getByRole('button', { name: 'Speichern' }))
+
+    await mounted
+    fireEvent.click(await screen.findByRole('button', { name: 'Bearbeiten' }))
+    fireEvent.change(screen.getByLabelText('Klasse'), { target: { value: 'probe.slight' } })
+    fireEvent.change(screen.getByLabelText('Frist zur Beseitigung'), {
+      target: { value: '2099-01-15' },
+    })
+    save()
+
+    expect((await screen.findByRole('alert')).textContent).toBe(
+      'Der Server ist gerade ausgelastet.',
+    )
+    save()
+    await waitFor(() => {
+      expect(written.map(({ body }) => body)).toEqual(
+        Array.from({ length: 2 }, () => ({
+          defectClass: 'probe.slight',
+          dueOn: '2099-01-15',
+          classBefore: null,
+          dueOnBefore: '2099-01-10',
+        })),
+      )
     })
   })
 
