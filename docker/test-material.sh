@@ -103,7 +103,29 @@ send_probe_file() {
   fi
 }
 
+# The clock can change the records on its own (#764). A reminder of a deadline
+# goes out from six in the morning on, and at midnight the next deadlines come
+# due, both in Germany. When one of the two falls between the records and the
+# last comparison, the pass after the restore writes what the snapshot does not
+# hold. So the records wait until it is past, and not the snapshot alone: the
+# mails of those reminders have to be given up on below as well (#634). From
+# here to the last comparison it takes three and a half minutes; ten leave room
+# for a slow machine.
+past_the_turn_of_the_clock() {
+  clock=$(value "select floor(extract(epoch from (now() at time zone 'Europe/Berlin')::time))::int") &&
+    [ -n "$clock" ] || exit 1
+  for turn in 21600 86400; do
+    left=$((turn - clock))
+    if [ "$left" -gt 0 ] && [ "$left" -le 600 ]; then
+      echo "In ${left} Sekunden ist es in Deutschland sechs Uhr oder Mitternacht. Die Datensätze warten so lange."
+      sleep $((left + 1))
+    fi
+  done
+}
+
 records_for_backup() {
+  past_the_turn_of_the_clock
+
   # add-staff checks the role against the roles of the Betreiber, and a tenant
   # written with SQL has none until the application starts again.
   restart_app
