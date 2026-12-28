@@ -1118,8 +1118,9 @@ function KeepForm({
   const [description, setDescription] = useState(defect.description)
   const [defectClass, setDefectClass] = useState(defect.defectClass ?? '')
   const [dueOn, setDueOn] = useState(defect.dueOn ?? '')
-  // The defect as the dialog opened with it: what it sends is what differs (#671).
-  const [opened] = useState(() => ({
+  // The defect as the dialog opened with it, or as a refusal showed it since:
+  // what it sends is what differs (#671).
+  const [opened, setOpened] = useState(() => ({
     description: defect.description.trim(),
     defectClass: defect.defectClass ?? null,
     dueOn: defect.dueOn ?? null,
@@ -1128,6 +1129,29 @@ function KeepForm({
   const [trouble, setTrouble] = useState<string | null>(null)
   const [working, setWorking] = useState(false)
   const choice = defect.classChoices.find((each) => each.key === defectClass)
+
+  /**
+   * Shows the class and the term as somebody else has left them since the
+   * dialog opened (#755). The description somebody typed here stays. Asked by
+   * itself and not through the query of the page, which without a connection
+   * waits for one, and the dialog with it.
+   */
+  async function showDecidedSince() {
+    const { queryKey, queryFn } = defectQuery(defect.id)
+    const now = await queryFn().catch(() => null)
+
+    if (now !== null) {
+      queries.setQueryData(queryKey, now)
+    }
+
+    const held = now === null ? null : { defectClass: now.defectClass, dueOn: now.dueOn }
+
+    if (held !== null && (held.defectClass !== opened.defectClass || held.dueOn !== opened.dueOn)) {
+      setDefectClass(held.defectClass ?? '')
+      setDueOn(held.dueOn ?? '')
+      setOpened((before) => ({ ...before, ...held }))
+    }
+  }
 
   async function save() {
     const values = {
@@ -1163,9 +1187,19 @@ function KeepForm({
     setWorking(true)
 
     try {
-      const result = await askAt(client, 'PATCH', `/defects/${defect.id}`, defect.id, changes)
+      const result = await askAt(client, 'PATCH', `/defects/${defect.id}`, defect.id, {
+        ...changes,
+        // What it opened with, so that nothing decided since is written over.
+        ...('defectClass' in changes
+          ? { classBefore: opened.defectClass, dueOnBefore: opened.dueOn }
+          : {}),
+      })
 
       if (result.outcome === 'refused') {
+        if (result.conflict === true) {
+          await showDecidedSince()
+        }
+
         setTrouble(refusalFor(result))
 
         return

@@ -3,10 +3,20 @@ import {
   type EditResult,
   isUnauthenticated,
   request,
+  RequestRefused,
 } from '@opengewerk/platform-web/sync'
 
 import type { SyncClient } from './client.js'
 import { saysWhy } from '../app/says-why.js'
+
+/**
+ * How a route answered. `conflict` where it turned the change down for what the
+ * record has become since (409), and not for want of a connection, of a right
+ * or of room: only then has the form something new to show.
+ */
+export type RouteAnswer =
+  | Extract<EditResult, { readonly outcome: 'queued' }>
+  | (Extract<EditResult, { readonly outcome: 'refused' }> & { readonly conflict?: true })
 
 /**
  * What the route that owns a record is asked with a connection, now, where
@@ -24,7 +34,7 @@ async function atRoute(
   values: Draft | undefined,
   idOf: (answer: { readonly id?: unknown }) => string,
   answered?: (answer: unknown) => void,
-): Promise<EditResult> {
+): Promise<RouteAnswer> {
   let answer: { readonly id?: unknown }
 
   try {
@@ -43,7 +53,13 @@ async function atRoute(
     // that came after another account took the page over (#673). Anything
     // else is no answer at all: nobody was reached.
     return saysWhy(error)
-      ? { outcome: 'refused', reason: 'online_only', fields: [], message: error.message }
+      ? {
+          outcome: 'refused',
+          reason: 'online_only',
+          fields: [],
+          message: error.message,
+          ...(error instanceof RequestRefused && error.status === 409 ? { conflict: true } : {}),
+        }
       : { outcome: 'refused', reason: 'online_only', fields: [] }
   }
 
@@ -91,6 +107,6 @@ export function askAt(
   id: string,
   values?: Draft,
   answered?: (answer: unknown) => void,
-): Promise<EditResult> {
+): Promise<RouteAnswer> {
   return atRoute(client, method, path, values, () => id, answered)
 }

@@ -7,8 +7,8 @@ import type {
 } from '@opengewerk/haustechnik-domain'
 import { today } from '@opengewerk/platform-web/format'
 import { TestServer } from '@opengewerk/platform-web/testing'
-import { onlineManager } from '@tanstack/react-query'
-import { fireEvent, screen, waitFor, within } from '@testing-library/react'
+import { focusManager, onlineManager, QueryClient } from '@tanstack/react-query'
+import { act, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { servingCatalogue } from '../../app/test-catalogue.js'
@@ -149,10 +149,11 @@ function mount(
   answers: Readonly<Record<string, unknown>> = {},
   role: RoleKey = 'site_management',
   answerToWrite?: (write: Written) => { status: number; body: unknown },
+  queries?: QueryClient,
 ) {
   const written = signedInOffice(role, [sued], { ...servingCatalogue(), ...answers }, answerToWrite)
 
-  return { written, mounted: mountOffice(at, server, everything) }
+  return { written, mounted: mountOffice(at, server, everything, queries) }
 }
 
 const caption = 'Mängel mit Anlage oder Ort, Klasse, Frist, Stand, Herkunft und Auftrag'
@@ -178,6 +179,7 @@ beforeEach(() => {
 afterEach(() => {
   vi.unstubAllGlobals()
   onlineManager.setOnline(true)
+  focusManager.setFocused(undefined)
 })
 
 describe('the list "Mängel"', () => {
@@ -484,6 +486,8 @@ describe('the page of a defect', () => {
           body: {
             defectClass: 'probe.slight',
             dueOn: '2026-10-18',
+            classBefore: null,
+            dueOnBefore: null,
           },
         },
       ])
@@ -513,7 +517,7 @@ describe('the page of a defect', () => {
         {
           method: 'PATCH',
           path: '/defects/df-new',
-          body: { defectClass: 'probe.slight', dueOn: null },
+          body: { defectClass: 'probe.slight', dueOn: null, classBefore: null, dueOnBefore: null },
         },
       ])
     })
@@ -551,9 +555,170 @@ describe('the page of a defect', () => {
     save()
     await waitFor(() => {
       expect(written.map(({ body }) => body)).toEqual([
-        { defectClass: 'probe.slight', dueOn: '0026-10-18' },
+        {
+          defectClass: 'probe.slight',
+          dueOn: '0026-10-18',
+          classBefore: null,
+          dueOnBefore: '0026-10-18',
+        },
       ])
     })
+  })
+
+  it('shows the class and the term somebody else decided since it opened, keeps what was typed, and saves from there (#755)', async () => {
+    const held = { ...reading({ ...unclassed, dueOn: '2099-01-10' }) }
+    const message = 'Klasse oder Frist dieses Mangels hat inzwischen jemand anderes geändert.'
+    const { written, mounted } = mount(
+      '/maengel/df-new',
+      { '/defects/df-new': held },
+      'site_management',
+      () => {
+        if (held.dueOn === '2099-01-20') {
+          return { status: 200, body: { id: 'df-new' } }
+        }
+
+        Object.assign(held, { defectClass: 'probe.severe', dueOn: '2099-01-20' })
+
+        return { status: 409, body: { message } }
+      },
+    )
+    const term = () => (screen.getByLabelText('Frist zur Beseitigung') as HTMLInputElement).value
+    const chosen = () => (screen.getByLabelText('Klasse') as HTMLSelectElement).value
+    const save = () => fireEvent.click(screen.getByRole('button', { name: 'Speichern' }))
+
+    await mounted
+    fireEvent.click(await screen.findByRole('button', { name: 'Bearbeiten' }))
+    fireEvent.change(screen.getByLabelText(/^Beschreibung/), { target: { value: 'Kratzt laut' } })
+    fireEvent.change(screen.getByLabelText('Klasse'), { target: { value: 'probe.slight' } })
+    fireEvent.change(screen.getByLabelText('Frist zur Beseitigung'), {
+      target: { value: '2099-01-10' },
+    })
+    save()
+
+    expect((await screen.findByRole('alert')).textContent).toBe(message)
+    expect(term()).toBe('2099-01-20')
+    expect(chosen()).toBe('probe.severe')
+    expect((screen.getByLabelText(/^Beschreibung/) as HTMLTextAreaElement).value).toBe(
+      'Kratzt laut',
+    )
+
+    fireEvent.change(screen.getByLabelText('Klasse'), { target: { value: 'probe.slight' } })
+    fireEvent.change(screen.getByLabelText('Frist zur Beseitigung'), {
+      target: { value: '2099-01-20' },
+    })
+    save()
+
+    await waitFor(() => {
+      expect(written.map(({ body }) => body)).toEqual([
+        {
+          description: 'Kratzt laut',
+          defectClass: 'probe.slight',
+          dueOn: '2099-01-10',
+          classBefore: null,
+          dueOnBefore: '2099-01-10',
+        },
+        {
+          description: 'Kratzt laut',
+          defectClass: 'probe.slight',
+          dueOn: '2099-01-20',
+          classBefore: 'probe.severe',
+          dueOnBefore: '2099-01-20',
+        },
+      ])
+    })
+  })
+
+  it('keeps the class and the term chosen where the server only has no room for it now (#755)', async () => {
+    const held = { ...reading({ ...unclassed, dueOn: '2099-01-10' }) }
+    const { written, mounted } = mount(
+      '/maengel/df-new',
+      { '/defects/df-new': held },
+      'site_management',
+      () => {
+        // Somebody else has moved the term too, which this answer does not say.
+        Object.assign(held, { dueOn: '2099-01-20' })
+
+        return { status: 503, body: { message: 'Der Server ist gerade ausgelastet.' } }
+      },
+    )
+    const save = () => fireEvent.click(screen.getByRole('button', { name: 'Speichern' }))
+
+    await mounted
+    fireEvent.click(await screen.findByRole('button', { name: 'Bearbeiten' }))
+    fireEvent.change(screen.getByLabelText('Klasse'), { target: { value: 'probe.slight' } })
+    fireEvent.change(screen.getByLabelText('Frist zur Beseitigung'), {
+      target: { value: '2099-01-15' },
+    })
+    save()
+
+    expect((await screen.findByRole('alert')).textContent).toBe(
+      'Der Server ist gerade ausgelastet.',
+    )
+    save()
+    await waitFor(() => {
+      expect(written.map(({ body }) => body)).toEqual(
+        Array.from({ length: 2 }, () => ({
+          defectClass: 'probe.slight',
+          dueOn: '2099-01-15',
+          classBefore: null,
+          dueOnBefore: '2099-01-10',
+        })),
+      )
+    })
+  })
+
+  it('says so without a connection, and is saved with the next try (#755)', async () => {
+    const queries = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    let reached = false
+    const { written, mounted } = mount(
+      '/maengel/df-new',
+      { '/defects/df-new': reading(unclassed) },
+      'site_management',
+      () => {
+        if (!reached) {
+          throw new TypeError('Failed to fetch')
+        }
+
+        return { status: 200, body: { id: 'df-new' } }
+      },
+      queries,
+    )
+
+    await mounted
+    fireEvent.click(await screen.findByRole('button', { name: 'Bearbeiten' }))
+    fireEvent.change(screen.getByLabelText('Klasse'), { target: { value: 'probe.slight' } })
+    onlineManager.setOnline(false)
+    // Coming back to the window asks for the defect again, which waits for the
+    // connection. The dialog does not.
+    act(() => {
+      focusManager.setFocused(false)
+      focusManager.setFocused(true)
+    })
+    await waitFor(() => {
+      expect(queries.getQueryState(['defects', 'page', 'df-new'])?.fetchStatus).toBe('paused')
+    })
+    fireEvent.click(screen.getByRole('button', { name: 'Speichern' }))
+
+    expect(await screen.findByRole('alert')).toBeDefined()
+    await waitFor(() => {
+      expect(screen.getByRole('button', { name: 'Speichern' })).toHaveProperty('disabled', false)
+    })
+    expect((screen.getByLabelText('Klasse') as HTMLSelectElement).value).toBe('probe.slight')
+
+    reached = true
+    onlineManager.setOnline(true)
+    fireEvent.click(screen.getByRole('button', { name: 'Speichern' }))
+    await waitFor(() => {
+      expect(screen.queryByRole('button', { name: 'Speichern' })).toBeNull()
+    })
+    expect(written.map(({ body }) => body)).toEqual(
+      Array.from({ length: 2 }, () => ({
+        defectClass: 'probe.slight',
+        dueOn: '2026-10-18',
+        classBefore: null,
+        dueOnBefore: null,
+      })),
+    )
   })
 
   it('sends only the description where nothing else changed, and nothing where nothing did (#671)', async () => {

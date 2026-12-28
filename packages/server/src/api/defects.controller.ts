@@ -94,6 +94,9 @@ import { pdf, Printer } from './prints.controller.js'
 
 const missing = 'Diesen Mangel gibt es nicht oder nicht mehr.'
 
+const changedMeanwhile =
+  'Klasse oder Frist dieses Mangels hat inzwischen jemand anderes geändert. Bitte prüfen Sie den neuen Stand und speichern Sie dann noch einmal.'
+
 /** A defect the person asking sees, held until the transaction ends, so that two changes of it come one after the other. */
 async function heldDefect(tx: TenantTransaction, id: string): Promise<Defect> {
   const seen = await placeOf<Defect>(tx, defects, id, missing)
@@ -107,6 +110,26 @@ async function heldDefect(tx: TenantTransaction, id: string): Promise<Defect> {
 }
 
 /**
+ * Whether the class or the term is no longer the one a dialog opened with
+ * (#755). The two go out together, so whoever changes one of them would write
+ * the other back over what somebody else has decided since. One that stands as
+ * it is asked for already is no conflict.
+ */
+function decidedSince(
+  defect: Defect,
+  values: Readonly<Record<string, unknown>>,
+  before: { readonly classBefore?: unknown; readonly dueOnBefore?: unknown },
+): boolean {
+  const since = (held: string | null, opened: unknown, wanted: unknown) =>
+    opened !== undefined && opened !== held && wanted !== held
+
+  return (
+    since(defect.defectClass, before.classBefore, values['defectClass']) ||
+    since(defect.dueOn, before.dueOnBefore, values['dueOn'])
+  )
+}
+
+/**
  * The day a defect was found, as a change or a check leaves it: one yet to
  * come, kept from before such days were refused (#748), gives way to the day
  * the defect was written down. It would let the defect take neither a term nor
@@ -114,6 +137,11 @@ async function heldDefect(tx: TenantTransaction, id: string): Promise<Defect> {
  */
 function foundDay(defect: Defect, today: IsoDate): IsoDate {
   return defect.foundOn > today ? dayInGermany(defect.createdAt) : defect.foundOn
+}
+
+/** Whether a term is further off than any default may be, such as one in the year 6002. */
+function beyondAnyTerm(dueOn: IsoDate | null, foundOn: IsoDate): boolean {
+  return dueOn !== null && dueOn > addDays(foundOn, defectTermLimits.most)
 }
 
 /**
@@ -133,8 +161,7 @@ function termKept(
 
   const days = choices.find((each) => each.key === defect.defectClass)?.dueDays ?? null
 
-  return defect.dueOn === defaultDueOn(defect.foundOn, days) ||
-    defect.dueOn > addDays(foundOn, defectTermLimits.most)
+  return defect.dueOn === defaultDueOn(defect.foundOn, days) || beyondAnyTerm(defect.dueOn, foundOn)
     ? addDays(foundOn, daysFrom(defect.foundOn, defect.dueOn))
     : defect.dueOn
 }
@@ -443,6 +470,9 @@ export class DefectsController {
    * What whoever keeps defects says of one: its description, its class and
    * the day it is to be set right by. A class given without a day takes the
    * default of the class. A defect checked again changes no more.
+   *
+   * `classBefore` and `dueOnBefore` are what the dialog opened with. Where
+   * somebody else has decided otherwise since, nothing is written (#755).
    */
   @Patch(':id')
   @RequiresPermission('defect.write')
@@ -452,6 +482,7 @@ export class DefectsController {
     @Body() body: unknown,
   ): Promise<Defect> {
     const values = fieldsOf(body, ['description', 'defectClass', 'dueOn'], ['defectClass', 'dueOn'])
+    const before = fieldsOf(body, ['classBefore', 'dueOnBefore'], ['classBefore', 'dueOnBefore'])
 
     requireSomething(values)
 
@@ -463,6 +494,10 @@ export class DefectsController {
         throw new ConflictException(refusal)
       }
 
+      if (decidedSince(defect, values, before)) {
+        throw new ConflictException(changedMeanwhile)
+      }
+
       const today = dayInGermany()
       const foundOn = foundDay(defect, today)
 
@@ -472,12 +507,18 @@ export class DefectsController {
 
       const choices = await classChoicesFor(tx, this.catalogue, defect)
       const kept = termKept(defect, foundOn, choices)
-      // The office sends the term it shows along with a class. Where that term
-      // gives way, the class gives its own; one without a default leaves the
-      // term, as it does where the term sent along still counts. A term sent by
-      // itself is named, whatever day it is.
+      // The office sends the term it shows along with a class. Where that is
+      // the one it opened with and that term gives way, the class gives its
+      // own; one without a default leaves the term, as it does where the term
+      // sent along still counts. A page from before the update does not say what
+      // it opened with: there only a term nobody would choose is taken for held.
+      // Any other is named, whatever day it is.
       const heldAlong =
-        values.defectClass !== undefined && kept !== defect.dueOn && values.dueOn === defect.dueOn
+        values.defectClass !== undefined &&
+        kept !== defect.dueOn &&
+        values.dueOn === defect.dueOn &&
+        (before.dueOnBefore === defect.dueOn ||
+          (before.dueOnBefore === undefined && beyondAnyTerm(defect.dueOn, foundOn)))
       const { dueOn: _held, ...others } = values
       const decided = classAndDay(heldAlong ? others : values, choices, foundOn)
       const [changed] = await tx
