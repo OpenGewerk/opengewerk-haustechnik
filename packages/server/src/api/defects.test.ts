@@ -445,7 +445,12 @@ describe('keeping a defect', () => {
       await http()
         .patch(`/defects/${classed}`)
         .set(testIdentityHeader, by('u-site'))
-        .send({ defectClass: 'allgemein.minor', dueOn: '6002-10-15' })
+        .send({
+          defectClass: 'allgemein.minor',
+          dueOn: '6002-10-15',
+          classBefore: 'allgemein.dangerous',
+          dueOnBefore: '6002-10-15',
+        })
         .expect(200)
       await describe(byDefault)
       await describe(far)
@@ -478,9 +483,34 @@ describe('keeping a defect', () => {
         await http()
           .patch(`/defects/${along}`)
           .set(testIdentityHeader, by('u-site'))
-          .send({ defectClass: 'allgemein.minor', dueOn: '6002-10-15' })
+          .send({
+            defectClass: 'allgemein.minor',
+            dueOn: '6002-10-15',
+            classBefore: 'allgemein.dangerous',
+            dueOnBefore: '6002-10-15',
+          })
           .expect(200)
         expect((await readingOf(along)).dueOn).toBe(addDays(writtenDown, 2))
+
+        // Without the one it opened with, the term is named beside the class (#755).
+        const chosen = await kept(addDays(today, 19), addDays(today, 5))
+
+        await http()
+          .patch(`/defects/${chosen}`)
+          .set(testIdentityHeader, by('u-site'))
+          .send({ defectClass: 'allgemein.minor', dueOn: addDays(today, 19) })
+          .expect(200)
+        expect((await readingOf(chosen)).dueOn).toBe(addDays(today, 19))
+
+        // One nobody would choose is the one held, from a page of before the update.
+        const older = await kept('6002-10-15')
+
+        await http()
+          .patch(`/defects/${older}`)
+          .set(testIdentityHeader, by('u-site'))
+          .send({ defectClass: 'allgemein.minor', dueOn: '6002-10-15' })
+          .expect(200)
+        expect((await readingOf(older)).dueOn).toBe(addDays(writtenDown, 2))
       })
 
       // Named by itself, a term counts as it is, also the one that is held.
@@ -505,6 +535,53 @@ describe('keeping a defect', () => {
       await describe(byDefault)
       expect((await readingOf(byDefault)).dueOn).toBe(today)
     })
+  })
+
+  it('writes nothing over a class or a term somebody else decided since the dialog opened (#755)', async () => {
+    const { asset } = await elevatorIn()
+    const defect = await defectAt(asset)
+    const change = (person: string, values: Readonly<Record<string, unknown>>) =>
+      http().patch(`/defects/${defect}`).set(testIdentityHeader, by(person)).send(values)
+    const opened = { classBefore: null, dueOnBefore: addDays(today, 10) }
+
+    await change('u-site', { dueOn: addDays(today, 10) }).expect(200)
+    // The term moved meanwhile, and the dialog only chose a class.
+    await change('u-lead', { dueOn: addDays(today, 20) }).expect(200)
+    await change('u-site', {
+      description: 'Anders',
+      defectClass: 'allgemein.minor',
+      dueOn: addDays(today, 10),
+      ...opened,
+    }).expect(409, /Klasse oder Frist dieses Mangels hat inzwischen jemand anderes geändert/)
+    expect(await readingOf(defect)).toMatchObject({
+      description: expect.not.stringMatching(/^Anders$/),
+      defectClass: null,
+      dueOn: addDays(today, 20),
+    })
+
+    // The class was given meanwhile, and the dialog only moved the term.
+    const shown = { classBefore: null, dueOnBefore: addDays(today, 20) }
+
+    await change('u-lead', {
+      defectClass: 'allgemein.significant',
+      dueOn: addDays(today, 20),
+    }).expect(200)
+    await change('u-site', { defectClass: null, dueOn: addDays(today, 30), ...shown }).expect(409)
+    expect(await readingOf(defect)).toMatchObject({
+      defectClass: 'allgemein.significant',
+      dueOn: addDays(today, 20),
+    })
+
+    // From what stands there now it goes through, and once more as well.
+    const wanted = { defectClass: 'allgemein.minor', dueOn: addDays(today, 30) }
+    const now = { classBefore: 'allgemein.significant', dueOnBefore: addDays(today, 20) }
+
+    await change('u-site', { ...wanted, ...now }).expect(200)
+    await change('u-site', { ...wanted, ...now }).expect(200)
+    expect(await readingOf(defect)).toMatchObject(wanted)
+
+    // What it opened with is no change by itself.
+    await change('u-site', now).expect(400, /Die Anfrage enthält keine Änderung/)
   })
 
   it('says so of a change that names nothing', async () => {
