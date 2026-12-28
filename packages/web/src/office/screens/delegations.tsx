@@ -87,6 +87,8 @@ export const delegationWords = {
   noneFound: 'Keine Übertragung passt zu dem, wonach die Liste eingegrenzt ist.',
   noConnection: 'Die Pflichtenübertragungen kommen vom Server. Gerade ist keine Verbindung da.',
   loading: 'Die Pflichtenübertragungen werden geladen.',
+  notReadAgain:
+    'Was inzwischen im Entwurf steht, ließ sich nicht laden. Die Angaben hier können überholt sein.',
   failed:
     'Die Pflichtenübertragungen ließen sich nicht laden. Sie kommen vom Server, mit Verbindung.',
   notThere: 'Diese Pflichtenübertragung gibt es nicht, oder sie ist nicht für Sie.',
@@ -420,9 +422,26 @@ export function DelegationDialog({
   const [opened, setOpened] = useState<Readonly<Record<string, unknown>>>(() =>
     delegation === undefined ? {} : termsOf(delegation),
   )
+  // The terms a request that failed has asked for. They go out again whatever the draft
+  // holds by then: that it once held the same does not mean it still does (#761).
+  const [asked, setAsked] = useState<readonly string[]>([])
+  // Everybody the draft has named since the dialog opened. Somebody else may have chosen
+  // one the colleagues read earlier do not know yet, and who was chosen here stays shown.
+  const [named, setNamed] = useState<ReadonlyMap<string, string>>(
+    () =>
+      new Map(
+        delegation === undefined ? [] : [[delegation.delegateUserId, delegation.delegateName]],
+      ),
+  )
   const problemOf = (field: string) =>
     problems[field] === undefined ? {} : { problem: problems[field] }
-  const people = (colleagues.data ?? [])
+  const known = colleagues.data ?? []
+  const people = [
+    ...known,
+    ...[...named]
+      .filter(([userId]) => !known.some((each) => each.userId === userId))
+      .map(([userId, name]) => ({ userId, name, active: true })),
+  ]
     .filter((each) => each.active || each.userId === delegateUserId)
     .sort((left, right) => byNameIn(left.name, right.name))
   const costGroupChoices = [
@@ -433,14 +452,17 @@ export function DelegationDialog({
    * Shows what the server held the change against, where somebody else has
    * changed the draft since (#761): each term left alone here as it stands
    * now, and what was changed here stays. Asked by itself, since the query of
-   * the page may be waiting for a connection.
+   * the page may be waiting for a connection. False when it could not be read.
    */
-  async function showChangedSince(draft: DelegationReading, changes: Record<string, unknown>) {
+  async function showChangedSince(
+    draft: DelegationReading,
+    changes: Record<string, unknown>,
+  ): Promise<boolean> {
     const { queryKey, queryFn } = delegationQuery(draft.id)
     const read = await queryFn().catch(() => null)
 
     if (read === null) {
-      return
+      return false
     }
 
     const now = termsOf(read)
@@ -448,6 +470,7 @@ export function DelegationDialog({
 
     queries.setQueryData(queryKey, read)
     setOpened(now)
+    setNamed((before) => new Map(before).set(read.delegateUserId, read.delegateName))
 
     if (leftAlone('delegateUserId')) setDelegate(now.delegateUserId)
     if (leftAlone('areaIds')) setAreaIds(now.areaIds)
@@ -460,6 +483,8 @@ export function DelegationDialog({
     if (leftAlone('powers')) setPowers(now.powers)
     if (leftAlone('startsOn')) setStartsOn(now.startsOn)
     if (leftAlone('endsOn')) setEndsOn(now.endsOn)
+
+    return true
   }
 
   async function send() {
@@ -489,7 +514,10 @@ export function DelegationDialog({
     const changes =
       delegation === undefined
         ? values
-        : changedFields(values, opened, [['scope', 'packages', 'costGroups']])
+        : {
+            ...changedFields(values, opened, [['scope', 'packages', 'costGroups']]),
+            ...Object.fromEntries(Object.entries(values).filter(([term]) => asked.includes(term))),
+          }
 
     // Nothing changed is nothing to ask the server for.
     if (delegation !== undefined && Object.keys(changes).length === 0) {
@@ -515,12 +543,16 @@ export function DelegationDialog({
         void navigate({ to: delegationPlaces.delegation(answer.id) })
       }
     } catch (error) {
-      // Refused may be what this dialog and somebody else's make together.
-      if (delegation !== undefined && saysWhy(error)) {
-        await showChangedSince(delegation, changes)
-      }
+      setAsked(Object.keys(changes))
 
-      setTrouble(saysWhy(error) ? error.message : delegationWords.noConnection)
+      if (!saysWhy(error)) {
+        setTrouble(delegationWords.noConnection)
+      } else if (delegation === undefined || (await showChangedSince(delegation, changes))) {
+        // Refused may be what this dialog and somebody else's make together.
+        setTrouble(error.message)
+      } else {
+        setTrouble(`${error.message} ${delegationWords.notReadAgain}`)
+      }
     } finally {
       setWorking(false)
     }
