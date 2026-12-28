@@ -373,6 +373,21 @@ function Several({
   )
 }
 
+/** The terms of a draft as they compare: lists as sets, in one order, whatever order they were ticked in. */
+function termsOf(draft: DelegationReading) {
+  return {
+    delegateUserId: draft.delegateUserId,
+    areaIds: draft.areas.map((area) => area.id).sort(),
+    scope: draft.scope,
+    packages: draft.scope === 'packages' ? [...draft.packages].sort() : [],
+    costGroups: draft.scope === 'cost_groups' ? [...draft.costGroups].sort() : [],
+    tasks: draft.tasks.trim(),
+    powers: draft.powers.trim(),
+    startsOn: draft.startsOn,
+    endsOn: draft.endsOn,
+  }
+}
+
 /** "Übertragung anlegen", and the same form to change a delegation nobody signed yet. */
 export function DelegationDialog({
   delegation,
@@ -400,22 +415,10 @@ export function DelegationDialog({
   const [problems, setProblems] = useState<Readonly<Record<string, string>>>({})
   const [trouble, setTrouble] = useState<string | null>(null)
   const [working, setWorking] = useState(false)
-  // The draft as the dialog opened with it: what it sends is what differs (#683). Lists
-  // compare as sets, in one order, whatever order they were ticked in.
-  const [opened] = useState(() =>
-    delegation === undefined
-      ? {}
-      : {
-          delegateUserId: delegation.delegateUserId,
-          areaIds: delegation.areas.map((area) => area.id).sort(),
-          scope: delegation.scope,
-          packages: delegation.scope === 'packages' ? [...delegation.packages].sort() : [],
-          costGroups: delegation.scope === 'cost_groups' ? [...delegation.costGroups].sort() : [],
-          tasks: delegation.tasks.trim(),
-          powers: delegation.powers.trim(),
-          startsOn: delegation.startsOn,
-          endsOn: delegation.endsOn,
-        },
+  // The draft as the dialog opened with it, or as a refusal showed it since: what it
+  // sends is what differs (#683).
+  const [opened, setOpened] = useState<Readonly<Record<string, unknown>>>(() =>
+    delegation === undefined ? {} : termsOf(delegation),
   )
   const problemOf = (field: string) =>
     problems[field] === undefined ? {} : { problem: problems[field] }
@@ -425,6 +428,39 @@ export function DelegationDialog({
   const costGroupChoices = [
     ...new Set(assetKindChoices(catalogue).map((kind) => kind.costGroup)),
   ].sort()
+
+  /**
+   * Shows what the server held the change against, where somebody else has
+   * changed the draft since (#761): each term left alone here as it stands
+   * now, and what was changed here stays. Asked by itself, since the query of
+   * the page may be waiting for a connection.
+   */
+  async function showChangedSince(draft: DelegationReading, changes: Record<string, unknown>) {
+    const { queryKey, queryFn } = delegationQuery(draft.id)
+    const read = await queryFn().catch(() => null)
+
+    if (read === null) {
+      return
+    }
+
+    const now = termsOf(read)
+    const leftAlone = (term: keyof typeof now) => !(term in changes)
+
+    queries.setQueryData(queryKey, read)
+    setOpened(now)
+
+    if (leftAlone('delegateUserId')) setDelegate(now.delegateUserId)
+    if (leftAlone('areaIds')) setAreaIds(now.areaIds)
+    if (leftAlone('scope')) {
+      setScope(now.scope)
+      setPackages(now.packages)
+      setCostGroups(now.costGroups)
+    }
+    if (leftAlone('tasks')) setTasks(now.tasks)
+    if (leftAlone('powers')) setPowers(now.powers)
+    if (leftAlone('startsOn')) setStartsOn(now.startsOn)
+    if (leftAlone('endsOn')) setEndsOn(now.endsOn)
+  }
 
   async function send() {
     const values = {
@@ -447,16 +483,13 @@ export function DelegationDialog({
       return
     }
 
-    // Who it goes to with the areas, what it covers, and from when to when: each goes
-    // out as one.
+    // What it covers goes out as one. The person, the areas, the start and the end each
+    // go only where they changed, so that an end somebody else has moved since stays
+    // (#761); the server checks the draft as a whole.
     const changes =
       delegation === undefined
         ? values
-        : changedFields(values, opened, [
-            ['delegateUserId', 'areaIds'],
-            ['scope', 'packages', 'costGroups'],
-            ['startsOn', 'endsOn'],
-          ])
+        : changedFields(values, opened, [['scope', 'packages', 'costGroups']])
 
     // Nothing changed is nothing to ask the server for.
     if (delegation !== undefined && Object.keys(changes).length === 0) {
@@ -482,6 +515,11 @@ export function DelegationDialog({
         void navigate({ to: delegationPlaces.delegation(answer.id) })
       }
     } catch (error) {
+      // Refused may be what this dialog and somebody else's make together.
+      if (delegation !== undefined && saysWhy(error)) {
+        await showChangedSince(delegation, changes)
+      }
+
       setTrouble(saysWhy(error) ? error.message : delegationWords.noConnection)
     } finally {
       setWorking(false)
@@ -503,105 +541,109 @@ export function DelegationDialog({
           void send()
         }}
       >
-        <SelectField
-          label="Beauftragte Person"
-          required
-          starred
-          value={delegateUserId}
-          hint={delegationWords.delegateHint}
-          options={[
-            { value: '', label: 'Bitte wählen' },
-            ...people.map((person) => ({ value: person.userId, label: person.name })),
-          ]}
-          onChange={setDelegate}
-          {...problemOf('delegateUserId')}
-        />
-        <Several
-          label="Bereiche"
-          options={areas.map((area) => ({ value: area.id, label: area.name }))}
-          chosen={areaIds}
-          onChange={setAreaIds}
-          problem={problems['areaIds']}
-        />
-        <Choice<DelegationScope>
-          label="Umfang"
-          value={scope}
-          onChange={setScope}
-          options={delegationScopes.map((each) => ({
-            value: each,
-            label: delegationScopeLabel[each],
-          }))}
-        />
-        {scope === 'packages' ? (
+        {/* Nothing is typed here while it is being saved: what the server says of the
+            draft then takes the place of what was left alone. */}
+        <fieldset disabled={working} className="contents">
+          <SelectField
+            label="Beauftragte Person"
+            required
+            starred
+            value={delegateUserId}
+            hint={delegationWords.delegateHint}
+            options={[
+              { value: '', label: 'Bitte wählen' },
+              ...people.map((person) => ({ value: person.userId, label: person.name })),
+            ]}
+            onChange={setDelegate}
+            {...problemOf('delegateUserId')}
+          />
           <Several
-            label="Pakete"
-            options={(catalogue?.packages ?? []).map((pack) => ({
-              value: pack.name,
-              label: pack.title,
+            label="Bereiche"
+            options={areas.map((area) => ({ value: area.id, label: area.name }))}
+            chosen={areaIds}
+            onChange={setAreaIds}
+            problem={problems['areaIds']}
+          />
+          <Choice<DelegationScope>
+            label="Umfang"
+            value={scope}
+            onChange={setScope}
+            options={delegationScopes.map((each) => ({
+              value: each,
+              label: delegationScopeLabel[each],
             }))}
-            chosen={packages}
-            onChange={setPackages}
-            problem={problems['packages']}
           />
-        ) : scope === 'cost_groups' ? (
-          <Several
-            label="Kostengruppen"
-            options={costGroupChoices.map((group) => ({ value: group, label: `KG ${group}` }))}
-            chosen={costGroups}
-            onChange={setCostGroups}
-            problem={problems['costGroups']}
-          />
-        ) : null}
-        <p className="text-[12px] leading-[1.4] text-ink-faint">{delegationWords.scopeHint}</p>
-        <div className="grid gap-3 sm:grid-cols-2">
-          <Field
-            label="Beginn"
-            type="date"
+          {scope === 'packages' ? (
+            <Several
+              label="Pakete"
+              options={(catalogue?.packages ?? []).map((pack) => ({
+                value: pack.name,
+                label: pack.title,
+              }))}
+              chosen={packages}
+              onChange={setPackages}
+              problem={problems['packages']}
+            />
+          ) : scope === 'cost_groups' ? (
+            <Several
+              label="Kostengruppen"
+              options={costGroupChoices.map((group) => ({ value: group, label: `KG ${group}` }))}
+              chosen={costGroups}
+              onChange={setCostGroups}
+              problem={problems['costGroups']}
+            />
+          ) : null}
+          <p className="text-[12px] leading-[1.4] text-ink-faint">{delegationWords.scopeHint}</p>
+          <div className="grid gap-3 sm:grid-cols-2">
+            <Field
+              label="Beginn"
+              type="date"
+              required
+              starred
+              value={startsOn}
+              {...problemOf('startsOn')}
+              onChange={(event) => {
+                setStartsOn(event.target.value)
+              }}
+            />
+            <Field
+              label="Ende"
+              type="date"
+              required
+              starred
+              value={endsOn}
+              hint={delegationWords.endHint}
+              {...problemOf('endsOn')}
+              onChange={(event) => {
+                setEndsOn(event.target.value)
+              }}
+            />
+          </div>
+          <TextArea
+            label="Aufgaben"
+            rows={3}
             required
             starred
-            value={startsOn}
-            {...problemOf('startsOn')}
+            maxLength={delegationLimits.tasks}
+            value={tasks}
+            problem={problems['tasks']}
             onChange={(event) => {
-              setStartsOn(event.target.value)
+              setTasks(event.target.value)
             }}
           />
-          <Field
-            label="Ende"
-            type="date"
+          <TextArea
+            label="Befugnisse"
+            rows={3}
             required
             starred
-            value={endsOn}
-            hint={delegationWords.endHint}
-            {...problemOf('endsOn')}
+            maxLength={delegationLimits.powers}
+            value={powers}
+            problem={problems['powers']}
             onChange={(event) => {
-              setEndsOn(event.target.value)
+              setPowers(event.target.value)
             }}
           />
-        </div>
-        <TextArea
-          label="Aufgaben"
-          rows={3}
-          required
-          starred
-          maxLength={delegationLimits.tasks}
-          value={tasks}
-          problem={problems['tasks']}
-          onChange={(event) => {
-            setTasks(event.target.value)
-          }}
-        />
-        <TextArea
-          label="Befugnisse"
-          rows={3}
-          required
-          starred
-          maxLength={delegationLimits.powers}
-          value={powers}
-          problem={problems['powers']}
-          onChange={(event) => {
-            setPowers(event.target.value)
-          }}
-        />
+        </fieldset>
         {trouble === null ? null : (
           <p role="alert" className="text-[13px] font-semibold text-conflict">
             {trouble}

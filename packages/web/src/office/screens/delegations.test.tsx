@@ -1,8 +1,8 @@
-import type { RoleKey } from '@opengewerk/haustechnik-domain'
+import { delegationScopeLabel, type RoleKey } from '@opengewerk/haustechnik-domain'
 import { today } from '@opengewerk/platform-web/format'
 import { TestServer } from '@opengewerk/platform-web/testing'
 import { onlineManager } from '@tanstack/react-query'
-import { screen, waitFor, within } from '@testing-library/react'
+import { fireEvent, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
@@ -463,5 +463,206 @@ describe('the dialog of a draft (#683)', () => {
         },
       ])
     })
+  })
+
+  it.each([
+    ['the start', 'Beginn', '2026-02-02', { startsOn: '2026-02-02' }],
+    ['the end', 'Ende', '2029-02-28', { endsOn: '2029-02-28' }],
+  ] as const)('sends %s without the other day (#761)', async (_words, label, day, body) => {
+    const user = userEvent.setup()
+    const { written, done } = mounted('management', '/pflichtenuebertragungen/albrecht')
+
+    await done
+    await user.click(await screen.findByRole('button', { name: 'Bearbeiten' }))
+
+    const dialog = within(await screen.findByRole('dialog', { name: 'Übertragung bearbeiten' }))
+
+    fireEvent.change(dialog.getByLabelText(new RegExp(`^${label}`)), { target: { value: day } })
+    await user.click(dialog.getByRole('button', { name: 'Speichern' }))
+
+    await waitFor(() => {
+      expect(written.map((write) => write.body)).toEqual([body])
+    })
+  })
+
+  it('sends the person without the areas, and the areas without the person (#761)', async () => {
+    const user = userEvent.setup()
+    const { written, done } = mounted('management', '/pflichtenuebertragungen/albrecht', {
+      '/duties/colleagues': [
+        { userId: 'u-albrecht', name: 'Jörg Albrecht', active: true },
+        { userId: 'u-lindner', name: 'Petra Lindner', active: true },
+      ],
+    })
+    const opened = async () => {
+      await user.click(await screen.findByRole('button', { name: 'Bearbeiten' }))
+
+      return within(await screen.findByRole('dialog', { name: 'Übertragung bearbeiten' }))
+    }
+
+    await done
+
+    const first = await opened()
+
+    await first.findByRole('option', { name: 'Petra Lindner' })
+    await user.selectOptions(first.getByLabelText(/^Beauftragte Person/), 'u-lindner')
+    await user.click(first.getByRole('button', { name: 'Speichern' }))
+    await waitFor(() => {
+      expect(screen.queryByRole('dialog')).toBeNull()
+    })
+
+    const second = await opened()
+
+    await user.click(second.getByRole('checkbox', { name: sued.name }))
+    await user.click(second.getByRole('button', { name: 'Speichern' }))
+    await waitFor(() => {
+      expect(written.map((write) => write.body)).toEqual([
+        { delegateUserId: 'u-lindner' },
+        { areaIds: [nord.id] },
+      ])
+    })
+  })
+
+  it('sends the scope with what it covers', async () => {
+    const user = userEvent.setup()
+    const { written, done } = mounted('management', '/pflichtenuebertragungen/albrecht', {
+      '/delegations/albrecht': { ...albrecht, scope: 'packages', packages: ['elektro'] },
+    })
+
+    await done
+    await user.click(await screen.findByRole('button', { name: 'Bearbeiten' }))
+
+    const dialog = within(await screen.findByRole('dialog', { name: 'Übertragung bearbeiten' }))
+
+    await user.click(dialog.getByRole('radio', { name: delegationScopeLabel.all }))
+    await user.click(dialog.getByRole('button', { name: 'Speichern' }))
+
+    await waitFor(() => {
+      expect(written.map((write) => write.body)).toEqual([
+        { scope: 'all', packages: [], costGroups: [] },
+      ])
+    })
+  })
+
+  it('shows what somebody else changed once the server refuses, and keeps what was changed here (#761)', async () => {
+    const user = userEvent.setup()
+    const held = { ...albrecht }
+    const message = 'Das Ende liegt vor dem Beginn.'
+    // Somebody else has moved the end before the start asked for here, and more.
+    const written = signedInOffice(
+      'management',
+      [nord, sued],
+      { ...answers, '/delegations/albrecht': held },
+      (write) => {
+        if ((write.body as { startsOn: string }).startsOn === '2026-11-10') {
+          return { status: 200, body: held }
+        }
+
+        Object.assign(held, {
+          delegateUserId: 'u-lindner',
+          delegateName: 'Petra Lindner',
+          areas: [nord],
+          scope: 'cost_groups',
+          costGroups: ['470'],
+          tasks: 'Vom anderen Dialog.',
+          endsOn: '2026-11-20',
+        })
+
+        return { status: 400, body: { message } }
+      },
+    )
+    await mountOffice('/pflichtenuebertragungen/albrecht', new TestServer(), [])
+    await user.click(await screen.findByRole('button', { name: 'Bearbeiten' }))
+
+    const dialog = within(await screen.findByRole('dialog', { name: 'Übertragung bearbeiten' }))
+    const value = (label: RegExp) => (dialog.getByLabelText(label) as HTMLInputElement).value
+    const starts = (day: string) =>
+      fireEvent.change(dialog.getByLabelText(/^Beginn/), { target: { value: day } })
+
+    starts('2026-12-01')
+    fireEvent.change(dialog.getByLabelText(/^Befugnisse/), { target: { value: 'Von hier.' } })
+    await user.click(dialog.getByRole('button', { name: 'Speichern' }))
+
+    expect(await dialog.findByText(message)).toBeDefined()
+    expect([value(/^Beginn/), value(/^Ende/), value(/^Aufgaben/), value(/^Befugnisse/)]).toEqual([
+      '2026-12-01',
+      '2026-11-20',
+      'Vom anderen Dialog.',
+      'Von hier.',
+    ])
+    expect(dialog.getByRole('radio', { name: delegationScopeLabel.cost_groups })).toHaveProperty(
+      'checked',
+      true,
+    )
+    expect(dialog.getByRole('checkbox', { name: 'Süd' })).toHaveProperty('checked', false)
+
+    starts('2026-11-10')
+    await user.click(dialog.getByRole('button', { name: 'Speichern' }))
+    await waitFor(() => {
+      expect(written.map((write) => write.body)).toEqual([
+        { startsOn: '2026-12-01', powers: 'Von hier.' },
+        { startsOn: '2026-11-10', powers: 'Von hier.' },
+      ])
+    })
+  })
+
+  it('takes nothing typed while the server still answers (#761)', async () => {
+    const user = userEvent.setup()
+    const held = { ...albrecht }
+
+    signedInOffice(
+      'management',
+      [nord, sued],
+      { ...answers, '/delegations/albrecht': held },
+      () => {
+        Object.assign(held, { tasks: 'Vom anderen Dialog.', endsOn: '2026-11-20' })
+
+        return { status: 400, body: { message: 'Das Ende liegt vor dem Beginn.' } }
+      },
+    )
+
+    const answered = globalThis.fetch
+    let release: () => void = () => undefined
+    const released = new Promise<void>((resolve) => {
+      release = resolve
+    })
+
+    vi.stubGlobal('fetch', async (path: string, init?: RequestInit) => {
+      if (init?.method === 'PATCH') {
+        await released
+      }
+
+      return answered(path, init)
+    })
+    await mountOffice('/pflichtenuebertragungen/albrecht', new TestServer(), [])
+    await user.click(await screen.findByRole('button', { name: 'Bearbeiten' }))
+
+    const dialog = within(await screen.findByRole('dialog', { name: 'Übertragung bearbeiten' }))
+    const change = (label: RegExp, value: string) =>
+      fireEvent.change(dialog.getByLabelText(label), { target: { value } })
+
+    change(/^Beginn/, '2026-12-01')
+    await user.click(dialog.getByRole('button', { name: 'Speichern' }))
+
+    const fields = () => [
+      ...dialog.getAllByRole('textbox'),
+      ...dialog.getAllByRole('checkbox'),
+      ...dialog.getAllByRole('radio'),
+      dialog.getByRole('combobox'),
+      dialog.getByLabelText(/^Beginn/),
+      dialog.getByLabelText(/^Ende/),
+    ]
+
+    const open = () => fields().filter((field) => field.closest('fieldset[disabled]') === null)
+
+    expect(open()).toEqual([])
+
+    release()
+    expect(await dialog.findByText('Das Ende liegt vor dem Beginn.')).toBeDefined()
+    await waitFor(() => {
+      expect(open()).toHaveLength(fields().length)
+    })
+    expect((dialog.getByLabelText(/^Aufgaben/) as HTMLTextAreaElement).value).toBe(
+      'Vom anderen Dialog.',
+    )
   })
 })
