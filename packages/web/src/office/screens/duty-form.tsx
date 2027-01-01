@@ -44,6 +44,8 @@ import { askAt, makeAt } from '../../sync/made-at.js'
 import { dutyPlaces, dutyRegisterPlace, newDutyStart } from '../duty-addresses.js'
 import { officePlaces } from '../place-addresses.js'
 import { RemovePlace } from '../place-forms.js'
+import { dutyChanges } from '../duty-changes.js'
+import { useKnown } from '../known.js'
 import { assetFileQuery, AssetFileUnread } from './asset.js'
 import {
   dutyColleaguesQuery,
@@ -678,7 +680,10 @@ function EditDutyForm({ duty, target }: { readonly duty: DutyDetails; readonly t
   const status = useSyncStatus()
   const queries = useQueryClient()
   const navigate = useNavigate()
-  const [typed, setTyped] = useState<Typed>(() => typedOf(duty))
+  // As the form opened: what is read since does not count as changed here (#767).
+  const [opened] = useState<Typed>(() => typedOf(duty))
+  const [typed, setTyped] = useState(opened)
+  const { known, doubt } = useKnown()
   const [problems, setProblems] = useState<Readonly<Record<string, string>>>({})
   const [trouble, setTrouble] = useState<string | null>(null)
   const [working, setWorking] = useState(false)
@@ -695,7 +700,7 @@ function EditDutyForm({ duty, target }: { readonly duty: DutyDetails; readonly t
     event.preventDefault()
     setTrouble(null)
 
-    const was: Readonly<Record<string, unknown>> = described(typedOf(duty))
+    const was: Readonly<Record<string, unknown>> = described(opened)
     // A due day held from before days had a whole year (#748) keeps nobody
     // from changing the rest.
     const wrong = apartFromHeldDays(problemsOf(typed, duty.counting), described(typed), was)
@@ -708,12 +713,7 @@ function EditDutyForm({ duty, target }: { readonly duty: DutyDetails; readonly t
       return
     }
 
-    // What differs from what the duty said, field by field: a unit that
-    // changed sends the interval under its own name, and the route lets the
-    // other one go.
-    const changes = Object.fromEntries(
-      Object.entries(described(typed)).filter(([field, value]) => was[field] !== value),
-    )
+    const changes = dutyChanges(known(was), described(typed))
 
     if (Object.keys(changes).length === 0) {
       back()
@@ -728,6 +728,7 @@ function EditDutyForm({ duty, target }: { readonly duty: DutyDetails; readonly t
 
       if (result.outcome === 'refused') {
         setTrouble(refusalFor(result))
+        doubt(result, was, described(typed), changes)
 
         return
       }

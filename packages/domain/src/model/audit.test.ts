@@ -28,6 +28,8 @@ describe('the change log in the words of this application', () => {
     expect(way('operator.appoint')).toBe('Zur Verwaltung der Instanz benennen')
     expect(way('audit.read')).toBe('Das Änderungsprotokoll einsehen')
     expect(way('session.start')).toBe('Anmeldung')
+    expect(way('unfiled')).toBe('Von selbst, nicht abgelegte Datei gelöscht')
+    expect(way('retention.removal')).toBe('Von selbst, Aufbewahrung abgelaufen')
   })
 
   it('tells a duty apart by what it stands at: its asset, else its room, its building or its property (#258)', () => {

@@ -38,6 +38,10 @@
       "checkedOn": "2026-10-18"
     },
     {
+      "file": "pflichten/bw_assembly_inspection.v3.json",
+      "checkedOn": "2027-01-01"
+    },
+    {
       "file": "pflichten/bw_assembly_lightning_protection_inspection.v1.json",
       "checkedOn": "2026-10-14",
       "accepted": {
@@ -77,6 +81,14 @@
       "checkedOn": "2026-12-15"
     },
     {
+      "file": "pflichten/by_alarm_and_power_inspection.v2.json",
+      "checkedOn": "2027-01-01"
+    },
+    {
+      "file": "pflichten/by_dry_riser_check.v1.json",
+      "checkedOn": "2027-01-01"
+    },
+    {
       "file": "pflichten/by_fire_safety_component_check.v1.json",
       "checkedOn": "2026-12-27"
     },
@@ -95,6 +107,10 @@
     {
       "file": "pflichten/by_smoke_alarm_check.v1.json",
       "checkedOn": "2026-12-15"
+    },
+    {
+      "file": "pflichten/by_smoke_alarm_check.v2.json",
+      "checkedOn": "2027-01-01"
     },
     {
       "file": "pflichten/hb_installation_inspection.v1.json",
@@ -123,6 +139,10 @@
     {
       "file": "pflichten/hh_school_safety_power_inspection.v1.json",
       "checkedOn": "2026-12-15"
+    },
+    {
+      "file": "pflichten/hh_school_safety_power_inspection.v2.json",
+      "checkedOn": "2027-01-01"
     },
     {
       "file": "pflichten/hh_smoke_alarm_check.v1.json",

@@ -15,6 +15,8 @@ import { acceptedReview, servingCatalogue, testCatalogue } from '../../app/test-
 import { memberIn } from '../../app/test-entry.js'
 import { exchangeWords } from '../asset-exchange.js'
 import {
+  answersGetLost,
+  changedElsewhere,
   mountOffice,
   type NamedArea,
   onA,
@@ -1603,6 +1605,45 @@ describe('what is changed at the file of an asset', () => {
     })
   })
 
+  it('is not moved back by a dialog in which nothing was chosen (#767)', async () => {
+    await opened('site_management')
+    press('Verlegen')
+
+    const dialog = within(await screen.findByRole('dialog', { name: 'Aufzug Schulhaus verlegen' }))
+
+    // Somebody else moves it while the dialog is open.
+    await changedElsewhere({
+      '/assets/a-lift': file({ buildingId: gym.id, roomId: null }),
+    })
+    fireEvent.click(dialog.getByRole('button', { name: 'Verlegen' }))
+    await waitFor(() => {
+      expect(screen.queryByRole('dialog')).toBeNull()
+    })
+    expect(written).toEqual([])
+  })
+
+  it('is moved back where the answer to the move got lost (#767)', async () => {
+    await opened('site_management')
+    answersGetLost()
+    press('Verlegen')
+
+    const dialog = within(await screen.findByRole('dialog', { name: 'Aufzug Schulhaus verlegen' }))
+
+    choose('Gebäude', gym.id)
+    fireEvent.click(dialog.getByRole('button', { name: 'Verlegen' }))
+    await dialog.findByRole('alert')
+    choose('Gebäude', house.id)
+    choose('Raum', boilerRoom.id)
+    fireEvent.click(dialog.getByRole('button', { name: 'Verlegen' }))
+
+    await waitFor(() => {
+      expect(written.map(({ body }) => body)).toEqual([
+        { buildingId: gym.id, roomId: null },
+        { buildingId: house.id, roomId: boilerRoom.id },
+      ])
+    })
+  })
+
   it('shows what the server refuses a move with, and keeps the dialog open', async () => {
     await opened('site_management')
 
@@ -1611,6 +1652,7 @@ describe('what is changed at the file of an asset', () => {
 
     const dialog = within(await screen.findByRole('dialog'))
 
+    choose('Gebäude', gym.id)
     fireEvent.click(dialog.getByRole('button', { name: 'Verlegen' }))
 
     expect((await dialog.findByRole('alert')).textContent).toBe(

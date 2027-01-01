@@ -118,6 +118,12 @@ function idsIn(answer: unknown): string[] {
 const bytes =
   /\/(pdf|content|preview|table|photo|certificate|circuit-chart)$|\/files\/:position$|\/signed-prints\/:printId$/
 
+/**
+ * The line an open page holds (#767): it never ends, and says the two numbers
+ * `GET /sync/mark` answers, which is asked.
+ */
+const openLine = 'GET /sync/changes'
+
 /** Where the ids for a path come from when the segment before it is no kind of record. */
 const kindOf: Readonly<Record<string, string>> = {
   // What a label stands for to whoever reports (#331), asked with what the device holds.
@@ -279,7 +285,7 @@ describe('the stamp of the last change', () => {
     const routes = routesOf(ApiModule.create(database, noIdentities).controllers ?? [])
       .filter((route) => !route.writes)
       .map((route) => route.name)
-      .filter((name) => !bytes.test(name))
+      .filter((name) => !bytes.test(name) && name !== openLine)
     const leaks: string[] = []
     const withRecords: string[] = []
     let waiting = routes

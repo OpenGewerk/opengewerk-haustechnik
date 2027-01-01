@@ -2,12 +2,12 @@ import { meterLimits, type MeterSettings } from '@opengewerk/haustechnik-domain'
 import { Button, Panel, SelectField } from '@opengewerk/platform-web'
 import { SettingsPage, SettingsText } from '@opengewerk/platform-web/office'
 import { useRight } from '@opengewerk/platform-web/session'
-import { refusalFor, request, RequestRefused, useSync } from '@opengewerk/platform-web/sync'
-import { useQuery, useQueryClient } from '@tanstack/react-query'
+import { request, RequestRefused, useSync } from '@opengewerk/platform-web/sync'
+import { useQuery } from '@tanstack/react-query'
 import { Check } from 'lucide-react'
-import { useState } from 'react'
 
 import { askAt } from '../../sync/made-at.js'
+import { useKeptForm } from '../kept-form.js'
 
 export const meterSettingWords = {
   title: 'Zähler',
@@ -48,7 +48,7 @@ export function MeterSettingsScreen() {
           {settings.isError ? meterSettingWords.failed : meterSettingWords.loading}
         </SettingsText>
       ) : (
-        <KeyDayForm key={settings.data.keyDay} held={settings.data.keyDay} />
+        <KeyDayForm held={settings.data.keyDay} />
       )}
     </SettingsPage>
   )
@@ -57,35 +57,21 @@ export function MeterSettingsScreen() {
 /** The key day in a select, and the button that keeps it. */
 function KeyDayForm({ held }: { readonly held: number }) {
   const client = useSync()
-  const queries = useQueryClient()
   const changes = useRight('settings.write')
-  const [day, setDay] = useState(String(held))
-  const [trouble, setTrouble] = useState<string | null>(null)
-  const [saved, setSaved] = useState(false)
-  const [working, setWorking] = useState(false)
+  const {
+    draft: { day },
+    same,
+    set,
+    saved,
+    trouble,
+    working,
+    keep,
+  } = useKeptForm({ day: String(held) }, ['settings', 'meters'], ['meters'])
 
   async function save() {
-    setWorking(true)
-    setTrouble(null)
-    setSaved(false)
-
-    try {
-      const result = await askAt(client, 'PUT', '/settings/meters', 'meters', {
-        keyDay: Number(day),
-      })
-
-      if (result.outcome === 'refused') {
-        setTrouble(refusalFor(result))
-
-        return
-      }
-
-      await queries.invalidateQueries({ queryKey: ['settings', 'meters'] })
-      await queries.invalidateQueries({ queryKey: ['meters'] })
-      setSaved(true)
-    } finally {
-      setWorking(false)
-    }
+    await keep(() => askAt(client, 'PUT', '/settings/meters', 'meters', { keyDay: Number(day) }), {
+      day,
+    })
   }
 
   return (
@@ -109,8 +95,7 @@ function KeyDayForm({ held }: { readonly held: number }) {
                 label: meterSettingWords.day(index + 1),
               }))}
               onChange={(value) => {
-                setDay(value)
-                setSaved(false)
+                set({ day: value })
               }}
             />
           </div>
@@ -123,12 +108,7 @@ function KeyDayForm({ held }: { readonly held: number }) {
         )}
         {changes ? (
           <div className="flex items-center gap-2">
-            <Button
-              type="submit"
-              tone="primary"
-              icon={Check}
-              disabled={working || day === String(held)}
-            >
+            <Button type="submit" tone="primary" icon={Check} disabled={working || same({ day })}>
               {meterSettingWords.save}
             </Button>
             {saved ? (

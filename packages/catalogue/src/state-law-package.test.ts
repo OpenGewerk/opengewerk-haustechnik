@@ -168,11 +168,27 @@ describe('the package Landesrecht', () => {
       expect(second?.definition.scope.assetKinds, key).toEqual(
         expect.arrayContaining([...(first?.definition.scope.assetKinds ?? [])]),
       )
-      expect(catalogue.dutyKind(key, options.today)?.version, key).toBe(2)
     }
+
+    expect(catalogue.dutyKind('landesrecht.bw_garage_inspection', options.today)?.version).toBe(2)
 
     // The retail ordinance names no ventilation, and nothing of the packages Heizung and Arbeitsmittel is inspected.
     expect(catalogue.dutyKindVersion('landesrecht.bw_retail_inspection', 2)).toBeNull()
+  })
+
+  it('names the machines that keep the escape routes of a place of assembly free of smoke in a third version, from the same day (#760)', () => {
+    const third = stateLaw().dutyKind('landesrecht.bw_assembly_inspection', options.today)
+
+    expect([third?.version, third?.validFrom]).toEqual([3, '2004-07-01'])
+    expect(proposed('brandschutz.pressurisation_system', ['assembly'])).toEqual([
+      'landesrecht.bw_assembly_inspection',
+    ])
+    expect(third?.definition.scope.assetKinds).toEqual(
+      expect.arrayContaining([
+        ...(stateLaw().dutyKindVersion('landesrecht.bw_assembly_inspection', 2)?.definition.scope
+          .assetKinds ?? []),
+      ]),
+    )
   })
 
   it('proposes nothing of Baden-Württemberg in another state, and nothing for a building of another kind', () => {

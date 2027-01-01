@@ -20,7 +20,7 @@ import {
   type StatedRetention,
   type TenantId,
 } from '@opengewerk/haustechnik-domain'
-import { Database, FileStore, newId } from '@opengewerk/platform-server'
+import { Database, FileStore, newId, takeUnfiledFiles } from '@opengewerk/platform-server'
 import { sql } from 'drizzle-orm'
 import type { Pool } from 'pg'
 import request from 'supertest'
@@ -939,6 +939,104 @@ describe('the retention of an evidence (#340)', () => {
     expect(documents).toEqual([
       { id: goes, title: 'Gelöscht nach Ablauf der Aufbewahrung', gone: true, versions: 0 },
       { id: stays, title: 'Prüfbericht', gone: false, versions: 1 },
+    ])
+  })
+
+  it('keeps its files from the run that takes what nobody filed, and a file nothing names goes after thirty days (#759)', async () => {
+    const hashes = {
+      old: '1'.repeat(64),
+      young: '2'.repeat(64),
+      ofReport: '3'.repeat(64),
+      ofAnswer: '4'.repeat(64),
+      ofDocument: '5'.repeat(64),
+      preview: '6'.repeat(64),
+      ofPrint: '7'.repeat(64),
+      ofConflict: '8'.repeat(64),
+      previewOfConflict: 'ab'.repeat(32),
+      ofForgotten: 'ae'.repeat(32),
+      ofDecided: 'ac'.repeat(32),
+      storedAgain: 'ad'.repeat(32),
+    }
+
+    for (const [name, sha256] of Object.entries(hashes)) {
+      await admin.query(
+        `insert into files (tenant_id, sha256, size_bytes, media_type, created_at)
+         values ($1, $2, 2048, 'image/png', now() - $3 * interval '1 day')`,
+        [tenant, sha256, name === 'young' ? 29 : 31],
+      )
+    }
+
+    const number = nextEvidenceNumber()
+    const state = {
+      ...leastState(number, '2025-03-01' as IsoDate, 'without_defects'),
+      files: [{ sha256: hashes.ofReport, name: 'bericht.png', mediaType: 'image/png' }],
+      answers: [{ photo: { sha256: hashes.ofAnswer } }],
+    }
+    const { rows } = await admin.query<{ id: string }>(
+      `insert into evidence (tenant_id, property_id, area_id, duty_id, performed_on, result, number, origin,
+                             examiner, examiner_organisation, written_by, state, fingerprint)
+       select tenant_id, property_id, area_id, id, '2025-03-01', 'without_defects', $2, 'report',
+              'Erika Muster', 'Prüfstelle Süd', 'u-duties', $3, $4
+         from duties where id = $1
+       returning id`,
+      [duty.years, number, JSON.stringify(state), stateFingerprint(state)],
+    )
+
+    await admin.query(
+      `insert into prints (tenant_id, property_id, area_id, evidence_id, sha256)
+       select tenant_id, property_id, area_id, id, $2 from evidence where id = $1`,
+      [rows[0]?.id, hashes.ofPrint],
+    )
+    await admin.query(
+      `with filed as (
+         insert into attachments (tenant_id, property_id, area_id, asset_id, title, kind)
+         select tenant_id, property_id, area_id, asset_id, 'Foto', 'concept' from duties where id = $1
+         returning tenant_id, id)
+       insert into attachment_versions (tenant_id, attachment_id, sha256, preview_sha256, file_name, media_type, size_bytes)
+       select tenant_id, id, $2, $3, 'foto.png', 'image/png', 2048 from filed`,
+      [duty.years, hashes.ofDocument, hashes.preview],
+    )
+
+    // What a device wanted to file, as long as nobody has decided on it.
+    // Half a year after it came, nobody will.
+    for (const [sha256, previewSha256, resolvedAt, days] of [
+      [hashes.ofConflict, hashes.previewOfConflict, null, 179],
+      [hashes.ofForgotten, null, null, 181],
+      [hashes.ofDecided, null, '2026-10-01T08:00:00Z', 1],
+    ]) {
+      await admin.query(
+        `insert into sync_conflicts
+           (tenant_id, operation_id, entity, record_id, reason, fields, wanted, seen, found, device_id,
+            recorded_at, resolved_at, created_at)
+         values ($1, $2, 'attachment_versions', $3, 'record_missing', array['attachmentId'], $4, '{}', '{}',
+                 'tablet-a', now(), $5, now() - make_interval(days => $6))`,
+        [tenant, newId(), newId(), JSON.stringify({ sha256, previewSha256 }), resolvedAt, days],
+      )
+    }
+
+    // First stored long ago, and by somebody again the day before yesterday.
+    await admin.query(
+      `insert into file_uploads (tenant_id, sha256, user_id, created_at, updated_at)
+       values ($1, $2, 'u-duties', now() - interval '31 days', now() - interval '2 days')`,
+      [tenant, hashes.storedAgain],
+    )
+    await takeUnfiledFiles(database)
+
+    const { rows: held } = await admin.query<{ sha256: string }>(
+      'select sha256 from files where tenant_id = $1 and sha256 = any($2::text[]) order by sha256',
+      [tenant, Object.values(hashes)],
+    )
+
+    expect(held.map((row) => row.sha256)).toEqual([
+      hashes.young,
+      hashes.ofReport,
+      hashes.ofAnswer,
+      hashes.ofDocument,
+      hashes.preview,
+      hashes.ofPrint,
+      hashes.ofConflict,
+      hashes.previewOfConflict,
+      hashes.storedAgain,
     ])
   })
 

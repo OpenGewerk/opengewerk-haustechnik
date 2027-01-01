@@ -24,6 +24,13 @@ import { auditorReads } from '../database/schema/index.js'
 /** The role whose every request is written down (#339). */
 export const auditorRole = 'auditor'
 
+/**
+ * What an open page asks by itself, whether anything changed (#767): the answer
+ * is a mark of two numbers, the same for everybody, and names no record. What
+ * the page reads anew after it is a request of its own and written down.
+ */
+const askedByThePage: ReadonlySet<string> = new Set(['/sync/mark', '/sync/changes'])
+
 interface Asked extends RequestWithIdentity {
   readonly originalUrl: string
   readonly route?: { readonly path?: string }
@@ -52,7 +59,7 @@ function written(
 
 /**
  * "Jeder Zugriff festgehalten" (#339, section 4.3 of the concept): every
- * request of an auditor becomes a line of `auditor_reads` before it is
+ * request of an auditor but `askedByThePage` becomes a line of `auditor_reads` before it is
  * served, in a transaction of its own. Should the line not be written, the
  * request is not served either: nothing is read that is not written down. A
  * request the guard refuses never gets here, the guard runs before this; the
@@ -70,7 +77,11 @@ export class AuditorReadsInterceptor implements NestInterceptor {
     const request = context.switchToHttp().getRequest<Asked>()
     const identity = request[identityProperty]
 
-    if (identity === undefined || !identity.roles.includes(auditorRole)) {
+    if (
+      identity === undefined ||
+      !identity.roles.includes(auditorRole) ||
+      askedByThePage.has(request.route?.path ?? '')
+    ) {
       return next.handle()
     }
 

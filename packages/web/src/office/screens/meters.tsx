@@ -56,7 +56,7 @@ import {
   Screen,
   useTableExport,
 } from '@opengewerk/platform-web/office'
-import { useRight } from '@opengewerk/platform-web/session'
+import { useRight, useFollowingDraft } from '@opengewerk/platform-web/session'
 import {
   maybeText,
   refusalFor,
@@ -1248,6 +1248,7 @@ export function MeterScreen() {
       </div>
       {dialog === null ? null : (
         <MeterDialogs
+          key={meterId}
           meter={shown}
           dialog={dialog}
           figure={figure}
@@ -1644,11 +1645,11 @@ function MeterDialogs({
   readonly onDone: () => Promise<void>
 }) {
   const client = useSync()
-  const [values, setValues] = useState<Readonly<Record<string, string>>>(() =>
-    initialOf(meter, dialog),
-  )
-  const [problem, setProblem] = useState<string | null>(null)
+  // The route takes the settings of a meter whole: what nobody touched here
+  // goes as it stands by now (#767).
   const [working, setWorking] = useState(false)
+  const [values, setValues, , , lost] = useFollowingDraft(initialOf(meter, dialog), working)
+  const [problem, setProblem] = useState<string | null>(null)
   const sub = titleOf(meter)
   const unit = meterUnitSymbol[meter.unit]
   const field = (name: string) => values[name] ?? ''
@@ -1674,6 +1675,10 @@ function MeterDialogs({
 
       if (result.outcome === 'refused') {
         setProblem(refusalFor(result))
+
+        if (result.unsure === true) {
+          lost(new Error('The change may have come through.'), values)
+        }
 
         return
       }

@@ -91,6 +91,7 @@ describe('a record made at its route', () => {
       outcome: 'refused',
       reason: 'online_only',
       fields: [],
+      unsure: true,
     })
     expect(log).toEqual([])
   })
@@ -103,6 +104,7 @@ describe('a record made at its route', () => {
       outcome: 'refused',
       reason: 'online_only',
       fields: [],
+      unsure: true,
       message: new AnsweredForAnotherAccount().message,
     })
     expect(log).toEqual([])
@@ -189,6 +191,7 @@ describe('what a route is asked to do to a record that is there', () => {
       outcome: 'refused',
       reason: 'online_only',
       fields: [],
+      unsure: true,
     })
     expect(log).toEqual([])
   })

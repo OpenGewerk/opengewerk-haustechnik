@@ -1,6 +1,6 @@
 import type { RoleKey } from '@opengewerk/haustechnik-domain'
 import type { TestServer } from '@opengewerk/platform-web/testing'
-import type { QueryClient } from '@tanstack/react-query'
+import { QueryClient } from '@tanstack/react-query'
 import { act, screen, within } from '@testing-library/react'
 import { vi } from 'vitest'
 
@@ -105,15 +105,55 @@ export function mountOffice(
   at: string,
   server: TestServer,
   entities: readonly string[],
-  queries?: QueryClient,
+  queries = new QueryClient({ defaultOptions: { queries: { retry: false } } }),
 ) {
+  standing = queries
+
   return mountedWithItsDevice({
     routeTree: officeRoutes(),
     at,
     application: officeApplication,
     server,
     entities,
-    ...(queries === undefined ? {} : { queries }),
+    queries,
+  })
+}
+
+/** What the office mounted last has read from the server. */
+let standing: QueryClient | null = null
+
+/** From now on these addresses answer this, and nobody has read it yet. */
+export function answeringNow(now: Readonly<Record<string, unknown>>): void {
+  const before = globalThis.fetch
+
+  vi.stubGlobal('fetch', (path: string, init?: RequestInit) =>
+    (init?.method ?? 'GET') === 'GET' && path in now
+      ? Promise.resolve(json(now[path], 200))
+      : before(path, init),
+  )
+}
+
+/**
+ * Somebody else changed what these addresses answer, and the page that stands
+ * reads it anew, as it does on a word over the open line (#767).
+ */
+export async function changedElsewhere(now: Readonly<Record<string, unknown>>): Promise<void> {
+  answeringNow(now)
+  await act(async () => {
+    await standing?.invalidateQueries()
+    // The cache tells the page a turn later, and a test goes on only once it shows.
+    await new Promise((resolve) => setTimeout(resolve))
+  })
+}
+
+/** From now on what is written comes through, and the answer to it gets lost on the way (#767). */
+export function answersGetLost(): void {
+  const before = globalThis.fetch
+
+  vi.stubGlobal('fetch', async (path: string, init?: RequestInit) => {
+    const answer = await before(path, init)
+
+    return (init?.method ?? 'GET') === 'GET' ? answer : json({}, 502)
   })
 }
 

@@ -1,6 +1,7 @@
 import {
   type Draft,
   type EditResult,
+  isRefusedForGood,
   isUnauthenticated,
   request,
   RequestRefused,
@@ -12,11 +13,16 @@ import { saysWhy } from '../app/says-why.js'
 /**
  * How a route answered. `conflict` where it turned the change down for what the
  * record has become since (409), and not for want of a connection, of a right
- * or of room: only then has the form something new to show.
+ * or of room: only then has the form something new to show. `unsure` where the
+ * change may have come through all the same: nobody answered, or the server
+ * could not say.
  */
 export type RouteAnswer =
   | Extract<EditResult, { readonly outcome: 'queued' }>
-  | (Extract<EditResult, { readonly outcome: 'refused' }> & { readonly conflict?: true })
+  | (Extract<EditResult, { readonly outcome: 'refused' }> & {
+      readonly conflict?: true
+      readonly unsure?: true
+    })
 
 /**
  * What the route that owns a record is asked with a connection, now, where
@@ -52,6 +58,8 @@ async function atRoute(
     // A refusal is an answer and brings its own sentence, as does an answer
     // that came after another account took the page over (#673). Anything
     // else is no answer at all: nobody was reached.
+    const unsure = isRefusedForGood(error) ? {} : { unsure: true as const }
+
     return saysWhy(error)
       ? {
           outcome: 'refused',
@@ -59,8 +67,9 @@ async function atRoute(
           fields: [],
           message: error.message,
           ...(error instanceof RequestRefused && error.status === 409 ? { conflict: true } : {}),
+          ...unsure,
         }
-      : { outcome: 'refused', reason: 'online_only', fields: [] }
+      : { outcome: 'refused', reason: 'online_only', fields: [], ...unsure }
   }
 
   answered?.(answer)

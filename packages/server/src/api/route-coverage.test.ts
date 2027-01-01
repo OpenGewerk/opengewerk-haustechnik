@@ -244,6 +244,8 @@ describe('every route', () => {
    * except for the address of the own calendar (#659), which every person
    * makes and ends for themselves and for nobody else, and whether the view of
    * costs is switched on (#660), which every screen with a field of it asks.
+   * And that something changed at the tenant (#767), two numbers that say
+   * neither what nor who, for every open page to read anew by.
    * A new one turns this red, which makes it a decision.
    */
   it('that needs a membership and no right reads what is the person own', () => {
@@ -261,6 +263,8 @@ describe('every route', () => {
       'GET /planning',
       'GET /qualifications/:id/certificate',
       'GET /qualifications/mine',
+      'GET /sync/changes',
+      'GET /sync/mark',
       'POST /calendar/feed',
     ])
     expect(
@@ -399,6 +403,13 @@ describe('a route that takes a file', () => {
     expect(server.match(/^\s*location\b/gm)).toHaveLength(blocks.length)
     expect(paths.filter((path) => lets(path) < largest(path))).toEqual([])
     expect(others.filter((path) => lets(path) !== 2 * megabytes)).toEqual([])
+  })
+
+  it('leaves the open line uncollected in the template for nginx (#767)', () => {
+    const block = /location = \/sync\/changes \{([^}]*)\}/.exec(template('nginx.conf'))?.[1]
+
+    expect(block).toMatch(/^\s*proxy_buffering off;$/m)
+    expect(block).toMatch(/^\s*proxy_pass http:\/\/opengewerk_haustechnik;$/m)
   })
 
   it('is let through by the template for Apache, and nothing beside it', () => {

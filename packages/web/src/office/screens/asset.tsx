@@ -529,7 +529,7 @@ export function AssetFileScreen() {
       </div>
       {changing === 'place' ? <MoveAssetDialog asset={asset} onClose={stopChanging} /> : null}
       {changing === 'supplies' ? (
-        <AssetSuppliesDialog asset={asset} onClose={stopChanging} />
+        <AssetSuppliesDialog key={asset.id} asset={asset} onClose={stopChanging} />
       ) : null}
       {changing === 'lifecycle' ? (
         <LifecycleEntryDialog asset={asset} onClose={stopChanging} />

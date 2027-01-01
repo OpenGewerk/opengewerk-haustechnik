@@ -62,7 +62,7 @@ import {
   Screen,
   useTableExport,
 } from '@opengewerk/platform-web/office'
-import { useRight } from '@opengewerk/platform-web/session'
+import { useRight, useFollowingDraft } from '@opengewerk/platform-web/session'
 import {
   maybeText,
   refusalFor,
@@ -1082,6 +1082,7 @@ function AcceptancePanel({
       </div>
       {warranting ? (
         <WarrantyDialog
+          key={order.id}
           order={order}
           onClose={() => {
             setWarranting(false)
@@ -1106,8 +1107,12 @@ function WarrantyDialog({
 }) {
   const client = useSync()
   const queries = useQueryClient()
-  const [until, setUntil] = useState(order.warrantyEndsOn ?? '')
   const [working, setWorking] = useState(false)
+  const [draft, setDraft, , , lost] = useFollowingDraft(
+    { until: order.warrantyEndsOn ?? '' },
+    working,
+  )
+  const { until } = draft
   const [trouble, setTrouble] = useState<string | null>(null)
 
   async function save() {
@@ -1121,6 +1126,10 @@ function WarrantyDialog({
 
       if (result.outcome === 'refused') {
         setTrouble(refusalFor(result))
+
+        if (result.unsure === true) {
+          lost(new Error('The change may have come through.'), draft)
+        }
 
         return
       }
@@ -1150,7 +1159,7 @@ function WarrantyDialog({
           value={until}
           hint={workOrderWords.warrantyHint}
           onChange={(event) => {
-            setUntil(event.target.value)
+            setDraft({ until: event.target.value })
           }}
         />
         <p className="text-[12px] text-ink-faint">{workOrderWords.warrantyAtTheAsset}</p>
@@ -1529,19 +1538,52 @@ function EditWorkOrderDialog({
   const queries = useQueryClient()
   const candidates = useQuery(candidatesQuery({ ...order, orderId: order.id }))
   const formId = useId()
-  const [plan, setPlan] = useState<PlanState>({
-    title: order.title,
-    kind: order.kind,
-    measure: order.kind === 'other' ? (order.measure ?? '') : '',
-    urgency: order.urgency,
-    dueOn: order.dueOn ?? '',
-    responsibleUserId: order.responsible?.userId ?? '',
-    participantUserIds: order.participants.map((person) => person.userId),
-    contractorId: order.contractorId ?? '',
-  })
+  // The route takes the plan whole: what nobody touched here goes as it stands
+  // by now, and not as it was when the dialog opened (#767).
+  const participants = order.participants.map((person) => person.userId)
+  // Who was added (true) and taken off (false) here, over the participants as
+  // they stand by now: one somebody else names meanwhile stays.
+  const [touched, setTouched] = useState<ReadonlyMap<string, boolean>>(new Map())
+  const [working, setWorking] = useState(false)
+  const [draft, setDraft, , , lost] = useFollowingDraft<PlanState>(
+    {
+      title: order.title,
+      kind: order.kind,
+      measure: order.kind === 'other' ? (order.measure ?? '') : '',
+      urgency: order.urgency,
+      dueOn: order.dueOn ?? '',
+      responsibleUserId: order.responsible?.userId ?? '',
+      participantUserIds: participants,
+      contractorId: order.contractorId ?? '',
+    },
+    working,
+  )
+  const added = [...touched].flatMap(([userId, on]) => (on ? [userId] : []))
+  const plan: PlanState = {
+    ...draft,
+    participantUserIds: [...new Set([...participants, ...added])].filter(
+      (userId) => touched.get(userId) !== false && userId !== draft.responsibleUserId,
+    ),
+  }
+  const change = (next: PlanState) => {
+    const before = plan.participantUserIds
+    const now = next.participantUserIds
+
+    setTouched(
+      new Map([
+        ...touched,
+        ...before
+          .filter((userId) => !now.includes(userId))
+          .map((userId) => [userId, false] as const),
+        ...now
+          .filter((userId) => !before.includes(userId))
+          .map((userId) => [userId, true] as const),
+      ]),
+    )
+    setDraft({ ...next, participantUserIds: participants })
+  }
   const [problems, setProblems] = useState<Readonly<Record<string, string>>>({})
   const [trouble, setTrouble] = useState<string | null>(null)
-  const [working, setWorking] = useState(false)
   const people = offeredWith(candidates.data?.people, [
     ...(order.responsible === null ? [] : [order.responsible]),
     ...order.participants,
@@ -1567,6 +1609,10 @@ function EditWorkOrderDialog({
 
       if (result.outcome === 'refused') {
         setTrouble(refusalFor(result))
+
+        if (result.unsure === true) {
+          lost(new Error('The change may have come through.'), draft)
+        }
 
         return
       }
@@ -1596,7 +1642,7 @@ function EditWorkOrderDialog({
       >
         <PlanFields
           plan={plan}
-          onChange={setPlan}
+          onChange={change}
           people={people}
           peopleFailed={candidates.isError}
           problems={problems}

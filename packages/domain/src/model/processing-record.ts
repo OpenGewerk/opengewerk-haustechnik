@@ -39,6 +39,7 @@ export type DeletionRuleKey =
   | 'outside-count'
   | 'push-subscription'
   | 'infected-file-mark'
+  | 'unfiled-file'
   | 'device-store'
   | 'substitution'
   | 'backups'
@@ -119,7 +120,7 @@ export const processingActivities = [
     data: 'Wer ein Dokument abgelegt, einen Import gemacht, einen Zählerstand eingetragen oder im Lager gebucht hat',
     purpose: 'Dokumente, Etiketten, Mängel, Zählerstände und Material der Anlagen festhalten',
     legalBasis: 'Art. 6 Abs. 1 lit. b DSGVO',
-    deletion: ['remedied-defect', 'person-at-record'],
+    deletion: ['remedied-defect', 'person-at-record', 'unfiled-file'],
   },
   {
     key: 'third-parties',

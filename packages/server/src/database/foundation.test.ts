@@ -63,11 +63,14 @@ describe('the foundation in this database', () => {
     // the column that says where it hangs. A board stands in a building and a
     // room (opengewerk-haustechnik#495, migration 0100), over keys onto both, an
     // index on the building and the trigger that keeps it in a building of its
-    // installation. One deviation stays, on purpose: the key from
+    // installation. Two deviations stay, on purpose: the key from
     // a circuit to its section empties only the section in the database,
     // as ADR 0014 in the repository opengewerk asks of the migration of an
     // application, and the block says it without the column, which drizzle
-    // has no way to write.
+    // has no way to write; and the run that takes what nobody filed asks, as
+    // the owner of the tables and nobody else, which photo an open conflict
+    // names (#759, migration 0143), until the foundation asks that itself
+    // (opengewerk#1520).
     const structure = [
       'distribution_boards',
       'board_sections',
@@ -82,6 +85,9 @@ describe('the foundation in this database', () => {
     const onlyTheSection =
       `table circuits, constraint circuits_section_belongs_to_board: line 1: the blocks say "${sectionKey}", ` +
       `the database says "${sectionKey} (board_section_id)"`
+
+    const ownerReadsConflicts =
+      'table sync_conflicts, policy readable_by_the_owner: in the database and in no block'
 
     expect(
       await foundationDeviations(admin, {
@@ -267,6 +273,6 @@ describe('the foundation in this database', () => {
           ...structure.flatMap((table) => [`${table}.within_areas`, `${table}.within_limits`]),
         ],
       }),
-    ).toEqual([onlyTheSection])
+    ).toEqual([onlyTheSection, ownerReadsConflicts])
   })
 })

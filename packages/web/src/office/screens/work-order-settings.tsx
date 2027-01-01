@@ -2,12 +2,13 @@ import type { WorkOrderSettings } from '@opengewerk/haustechnik-domain'
 import { Button, Panel } from '@opengewerk/platform-web'
 import { NoteBox, SettingsPage, SettingsText } from '@opengewerk/platform-web/office'
 import { useRight } from '@opengewerk/platform-web/session'
-import { refusalFor, request, RequestRefused, useSync } from '@opengewerk/platform-web/sync'
-import { useQuery, useQueryClient } from '@tanstack/react-query'
+import { request, RequestRefused, useSync } from '@opengewerk/platform-web/sync'
+import { useQuery } from '@tanstack/react-query'
 import { Check } from 'lucide-react'
-import { useId, useState } from 'react'
+import { useId } from 'react'
 
 import { askAt } from '../../sync/made-at.js'
+import { useKeptForm } from '../kept-form.js'
 
 export const workOrderSettingWords = {
   title: 'Aufträge',
@@ -53,10 +54,7 @@ export function WorkOrderSettingsScreen() {
           {settings.isError ? workOrderSettingWords.failed : workOrderSettingWords.loading}
         </SettingsText>
       ) : (
-        <NamesAndTimesForm
-          key={String(settings.data.namesAndTimes)}
-          held={settings.data.namesAndTimes}
-        />
+        <NamesAndTimesForm held={settings.data.namesAndTimes} />
       )}
     </SettingsPage>
   )
@@ -65,35 +63,23 @@ export function WorkOrderSettingsScreen() {
 /** The checkbox, the note under it, and the button that keeps it. */
 function NamesAndTimesForm({ held }: { readonly held: boolean }) {
   const client = useSync()
-  const queries = useQueryClient()
   const changes = useRight('settings.write')
   const hintId = useId()
-  const [on, setOn] = useState(held)
-  const [trouble, setTrouble] = useState<string | null>(null)
-  const [saved, setSaved] = useState(false)
-  const [working, setWorking] = useState(false)
+  const {
+    draft: { on },
+    same,
+    set,
+    saved,
+    trouble,
+    working,
+    keep,
+  } = useKeptForm({ on: held }, ['settings', 'work-orders'])
 
   async function save() {
-    setWorking(true)
-    setTrouble(null)
-    setSaved(false)
-
-    try {
-      const result = await askAt(client, 'PUT', '/settings/work-orders', 'work-orders', {
-        namesAndTimes: on,
-      })
-
-      if (result.outcome === 'refused') {
-        setTrouble(refusalFor(result))
-
-        return
-      }
-
-      await queries.invalidateQueries({ queryKey: ['settings', 'work-orders'] })
-      setSaved(true)
-    } finally {
-      setWorking(false)
-    }
+    await keep(
+      () => askAt(client, 'PUT', '/settings/work-orders', 'work-orders', { namesAndTimes: on }),
+      { on },
+    )
   }
 
   return (
@@ -114,8 +100,7 @@ function NamesAndTimesForm({ held }: { readonly held: boolean }) {
             disabled={!changes || working}
             aria-describedby={hintId}
             onChange={(event) => {
-              setOn(event.target.checked)
-              setSaved(false)
+              set({ on: event.target.checked })
             }}
           />
           <span>
@@ -133,7 +118,7 @@ function NamesAndTimesForm({ held }: { readonly held: boolean }) {
         )}
         {changes ? (
           <div className="flex items-center gap-2">
-            <Button type="submit" tone="primary" icon={Check} disabled={working || on === held}>
+            <Button type="submit" tone="primary" icon={Check} disabled={working || same({ on })}>
               {workOrderSettingWords.save}
             </Button>
             {saved ? (

@@ -27,15 +27,20 @@ const ranges = [
 ]
 
 function mounted(role: RoleKey) {
-  const written = signedInOffice(
-    role,
-    [nord],
-    { '/settings/number-ranges': ranges },
-    ({ body }) => ({
-      status: 200,
-      body: { key: 'asset', ...(body as object), nextValue: 413, next: 'ANL-0413' },
-    }),
-  )
+  // What was saved is read again, and only then does the screen say so.
+  const held = [...ranges]
+  const written = signedInOffice(role, [nord], { '/settings/number-ranges': held }, ({ body }) => {
+    const saved = {
+      key: 'asset',
+      ...(body as { pattern: string }),
+      nextValue: 413,
+      next: 'ANL-0413',
+    }
+
+    held[0] = saved
+
+    return { status: 200, body: saved }
+  })
 
   return { written, done: mountOffice('/einstellungen/nummernkreise', new TestServer(), []) }
 }
@@ -62,8 +67,9 @@ describe('the number ranges', () => {
     expect(within(table).getByRole('row', { name: 'Anlagen' }).textContent).toContain(
       'Vergeben wird keine zweimal.',
     )
+    // The year is the one of the day, as the foundation works the number out.
     expect(within(table).getByRole('row', { name: 'Nachweise' }).textContent).toContain(
-      'NW-2026-00153',
+      `NW-${String(new Date().getFullYear())}-00153`,
     )
   })
 

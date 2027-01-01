@@ -18,6 +18,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { servingCatalogue, testCatalogue } from '../../app/test-catalogue.js'
 import {
+  changedElsewhere,
   mountOffice,
   type NamedArea,
   rowsOf,
@@ -671,6 +672,34 @@ describe('an outlier at a measuring point (#651)', () => {
       method: 'PUT',
       path: `/meters/${main.assetId}`,
       body: { outlierFactor: 2.5 },
+    })
+  })
+})
+
+describe('the settings of a measuring point that somebody else changes meanwhile (#767)', () => {
+  it('go out with what was changed here and what stands by now', async () => {
+    await mountOffice(`/zaehler/${main.assetId}`, server, everything)
+    await userEvent.click(await screen.findByRole('button', { name: meterWords.edit }))
+
+    const dialog = within(await screen.findByRole('dialog'))
+
+    fireEvent.change(dialog.getByLabelText(new RegExp(`^${meterWords.controlId}`)), {
+      target: { value: 'GLT-NEU' },
+    })
+    await changedElsewhere({ [`/meters/${main.assetId}`]: { ...details, conversionFactor: 40 } })
+    await waitFor(() => {
+      expect(
+        dialog.getByLabelText<HTMLInputElement>(new RegExp(`^${meterWords.factor}`)).value,
+      ).toBe('40')
+    })
+    await userEvent.click(dialog.getByRole('button', { name: meterWords.save }))
+
+    await waitFor(() => {
+      expect(written).toHaveLength(1)
+    })
+    expect(written[0]).toMatchObject({
+      method: 'PUT',
+      body: { conversionFactor: 40, controlId: 'GLT-NEU' },
     })
   })
 })

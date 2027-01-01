@@ -1,11 +1,13 @@
-import type { RoleKey } from '@opengewerk/haustechnik-domain'
+import type { RoleKey, StoreArticlePage } from '@opengewerk/haustechnik-domain'
 import { TestServer } from '@opengewerk/platform-web/testing'
 import { onlineManager } from '@tanstack/react-query'
-import { screen, waitFor, within } from '@testing-library/react'
+import { act, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
+import { storeArticleQuery } from '../store-addresses.js'
 import {
+  changedElsewhere,
   mountOffice,
   type NamedArea,
   rowsOf,
@@ -448,6 +450,54 @@ describe('an article', () => {
         },
       ])
     })
+  })
+
+  it('in a store keeps what is typed while somebody else changes the other field (#767)', async () => {
+    const path = '/stores/s-main/articles/r-akku'
+    const { done } = mounted('site_management', '/lager/s-main/artikel/r-akku')
+
+    await done
+    await untilTheRightsAreKnown()
+
+    const field = (name: string | RegExp) => screen.getByLabelText<HTMLInputElement>(name)
+
+    await screen.findByLabelText('Lagerplatz')
+    await userEvent.clear(field('Lagerplatz'))
+    await userEvent.type(field('Lagerplatz'), 'Regal 3')
+    await changedElsewhere({
+      [path]: { ...answers[path], bin: 'Regal 9', minimumMilli: 44_000 },
+    })
+
+    await waitFor(() => {
+      expect(field(/^Mindestbestand/).value).toBe('44')
+    })
+    expect(field('Lagerplatz').value).toBe('Regal 3')
+  })
+
+  it('leaves what was typed for one article behind when another one is opened (#767)', async () => {
+    const { done } = mounted('site_management', '/lager/s-main/artikel/r-akku')
+    const { router, queries } = await done
+    const path = '/stores/s-main/articles/r-akku'
+    const other = {
+      ...(answers[path] as unknown as StoreArticlePage),
+      bin: 'Regal 1',
+      minimumMilli: 7000,
+    }
+
+    await untilTheRightsAreKnown()
+    queries.setQueryData(storeArticleQuery('s-main', cable.id).queryKey, {
+      ...other,
+      article: { ...other.article, id: cable.id, designation: 'Mantelleitung' },
+    })
+    await userEvent.clear(await screen.findByLabelText('Lagerplatz'))
+    await userEvent.type(screen.getByLabelText('Lagerplatz'), 'Regal 3')
+    await userEvent.clear(screen.getByLabelText(/^Mindestbestand/))
+    await userEvent.type(screen.getByLabelText(/^Mindestbestand/), '99')
+    await act(() => router.navigate({ to: `/lager/s-main/artikel/${cable.id}` }))
+    await screen.findByRole('heading', { level: 1, name: 'Mantelleitung' })
+
+    expect(screen.getByLabelText<HTMLInputElement>('Lagerplatz').value).toBe('Regal 1')
+    expect(screen.getByLabelText<HTMLInputElement>(/^Mindestbestand/).value).toBe('7')
   })
 
   it('in a store keeps where the article lies, as whoever keeps the stores writes it (#385)', async () => {

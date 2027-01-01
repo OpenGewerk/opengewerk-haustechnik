@@ -2,11 +2,13 @@ import { addDays, type PlanningBoard } from '@opengewerk/haustechnik-domain'
 import { today } from '@opengewerk/platform-web/format'
 import { TestServer } from '@opengewerk/platform-web/testing'
 import { onlineManager } from '@tanstack/react-query'
-import { screen, waitFor, within } from '@testing-library/react'
+import { fireEvent, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import {
+  answersGetLost,
+  changedElsewhere,
   mountOffice,
   type NamedArea,
   signedInOffice,
@@ -154,6 +156,237 @@ describe('the board of the planning (#658)', () => {
     })
     // Who answers for it is not sent: it stays as the server holds it.
     expect(Object.keys(written[0]?.body as object)).not.toContain('responsibleUserId')
+  })
+
+  it('gives out a work order with the time somebody else set while the dialog stood open (#767)', async () => {
+    const user = userEvent.setup()
+    const { written, done } = mounted('site_management', false)
+
+    await done
+    await untilTheRightsAreKnown()
+    await user.click(await screen.findByRole('button', { name: /Wasserhahn Lehrerzimmer tropft/ }))
+
+    const dialog = within(await screen.findByRole('dialog', { name: 'Zuteilen' }))
+    const board = boardOf(false)
+
+    await user.selectOptions(dialog.getByLabelText(/^Person/), 'u-tech')
+    await user.type(dialog.getByLabelText(/^Bis/), '11:30')
+    await changedElsewhere({
+      [`/planning?week=${today()}`]: {
+        ...board,
+        unassigned: board.unassigned.map((item) => ({
+          ...item,
+          plannedFrom: '09:00',
+          plannedUntil: '10:00',
+        })),
+      },
+    })
+    // And then moved it out of the week: the day is not sent, and stays theirs.
+    await changedElsewhere({ [`/planning?week=${today()}`]: { ...board, unassigned: [] } })
+    await user.click(dialog.getByRole('button', { name: 'Zuteilen' }))
+
+    await waitFor(() => {
+      expect(written.map(({ body }) => body)).toEqual([
+        {
+          performer: 'own_staff',
+          performerUserId: 'u-tech',
+          contractorNote: null,
+          contractorId: null,
+          plannedFrom: '09:00',
+          plannedUntil: '11:30',
+        },
+      ])
+    })
+  })
+
+  it('leaves an order with the firm somebody else gave it to, where only the day is changed here (#767)', async () => {
+    const user = userEvent.setup()
+    const { written, done } = mounted('site_management', false)
+
+    await done
+    await untilTheRightsAreKnown()
+    await user.click(await screen.findByRole('button', { name: /Wasserhahn Lehrerzimmer tropft/ }))
+
+    const dialog = within(await screen.findByRole('dialog', { name: 'Zuteilen' }))
+    const board = boardOf(false)
+
+    fireEvent.change(dialog.getByLabelText(/^Tag/), { target: { value: board.days[4] } })
+    // What a firm does stands on no board.
+    await changedElsewhere({ [`/planning?week=${today()}`]: { ...board, unassigned: [] } })
+    await user.click(dialog.getByRole('button', { name: 'Zuteilen' }))
+
+    await waitFor(() => {
+      expect(written.map(({ body }) => body)).toEqual([{ dueOn: board.days[4] }])
+    })
+  })
+
+  it('takes an order from somebody who no longer works here, where nobody is left standing', async () => {
+    const user = userEvent.setup()
+    const board = boardOf(false)
+    const { written, done } = mounted('site_management', false, {
+      [`/planning?week=${today()}`]: {
+        ...board,
+        unassigned: board.unassigned.map((item) => ({ ...item, performerUserId: 'u-gone' })),
+      },
+    })
+
+    await done
+    await untilTheRightsAreKnown()
+    await user.click(await screen.findByRole('button', { name: /Wasserhahn Lehrerzimmer tropft/ }))
+
+    const dialog = within(await screen.findByRole('dialog', { name: 'Zuteilen' }))
+
+    expect(dialog.getByLabelText<HTMLSelectElement>(/^Person/).value).toBe('')
+    await user.click(dialog.getByRole('button', { name: 'Zuteilen' }))
+
+    await waitFor(() => {
+      expect(written.map(({ body }) => body)).toEqual([
+        {
+          performer: 'own_staff',
+          performerUserId: null,
+          contractorNote: null,
+          contractorId: null,
+        },
+      ])
+    })
+  })
+
+  it('takes back what was given out where the answer got lost (#767)', async () => {
+    const user = userEvent.setup()
+    const { written, done } = mounted('site_management', false)
+    const board = boardOf(false)
+
+    await done
+    await untilTheRightsAreKnown()
+    await user.click(await screen.findByRole('button', { name: /Wasserhahn Lehrerzimmer tropft/ }))
+
+    const dialog = within(await screen.findByRole('dialog', { name: 'Zuteilen' }))
+    const give = async (person: string, day: string | undefined, from: string, until: string) => {
+      fireEvent.change(dialog.getByLabelText(/^Person/), { target: { value: person } })
+      fireEvent.change(dialog.getByLabelText(/^Tag/), { target: { value: day } })
+      fireEvent.change(dialog.getByLabelText(/^Von/), { target: { value: from } })
+      fireEvent.change(dialog.getByLabelText(/^Bis/), { target: { value: until } })
+      await user.click(dialog.getByRole('button', { name: 'Zuteilen' }))
+      await dialog.findByRole('alert')
+    }
+    const plan = (performerUserId: string | null, dueOn: unknown, time: object) => ({
+      performer: 'own_staff',
+      performerUserId,
+      contractorNote: null,
+      contractorId: null,
+      dueOn,
+      ...time,
+    })
+
+    answersGetLost()
+    await give('u-tech', board.days[4], '09:00', '10:30')
+    await give('', board.days[2], '', '')
+
+    expect(written.map(({ body }) => body)).toEqual([
+      plan('u-tech', board.days[4], { plannedFrom: '09:00', plannedUntil: '10:30' }),
+      plan(null, board.days[2], { plannedFrom: null, plannedUntil: null }),
+    ])
+  })
+
+  it('sends nothing and closes where nothing was changed', async () => {
+    const user = userEvent.setup()
+    const { written, done } = mounted('site_management', false)
+
+    await done
+    await untilTheRightsAreKnown()
+    await user.click(await screen.findByRole('button', { name: /Wasserhahn Lehrerzimmer tropft/ }))
+
+    const dialog = within(await screen.findByRole('dialog', { name: 'Zuteilen' }))
+
+    await user.click(dialog.getByRole('button', { name: 'Zuteilen' }))
+    await waitFor(() => {
+      expect(screen.queryByRole('dialog', { name: 'Zuteilen' })).toBeNull()
+    })
+    expect(written).toEqual([])
+  })
+
+  const second = { userId: 'u-vogt', name: 'Lena Vogt' }
+
+  /** The order as somebody else gave it out meanwhile: to a person, on the next day, with a time. */
+  function givenOutElsewhere() {
+    const board = boardOf(false)
+    const [order] = board.unassigned
+
+    return changedElsewhere({
+      [`/planning?week=${today()}`]: {
+        ...board,
+        people: [...board.people, second],
+        items: [
+          ...board.items,
+          {
+            ...order,
+            performerUserId: 'u-tech',
+            dueOn: board.days[3],
+            plannedFrom: '09:00',
+            plannedUntil: '10:00',
+          },
+        ],
+        unassigned: [],
+      },
+    })
+  }
+
+  it('keeps the person and the day somebody else chose while the dialog stood open (#767)', async () => {
+    const user = userEvent.setup()
+    const { written, done } = mounted('site_management', false)
+
+    await done
+    await untilTheRightsAreKnown()
+    await user.click(await screen.findByRole('button', { name: /Wasserhahn Lehrerzimmer tropft/ }))
+
+    const dialog = within(await screen.findByRole('dialog', { name: 'Zuteilen' }))
+
+    await user.type(dialog.getByLabelText(/^Bis/), '11:30')
+    await givenOutElsewhere()
+    await user.click(dialog.getByRole('button', { name: 'Zuteilen' }))
+
+    await waitFor(() => {
+      // Neither is sent, and so neither is taken back.
+      expect(written.map(({ body }) => body)).toEqual([
+        { plannedFrom: '09:00', plannedUntil: '11:30' },
+      ])
+    })
+  })
+
+  it('goes to the person and the day the card was dropped on, whatever somebody else chose (#767)', async () => {
+    const user = userEvent.setup()
+    const board = boardOf(false)
+    const { written, done } = mounted('site_management', false, {
+      [`/planning?week=${today()}`]: { ...board, people: [...board.people, second] },
+    })
+
+    await done
+    await untilTheRightsAreKnown()
+
+    const row = await screen.findByRole('row', { name: /Lena Vogt/ })
+    const day = within(row).getAllByRole('cell')[4] as HTMLElement
+
+    fireEvent.drop(day, { dataTransfer: { getData: () => 'a-order' } })
+
+    const dialog = within(await screen.findByRole('dialog', { name: 'Zuteilen' }))
+    const chosen = board.days[4]
+
+    expect(dialog.getByLabelText<HTMLInputElement>(/^Tag/).value).toBe(chosen)
+    await givenOutElsewhere()
+    await user.click(dialog.getByRole('button', { name: 'Zuteilen' }))
+
+    await waitFor(() => {
+      // The whole of it: the time somebody else set meanwhile is not sent, and so not taken back.
+      expect(written.map(({ body }) => body)).toEqual([
+        {
+          performer: 'own_staff',
+          performerUserId: second.userId,
+          contractorNote: null,
+          contractorId: null,
+          dueOn: chosen,
+        },
+      ])
+    })
   })
 
   it('says a person is not available on a day of another week, from the board of that week', async () => {

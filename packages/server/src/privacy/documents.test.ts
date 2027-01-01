@@ -76,6 +76,37 @@ describe('the record of the processing', () => {
   })
 })
 
+describe('the numbers of the deletion rules', () => {
+  it('stay with their rules, as documents already printed name them: a new rule goes to the end', () => {
+    expect(deletionRuleNumbers()).toEqual({
+      evidence: 'L1',
+      'emptied-activity': 'L2',
+      'activity-without-evidence': 'L3',
+      'remedied-defect': 'L4',
+      'done-task': 'L5',
+      'person-at-record': 'L6',
+      'access-data': 'L7',
+      'outside-answer': 'L8',
+      sessions: 'L9',
+      'push-subscription': 'L10',
+      'infected-file-mark': 'L11',
+      substitution: 'L12',
+      'password-link': 'L13',
+      'device-store': 'L14',
+      backups: 'L15',
+      'outside-count': 'L16',
+      'address-link': 'L17',
+      'code-trace': 'L18',
+      code: 'L19',
+      'key-receipt': 'L20',
+      unavailability: 'L21',
+      'calendar-address': 'L22',
+      'sign-in-note': 'L23',
+      'unfiled-file': 'L24',
+    })
+  })
+})
+
 describe('part A of the measures', () => {
   const partA = measuresPartA(measures)
   const statements = partA.split('\n').filter((line) => line.startsWith('- '))

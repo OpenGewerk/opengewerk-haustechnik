@@ -45,7 +45,7 @@ import {
   PageHead,
   Screen,
 } from '@opengewerk/platform-web/office'
-import { useRight } from '@opengewerk/platform-web/session'
+import { useRight, useFollowingDraft } from '@opengewerk/platform-web/session'
 import {
   maybeText,
   refusalFor,
@@ -64,6 +64,7 @@ import { titleOfRoom } from '../../app/place-records.js'
 import { ReviewMarks } from '../../app/review-marks.js'
 import { useCatalogue } from '../../sync/catalogue.js'
 import { askAt, makeAt } from '../../sync/made-at.js'
+import { useKnown } from '../known.js'
 import { activityPlaces } from '../activity-addresses.js'
 import { cataloguePlaces } from '../catalogue-addresses.js'
 import { documentPlaces } from '../document-addresses.js'
@@ -995,8 +996,10 @@ export function ResponsibleDialog({
   const queries = useQueryClient()
   const colleagues = useQuery(dutyColleaguesQuery)
   const before = duty.responsibleUserId ?? ''
-  const [chosen, setChosen] = useState(before)
   const [working, setWorking] = useState(false)
+  const [draft, setDraft, , , lost] = useFollowingDraft({ chosen: before }, working)
+  const { chosen } = draft
+  const { known, doubt } = useKnown()
   const [trouble, setTrouble] = useState<string | null>(null)
   // Where several delegations cover the duty, the choice is one of their persons (#336).
   const several = duty.covering.length > 1
@@ -1011,7 +1014,7 @@ export function ResponsibleDialog({
 
   async function save() {
     // Nothing changed is nothing to ask the server for.
-    if (chosen === before) {
+    if (chosen === known({ chosen: before }).chosen) {
       onClose()
 
       return
@@ -1027,6 +1030,11 @@ export function ResponsibleDialog({
 
       if (result.outcome === 'refused') {
         setTrouble(refusalFor(result))
+        doubt(result, { chosen: before }, draft, draft)
+
+        if (result.unsure === true) {
+          lost(new Error('The change may have come through.'), draft)
+        }
 
         return
       }
@@ -1058,7 +1066,9 @@ export function ResponsibleDialog({
           options={options}
           value={chosen}
           {...(several ? {} : { hint: dutyPageWords.whoCanBeNamed })}
-          onChange={setChosen}
+          onChange={(value) => {
+            setDraft({ chosen: value })
+          }}
         />
         <NoteBox>
           {several

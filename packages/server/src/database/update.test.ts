@@ -7,7 +7,7 @@ import {
   shippedRoles,
   type TenantId,
 } from '@opengewerk/haustechnik-domain'
-import { Database, newId } from '@opengewerk/platform-server'
+import { Database, newId, takeUnfiledFiles } from '@opengewerk/platform-server'
 import type { Pool } from 'pg'
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 
@@ -5727,6 +5727,80 @@ describe('the rounds from before they know their pass, from before 0133', () => 
       rounds.find((row) => row.due_on === '2027-03-08')?.id,
     ])
     expect((await stamped())[1]?.pass).toBe('2027-03-08')
+  })
+})
+
+/**
+ * When the files from before 0143 were stored last (#759): nobody wrote it
+ * down, so their thirty days begin with the update. Under FORCE, as an
+ * installation migrates.
+ */
+describe('the uploads from before 0143', () => {
+  it('count as stored with the update, so that the first run takes none of them', async () => {
+    await runMigrations(ownerDatabaseUrl(), kept(migrationsFolderUpTo(143)))
+
+    const tenantId = newId<'tenant'>()
+    const sha256 = 'ab'.repeat(32)
+
+    await admin.query('insert into tenants (id, name) values ($1, $2)', [
+      tenantId,
+      'Wohnbau Nord eG',
+    ])
+    await admin.query(
+      `insert into files (tenant_id, sha256, size_bytes, media_type, created_at)
+       values ($1, $2, 3, 'image/png', now() - interval '90 days')`,
+      [tenantId, sha256],
+    )
+    await admin.query(
+      `insert into file_uploads (tenant_id, sha256, user_id, created_at, updated_at)
+       values ($1, $2, 'user-lead', now() - interval '90 days', now() - interval '90 days')`,
+      [tenantId, sha256],
+    )
+
+    await runMigrations(ownerDatabaseUrl())
+
+    const { rows } = await admin.query<{ fresh: boolean; forced: boolean }>(
+      `select u.updated_at > now() - interval '1 hour' as fresh, c.relforcerowsecurity as forced
+         from file_uploads u, pg_class c where c.oid = 'public.file_uploads'::regclass`,
+    )
+
+    expect(rows).toEqual([{ fresh: true, forced: true }])
+
+    // What nobody was written down for has no such day, and shows that the run takes files at all;
+    // but for the one an open conflict names.
+    const wanted = 'ef'.repeat(32)
+
+    await admin.query(
+      `insert into files (tenant_id, sha256, size_bytes, media_type, created_at)
+       select $1, hash, 3, 'image/png', now() - interval '90 days' from unnest($2::text[]) as hash`,
+      [tenantId, ['cd'.repeat(32), wanted]],
+    )
+    await admin.query(
+      `insert into sync_conflicts
+         (tenant_id, operation_id, entity, record_id, reason, fields, wanted, seen, found, device_id, recorded_at)
+       values ($1, $2, 'attachment_versions', $3, 'record_missing', array['attachmentId'],
+               jsonb_build_object('sha256', $4::text), '{}', '{}', 'tablet-a', now())`,
+      [tenantId, newId(), newId(), wanted],
+    )
+    await allowApplicationLogin(admin)
+    const database = Database.connect(applicationDatabaseUrl())
+
+    try {
+      await takeUnfiledFiles(database)
+    } finally {
+      await database.close()
+    }
+
+    expect(
+      (
+        await admin.query(
+          'select f.sha256, u.user_id from files f left join file_uploads u using (tenant_id, sha256) order by 1',
+        )
+      ).rows,
+    ).toEqual([
+      { sha256, user_id: 'user-lead' },
+      { sha256: wanted, user_id: null },
+    ])
   })
 })
 

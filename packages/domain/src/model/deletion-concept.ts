@@ -1,4 +1,4 @@
-import { plainInMarkdown } from '@opengewerk/platform-domain'
+import { plainInMarkdown, unfiledFileDays } from '@opengewerk/platform-domain'
 
 import { membershipRemovalDays } from './membership-end.js'
 import { type DeletionRuleKey, holdsForInWords } from './processing-record.js'
@@ -224,15 +224,25 @@ export function deletionRules(facts: DeletionFacts): readonly DeletionRule[] {
     },
     {
       key: 'sign-in-note',
-      data: 'Ein Vermerk über das Ende einer Anmeldung, das nach einem Wechsel des Betreibers, dem Löschen eines Passkeys, dem Zurücksetzen des zweiten Faktors oder neuen Wiederherstellungscodes noch einzutragen ist: das Konto und die Sitzung mit Zeitpunkt und Grund, beim Zurücksetzen auch das Konto, das es getan hat, bei einem gelöschten Passkey auch dessen Name',
+      data: 'Ein Vermerk, was bei einem Betreiber noch in das Änderungsprotokoll einzutragen ist: Beginn oder Ende einer Anmeldung mit Konto, Sitzung und Zeitpunkt, beim Beginn auch das Gerät und die Art der Anmeldung, beim Ende der Grund und wer es ausgelöst hat; ein neues Passwort über den Link oder eine eingerichtete App für den zweiten Faktor mit Konto und Zeitpunkt; ein gelöschter Passkey auch mit seinem Namen',
       when: 'sobald es bei jedem Betreiber eingetragen ist, in der Regel sofort; sonst versucht es der Server jede Stunde, außer solange die Instanz geschlossen ist',
       setting: 'nein',
       proofs: ['B550', 'B551', 'B552', 'B553'],
     },
+    {
+      key: 'unfiled-file',
+      data: 'Eine Datei, die nirgends abgelegt wurde oder die nichts mehr nennt, und wer sie hochgeladen hat',
+      when: `${count(unfiledFileDays, 'Tag', 'Tage')}, nachdem sie jemand zuletzt hochgeladen hat; ist niemand festgehalten, etwa beim Foto einer Meldung von außen, nachdem sie kam. Für die Dateien von vor dem Update, das diese Regel brachte, beginnen sie mit ihm, wo festgehalten ist, wer sie hochgeladen hat. Ein offener Konflikt des Abgleichs hält diesen Lauf von seinem Foto ab, bis er entschieden ist, höchstens 180 Tage, nachdem er entstanden ist`,
+      setting: 'nein',
+      proofs: ['B558', 'B559'],
+    },
   ]
 }
 
-/** The number of each rule by its key, "L1", in the order the rules stand. */
+/**
+ * The number of each rule by its key, "L1", in the order the rules stand. A new
+ * rule goes to the end: what is printed already names the others by theirs.
+ */
 export function deletionRuleNumbers(): Readonly<Record<DeletionRuleKey, string>> {
   const numbers = {} as Record<DeletionRuleKey, string>
 

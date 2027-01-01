@@ -157,4 +157,36 @@ Das Foto über ein Etikett kommt ohne Anmeldung; die Anwendung nimmt es nur zu e
 
 **Ein Druck darf dauern.** Der Renderer bekommt für ein PDF bis zu 60 Sekunden, und das Buch einer Anlage oder das Verzeichnis mit den Nachweisen dahinter druckt jeden Nachweis, der noch keinen Druck hat. nginx bricht ohne Angabe nach 60 Sekunden mit 504 ab, Apache nach seinem `Timeout`, von Haus aus ebenfalls 60 Sekunden; die Vorlagen warten 600.
 
+**Die offene Leitung** unter `/sync/changes` braucht hinter den Vorlagen nichts; was ein eigener Proxy wissen muss, steht unten unter [„Änderungen sofort anzeigen“](#änderungen-sofort-anzeigen-die-offene-leitung).
+
 **Sicherheits-Header und Cache sind Sache der Anwendung.** Sie setzt `Strict-Transport-Security`, `Content-Security-Policy` und die übrigen Sicherheits-Header selbst, ein zweiter aus dem Proxy wäre falsch und nicht strenger. Der Proxy setzt keinen davon ein zweites Mal, ersetzt `Cache-Control` nicht und speichert keine Antwort zwischen; setzt er über eine globale Vorgabe Header, nimmt er sie für diese Instanz heraus. Ob jeder genau einmal ankommt, zeigt `curl -sI https://<adresse>/`.
+
+### Änderungen sofort anzeigen: die offene Leitung
+
+Trägt jemand etwas ein, erscheint es bei allen anderen von selbst. Dafür hält jede sichtbare Seite eine Verbindung zu `GET /sync/changes` offen, über die der Server sofort Bescheid sagt. Kommt sie nicht zustande oder bleibt sie stumm, fragt die Seite alle zehn Sekunden nach. Das geht hinter jedem Proxy und braucht keine Einrichtung; Änderungen erscheinen dann nur etwas später.
+
+**Hinter den Vorlagen unter `docker/proxy/` ist nichts zu tun**, auch nicht hinter ihrem Stand bis 0.3.0.
+
+**Apache 2.4** braucht keine eigene Zeile. `mod_proxy_http` reicht jedes Wort weiter, sobald es da ist, auch wenn `mod_deflate` alle Antworten komprimiert. `flushpackets` hilft hier nicht, die Option wirkt nur bei AJP und FastCGI.
+
+**nginx** sammelt Antworten von Haus aus, lässt es bei dieser aber, weil der Server darum bittet (`X-Accel-Buffering: no`). Nur wenn die eigene Konfiguration diese Bitte mit `proxy_ignore_headers X-Accel-Buffering` übergeht, bleibt die Leitung stumm. Dann kommt dieser Block, den die Vorlage nach 0.3.0 mitbringt, in den `server`-Block für Port 443 neben die anderen `location`-Blöcke:
+
+```nginx
+location = /sync/changes {
+    proxy_buffering off;
+    proxy_pass http://opengewerk_haustechnik;
+}
+```
+
+`opengewerk_haustechnik` ist der Name des `upstream`-Blocks aus der Vorlage; ohne ihn steht dort `http://127.0.0.1:23800`. Danach prüfen und neu laden:
+
+```sh
+nginx -t && systemctl reload nginx
+```
+
+Was die Leitung sonst braucht:
+
+- **Eine Zeitgrenze über 30 Sekunden.** Der Server sagt etwa alle 25 Sekunden etwas, damit kein Proxy die Leitung für tot hält. `ProxyTimeout` und `proxy_read_timeout` stehen von Haus aus auf 60 Sekunden, in den Vorlagen auf 600.
+- **Einen freien Platz je sichtbarer Seite.** Eine Seite im Hintergrund legt ihre Leitung auf. Bei Apache belegt jede offene einen der `MaxRequestWorkers`, von Haus aus 150.
+
+**Ob es klappt**, zeigt der Browser: angemeldet die Entwicklerwerkzeuge mit F12 öffnen, unter „Netzwerk“ nach `/sync/` filtern und die Seite neu laden. Nach etwa zehn Sekunden steht dort ein Eintrag `changes`, der offen bleibt, und in seiner Antwort kommt mit jeder Änderung eine Zeile dazu. Kommt stattdessen alle zehn Sekunden ein neuer Eintrag `mark`, läuft der Ersatz: Dann hält der Proxy die Leitung zurück oder trennt sie.

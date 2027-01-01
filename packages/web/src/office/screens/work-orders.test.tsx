@@ -17,6 +17,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { servingCatalogue } from '../../app/test-catalogue.js'
 import {
+  answersGetLost,
+  changedElsewhere,
   mountOffice,
   type NamedArea,
   onA,
@@ -469,6 +471,69 @@ describe('the page of a work order', () => {
     })
   })
 
+  // Nobody answered, and the change came through all the same. What was set back
+  // here while it was asked, or after it, is what the person wants.
+  it.each(['while it was asked', 'after it'] as const)(
+    'leaves the warranty as set back %s, where the answer got lost (#767)',
+    async (when) => {
+      const path = '/work-orders/ac-waiting'
+      const accepted = (warrantyEndsOn: string) => ({
+        ...signedPage,
+        status: 'done' as const,
+        warrantyEndsOn,
+        decisions: [
+          {
+            decision: 'accepted' as const,
+            decidedAt: '2026-10-06T08:00:00.000Z',
+            name: 'Sabine Krämer',
+            reason: null,
+          },
+        ],
+      })
+      const { mounted } = mount('/auftraege/ac-waiting', { [path]: accepted('2030-01-01') })
+
+      await mounted
+      fireEvent.click(await screen.findByRole('button', { name: 'Ändern' }))
+
+      const dialog = within(await screen.findByRole('dialog', { name: 'Gewährleistung eintragen' }))
+      const until = dialog.getByLabelText<HTMLInputElement>('Gewährleistung bis')
+      const setBack = async () => {
+        fireEvent.change(until, { target: { value: '2030-01-01' } })
+        await changedElsewhere({ [path]: accepted('2040-01-01') })
+      }
+      const before = globalThis.fetch
+      let fail: (() => void) | undefined
+
+      vi.stubGlobal('fetch', (address: string, init?: RequestInit) =>
+        init?.method === 'PUT'
+          ? new Promise<Response>((resolve) => {
+              fail = () => {
+                resolve(new Response('{}', { status: 502 }))
+              }
+            })
+          : before(address, init),
+      )
+      fireEvent.change(until, { target: { value: '2040-01-01' } })
+      fireEvent.click(dialog.getByRole('button', { name: 'Speichern' }))
+
+      if (when === 'while it was asked') {
+        await setBack()
+      }
+
+      await waitFor(() => {
+        expect(fail).toBeDefined()
+      })
+      fail?.()
+      await dialog.findByRole('alert')
+
+      if (when === 'after it') {
+        await setBack()
+      }
+
+      expect(until.value).toBe('2030-01-01')
+    },
+  )
+
   it('offers the warranty neither before the acceptance nor to whoever does not accept', async () => {
     for (const [page, role] of [
       [signedPage, 'site_management'],
@@ -590,6 +655,112 @@ describe('the page of a work order', () => {
             contractorId: null,
           },
         },
+      ])
+    })
+  })
+
+  it('is changed without taking back what somebody else changed while the dialog stood open (#767)', async () => {
+    const { mounted, written } = mount(
+      '/auftraege/ac-remedy',
+      {
+        '/work-orders/ac-remedy': details(remedy),
+        '/work-orders/candidates?property=p-school&asset=as-door&order=ac-remedy': candidates,
+      },
+      'site_management',
+      () => ({ status: 200, body: { id: 'ac-remedy' } }),
+    )
+
+    await mounted
+    fireEvent.click(await screen.findByRole('button', { name: 'Bearbeiten' }))
+
+    const dialog = within(await screen.findByRole('dialog'))
+
+    fireEvent.click(dialog.getByRole('radio', { name: 'sofort' }))
+    await changedElsewhere({
+      '/work-orders/ac-remedy': details({ ...remedy, dueOn: '2099-11-30' }),
+    })
+    await waitFor(() => {
+      expect(dialog.getByLabelText<HTMLInputElement>(/^Frist/).value).toBe('2099-11-30')
+    })
+    fireEvent.click(dialog.getByRole('button', { name: 'Speichern' }))
+
+    await waitFor(() => {
+      expect(written.map(({ body }) => body)).toMatchObject([
+        { urgency: 'immediate', dueOn: '2099-11-30' },
+      ])
+    })
+  })
+
+  it('sends the term as set back after the answer got lost, and not the one that came through (#767)', async () => {
+    const path = '/work-orders/ac-remedy'
+    const { mounted, written } = mount(
+      '/auftraege/ac-remedy',
+      {
+        [path]: details({ ...remedy, dueOn: '2099-10-12' }),
+        '/work-orders/candidates?property=p-school&asset=as-door&order=ac-remedy': candidates,
+      },
+      'site_management',
+      () => ({ status: 200, body: { id: 'ac-remedy' } }),
+    )
+
+    await mounted
+    answersGetLost()
+    fireEvent.click(await screen.findByRole('button', { name: 'Bearbeiten' }))
+
+    const dialog = within(await screen.findByRole('dialog'))
+    const term = dialog.getByLabelText<HTMLInputElement>(/^Frist/)
+
+    fireEvent.change(term, { target: { value: '2099-12-24' } })
+    fireEvent.click(dialog.getByRole('button', { name: 'Speichern' }))
+    await dialog.findByRole('alert')
+    fireEvent.change(term, { target: { value: '2099-10-12' } })
+    await changedElsewhere({ [path]: details({ ...remedy, dueOn: '2099-12-24' }) })
+    expect(term.value).toBe('2099-10-12')
+    fireEvent.click(dialog.getByRole('button', { name: 'Speichern' }))
+
+    await waitFor(() => {
+      expect(written.map(({ body }) => (body as { readonly dueOn: string }).dueOn)).toEqual([
+        '2099-12-24',
+        '2099-10-12',
+      ])
+    })
+  })
+
+  it('keeps a person somebody else named while others were added and taken off here (#767)', async () => {
+    const [vogt, wendt, yilmaz] = candidates.people
+    const other = { userId: 'u-other', name: 'Jana Otte' }
+    const named = (...participants: unknown[]) => ({
+      '/work-orders/ac-remedy': { ...details(remedy), responsible: null, participants },
+    })
+    const { mounted, written } = mount(
+      '/auftraege/ac-remedy',
+      {
+        ...named(vogt),
+        '/work-orders/candidates?property=p-school&asset=as-door&order=ac-remedy': candidates,
+      },
+      'site_management',
+      () => ({ status: 200, body: { id: 'ac-remedy' } }),
+    )
+
+    await mounted
+    fireEvent.click(await screen.findByRole('button', { name: 'Bearbeiten' }))
+
+    const dialog = within(await screen.findByRole('dialog'))
+    const add = await dialog.findByLabelText('Person hinzufügen')
+
+    await within(add).findByRole('option', { name: yilmaz?.name ?? '' })
+    fireEvent.change(add, { target: { value: yilmaz?.userId } })
+    fireEvent.click(dialog.getByRole('button', { name: `${vogt?.name ?? ''} entfernen` }))
+    await changedElsewhere(named(vogt, other))
+    await dialog.findByRole('button', { name: 'Jana Otte entfernen' })
+    fireEvent.change(dialog.getByRole('combobox', { name: 'Verantwortlich' }), {
+      target: { value: wendt?.userId },
+    })
+    fireEvent.click(dialog.getByRole('button', { name: 'Speichern' }))
+
+    await waitFor(() => {
+      expect(written.map(({ body }) => body)).toMatchObject([
+        { responsibleUserId: 'u-wendt', participantUserIds: ['u-other', 'u-yilmaz'] },
       ])
     })
   })

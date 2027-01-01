@@ -65,6 +65,8 @@ import { dutyPlaces, dutyRegisterPlace } from '../duty-addresses.js'
 import { kindOfDuty } from '../duty-words.js'
 import { officePlaces } from '../place-addresses.js'
 import { packageOf, proposalFilterOf, proposalPlace } from '../proposal-addresses.js'
+import { dutyChanges } from '../duty-changes.js'
+import { useKnown } from '../known.js'
 import { assetDutiesQuery, assetFileQuery, AssetFileUnread } from './asset.js'
 import {
   dutyColleaguesQuery,
@@ -687,7 +689,11 @@ function IntervalForm({
     once: onceOf(entry.definition),
   }
   const title = allowed.once === null ? confirmWords.intervalTitle : confirmWords.termTitle
-  const [typed, setTyped] = useState<Typed>(() => typedOf(duty))
+  // As the form opened: what is read since does not count as changed here (#767).
+  const [opened] = useState<Typed>(() => typedOf(duty))
+  const [openedContract] = useState(duty.contractId)
+  const [typed, setTyped] = useState(opened)
+  const { known, doubt } = useKnown()
   const [problems, setProblems] = useState<Readonly<Record<string, string>>>({})
   const [trouble, setTrouble] = useState<string | null>(null)
   const [working, setWorking] = useState(false)
@@ -704,7 +710,7 @@ function IntervalForm({
     event.preventDefault()
     setTrouble(null)
 
-    const was: Readonly<Record<string, unknown>> = described(typedOf(duty), allowed)
+    const was: Readonly<Record<string, unknown>> = described(opened, allowed)
     // A day held from before it had a whole year (#748) keeps nobody from
     // changing the rest.
     const wrong = apartFromHeldDays(problemsOf(typed, allowed), described(typed, allowed), was)
@@ -717,12 +723,18 @@ function IntervalForm({
       return
     }
 
-    // What differs from what the duty said, field by field: a unit that
-    // changed sends the interval under its own name, and the route lets the
-    // other one go.
-    const changes = Object.fromEntries(
-      Object.entries(described(typed, allowed)).filter(([field, value]) => was[field] !== value),
-    )
+    const now = described(typed, allowed)
+    // The form does not show the contract. Back with the firm it is for, it goes
+    // along, so that setting the firm back does not take it away (#767).
+    const contract =
+      now.contractorId === null
+        ? null
+        : now.contractorId === duty.contractorId
+          ? duty.contractId
+          : typed.contractorId === opened.contractorId
+            ? openedContract
+            : null
+    const changes = dutyChanges(known(was), now, contract)
 
     // A newer version lies over the one the duty points at: saving with the
     // same document is the check, and the duty points at the newest (#74).
@@ -743,6 +755,7 @@ function IntervalForm({
 
       if (result.outcome === 'refused') {
         setTrouble(refusalFor(result))
+        doubt(result, was, described(typed, allowed), changes)
 
         return
       }

@@ -54,7 +54,7 @@ export function checkPerformer(
 
 /** What a route answers for a contract that is not one of the firm a duty names (#329). */
 export const contractOfAnotherFirm =
-  'Dieser Vertrag gibt es nicht oder nicht mehr, oder er ist keiner der gewählten Fremdfirma.'
+  'Diesen Vertrag gibt es nicht oder nicht mehr, oder er ist keiner der gewählten Fremdfirma.'
 
 /**
  * The contract a duty fulfils (#329): a live one of the tenant, and one of

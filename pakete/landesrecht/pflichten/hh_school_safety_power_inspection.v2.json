@@ -1,0 +1,38 @@
+{
+  "validFrom": "2026-01-01",
+  "label": "Sicherheitsstromversorgung einer Schule prüfen lassen (PrüfVO HH)",
+  "description": "In Hamburg lässt der Betreiber einer allgemein- oder berufsbildenden Schule die Sicherheitsstromversorgung von einem Prüfsachverständigen prüfen. Die Sicherheitsbeleuchtung gehört dazu, so steht es in den Hamburger Grundsätzen für die Prüfung vom Januar 2009 (Teil G Nr. 1.3), die zur früheren Verordnung geschrieben sind. Die übrigen technischen Anlagen einer Schule nennt die Verordnung nicht. Gemeint sind nur Anlagen, die das Bauordnungsrecht fordert oder an die es Anforderungen des Brandschutzes stellt. Geprüft wird vor der ersten Nutzung, unverzüglich nach einer technischen Änderung am Gebäude, unverzüglich nach einer wesentlichen Änderung der Anlage und danach spätestens alle drei Jahre. Nach einer wesentlichen Änderung geschieht das, bevor die Anlage wieder in Betrieb geht. Bei einer Anlage, die es am 1. Januar 2026 schon gab, zählt die Frist ab der letzten Prüfung; wurde sie noch nie geprüft, ist die erste Prüfung binnen eines Jahres nach diesem Tag fällig. Die Bescheinigungen der Prüfsachverständigen sind nach § 17 BauVorlVO aufzuheben, bis das Gebäude beseitigt oder so geändert oder umgenutzt wird, dass es die Genehmigung berührt. Der Katalog hält sie, solange das Gebäude steht, auch wenn die Anlage längst ausgebaut ist.",
+  "task": "inspection",
+  "origin": "state_law",
+  "bindingness": "statute",
+  "source": "§ 1 Abs. 1 Nr. 7 und § 2 PrüfVO HH",
+  "interval": {
+    "kind": "maximum",
+    "rule": "installation_inspection_interval"
+  },
+  "counting": "from_performance",
+  "qualification": {
+    "level": "certified_expert",
+    "note": "anerkannt für technische Anlagen seiner Fachrichtung"
+  },
+  "evidence": {
+    "kinds": [
+      "report"
+    ]
+  },
+  "retention": {
+    "kind": "while_building_stands"
+  },
+  "scope": {
+    "assetKinds": [
+      "elektro.safety_power_supply",
+      "elektro.safety_lighting"
+    ],
+    "buildingKinds": [
+      "school"
+    ],
+    "states": [
+      "DE-HH"
+    ]
+  }
+}

@@ -6,6 +6,7 @@ import type { INestApplication } from '@nestjs/common'
 import { Test } from '@nestjs/testing'
 import { probeCatalogueBundle } from '@opengewerk/haustechnik-catalogue/testing'
 import {
+  addDays,
   catalogueOf,
   recordRetentionKinds,
   recordRetentionYears,
@@ -141,6 +142,9 @@ async function made(
 
   return answer.body.id as string
 }
+
+/** A day no retention has run out since, in whatever year the tests run. */
+const lately = addDays(dayInGermany(), -100)
 
 /**
  * An inspection at an asset, closed as not performed on a day the owner
@@ -383,8 +387,9 @@ describe('an activity without evidence', () => {
   })
 
   it('is neither proposed nor emptied before the end of its retention', async () => {
-    // Ended in 2020: kept to the end of 2026.
-    const id = await closedInspection(place.assetNorth, '2020-12-31')
+    // Ended on the last day of a year six years ago: kept to the end of this one.
+    const lastYearKept = Number(dayInGermany().slice(0, 4)) - 6
+    const id = await closedInspection(place.assetNorth, `${String(lastYearKept)}-12-31`)
 
     expect(
       (await proposals('u-lead')).body.activities.map(
@@ -494,7 +499,7 @@ describe('the deadline of the end', () => {
 
   it('stands with whoever leads once an activity or a defect has ended, and is done with the confirmation', async () => {
     const activity = await closedInspection(place.assetNorth, '2018-09-01', 'Mit Frist')
-    const young = await closedInspection(place.assetNorth, '2026-01-02', 'Ohne Frist')
+    const young = await closedInspection(place.assetNorth, lately, 'Ohne Frist')
     const defect = await remediedDefect(place.assetNorth, '2019-09-01')
     const deadlineOf = async (column: string, id: string) =>
       (
@@ -653,7 +658,7 @@ describe('the pass of the deadlines', () => {
         )
       ).id
     const old = await task('done', '2024-05-01')
-    const young = await task('done', '2026-05-01')
+    const young = await task('done', lately)
     const open = await task('open', null)
 
     await admin.query(
@@ -695,10 +700,10 @@ describe('the pass of the deadlines', () => {
     )
     const { id: young } = await one<{ id: string }>(
       `insert into tasks (tenant_id, property_id, area_id, title, due_on, assignee_user_id, status, done_on)
-       select tenant_id, id, area_id, 'Jung', '2026-01-01', 'u-site', 'done', '2026-09-01'
+       select tenant_id, id, area_id, 'Jung', '2026-01-01', 'u-site', 'done', $2
          from properties where id = $1
        returning id`,
-      [place.property],
+      [place.property, lately],
     )
 
     expect(await refusalOf('u-lead', sql`delete from tasks where id = ${id}`)).toBe('HT009')
@@ -726,7 +731,7 @@ describe('the pass of the deadlines', () => {
         )
       ).id
     const old = await reading('2023-01-01')
-    const young = await reading('2025-01-01')
+    const young = await reading(lately)
     const before = await logged('meter_readings', old)
 
     expect(
@@ -792,10 +797,10 @@ describe('the pass of the deadlines', () => {
     )
     const young = await one<{ id: string }>(
       `insert into stock_movements (tenant_id, store_id, article_id, kind, quantity_milli, booked_by, booked_at)
-       select s.tenant_id, s.id, r.id, 'receipt', 5000, 'u-site', '2025-02-01'
+       select s.tenant_id, s.id, r.id, 'receipt', 5000, 'u-site', $2
          from stores s, articles r where s.tenant_id = $1 and r.tenant_id = $1
        returning id`,
-      [tenant],
+      [tenant, lately],
     )
 
     expect(
@@ -1020,7 +1025,7 @@ describe('the conflicts of the sync of what goes after its retention', () => {
       defect: await conflictAbout('defects', id),
       photo: await conflictAbout('attachments', photo),
     }
-    const other = await remediedDefect(place.assetNorth, '2025-06-01')
+    const other = await remediedDefect(place.assetNorth, lately)
     const stays = await conflictAbout('defects', other.id)
 
     expect((await emptyDefects('u-lead', [id])).status).toBe(201)
@@ -1048,7 +1053,7 @@ describe('the conflicts of the sync of what goes after its retention', () => {
         )
       ).id
     const old = await task('2024-05-01')
-    const young = await task('2026-05-01')
+    const young = await task(lately)
     const meter = await one<{ id: string }>(
       `insert into assets (tenant_id, property_id, area_id, building_id, kind, name)
        select tenant_id, property_id, area_id, building_id, 'probe.meter', 'Zähler Konflikte' from assets where id = $1
@@ -1066,7 +1071,7 @@ describe('the conflicts of the sync of what goes after its retention', () => {
         )
       ).id
     const oldReading = await reading('2022-01-01')
-    const youngReading = await reading('2025-06-01')
+    const youngReading = await reading(lately)
     const order = await one<{ id: string }>(
       `insert into activities (tenant_id, property_id, area_id, asset_id, kind, title)
        select tenant_id, property_id, area_id, id, 'work_order', 'Dichtung tauschen' from assets where id = $1

@@ -27,6 +27,7 @@ import { Check, Trash2 } from 'lucide-react'
 import { useState } from 'react'
 
 import { askAt } from '../../sync/made-at.js'
+import { useKeptForm } from '../kept-form.js'
 import { listed, Tick } from './retention.js'
 
 export const recordRetentionWords = {
@@ -138,28 +139,35 @@ export function RecordRetention() {
           {settings.isError ? recordRetentionWords.failed : recordRetentionWords.loading}
         </SettingsText>
       ) : (
-        <YearsForm key={JSON.stringify(settings.data)} held={settings.data} />
+        <YearsForm held={settings.data} />
       )}
       <RecordProposals />
     </>
   )
 }
 
+/** A number of years per kind as its field shows it, empty for the law. */
+function asYears(
+  held: Readonly<Record<RecordRetentionKind, number | null>>,
+): Readonly<Record<RecordRetentionKind, string>> {
+  return Object.fromEntries(
+    recordRetentionKinds.map((kind) => [kind, held[kind] === null ? '' : String(held[kind])]),
+  ) as Record<RecordRetentionKind, string>
+}
+
 /** The years of the operator per kind, and the button that keeps them. */
 function YearsForm({ held }: { readonly held: RecordRetentionSettings }) {
   const client = useSync()
-  const queries = useQueryClient()
   const changes = useRight('settings.write')
-  const [years, setYears] = useState<Readonly<Record<RecordRetentionKind, string>>>(
-    () =>
-      Object.fromEntries(
-        recordRetentionKinds.map((kind) => [kind, held[kind] === null ? '' : String(held[kind])]),
-      ) as Record<RecordRetentionKind, string>,
-  )
+  const {
+    draft: years,
+    set,
+    saved,
+    trouble,
+    working,
+    keep,
+  } = useKeptForm(asYears(held), ['settings', 'record-retention'])
   const [problems, setProblems] = useState<Readonly<Record<string, string>>>({})
-  const [trouble, setTrouble] = useState<string | null>(null)
-  const [saved, setSaved] = useState(false)
-  const [working, setWorking] = useState(false)
   const said = Object.fromEntries(
     recordRetentionKinds.map((kind) => [
       kind,
@@ -176,30 +184,10 @@ function YearsForm({ held }: { readonly held: RecordRetentionSettings }) {
       return
     }
 
-    setWorking(true)
-    setTrouble(null)
-    setSaved(false)
-
-    try {
-      const result = await askAt(
-        client,
-        'PUT',
-        '/settings/record-retention',
-        'record-retention',
-        said,
-      )
-
-      if (result.outcome === 'refused') {
-        setTrouble(refusalFor(result))
-
-        return
-      }
-
-      await queries.invalidateQueries({ queryKey: ['settings', 'record-retention'] })
-      setSaved(true)
-    } finally {
-      setWorking(false)
-    }
+    await keep(
+      () => askAt(client, 'PUT', '/settings/record-retention', 'record-retention', said),
+      asYears(said),
+    )
   }
 
   const input = (kind: RecordRetentionKind) => (
@@ -215,9 +203,7 @@ function YearsForm({ held }: { readonly held: RecordRetentionSettings }) {
         value={years[kind]}
         disabled={!changes || working}
         onChange={(event) => {
-          setYears({ ...years, [kind]: event.target.value })
-          setSaved(false)
-          setTrouble(null)
+          set({ [kind]: event.target.value })
         }}
         {...(problems[kind] === undefined ? {} : { problem: problems[kind] })}
       />

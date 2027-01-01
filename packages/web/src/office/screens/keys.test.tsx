@@ -6,6 +6,8 @@ import userEvent from '@testing-library/user-event'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import {
+  answersGetLost,
+  changedElsewhere,
   mountOffice,
   type NamedArea,
   rowsOf,
@@ -809,5 +811,72 @@ describe('the copies handed out (#657)', () => {
     await screen.findByRole('table', { name: listTable })
 
     expect(screen.queryByRole('navigation', { name: 'Schlüssel' })).toBeNull()
+  })
+})
+
+describe('a locking system that somebody else changes meanwhile (#767)', () => {
+  async function editing() {
+    const { written, done } = mounted('site_management', '/schluessel/anlagen/ls-1')
+
+    await done
+    await untilTheRightsAreKnown()
+    await screen.findByRole('heading', { level: 1, name: system.name })
+    await userEvent.click(await screen.findByRole('button', { name: 'Bearbeiten' }))
+
+    return { written, dialog: within(await screen.findByRole('dialog')) }
+  }
+
+  it('is sent only the name changed here', async () => {
+    const { written, dialog } = await editing()
+    const name = dialog.getByLabelText(/^Name/)
+
+    await userEvent.clear(name)
+    await userEvent.type(name, 'Schließanlage Schule')
+    await changedElsewhere({
+      '/locking-systems/ls-1': {
+        ...answers['/locking-systems/ls-1'],
+        system: { ...system, description: 'Neue Karte 41-9000' },
+      },
+    })
+    await userEvent.click(dialog.getByRole('button', { name: 'Speichern' }))
+
+    await waitFor(() => {
+      expect(written.map(({ body }) => body)).toEqual([{ name: 'Schließanlage Schule' }])
+    })
+  })
+
+  it('is sent the name set back where the answer got lost', async () => {
+    const { written, dialog } = await editing()
+    const name = dialog.getByLabelText(/^Name/)
+
+    answersGetLost()
+    fireEvent.change(name, { target: { value: 'Schließanlage Schule' } })
+    await userEvent.click(dialog.getByRole('button', { name: 'Speichern' }))
+    await dialog.findByRole('alert')
+    fireEvent.change(name, { target: { value: system.name } })
+    await userEvent.click(dialog.getByRole('button', { name: 'Speichern' }))
+
+    await waitFor(() => {
+      expect(written.map(({ body }) => body)).toEqual([
+        { name: 'Schließanlage Schule' },
+        { name: system.name },
+      ])
+    })
+  })
+
+  it('is sent nothing where nothing was changed here', async () => {
+    const { written, dialog } = await editing()
+
+    await changedElsewhere({
+      '/locking-systems/ls-1': {
+        ...answers['/locking-systems/ls-1'],
+        system: { ...system, description: 'Neue Karte 41-9000' },
+      },
+    })
+    await userEvent.click(dialog.getByRole('button', { name: 'Speichern' }))
+    await waitFor(() => {
+      expect(screen.queryByRole('dialog')).toBeNull()
+    })
+    expect(written).toEqual([])
   })
 })

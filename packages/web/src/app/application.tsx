@@ -8,6 +8,7 @@ import { leavePush } from '@opengewerk/platform-web/session'
 import { directWrite, httpTransport } from '@opengewerk/platform-web/sync'
 
 import { SyncClient } from '../sync/client.js'
+import { readBySomebody } from '../sync/read-by-somebody.js'
 import { applicationName } from './name.js'
 import { records } from './records.js'
 
@@ -147,7 +148,7 @@ export const application: InterfaceApplication = {
   startSync: ({ store, deviceId, onSignedOut }) =>
     SyncClient.start({
       store,
-      transport: httpTransport,
+      transport: readBySomebody(httpTransport),
       writer: directWrite,
       deviceId,
       entities: syncEntities,

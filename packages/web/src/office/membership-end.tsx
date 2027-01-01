@@ -8,12 +8,12 @@ import {
 import { Button, Field, Panel } from '@opengewerk/platform-web'
 import { SettingsText } from '@opengewerk/platform-web/office'
 import { useRight } from '@opengewerk/platform-web/session'
-import { refusalFor, request, useSync } from '@opengewerk/platform-web/sync'
-import { useQuery, useQueryClient } from '@tanstack/react-query'
+import { request, useSync } from '@opengewerk/platform-web/sync'
+import { useQuery } from '@tanstack/react-query'
 import { Check } from 'lucide-react'
-import { useState } from 'react'
 
 import { askAt } from '../sync/made-at.js'
+import { useKeptForm } from './kept-form.js'
 
 /**
  * The end of an access in "Zugänge" (sections 2.4 and 9 of the concept,
@@ -44,7 +44,7 @@ export function MembershipEndCard() {
           {settings.isError ? 'Ließ sich nicht laden.' : 'Wird geladen …'}
         </SettingsText>
       ) : (
-        <RemovalForm key={String(settings.data.removalDays)} held={settings.data.removalDays} />
+        <RemovalForm held={settings.data.removalDays} />
       )}
     </Panel>
   )
@@ -52,12 +52,16 @@ export function MembershipEndCard() {
 
 function RemovalForm({ held }: { readonly held: number }) {
   const client = useSync()
-  const queries = useQueryClient()
   const changes = useRight('membership.write')
-  const [days, setDays] = useState(String(held))
-  const [trouble, setTrouble] = useState<string | null>(null)
-  const [saved, setSaved] = useState(false)
-  const [working, setWorking] = useState(false)
+  const {
+    draft: { days },
+    set,
+    saved,
+    trouble,
+    setTrouble,
+    working,
+    keep,
+  } = useKeptForm({ days: String(held) }, ['settings', 'memberships'])
   const said = /^\d+$/.test(days.trim()) ? Number(days.trim()) : days
 
   async function save() {
@@ -69,26 +73,13 @@ function RemovalForm({ held }: { readonly held: number }) {
       return
     }
 
-    setWorking(true)
-    setTrouble(null)
-    setSaved(false)
-
-    try {
-      const result = await askAt(client, 'PUT', '/settings/memberships', 'memberships', {
-        removalDays: said,
-      })
-
-      if (result.outcome === 'refused') {
-        setTrouble(refusalFor(result))
-
-        return
-      }
-
-      await queries.invalidateQueries({ queryKey: ['settings', 'memberships'] })
-      setSaved(true)
-    } finally {
-      setWorking(false)
-    }
+    await keep(
+      () =>
+        askAt(client, 'PUT', '/settings/memberships', 'memberships', {
+          removalDays: said,
+        }),
+      { days: String(said) },
+    )
   }
 
   return (
@@ -112,9 +103,7 @@ function RemovalForm({ held }: { readonly held: number }) {
           value={days}
           disabled={!changes || working}
           onChange={(event) => {
-            setDays(event.target.value)
-            setSaved(false)
-            setTrouble(null)
+            set({ days: event.target.value })
           }}
           {...(trouble === null ? {} : { problem: trouble })}
         />

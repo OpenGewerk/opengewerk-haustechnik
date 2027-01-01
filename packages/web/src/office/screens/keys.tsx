@@ -55,9 +55,11 @@ import { Link, useNavigate, useParams } from '@tanstack/react-router'
 import { Check, Download, FileText, KeyRound, Pencil, Plus, Printer, Trash2 } from 'lucide-react'
 import { type ReactNode, useEffect, useMemo, useRef, useState } from 'react'
 
+import { changedFields } from '../../app/changed-fields.js'
 import { fetchPdf, fileTrouble, savePdf } from '../../app/prints.js'
 import { printKeyLabels } from '../../app/labels.js'
 import { areaName, useAreas } from '../../session/areas.js'
+import { useKnown } from '../known.js'
 import { askAt, makeAt } from '../../sync/made-at.js'
 import { AreaBadge } from '../area-badge.js'
 import { IssueDialog, ReturnDialog } from '../key-issue-dialogs.js'
@@ -193,6 +195,9 @@ function SystemDialog({
   readonly system?: HandedOut<LockingSystem>
   readonly onClose: () => void
 }) {
+  // As the dialog opened: what differs from it was changed here (#767).
+  const [opened] = useState({ name: system?.name, description: system?.description })
+  const { known, doubt } = useKnown()
   const client = useSync()
   const navigate = useNavigate()
   const properties = useRecords('properties')
@@ -228,17 +233,32 @@ function SystemDialog({
       return
     }
 
-    void ask(() =>
-      system === undefined
-        ? makeAt(client, '/locking-systems', { propertyId, ...values })
-        : askAt(
-            client,
-            'PATCH',
-            `/locking-systems/${encodeURIComponent(system.id)}`,
-            system.id,
-            values,
-          ),
-    )
+    const changes = changedFields(values, known(opened))
+
+    // Nothing changed is nothing to ask the server for.
+    if (system !== undefined && Object.keys(changes).length === 0) {
+      onClose()
+
+      return
+    }
+
+    void ask(async () => {
+      if (system === undefined) {
+        return makeAt(client, '/locking-systems', { propertyId, ...values })
+      }
+
+      const answer = await askAt(
+        client,
+        'PATCH',
+        `/locking-systems/${encodeURIComponent(system.id)}`,
+        system.id,
+        changes,
+      )
+
+      doubt(answer, opened, values, changes)
+
+      return answer
+    })
   }
 
   return (
@@ -948,6 +968,7 @@ export function LockingSystemScreen() {
       )}
       {editing ? (
         <SystemDialog
+          key={system.id}
           system={system}
           onClose={() => {
             setEditing(false)

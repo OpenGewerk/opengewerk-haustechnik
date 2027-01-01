@@ -91,8 +91,6 @@ const places: Readonly<Record<string, readonly Why[]>> = {
     ['password-link'],
   'upstream/opengewerk/packages/platform/server/src/authentication/administration.ts#authSessions':
     ['sessions', 'access-data'],
-  'upstream/opengewerk/packages/platform/server/src/authentication/administration.ts#authVerifications':
-    ['password-link', 'access-data'],
   'upstream/opengewerk/packages/platform/server/src/authentication/administration.ts#authPasskeys':
     ['access-data'],
   'upstream/opengewerk/packages/platform/server/src/authentication/administration.ts#authTwoFactors':
@@ -101,8 +99,6 @@ const places: Readonly<Record<string, readonly Why[]>> = {
     ['access-data'],
   'upstream/opengewerk/packages/platform/server/src/authentication/authentication.controller.ts#authSessions':
     ['sessions'],
-  'upstream/opengewerk/packages/platform/server/src/authentication/authentication.ts#authPasskeys':
-    [{ byHand: 'ein neuer Passkey, der sich nicht festhalten ließ' }],
   // A session that ran out, and one whose access ended, goes with the sweep of the instance
   // (#1029 and #1030 there).
   'upstream/opengewerk/packages/platform/server/src/authentication/session-sweep.ts#authSessions': [
@@ -119,11 +115,18 @@ const places: Readonly<Record<string, readonly Why[]>> = {
   ],
   'upstream/opengewerk/packages/platform/server/src/authentication/credentials.ts#authVerifications':
     ['sessions'],
+  // An app whose setup began under the old password and was never confirmed.
+  'upstream/opengewerk/packages/platform/server/src/authentication/credentials.ts#authTwoFactors': [
+    { byHand: 'eine angefangene Einrichtung der App, wenn ihre Person das Passwort ändert' },
+  ],
   // What a change leaves to be written after its answer, until every tenant has it
   // (opengewerk/opengewerk#1377).
   'upstream/opengewerk/packages/platform/server/src/authentication/notes.ts#authVerifications': [
     'sign-in-note',
   ],
+  // A link just written for an address the account no longer has.
+  'upstream/opengewerk/packages/platform/server/src/authentication/reset-links.ts#authVerifications':
+    ['password-link'],
   'upstream/opengewerk/packages/platform/server/src/authentication/passkeys.ts#authPasskeys': [
     { byHand: 'ein Passkey, den seine Person löscht' },
   ],
@@ -177,9 +180,10 @@ const inMigrations: Readonly<Record<string, readonly Why[]>> = {
   work_permits: emptied,
   // 0099: the documents of an emptied activity go for good, with their
   // versions and the files nothing else names (opengewerk/opengewerk#658),
-  // and since 0101 the photos of a remedied defect (#412).
+  // and since 0101 the photos of a remedied defect (#412). Since 0143 a file
+  // nothing names goes thirty days after somebody stored it last (#759).
   attachment_versions: [...emptied, 'remedied-defect'],
-  files: [...emptied, 'remedied-defect'],
+  files: [...emptied, 'remedied-defect', 'unfiled-file'],
   // 0112: a count of the page of a label, past its hour (#540).
   outside_counts: ['outside-count'],
   // 0113: the nonce of a value of the change log goes with the value the

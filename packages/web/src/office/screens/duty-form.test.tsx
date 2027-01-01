@@ -11,6 +11,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { servingCatalogue } from '../../app/test-catalogue.js'
 import {
+  answersGetLost,
+  changedElsewhere,
   mountOffice,
   type NamedArea,
   onA,
@@ -794,6 +796,63 @@ describe('the form over a duty of the operator own (#178)', () => {
     ])
   })
 
+  it('sends no field that somebody else changed while the form stood open (#767)', async () => {
+    await editing()
+    answerToWrite = answering({ id: 'd-own' }, 200)
+    type('Quelle', 'Betriebsanleitung SW 750, Abschnitt 9.2')
+    await changedElsewhere({ '/duties/d-own': ownDuty({ intervalMonths: 24 }) })
+    press('Speichern')
+
+    await waitFor(() => {
+      expect(written.map(({ body }) => body)).toEqual([
+        { sourceNote: 'Betriebsanleitung SW 750, Abschnitt 9.2' },
+      ])
+    })
+  })
+
+  it('sends what was set back where the answer got lost, also an interval sent in days (#767)', async () => {
+    await editing()
+    answersGetLost()
+    type('Frist', '30')
+    choose('Einheit', 'days')
+    press('Speichern')
+    await waitFor(() => {
+      expect(written.map(({ body }) => body)).toEqual([{ intervalDays: 30 }])
+    })
+    await screen.findByRole('alert')
+    type('Frist', '12')
+    choose('Einheit', 'months')
+    press('Speichern')
+
+    await waitFor(() => {
+      expect(written.map(({ body }) => body)).toEqual([
+        { intervalDays: 30 },
+        { intervalMonths: 12 },
+      ])
+    })
+  })
+
+  it('lets go of a contract somebody else named for the firm before, where another firm is chosen here (#767)', async () => {
+    await editing(ownDuty({ performerNote: null, contractorId: 'c-heizung' }))
+    answerToWrite = answering({ id: 'd-own' }, 200)
+    await screen.findByRole('option', { name: 'Dachdecker Beispiel GmbH' })
+    choose('Fremdfirma', 'c-dach')
+    await changedElsewhere({
+      '/duties/d-own': ownDuty({
+        performerNote: null,
+        contractorId: 'c-heizung',
+        contractId: 'k-heizung',
+      }),
+    })
+    press('Speichern')
+
+    await waitFor(() => {
+      expect(written.map(({ body }) => body)).toEqual([
+        { performer: 'contractor', performerNote: null, contractorId: 'c-dach', contractId: null },
+      ])
+    })
+  })
+
   it('changes the due day of a duty that falls due once, and offers no interval for it (#441)', async () => {
     await editing(
       ownDuty({
@@ -868,7 +927,12 @@ describe('the form over a duty of the operator own (#178)', () => {
     await waitFor(() => {
       expect(written).toHaveLength(1)
     })
-    expect(written[0]?.body).toEqual({ performer: 'own_staff', performerNote: null })
+    expect(written[0]?.body).toEqual({
+      performer: 'own_staff',
+      performerNote: null,
+      contractorId: null,
+      contractId: null,
+    })
   })
 
   it('asks the server nothing where nothing changed, and leads back to the page of the duty', async () => {

@@ -28,7 +28,9 @@ import { useQueryClient } from '@tanstack/react-query'
 import { type ReactNode, useMemo, useState } from 'react'
 
 import { byLevel, byNumber, titleOfRoom } from '../app/place-records.js'
+import { changedFields } from '../app/changed-fields.js'
 import { askAt, makeAt } from '../sync/made-at.js'
+import { useKnown } from './known.js'
 
 /**
  * What is changed at the file of an asset and not in its form, each in a
@@ -122,8 +124,11 @@ export function MoveAssetDialog({
   const floors = useRecords('floors')
   const rooms = useRecords('rooms')
   const { working, trouble, ask } = useAsking(onClose)
-  const [buildingId, setBuildingId] = useState<string>(asset.buildingId)
-  const [roomId, setRoomId] = useState<string>(asset.roomId ?? '')
+  // Where it stood as the dialog opened: what differs from it was chosen here.
+  const [opened] = useState({ buildingId: asset.buildingId as string, roomId: asset.roomId ?? '' })
+  const [buildingId, setBuildingId] = useState(opened.buildingId)
+  const [roomId, setRoomId] = useState<string>(opened.roomId)
+  const { known, doubt } = useKnown()
   const [floorId, setFloorId] = useState<string>(() => {
     const room = rooms.find((each) => each['id'] === asset.roomId)
 
@@ -159,12 +164,26 @@ export function MoveAssetDialog({
         className="flex flex-col gap-3"
         onSubmit={(event) => {
           event.preventDefault()
-          void ask(() =>
-            askAt(client, 'PUT', `/assets/${asset.id}/location`, asset.id, {
+
+          const place = { buildingId, roomId }
+
+          // Nowhere else chosen: somebody may have moved it meanwhile (#767).
+          if (Object.keys(changedFields(place, known(opened))).length === 0) {
+            onClose()
+
+            return
+          }
+
+          void ask(async () => {
+            const answer = await askAt(client, 'PUT', `/assets/${asset.id}/location`, asset.id, {
               buildingId,
               roomId: roomId === '' ? null : roomId,
-            }),
-          )
+            })
+
+            doubt(answer, opened, place, place)
+
+            return answer
+          })
         }}
       >
         <SelectField
@@ -255,11 +274,27 @@ export function AssetSuppliesDialog({
   const floors = useRecords('floors')
   const rooms = useRecords('rooms')
   const { working, trouble, ask } = useAsking(onClose)
-  const [buildingIds, setBuildingIds] = useState<readonly string[]>(() =>
-    asset.supplies.flatMap((supply) => (supply.buildingId === null ? [] : [supply.buildingId])),
+  // What was added (true) and removed (false) here, over the list as it stands
+  // by now: a place somebody else puts on it meanwhile stays (#767).
+  const [touched, setTouched] = useState<ReadonlyMap<string, boolean>>(new Map())
+  const touch = (id: string, on: boolean) => {
+    setTouched((before) => new Map(before).set(id, on))
+  }
+  const [added, setAdded] = useState<{
+    readonly buildings: readonly string[]
+    readonly rooms: readonly string[]
+  }>({ buildings: [], rooms: [] })
+  const listedNow = (held: readonly (string | null)[], more: readonly string[]) =>
+    [...new Set([...held, ...more])].flatMap((id) =>
+      id === null || touched.get(id) === false ? [] : [id],
+    )
+  const buildingIds = listedNow(
+    asset.supplies.map((supply) => supply.buildingId),
+    added.buildings,
   )
-  const [roomIds, setRoomIds] = useState<readonly string[]>(() =>
-    asset.supplies.flatMap((supply) => (supply.roomId === null ? [] : [supply.roomId])),
+  const roomIds = listedNow(
+    asset.supplies.map((supply) => supply.roomId),
+    added.rooms,
   )
   const [building, setBuilding] = useState('')
   const [room, setRoom] = useState('')
@@ -304,7 +339,7 @@ export function AssetSuppliesDialog({
       key: id,
       words: names.building(id),
       remove: () => {
-        setBuildingIds(buildingIds.filter((each) => each !== id))
+        touch(id, false)
       },
     })),
     ...roomIds.map((id) => {
@@ -314,7 +349,7 @@ export function AssetSuppliesDialog({
         key: id,
         words: itsRoom ? names.room(itsRoom) : 'Ein Raum',
         remove: () => {
-          setRoomIds(roomIds.filter((each) => each !== id))
+          touch(id, false)
         },
       }
     }),
@@ -374,7 +409,8 @@ export function AssetSuppliesDialog({
             aria-label="Gebäude hinzufügen"
             disabled={nextBuilding === ''}
             onClick={() => {
-              setBuildingIds([...buildingIds, nextBuilding])
+              touch(nextBuilding, true)
+              setAdded({ ...added, buildings: [...added.buildings, nextBuilding] })
               setBuilding('')
             }}
           >
@@ -395,7 +431,8 @@ export function AssetSuppliesDialog({
             aria-label="Raum hinzufügen"
             disabled={nextRoom === ''}
             onClick={() => {
-              setRoomIds([...roomIds, nextRoom])
+              touch(nextRoom, true)
+              setAdded({ ...added, rooms: [...added.rooms, nextRoom] })
               setRoom('')
             }}
           >

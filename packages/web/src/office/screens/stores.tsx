@@ -19,8 +19,8 @@ import {
   useTableExport,
 } from '@opengewerk/platform-web/office'
 import { useRight } from '@opengewerk/platform-web/session'
-import { refusalFor, RequestRefused, useSync } from '@opengewerk/platform-web/sync'
-import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query'
+import { RequestRefused, useSync } from '@opengewerk/platform-web/sync'
+import { keepPreviousData, useQuery } from '@tanstack/react-query'
 import { Link, useNavigate, useParams, useSearch } from '@tanstack/react-router'
 import {
   ArrowLeftRight,
@@ -37,6 +37,7 @@ import {
 import { type ReactNode, useDeferredValue, useState } from 'react'
 
 import { askAt } from '../../sync/made-at.js'
+import { useKeptForm } from '../kept-form.js'
 import { RegisterFilter } from '../register-filter.js'
 import { workOrderPlaces } from '../work-order-addresses.js'
 import {
@@ -971,14 +972,14 @@ export function StoreArticleScreen() {
                 ]}
               />
               <BinForm
-                key={page.data.bin ?? ''}
+                key={`bin ${store.id} ${article.id}`}
                 storeId={store.id}
                 articleId={article.id}
                 bin={page.data.bin}
                 keeps={keeps}
               />
               <MinimumForm
-                key={String(page.data.minimumMilli)}
+                key={`minimum ${store.id} ${article.id}`}
                 storeId={store.id}
                 articleId={article.id}
                 minimumMilli={page.data.minimumMilli}
@@ -1048,38 +1049,29 @@ function BinForm({
   readonly keeps: boolean
 }) {
   const client = useSync()
-  const queries = useQueryClient()
   const held = bin ?? ''
-  const [value, setValue] = useState(held)
-  const [trouble, setTrouble] = useState<string | null>(null)
-  const [saved, setSaved] = useState(false)
-  const [working, setWorking] = useState(false)
+  const {
+    draft: { value },
+    same,
+    set,
+    saved,
+    trouble,
+    working,
+    keep,
+  } = useKeptForm({ value: held }, storeKey)
 
   async function save() {
-    setSaved(false)
-    setTrouble(null)
-    setWorking(true)
-
-    try {
-      const result = await askAt(
-        client,
-        'PUT',
-        `/stores/${encodeURIComponent(storeId)}/articles/${encodeURIComponent(articleId)}/bin`,
-        articleId,
-        { bin: value.trim() === '' ? null : value.trim() },
-      )
-
-      if (result.outcome === 'refused') {
-        setTrouble(refusalFor(result))
-
-        return
-      }
-
-      await queries.invalidateQueries({ queryKey: storeKey })
-      setSaved(true)
-    } finally {
-      setWorking(false)
-    }
+    await keep(
+      () =>
+        askAt(
+          client,
+          'PUT',
+          `/stores/${encodeURIComponent(storeId)}/articles/${encodeURIComponent(articleId)}/bin`,
+          articleId,
+          { bin: value.trim() === '' ? null : value.trim() },
+        ),
+      { value: value.trim() },
+    )
   }
 
   return (
@@ -1100,8 +1092,7 @@ function BinForm({
             disabled={!keeps || working}
             {...(trouble === null ? {} : { problem: trouble })}
             onChange={(event) => {
-              setValue(event.target.value)
-              setSaved(false)
+              set({ value: event.target.value })
             }}
           />
         </div>
@@ -1110,7 +1101,7 @@ function BinForm({
             type="submit"
             icon={Check}
             aria-label={storeWords.saveBin}
-            disabled={working || value.trim() === held}
+            disabled={working || same({ value: value.trim() })}
           >
             Speichern
           </Button>
@@ -1141,17 +1132,20 @@ function MinimumForm({
   readonly keeps: boolean
 }) {
   const client = useSync()
-  const queries = useQueryClient()
   const held = minimumMilli === null ? '' : amount(minimumMilli)
-  const [value, setValue] = useState(held)
-  const [trouble, setTrouble] = useState<string | null>(null)
-  const [saved, setSaved] = useState(false)
-  const [working, setWorking] = useState(false)
+  const {
+    draft: { value },
+    same,
+    set,
+    saved,
+    trouble,
+    setTrouble,
+    working,
+    keep,
+  } = useKeptForm({ value: held }, storeKey)
 
   async function save() {
     const said = value.trim() === '' ? null : parseQuantity(value.trim())
-
-    setSaved(false)
 
     if ((value.trim() !== '' && said === null) || (said !== null && said < 0)) {
       setTrouble(storeWords.minimumProblem)
@@ -1159,29 +1153,17 @@ function MinimumForm({
       return
     }
 
-    setTrouble(null)
-    setWorking(true)
-
-    try {
-      const result = await askAt(
-        client,
-        'PUT',
-        `/stores/${encodeURIComponent(storeId)}/articles/${encodeURIComponent(articleId)}/minimum`,
-        articleId,
-        { minimumMilli: said },
-      )
-
-      if (result.outcome === 'refused') {
-        setTrouble(refusalFor(result))
-
-        return
-      }
-
-      await queries.invalidateQueries({ queryKey: storeKey })
-      setSaved(true)
-    } finally {
-      setWorking(false)
-    }
+    await keep(
+      () =>
+        askAt(
+          client,
+          'PUT',
+          `/stores/${encodeURIComponent(storeId)}/articles/${encodeURIComponent(articleId)}/minimum`,
+          articleId,
+          { minimumMilli: said },
+        ),
+      { value: said === null ? '' : amount(said) },
+    )
   }
 
   return (
@@ -1204,13 +1186,12 @@ function MinimumForm({
             disabled={!keeps || working}
             {...(trouble === null ? {} : { problem: trouble })}
             onChange={(event) => {
-              setValue(event.target.value)
-              setSaved(false)
+              set({ value: event.target.value })
             }}
           />
         </div>
         {keeps ? (
-          <Button type="submit" icon={Check} disabled={working || value.trim() === held}>
+          <Button type="submit" icon={Check} disabled={working || same({ value: value.trim() })}>
             Speichern
           </Button>
         ) : null}

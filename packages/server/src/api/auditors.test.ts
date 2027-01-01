@@ -466,6 +466,26 @@ describe('an auditor from outside', () => {
     await http().get('/auditor-reads').set(testIdentityHeader, by('u-duties')).expect(403)
   })
 
+  it('has nothing written down for the question whether anything changed, which names nothing (#767)', async () => {
+    await admin.query('delete from auditor_reads')
+
+    const { body } = await http()
+      .get('/sync/mark')
+      .set(testIdentityHeader, by('u-auditor'))
+      .expect(200)
+
+    // Two numbers and nothing else, or it would have to be written down.
+    expect(Object.keys(body as object)).toEqual(['mark'])
+    expect((body as { mark: string }).mark).toMatch(/^\d+\.\d+$/)
+    expect((await admin.query('select 1 from auditor_reads')).rowCount).toBe(0)
+
+    // The exchange it may lead to brings records, and is.
+    await http().get('/sync?since=0').set(testIdentityHeader, by('u-auditor')).expect(200)
+    expect((await admin.query('select route from auditor_reads')).rows).toEqual([
+      { route: '/sync' },
+    ])
+  })
+
   it('has a request the guard refuses written down as well, marked as refused (#537)', async () => {
     await admin.query('delete from auditor_reads')
 

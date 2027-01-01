@@ -14,6 +14,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { servingCatalogue, testCatalogue } from '../../app/test-catalogue.js'
 import {
+  answersGetLost,
+  changedElsewhere,
   mountOffice,
   type NamedArea,
   onA,
@@ -683,9 +685,148 @@ describe('the interval of a duty from the catalogue', () => {
       {
         method: 'PATCH',
         path: '/duties/d-1',
-        body: { intervalMonths: 18, performer: 'contractor', contractorId: 'c-sued' },
+        body: {
+          intervalMonths: 18,
+          performer: 'contractor',
+          performerNote: null,
+          contractorId: 'c-sued',
+          contractId: null,
+        },
       },
     ])
+  })
+
+  it('is set again without taking back who somebody else named meanwhile (#767)', async () => {
+    await mount('/pflichten/d-1/frist')
+    await screen.findByRole('button', { name: 'Speichern' })
+    answerToWrite = answering(duty(), 200)
+    type(/^Frist/, '18')
+    await changedElsewhere({
+      '/duties/d-1': duty({ responsibleUserId: null, responsible: null }),
+    })
+    press('Speichern')
+
+    await waitFor(() => {
+      expect(written.map(({ body }) => body)).toEqual([{ intervalMonths: 18 }])
+    })
+  })
+
+  it('is set back where the answer got lost (#767)', async () => {
+    await mount('/pflichten/d-1/frist')
+    await screen.findByRole('button', { name: 'Speichern' })
+    answersGetLost()
+
+    for (const months of ['18', '12']) {
+      type(/^Frist/, months)
+      press('Speichern')
+      await screen.findByRole('alert')
+      await waitFor(() => {
+        expect(written.at(-1)?.body).toEqual({ intervalMonths: Number(months) })
+      })
+    }
+  })
+
+  it('goes to another firm without the contract of the one before', async () => {
+    await mount('/pflichten/d-1/frist', 'technical_management', {
+      '/duties/d-1': duty({
+        performer: 'contractor',
+        contractorId: 'c-before',
+        contractId: 'k-before',
+      }),
+    })
+    await screen.findByRole('button', { name: 'Speichern' })
+    await screen.findByRole('option', { name: 'Prüfdienst Süd' })
+    answerToWrite = answering(duty(), 200)
+    fireEvent.change(screen.getByRole('combobox', { name: 'Fremdfirma' }), {
+      target: { value: 'c-sued' },
+    })
+    press('Speichern')
+
+    await waitFor(() => {
+      expect(written.map(({ body }) => body)).toEqual([
+        {
+          performer: 'contractor',
+          performerNote: null,
+          contractorId: 'c-sued',
+          contractId: null,
+        },
+      ])
+    })
+  })
+
+  // Whether the change came through or not, the firm comes back with its contract: the one
+  // from before, or the one somebody else named for it meanwhile.
+  it.each([
+    { stands: 'without the firm', read: duty(), contractId: 'k-sued' },
+    { stands: 'as before', read: null, contractId: 'k-sued' },
+    {
+      stands: 'with another contract',
+      read: duty({ performer: 'contractor', contractorId: 'c-sued', contractId: 'k-new' }),
+      contractId: 'k-new',
+    },
+  ])(
+    'goes back to the firm with its contract where the answer got lost and the duty stands $stands (#767)',
+    async ({ read, contractId }) => {
+      await mount('/pflichten/d-1/frist', 'technical_management', {
+        '/duties/d-1': duty({
+          performer: 'contractor',
+          contractorId: 'c-sued',
+          contractId: 'k-sued',
+        }),
+      })
+      await screen.findByRole('button', { name: 'Speichern' })
+      await screen.findByRole('option', { name: 'Prüfdienst Süd' })
+      answersGetLost()
+      fireEvent.click(screen.getByRole('radio', { name: 'Eigene Leute' }))
+      press('Speichern')
+      await screen.findByRole('alert')
+
+      if (read !== null) {
+        await changedElsewhere({ '/duties/d-1': read })
+      }
+
+      fireEvent.click(screen.getByRole('radio', { name: 'Fremdfirma' }))
+      fireEvent.change(await screen.findByRole('combobox', { name: 'Fremdfirma' }), {
+        target: { value: 'c-sued' },
+      })
+      press('Speichern')
+
+      await waitFor(() => {
+        expect(written.map(({ body }) => body)).toEqual([
+          { performer: 'own_staff', performerNote: null, contractorId: null, contractId: null },
+          {
+            performer: 'contractor',
+            performerNote: null,
+            contractorId: 'c-sued',
+            contractId,
+          },
+        ])
+      })
+    },
+  )
+
+  it('goes to the own people with nothing left of a firm somebody else named meanwhile (#767)', async () => {
+    await mount('/pflichten/d-1/frist', 'technical_management', {
+      '/duties/d-1': duty({ performer: 'contractor', performerNote: 'Aufzugsfirma' }),
+    })
+    await screen.findByRole('button', { name: 'Speichern' })
+    answerToWrite = answering(duty(), 200)
+    fireEvent.click(screen.getByRole('radio', { name: 'Eigene Leute' }))
+    await changedElsewhere({
+      '/duties/d-1': duty({
+        performer: 'contractor',
+        performerNote: null,
+        contractorId: 'c-sued',
+        contractId: 'k-sued',
+      }),
+    })
+    press('Speichern')
+
+    await waitFor(() => {
+      expect(written.map(({ body }) => body)).toEqual([
+        { performer: 'own_staff', performerNote: null, contractorId: null, contractId: null },
+      ])
+    })
   })
 
   it('is reached from the card "Frist" of its page, for whoever keeps the register', async () => {
