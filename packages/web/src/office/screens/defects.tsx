@@ -106,7 +106,8 @@ import { NarrowedToBuilding } from '../narrowed-to-building.js'
 import { RegisterFilter } from '../register-filter.js'
 import { asTableAddress } from '../table-address.js'
 import { workOrderPlaces, workOrderStartSearch } from '../work-order-addresses.js'
-import { changedFields } from '../../app/changed-fields.js'
+import { changedFields, sameValue } from '../../app/changed-fields.js'
+import { useKnown } from '../known.js'
 import { UncheckedFiles } from '../../app/unchecked-files.js'
 
 export const defectWords = {
@@ -1101,6 +1102,14 @@ export function DefectScreen() {
   )
 }
 
+/** What is decided of a defect: its class and its term, which go together. */
+interface Decided {
+  readonly defectClass: string | null
+  readonly dueOn: string | null
+}
+
+const decidedOf = ({ defectClass, dueOn }: Decided): Decided => ({ defectClass, dueOn })
+
 /**
  * What whoever keeps defects says of one (section 7: "führen"): its
  * description, its class, and the day it is to be set right by. Choosing a
@@ -1125,10 +1134,27 @@ function KeepForm({
     defectClass: defect.defectClass ?? null,
     dueOn: defect.dueOn ?? null,
   }))
+  const { known, doubt } = useKnown()
+  // The class and the term of a change whose answer got lost (#774).
+  const [asked, setAsked] = useState<Decided | null>(null)
   const [problems, setProblems] = useState<Readonly<Record<string, string>>>({})
   const [trouble, setTrouble] = useState<string | null>(null)
   const [working, setWorking] = useState(false)
   const choice = defect.classChoices.find((each) => each.key === defectClass)
+
+  /** The class and the term as they stand at the server, or null where it cannot be asked. */
+  async function decidedNow(): Promise<Decided | null> {
+    const { queryKey, queryFn } = defectQuery(defect.id)
+    const now = await queryFn().catch(() => null)
+
+    if (now === null) {
+      return null
+    }
+
+    queries.setQueryData(queryKey, now)
+
+    return decidedOf(now)
+  }
 
   /**
    * Shows the class and the term as somebody else has left them since the
@@ -1137,19 +1163,13 @@ function KeepForm({
    * waits for one, and the dialog with it.
    */
   async function showDecidedSince() {
-    const { queryKey, queryFn } = defectQuery(defect.id)
-    const now = await queryFn().catch(() => null)
+    const held = await decidedNow()
 
-    if (now !== null) {
-      queries.setQueryData(queryKey, now)
-    }
-
-    const held = now === null ? null : { defectClass: now.defectClass, dueOn: now.dueOn }
-
-    if (held !== null && (held.defectClass !== opened.defectClass || held.dueOn !== opened.dueOn)) {
+    if (held !== null && !sameValue(held, decidedOf(opened))) {
       setDefectClass(held.defectClass ?? '')
       setDueOn(held.dueOn ?? '')
       setOpened((before) => ({ ...before, ...held }))
+      setAsked(null)
     }
   }
 
@@ -1174,28 +1194,67 @@ function KeepForm({
       return
     }
 
-    // A class and its day go together: a class sent alone takes the default
-    // day of its class on the server, and the day the dialog shows is kept.
-    const changes = changedFields(values, opened, [['defectClass', 'dueOn']])
-
-    if (Object.keys(changes).length === 0) {
-      onDone()
-
-      return
-    }
-
     setWorking(true)
 
     try {
+      let before = opened
+      let settled = true
+
+      // Whether a change came through whose answer got lost is asked first: the
+      // server holds the next one against what stands there, and a class set
+      // back here would look like no change, or like somebody else's (#774).
+      if (asked !== null) {
+        const held = await decidedNow()
+
+        if (held === null) {
+          setTrouble(refusalFor({ reason: 'online_only' }))
+
+          return
+        }
+
+        if (sameValue(held, asked)) {
+          before = { ...opened, ...held }
+          setOpened(before)
+        }
+
+        // Where neither stands there, what the form says goes out all the same,
+        // and the server says that it has been decided otherwise.
+        settled = sameValue(held, decidedOf(before))
+
+        if (settled) {
+          setAsked(null)
+        }
+      }
+
+      // A class and its day go together: a class sent alone takes the default
+      // day of its class on the server, and the day the dialog shows is kept.
+      const changes = changedFields(
+        values,
+        settled ? { ...before, description: known(before).description } : known(before),
+        [['defectClass', 'dueOn']],
+      )
+
+      if (Object.keys(changes).length === 0) {
+        onDone()
+
+        return
+      }
+
       const result = await askAt(client, 'PATCH', `/defects/${defect.id}`, defect.id, {
         ...changes,
         // What it opened with, so that nothing decided since is written over.
         ...('defectClass' in changes
-          ? { classBefore: opened.defectClass, dueOnBefore: opened.dueOn }
+          ? { classBefore: before.defectClass, dueOnBefore: before.dueOn }
           : {}),
       })
 
+      doubt(result, before, values, changes)
+
       if (result.outcome === 'refused') {
+        if (result.unsure === true && 'defectClass' in changes) {
+          setAsked(decidedOf(values))
+        }
+
         if (result.conflict === true) {
           await showDecidedSince()
         }

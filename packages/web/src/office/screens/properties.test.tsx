@@ -10,7 +10,7 @@ import { memberIn, mountedWithItsDevice, tenantName } from '../../app/test-entry
 import type { SyncClient } from '../../sync/client.js'
 import { officeApplication } from '../application.js'
 import { officeRoutes } from '../router.js'
-import { servingTables } from '../test-office.js'
+import { answersGetLost, servingTables } from '../test-office.js'
 
 /**
  * The properties in the office (#85): the list with the buildings under each
@@ -1803,6 +1803,34 @@ describe('the ways into a property (#654)', () => {
           // The code stays as it is: an empty field sends none.
           body: { hint: 'Rechts' },
         },
+      ])
+    })
+  })
+
+  it('sends a name set back where the answer got lost, and nothing somebody else changed (#774)', async () => {
+    answers.set(`/properties/${school.id}/accesses`, ways)
+    answerToWrite = () => ({ status: 200, body: {} })
+    await mount(`/liegenschaften/${school.id}`)
+    await screen.findByRole('region', { name: 'Zugänge' })
+    fireEvent.click(await within(card()).findByRole('button', { name: 'Schlüsseltresor Hof' }))
+
+    const dialog = within(
+      await screen.findByRole('dialog', { name: 'Schlüsseltresor Hof bearbeiten' }),
+    )
+
+    answersGetLost()
+    fireEvent.change(dialog.getByLabelText(/^Was er öffnet/), { target: { value: 'Tresor' } })
+    fireEvent.click(dialog.getByRole('button', { name: 'Speichern' }))
+    await dialog.findByRole('alert')
+    fireEvent.change(dialog.getByLabelText(/^Was er öffnet/), {
+      target: { value: 'Schlüsseltresor Hof' },
+    })
+    fireEvent.click(dialog.getByRole('button', { name: 'Speichern' }))
+
+    await waitFor(() => {
+      expect(written.map(({ body }) => body)).toEqual([
+        { designation: 'Tresor' },
+        { designation: 'Schlüsseltresor Hof' },
       ])
     })
   })

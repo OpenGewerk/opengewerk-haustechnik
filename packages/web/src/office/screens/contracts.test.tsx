@@ -6,6 +6,7 @@ import userEvent from '@testing-library/user-event'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import {
+  answersGetLost,
   mountOffice,
   type NamedArea,
   rowsOf,
@@ -398,5 +399,31 @@ describe('the dialog of a contract (#683)', () => {
       expect(screen.queryByRole('dialog', { name: 'Wartung der Aufzüge bearbeiten' })).toBeNull()
     })
     expect(written).toEqual([])
+  })
+
+  it('sends a notice set back, with its unit, where the answer got lost (#774)', async () => {
+    const { written, done } = mounted('technical_management', '/vertraege/k-lifts')
+
+    await done
+    await untilTheRightsAreKnown()
+    await userEvent.click(await screen.findByRole('button', { name: 'Bearbeiten' }))
+
+    const dialog = within(
+      await screen.findByRole('dialog', { name: 'Wartung der Aufzüge bearbeiten' }),
+    )
+
+    answersGetLost()
+    fireEvent.change(dialog.getByLabelText(/^Einheit/), { target: { value: 'weeks' } })
+    fireEvent.click(dialog.getByRole('button', { name: 'Speichern' }))
+    await dialog.findByRole('alert')
+    fireEvent.change(dialog.getByLabelText(/^Einheit/), { target: { value: 'months' } })
+    fireEvent.click(dialog.getByRole('button', { name: 'Speichern' }))
+
+    await waitFor(() => {
+      expect(written.map(({ body }) => body)).toEqual([
+        { noticeAmount: 3, noticeUnit: 'weeks' },
+        { noticeAmount: 3, noticeUnit: 'months' },
+      ])
+    })
   })
 })

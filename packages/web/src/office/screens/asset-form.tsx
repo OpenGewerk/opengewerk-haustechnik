@@ -67,6 +67,7 @@ import {
 import { cataloguePlaces } from '../catalogue-addresses.js'
 import { useCostsEnabled } from '../costs.js'
 import { factLink } from '../links.js'
+import { useKnown } from '../known.js'
 import { officePlaces } from '../place-addresses.js'
 import { RemovePlace } from '../place-forms.js'
 import { assetFileQuery, AssetFileUnread } from './asset.js'
@@ -329,6 +330,7 @@ function AssetForm({
   // changed here and leaves what somebody else changed meanwhile (#633,
   // opengewerk/opengewerk#1057).
   const [opened] = useState<Typed>(typed)
+  const { known, doubt } = useKnown()
   const [problems, setProblems] = useState<Readonly<Record<string, string>>>({})
   const [trouble, setTrouble] = useState<string | null>(null)
   const [working, setWorking] = useState(false)
@@ -487,7 +489,7 @@ function AssetForm({
    * would write them a little otherwise, without the spaces around a text.
    */
   const changedHere = (values: ReturnType<typeof wanted>) => {
-    const before: Readonly<Record<string, unknown>> = wanted(opened)
+    const before: Readonly<Record<string, unknown>> = known(wanted(opened))
     const changes: Record<string, unknown> = Object.fromEntries(
       Object.entries(values).filter(
         ([field, value]) => canonical(value) !== canonical(before[field]),
@@ -596,11 +598,20 @@ function AssetForm({
         return
       }
 
-      const result: EditResult = editing
-        ? await askAt(client, 'PATCH', `/assets/${asset.id}`, asset.id, changes)
-        : parent
-          ? await makeAt(client, `/assets/${parent.id}/components`, made)
-          : await makeAt(client, `/buildings/${typed.buildingId}/assets`, made)
+      const ask = async (): Promise<EditResult> => {
+        if (!editing) {
+          return parent
+            ? makeAt(client, `/assets/${parent.id}/components`, made)
+            : makeAt(client, `/buildings/${typed.buildingId}/assets`, made)
+        }
+
+        const answer = await askAt(client, 'PATCH', `/assets/${asset.id}`, asset.id, changes)
+
+        doubt(answer, wanted(opened), values, changes)
+
+        return answer
+      }
+      const result = await ask()
 
       if (result.outcome === 'refused') {
         setTrouble(refusalFor(result))

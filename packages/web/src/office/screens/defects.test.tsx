@@ -13,6 +13,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { servingCatalogue } from '../../app/test-catalogue.js'
 import {
+  answersGetLost,
   mountOffice,
   type NamedArea,
   onA,
@@ -664,6 +665,64 @@ describe('the page of a defect', () => {
           dueOnBefore: '2099-01-10',
         })),
       )
+    })
+  })
+
+  describe('where the answer to a change got lost (#774)', () => {
+    /** Chooses the slight class, whose answer gets lost, and then sets back what stood there. */
+    async function setBack(stands: object) {
+      const held = { ...reading({ ...unclassed, dueOn: '2099-01-10' }) }
+      const { written, mounted } = mount(
+        '/maengel/df-new',
+        { '/defects/df-new': held },
+        'site_management',
+        () => {
+          Object.assign(held, stands)
+
+          return { status: 200, body: { id: 'df-new' } }
+        },
+      )
+      const choose = (defectClass: string, dueOn: string) => {
+        fireEvent.change(screen.getByLabelText('Klasse'), { target: { value: defectClass } })
+        fireEvent.change(screen.getByLabelText('Frist zur Beseitigung'), {
+          target: { value: dueOn },
+        })
+        fireEvent.click(screen.getByRole('button', { name: 'Speichern' }))
+      }
+
+      await mounted
+      fireEvent.click(await screen.findByRole('button', { name: 'Bearbeiten' }))
+      answersGetLost()
+      choose('probe.slight', '2099-01-15')
+      await screen.findByRole('alert')
+      choose('', '2099-01-10')
+
+      return () => written.slice(1).map(({ body }) => body)
+    }
+
+    const back = { defectClass: null, dueOn: '2099-01-10' }
+
+    it.each([
+      [
+        'over what came through',
+        { defectClass: 'probe.slight', dueOn: '2099-01-15' },
+        [{ ...back, classBefore: 'probe.slight', dueOnBefore: '2099-01-15' }],
+      ],
+      [
+        'for the server to refuse, where the term became another one',
+        { defectClass: 'probe.slight', dueOn: '2099-01-30' },
+        [{ ...back, classBefore: null, dueOnBefore: '2099-01-10' }],
+      ],
+      ['not at all where nothing came through', {}, []],
+    ])('sends the class and the term set back %s', async (_case, stands, sent) => {
+      const written = await setBack(stands)
+
+      // Saved, the form closes: nothing goes out after that.
+      await waitFor(() => {
+        expect(screen.queryByRole('button', { name: 'Speichern' }) === null).toBe(sent.length === 0)
+        expect(written()).toHaveLength(sent.length)
+      })
+      expect(written()).toEqual(sent)
     })
   })
 

@@ -22,8 +22,10 @@ import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { Check, Eye, KeyRound, Plus, Trash2 } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 
+import { changedFields } from '../app/changed-fields.js'
 import { saysWhy } from '../app/says-why.js'
 import { useHoldsArea } from '../session/areas.js'
+import { useKnown } from './known.js'
 
 /** A way in as the server lists it (#654): what it opens, a hint, and whether it has a code. */
 export interface ListedPlaceAccess {
@@ -325,6 +327,13 @@ function PlaceAccessDialog({
 }) {
   const queries = useQueryClient()
   const rooms = useRelated('rooms', 'propertyId', propertyId)
+  const { known, doubtAfter } = useKnown()
+  // The way in as the dialog opened with it: what it sends is what differs (#671).
+  const [opened] = useState(() => ({
+    designation: access?.designation,
+    hint: access?.hint ?? null,
+    roomId: access?.roomId ?? null,
+  }))
   const [designation, setDesignation] = useState(access?.designation ?? '')
   const [roomId, setRoomId] = useState(access?.roomId ?? '')
   const [hint, setHint] = useState(access?.hint ?? '')
@@ -344,7 +353,12 @@ function PlaceAccessDialog({
       .sort((left, right) => byNameIn(left.label, right.label)),
   ]
 
-  async function sent(method: 'POST' | 'PATCH' | 'DELETE', at: string, body?: object) {
+  async function sent(
+    method: 'POST' | 'PATCH' | 'DELETE',
+    at: string,
+    body?: object,
+    failed?: (error: unknown) => void,
+  ) {
     setWorking(true)
     setProblem(null)
 
@@ -360,6 +374,7 @@ function PlaceAccessDialog({
       await queries.invalidateQueries({ queryKey: ['place-accesses', propertyId] })
       onClose()
     } catch (error) {
+      failed?.(error)
       setProblem(saysWhy(error) ? error.message : placeAccessWords.offline)
     } finally {
       setWorking(false)
@@ -404,11 +419,7 @@ function PlaceAccessDialog({
           }
 
           // Only what changed here goes out (#671).
-          const changed = Object.fromEntries(
-            Object.entries(values).filter(
-              ([field, to]) => to !== (access as unknown as Record<string, unknown>)[field],
-            ),
-          )
+          const changed = changedFields(values, known(opened))
           const body = { ...changed, ...(value === '' ? {} : { value }) }
 
           if (Object.keys(body).length === 0) {
@@ -417,7 +428,9 @@ function PlaceAccessDialog({
             return
           }
 
-          void sent('PATCH', `${path}/${encodeURIComponent(access.id)}`, body)
+          void sent('PATCH', `${path}/${encodeURIComponent(access.id)}`, body, (error) => {
+            doubtAfter(error, opened, values, body)
+          })
         }}
       >
         <div className="grid gap-3 sm:grid-cols-2">

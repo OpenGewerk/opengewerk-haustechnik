@@ -46,6 +46,7 @@ import {
 import { dutyColleaguesQuery } from './duty.js'
 import { saysWhy } from '../../app/says-why.js'
 import { changedFields } from '../../app/changed-fields.js'
+import { useKnown } from '../known.js'
 import { UncheckedFiles } from '../../app/unchecked-files.js'
 
 /**
@@ -348,6 +349,7 @@ export function QualificationDialog({
   const [trouble, setTrouble] = useState<string | null>(null)
   const [working, setWorking] = useState(false)
   const [removing, setRemoving] = useState(false)
+  const { known, doubtAfter } = useKnown()
   // The entry as the dialog opened with it: what it sends is what differs (#683).
   const [opened] = useState(() => ({
     validUntil: entry?.validUntil ?? null,
@@ -379,7 +381,8 @@ export function QualificationDialog({
       return
     }
 
-    const changes = changedFields({ validUntil: values.validUntil, note: values.note }, opened)
+    const wanted = { validUntil: values.validUntil, note: values.note }
+    const changes = changedFields(wanted, known(opened))
 
     // Nothing changed and no new certificate is nothing to ask the server for.
     if (entry !== undefined && file === null && Object.keys(changes).length === 0) {
@@ -405,6 +408,7 @@ export function QualificationDialog({
       await queries.invalidateQueries({ queryKey: qualificationKey })
       onClose()
     } catch (error) {
+      doubtAfter(error, opened, wanted, changes)
       setTrouble(saysWhy(error) ? error.message : qualificationWords.noConnection)
     } finally {
       setWorking(false)

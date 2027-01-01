@@ -8,6 +8,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { uncheckedFiles } from '../../app/unchecked-files.js'
 import { qualificationNote } from '../qualification-note.js'
 import {
+  answersGetLost,
   mountOffice,
   type NamedArea,
   rowsOf,
@@ -323,6 +324,31 @@ describe('the dialog of a qualification (#683)', () => {
     await waitFor(() => {
       expect(written).toEqual([
         { method: 'PATCH', path: '/qualifications/yilmaz', body: { note: 'Schulung im Haus' } },
+      ])
+    })
+  })
+
+  it('sends a note taken back where the answer got lost (#774)', async () => {
+    const { written, done } = mounted('management', '/qualifikationen')
+
+    await done
+    fireEvent.click(
+      await screen.findByRole('button', { name: 'Elektrofachkraft von Murat Yilmaz bearbeiten' }),
+    )
+
+    const dialog = within(await screen.findByRole('dialog', { name: 'Qualifikation bearbeiten' }))
+
+    answersGetLost()
+    fireEvent.change(dialog.getByLabelText(/^Notiz/), { target: { value: 'Schulung im Haus' } })
+    fireEvent.click(dialog.getByRole('button', { name: 'Speichern' }))
+    await dialog.findByRole('alert')
+    fireEvent.change(dialog.getByLabelText(/^Notiz/), { target: { value: '' } })
+    fireEvent.click(dialog.getByRole('button', { name: 'Speichern' }))
+
+    await waitFor(() => {
+      expect(written.map(({ body }) => body)).toEqual([
+        { note: 'Schulung im Haus' },
+        { note: null },
       ])
     })
   })

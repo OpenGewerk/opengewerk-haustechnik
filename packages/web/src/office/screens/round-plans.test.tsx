@@ -14,6 +14,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { servingCatalogue, testCatalogue, unacceptedReview } from '../../app/test-catalogue.js'
 import {
+  answersGetLost,
   mountOffice,
   type NamedArea,
   rowsOf,
@@ -607,6 +608,34 @@ describe('a plan that runs', () => {
       { method: 'PATCH', path: `/round-plans/${daily.id}`, body: { resting: true } },
       { method: 'PATCH', path: `/round-plans/${daily.id}`, body: { endsOn: addDays(on, 3) } },
     ])
+  })
+
+  it('sends a lead set back where the answer got lost, and no more once it was answered (#774)', async () => {
+    answerToWrite = () => ({ status: 200, body: { id: daily.id } })
+    await mountOffice(`/rundgaenge/plaene/${daily.id}`, server, everything)
+    await screen.findByRole('button', { name: 'Speichern' })
+
+    const lead = (screen.getByLabelText('Vorlauf') as HTMLInputElement).value
+    const reached = globalThis.fetch
+    const save = async (times: number) => {
+      press('Speichern')
+      await waitFor(() => {
+        expect(written).toHaveLength(times)
+        expect(screen.getByRole('button', { name: 'Speichern' })).toHaveProperty('disabled', false)
+      })
+    }
+
+    answersGetLost()
+    type('Vorlauf', '5')
+    await save(1)
+    vi.stubGlobal('fetch', reached)
+    type('Vorlauf', lead)
+    await save(2)
+    expect(written.map(({ body }) => (body as { leadDays: number }).leadDays)).toEqual([
+      5,
+      Number(lead),
+    ])
+    await save(2)
   })
 
   it('keeps an end once set when the calendar changes after it (#671)', async () => {

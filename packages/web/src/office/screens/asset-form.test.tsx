@@ -979,6 +979,25 @@ describe('the form of an asset that is there', () => {
     ])
   })
 
+  it('sends a name and a value set back where the answer got lost (#774)', async () => {
+    await mount(at, { '/assets/a-lift': file(), [itself]: theseDuplicates() })
+    await untilTheKindsAreThere()
+    answerToWrite = answering({ id: 'a-lift' })
+    answersGetLost()
+
+    const name = (screen.getByLabelText(/^Bezeichnung/) as HTMLInputElement).value
+
+    type('Bezeichnung', 'Aufzug Schulhaus Nord')
+    press('Speichern')
+    await screen.findByRole('alert')
+    type('Bezeichnung', name)
+    press('Speichern')
+
+    await waitFor(() => {
+      expect(written.map(({ body }) => body)).toEqual([{ name: 'Aufzug Schulhaus Nord' }, { name }])
+    })
+  })
+
   /** The elevators of the test catalogue, with a day among their values. */
   function withADay(): CatalogueBundle {
     const [probe, ...others] = testCatalogue.packages

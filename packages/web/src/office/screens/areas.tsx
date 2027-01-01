@@ -33,6 +33,7 @@ import { Check, Plus } from 'lucide-react'
 import { type ReactNode, useState } from 'react'
 
 import { areasQuery } from '../../session/areas.js'
+import { useKnown } from '../known.js'
 import { memberAreasQuery } from '../staff-areas.js'
 import { saysWhy } from '../../app/says-why.js'
 
@@ -484,6 +485,9 @@ function AreaName({
   readonly onDone: () => void
   readonly onClose: () => void
 }) {
+  const { known, doubtAfter } = useKnown()
+  // The name as the dialog opened with it, whatever is read of the area since.
+  const [opened] = useState({ name: area?.name })
   const [name, setName] = useState(area?.name ?? '')
   const [problem, setProblem] = useState<string | null>(null)
   const [working, setWorking] = useState(false)
@@ -499,7 +503,7 @@ function AreaName({
 
     const wanted = name.trim()
 
-    if (area !== null && wanted === area.name) {
+    if (area !== null && wanted === known(opened).name) {
       onClose()
 
       return
@@ -515,6 +519,7 @@ function AreaName({
       })
       onDone()
     } catch (error) {
+      doubtAfter(error, opened, { name: wanted }, { name: wanted })
       setProblem(
         saidWhy(error, area === null ? areaScreenWords.notMade : areaScreenWords.notRenamed),
       )

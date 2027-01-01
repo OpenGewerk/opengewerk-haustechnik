@@ -7,6 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { memberIn } from '../../app/test-entry.js'
 import { areasQuery } from '../../session/areas.js'
 import {
+  answersGetLost,
   mountOffice,
   onA,
   rowsOf,
@@ -365,6 +366,26 @@ describe('another name for an area', () => {
     expect(written).toEqual([
       { method: 'PATCH', path: '/areas/a-sued', body: { name: 'Südstadt' } },
     ])
+  })
+
+  it('sends the name set back where the answer got lost (#774)', async () => {
+    signedIn()
+    answerToWrite = () => ({ status: 200, body: {} })
+
+    const dialog = within(await open(userEvent.setup()))
+
+    answersGetLost()
+    fireEvent.change(dialog.getByLabelText(/^Name/), { target: { value: 'Südstadt' } })
+    fireEvent.click(dialog.getByRole('button', { name: areaScreenWords.rename }))
+    await waitFor(() => {
+      expect(dialog.getByLabelText(/^Name/).getAttribute('aria-invalid')).toBe('true')
+    })
+    fireEvent.change(dialog.getByLabelText(/^Name/), { target: { value: 'Süd' } })
+    fireEvent.click(dialog.getByRole('button', { name: areaScreenWords.rename }))
+
+    await waitFor(() => {
+      expect(written.map(({ body }) => body)).toEqual([{ name: 'Südstadt' }, { name: 'Süd' }])
+    })
   })
 
   it('sends nothing where the name stays as it was', async () => {

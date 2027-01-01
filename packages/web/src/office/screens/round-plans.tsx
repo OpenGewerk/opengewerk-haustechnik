@@ -83,6 +83,7 @@ import { PlanTableDialog } from '../plan-table.js'
 import { planListPlace, planPlaces, roundsPlace } from '../round-template-addresses.js'
 import { useTemplateVersions } from './round-templates.js'
 import { changedFields } from '../../app/changed-fields.js'
+import { useKnown } from '../known.js'
 
 /**
  * The plans of the rounds (#113, section 4.5 of the concept), as `plaene()`,
@@ -676,6 +677,7 @@ function PlanForm({
   const [draft, setDraft] = useState<PlanDraft>(() => draftOf(plan, on))
   // What the form began with, or what it sent last and the server took.
   const [kept, setKept] = useState(draft)
+  const { known, doubt } = useKnown()
   const [problems, setProblems] = useState<Readonly<Record<string, string>>>({})
   const [trouble, setTrouble] = useState<string | null>(null)
   const [working, setWorking] = useState(false)
@@ -827,7 +829,10 @@ function PlanForm({
           nameOf(people.data, draft.performerUserId))
   }
 
-  async function send(values: Record<string, unknown>): Promise<boolean> {
+  async function send(
+    values: Record<string, unknown>,
+    compared?: { readonly was: object; readonly now: object },
+  ): Promise<boolean> {
     setTrouble(null)
     setWorking(true)
 
@@ -836,6 +841,10 @@ function PlanForm({
         planId === null
           ? await makeAt(client, '/round-plans', values)
           : await askAt(client, 'PATCH', `/round-plans/${planId}`, planId, values)
+
+      if (planId !== null && compared !== undefined) {
+        doubt(result, compared.was, compared.now, values)
+      }
 
       if (result.outcome === 'refused') {
         setTrouble(refusalFor(result))
@@ -884,6 +893,13 @@ function PlanForm({
       performerUserId: draft.everybody ? null : draft.performerUserId,
       ...(holidayState === null ? {} : { skipHolidays: draft.skipHolidays }),
     }
+    const now = { ...values, templateId: draft.templateId }
+    const was = {
+      ...calendarValues(kept),
+      performerUserId: kept.everybody ? null : kept.performerUserId,
+      ...(holidayState === null ? {} : { skipHolidays: kept.skipHolidays }),
+      templateId: kept.templateId,
+    }
     const changes =
       planId === null
         ? {
@@ -893,13 +909,8 @@ function PlanForm({
             buildingId: draft.place.startsWith('b:') ? draft.place.slice(2) : null,
           }
         : changedFields(
-            { ...values, templateId: draft.templateId },
-            {
-              ...calendarValues(kept),
-              performerUserId: kept.everybody ? null : kept.performerUserId,
-              ...(holidayState === null ? {} : { skipHolidays: kept.skipHolidays }),
-              templateId: kept.templateId,
-            },
+            now,
+            known(was),
             // The rhythm and what it names are one (#671); start and end go
             // only where they changed, so that an end somebody set stays.
             [
@@ -944,7 +955,7 @@ function PlanForm({
       setTrouble(null)
     }
 
-    const sent = Object.keys(changes).length === 0 || (await send(changes))
+    const sent = Object.keys(changes).length === 0 || (await send(changes, { was, now }))
 
     if (sent) {
       // What was not offered was not sent, and stays as it was kept (#671).

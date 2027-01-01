@@ -12,6 +12,7 @@ import { fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import {
+  answersGetLost,
   mountOffice,
   type NamedArea,
   onA,
@@ -310,6 +311,42 @@ describe('a shipped role', () => {
 
     await screen.findByRole('heading', { level: 1, name: 'Lagerverwaltung' })
     expect(written).toEqual([])
+  })
+
+  it('sends a label set back where the answer got lost, and no more once it was answered (#774)', async () => {
+    answerToWrite = (write) => ({ status: 200, body: { ...stores, ...(write.body as object) } })
+    await mount(`/einstellungen/rollen/${stores.key}`)
+    await screen.findByRole('heading', { level: 1, name: 'Lagerverwaltung' })
+    await untilTheRightsAreKnown()
+
+    const reached = globalThis.fetch
+    const name = (value: string) => {
+      fireEvent.change(screen.getByLabelText(/^Bezeichnung/), { target: { value } })
+      fireEvent.click(screen.getByRole('button', { name: 'Speichern' }))
+    }
+    const answered = () =>
+      waitFor(() => {
+        expect(screen.getByRole('button', { name: 'Speichern' })).toHaveProperty('disabled', false)
+      })
+
+    answersGetLost()
+    name('Lager')
+    await waitFor(() => {
+      expect(written).toHaveLength(1)
+    })
+    await answered()
+    vi.stubGlobal('fetch', reached)
+    name('Lagerverwaltung')
+    await waitFor(() => {
+      expect(written.map(({ body }) => body)).toEqual([
+        { label: 'Lager' },
+        { label: 'Lagerverwaltung' },
+      ])
+    })
+    await answered()
+    name('Lagerverwaltung')
+    await answered()
+    expect(written).toHaveLength(2)
   })
 
   it('measures a second change against what the first saved, so that a label set back goes out (#683)', async () => {

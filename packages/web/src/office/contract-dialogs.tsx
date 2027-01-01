@@ -33,6 +33,7 @@ import { Check } from 'lucide-react'
 import { type ReactNode, useMemo, useState } from 'react'
 
 import { changedFields } from '../app/changed-fields.js'
+import { useKnown } from './known.js'
 import { askAt, makeAt } from '../sync/made-at.js'
 import { contractKey, firmContractsQuery } from './contract-addresses.js'
 import { useCostsEnabled } from './costs.js'
@@ -141,6 +142,7 @@ export function ContractDialog({
 }) {
   const client = useSync()
   const { working, trouble, ask } = useAsking(onClose)
+  const { known, doubt } = useKnown()
   const [title, setTitle] = useState(contract?.title ?? '')
   const [contractorId, setContractorId] = useState<string>(contract?.contractorId ?? '')
   const [startsOn, setStartsOn] = useState(contract?.startsOn ?? '')
@@ -224,7 +226,7 @@ export function ContractDialog({
     }
 
     // The notice is its amount with its unit; one goes out with the other.
-    const changes = changedFields(values, opened, [['noticeAmount', 'noticeUnit']])
+    const changes = changedFields(values, known(opened), [['noticeAmount', 'noticeUnit']])
 
     // Nothing changed is nothing to ask the server for.
     if (contract !== undefined && Object.keys(changes).length === 0) {
@@ -233,17 +235,23 @@ export function ContractDialog({
       return
     }
 
-    void ask(() =>
-      contract === undefined
-        ? makeAt(client, '/contracts', values)
-        : askAt(
-            client,
-            'PATCH',
-            `/contracts/${encodeURIComponent(contract.id)}`,
-            contract.id,
-            changes,
-          ),
-    )
+    void ask(async () => {
+      if (contract === undefined) {
+        return makeAt(client, '/contracts', values)
+      }
+
+      const answer = await askAt(
+        client,
+        'PATCH',
+        `/contracts/${encodeURIComponent(contract.id)}`,
+        contract.id,
+        changes,
+      )
+
+      doubt(answer, opened, values, changes)
+
+      return answer
+    })
   }
 
   return (

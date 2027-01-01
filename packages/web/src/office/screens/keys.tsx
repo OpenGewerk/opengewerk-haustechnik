@@ -341,6 +341,7 @@ function KeyDialog({
   // The number and name as the dialog opened: what goes out is compared with
   // these, not with a page read again meanwhile.
   const [opened] = useState(() => ({ number: page?.key.number, name: page?.key.name }))
+  const { known, doubt } = useKnown()
   const [copies, setCopies] = useState('1')
   const [everyRoom, setEveryRoom] = useState(page?.key.locksEveryRoom ?? false)
   const [chosen, setChosen] = useState<ReadonlySet<string>>(
@@ -402,21 +403,34 @@ function KeyDialog({
       return
     }
 
-    void ask(() =>
-      page === undefined
-        ? makeAt(client, `/locking-systems/${encodeURIComponent(systemId)}/keys`, {
-            ...values,
-            copies: wanted,
-          })
-        : askAt(client, 'PATCH', `/keys/${encodeURIComponent(page.key.id)}`, page.key.id, {
-            // Only what this dialog changed: a number put right, a name, and
-            // the rooms where they were touched, so that what somebody else
-            // changed meanwhile stays as it is.
-            ...(rest.number === opened.number ? {} : { number: rest.number }),
-            ...(rest.name === opened.name ? {} : { name: rest.name }),
-            ...(touched ? { locksEveryRoom: rest.locksEveryRoom, roomIds } : {}),
-          }),
-    )
+    void ask(async () => {
+      if (page === undefined) {
+        return makeAt(client, `/locking-systems/${encodeURIComponent(systemId)}/keys`, {
+          ...values,
+          copies: wanted,
+        })
+      }
+
+      const named = { number: rest.number, name: rest.name }
+      // Only what this dialog changed: a number put right, a name, and
+      // the rooms where they were touched, so that what somebody else
+      // changed meanwhile stays as it is.
+      const changes = {
+        ...changedFields(named, known(opened)),
+        ...(touched ? { locksEveryRoom: rest.locksEveryRoom, roomIds } : {}),
+      }
+      const answer = await askAt(
+        client,
+        'PATCH',
+        `/keys/${encodeURIComponent(page.key.id)}`,
+        page.key.id,
+        changes,
+      )
+
+      doubt(answer, opened, named, changes)
+
+      return answer
+    })
   }
 
   return (

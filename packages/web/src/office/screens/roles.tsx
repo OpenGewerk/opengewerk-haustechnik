@@ -31,6 +31,7 @@ import { Check, Info, Lock, Pencil, Plus, X } from 'lucide-react'
 import { useState } from 'react'
 import { saysWhy } from '../../app/says-why.js'
 import { changedFields } from '../../app/changed-fields.js'
+import { useKnown } from '../known.js'
 
 /**
  * "Einstellungen", "Rollen" (section 7 of the concept, #346, the boards
@@ -465,6 +466,8 @@ function RoleForm({
         },
   )
 
+  const { known, doubtAfter, sure } = useKnown()
+
   const toggle = (right: Right, on: boolean) => {
     setChosen((before) => (on ? [...before, right] : before.filter((each) => each !== right)))
   }
@@ -480,7 +483,7 @@ function RoleForm({
     }
 
     const compared = { ...values, rights: [...held].sort() }
-    const body = role === null ? values : changedFields(compared, opened)
+    const body = role === null ? values : changedFields(compared, known(opened))
 
     // Nothing changed is nothing to ask the server for: back to the role. A role that
     // shows new rights still goes out, since saving it is what marks them as seen
@@ -501,10 +504,12 @@ function RoleForm({
     })
       .then(async (saved) => {
         setOpened(compared)
+        sure(body)
         await changed()
         void navigate({ to: rolePlaces.role(saved.key) })
       })
       .catch((error: unknown) => {
+        doubtAfter(error, opened, compared, body)
         setTrouble(saysWhy(error) ? error.message : roleFormWords.offline)
       })
       .finally(() => {

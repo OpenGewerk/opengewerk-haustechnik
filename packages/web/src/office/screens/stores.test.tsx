@@ -1,12 +1,13 @@
 import type { RoleKey, StoreArticlePage } from '@opengewerk/haustechnik-domain'
 import { TestServer } from '@opengewerk/platform-web/testing'
 import { onlineManager } from '@tanstack/react-query'
-import { act, screen, waitFor, within } from '@testing-library/react'
+import { fireEvent, act, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import { storeArticleQuery } from '../store-addresses.js'
 import {
+  answersGetLost,
   changedElsewhere,
   mountOffice,
   type NamedArea,
@@ -710,6 +711,33 @@ describe('a store and an article that go (#391)', () => {
     expect(written).toEqual([])
   })
 
+  it.each([
+    ['/lager/artikel', 'Akku Notleuchte 3,6 V', /^Bezeichnung/, 'designation'],
+    ['/lager/lieferanten', 'Elektro-Großhandel Beispiel GmbH', /^Name/, 'name'],
+  ])(
+    'sends a name set back where the answer got lost: %s (#774)',
+    async (at, name, label, field) => {
+      const { written, done } = mounted('site_management', at)
+
+      await done
+      await untilTheRightsAreKnown()
+      await userEvent.click((await screen.findAllByRole('button', { name }))[0] as HTMLElement)
+
+      const dialog = within(await screen.findByRole('dialog', { name: `${name} ändern` }))
+
+      answersGetLost()
+      fireEvent.change(dialog.getByLabelText(label), { target: { value: 'Anders' } })
+      fireEvent.click(dialog.getByRole('button', { name: 'Speichern' }))
+      await dialog.findByRole('alert')
+      fireEvent.change(dialog.getByLabelText(label), { target: { value: name } })
+      fireEvent.click(dialog.getByRole('button', { name: 'Speichern' }))
+
+      await waitFor(() => {
+        expect(written.map(({ body }) => body)).toEqual([{ [field]: 'Anders' }, { [field]: name }])
+      })
+    },
+  )
+
   it('changes only what was changed in the dialog of a supplier (#671)', async () => {
     const { written, done } = mounted('site_management', '/lager/lieferanten')
 
@@ -879,6 +907,32 @@ describe('a vehicle (#653)', () => {
       ),
     ).toBeTruthy()
     expect(within(dialog).getByRole('button', { name: 'Noch einmal laden' })).toBeTruthy()
+  })
+
+  it('sends a plate set back where the answer got lost (#774)', async () => {
+    const { written, done } = mountedWith('site_management', '/lager?lager=s-van')
+
+    await done
+    await untilTheRightsAreKnown()
+    await userEvent.click(await screen.findByRole('button', { name: 'Bearbeiten' }))
+
+    const dialog = within(
+      await screen.findByRole('dialog', { name: 'Transporter Haustechnik bearbeiten' }),
+    )
+
+    answersGetLost()
+    fireEvent.change(dialog.getByLabelText(/^Kennzeichen/), { target: { value: 'HD-HT 999' } })
+    fireEvent.click(dialog.getByRole('button', { name: 'Speichern' }))
+    await dialog.findByRole('alert')
+    fireEvent.change(dialog.getByLabelText(/^Kennzeichen/), { target: { value: vehicle.plate } })
+    fireEvent.click(dialog.getByRole('button', { name: 'Speichern' }))
+
+    await waitFor(() => {
+      expect(written.map(({ body }) => body)).toEqual([
+        { plate: 'HD-HT 999' },
+        { plate: vehicle.plate },
+      ])
+    })
   })
 
   it('tells a change against the vehicle as the dialog opened, though the list was read anew (#671)', async () => {
