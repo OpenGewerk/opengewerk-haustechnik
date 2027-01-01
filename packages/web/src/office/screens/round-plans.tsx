@@ -682,6 +682,21 @@ function PlanForm({
   const [trouble, setTrouble] = useState<string | null>(null)
   const [working, setWorking] = useState(false)
   const [ending, setEnding] = useState(false)
+  // The end "Beenden" asked for, while nobody has answered for it.
+  const [endAsked, setEndAsked] = useState<string | null>(null)
+
+  // Its answer got lost and the plan has it all the same (#774): the form shows it
+  // like the head of the page, or the next save would take it back unasked. What
+  // somebody typed meanwhile stays, and goes out over it.
+  if (endAsked !== null && plan !== null && maybeText(plan, 'endsOn') === endAsked) {
+    setEndAsked(null)
+    setKept({ ...kept, endsOn: endAsked })
+
+    if (draft.endsOn === kept.endsOn) {
+      setDraft({ ...draft, endsOn: endAsked })
+    }
+  }
+
   // The rounds of the plan over a period as a table (#344).
   const [tabling, setTabling] = useState(false)
   const [removing, setRemoving] = useState(false)
@@ -1401,12 +1416,15 @@ function PlanForm({
           onEnd={async (endsOn) => {
             // Compared as well: an end that came through without an answer would stand
             // at the server while the form goes on showing the one before.
+            setEndAsked(endsOn)
+
             const done = await send(
               { endsOn },
               { was: { endsOn: kept.endsOn === '' ? null : kept.endsOn }, now: { endsOn } },
             )
 
             if (done) {
+              setEndAsked(null)
               // The form shows the end from now on, and counts it as kept.
               setDraft((before) => ({ ...before, endsOn }))
               setKept((before) => ({ ...before, endsOn }))

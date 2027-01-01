@@ -678,38 +678,76 @@ describe('a plan that runs', () => {
     expect(written[2]?.body).not.toHaveProperty('endsOn')
   })
 
-  it('takes back an end whose answer got lost with the next save, as the form shows none (#774)', async () => {
-    answerToWrite = () => ({ status: 200, body: { id: daily.id } })
-    await mountOffice(`/rundgaenge/plaene/${daily.id}`, server, everything)
-    await screen.findByRole('button', { name: 'Speichern' })
+  describe('an end set over "Beenden" whose answer got lost (#774)', () => {
+    const end = addDays(on, 5)
+    const until = () => screen.getByLabelText<HTMLInputElement>(/^Bis/)
 
-    const reached = globalThis.fetch
+    /** The page of the plan after that, with the dialog closed again. */
+    async function afterLosingTheEnd() {
+      answerToWrite = () => ({ status: 200, body: { id: daily.id } })
+      const { client } = await mountOffice(`/rundgaenge/plaene/${daily.id}`, server, everything)
+      await screen.findByRole('button', { name: 'Speichern' })
 
-    answersGetLost()
-    press('Beenden')
+      const reached = globalThis.fetch
 
-    const dialog = within(await screen.findByRole('dialog', { name: 'Plan beenden' }))
+      answersGetLost()
+      press('Beenden')
 
-    fireEvent.change(dialog.getByLabelText('Letzter Durchgang am'), {
-      target: { value: addDays(on, 5) },
+      const dialog = within(await screen.findByRole('dialog', { name: 'Plan beenden' }))
+
+      fireEvent.change(dialog.getByLabelText('Letzter Durchgang am'), { target: { value: end } })
+      fireEvent.click(dialog.getByRole('button', { name: 'Beenden' }))
+      await waitFor(() => {
+        expect(written).toHaveLength(1)
+        expect(dialog.getByRole('button', { name: 'Abbrechen' })).toHaveProperty('disabled', false)
+      })
+      vi.stubGlobal('fetch', reached)
+      fireEvent.click(dialog.getByRole('button', { name: 'Abbrechen' }))
+      await waitFor(() => {
+        expect(screen.queryByRole('dialog')).toBeNull()
+      })
+
+      return client
+    }
+
+    /** The plan as another exchange brings it, with the end that came through. */
+    async function theEndArrives(client: Awaited<ReturnType<typeof afterLosingTheEnd>>) {
+      server.put('round_plans', { ...daily, version: 2, endsOn: end })
+      await act(() => client.synchronise())
+      expect(client.get('round_plans', daily.id)?.['endsOn']).toBe(end)
+    }
+
+    it('is taken back with the next save, as the form shows none', async () => {
+      await afterLosingTheEnd()
+      expect(until().value).toBe('')
+      press('Speichern')
+      await waitFor(() => {
+        expect(written.map(({ body }) => body)).toEqual([{ endsOn: end }, { endsOn: null }])
+      })
     })
-    fireEvent.click(dialog.getByRole('button', { name: 'Beenden' }))
-    await waitFor(() => {
-      expect(written).toHaveLength(1)
-      expect(dialog.getByRole('button', { name: 'Abbrechen' })).toHaveProperty('disabled', false)
+
+    it('shows in the form once the plan has it, and stays with the next save', async () => {
+      await theEndArrives(await afterLosingTheEnd())
+      expect(until().value).toBe(end)
+      type('Vorlauf', '2')
+      press('Speichern')
+      await waitFor(() => {
+        expect(written).toHaveLength(2)
+      })
+      expect(written[1]?.body).toMatchObject({ leadDays: 2 })
+      expect(written[1]?.body).not.toHaveProperty('endsOn')
     })
-    vi.stubGlobal('fetch', reached)
-    fireEvent.click(dialog.getByRole('button', { name: 'Abbrechen' }))
-    await waitFor(() => {
-      expect(screen.queryByRole('dialog')).toBeNull()
-    })
-    expect((screen.getByLabelText(/^Bis/) as HTMLInputElement).value).toBe('')
-    press('Speichern')
-    await waitFor(() => {
-      expect(written.map(({ body }) => body)).toEqual([
-        { endsOn: addDays(on, 5) },
-        { endsOn: null },
-      ])
+
+    it('leaves what was typed meanwhile, which goes out over it', async () => {
+      const client = await afterLosingTheEnd()
+
+      fireEvent.change(until(), { target: { value: addDays(on, 8) } })
+      await theEndArrives(client)
+      expect(until().value).toBe(addDays(on, 8))
+      press('Speichern')
+      await waitFor(() => {
+        expect(written[1]?.body).toEqual({ endsOn: addDays(on, 8) })
+      })
     })
   })
 
