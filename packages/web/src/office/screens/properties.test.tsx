@@ -1837,6 +1837,71 @@ describe('the ways into a property (#654)', () => {
     })
   })
 
+  it('shows no code from before one whose answer got lost, and offers the new one (#774)', async () => {
+    answers.set(`/properties/${school.id}/accesses`, ways)
+    answerToWrite = (write) =>
+      write.path.endsWith('/reveal')
+        ? { status: 201, body: { state: 'readable', value: '4712' } }
+        : { status: 200, body: {} }
+    await mount(`/liegenschaften/${school.id}`)
+    await screen.findByRole('region', { name: 'Zugänge' })
+    fireEvent.click(await within(card()).findByRole('button', { name: 'Aufdecken' }))
+    expect(await within(card()).findByText('4712')).toBeTruthy()
+    answersGetLost()
+
+    for (const [index, { designation }] of ways.entries()) {
+      // The list says nothing new of the first yet. The second had no code so far.
+      if (index === 1) {
+        answers.set(
+          `/properties/${school.id}/accesses`,
+          ways.map((way) => ({ ...way, valueSetAt: '2026-12-12T09:00:00.000Z' })),
+        )
+      }
+
+      fireEvent.click(within(card()).getByRole('button', { name: designation }))
+
+      const dialog = within(
+        await screen.findByRole('dialog', { name: `${designation} bearbeiten` }),
+      )
+
+      fireEvent.change(dialog.getByLabelText('Code oder Kombination'), {
+        target: { value: '9999' },
+      })
+      fireEvent.click(dialog.getByRole('button', { name: 'Speichern' }))
+      await dialog.findByRole('alert')
+      fireEvent.click(dialog.getByRole('button', { name: 'Abbrechen' }))
+      await waitFor(() => {
+        expect(within(card()).getAllByRole('button', { name: 'Aufdecken' })).toHaveLength(index + 1)
+      })
+    }
+
+    expect(within(card()).queryByText('4712')).toBeNull()
+  })
+
+  it('says nothing of a doubt about a code the server refused (#774)', async () => {
+    answers.set(`/properties/${school.id}/accesses`, ways)
+    answerToWrite = () => ({ status: 403, body: { message: 'Dafür fehlt das Recht.' } })
+    await mount(`/liegenschaften/${school.id}`)
+    await screen.findByRole('region', { name: 'Zugänge' })
+    fireEvent.click(await within(card()).findByRole('button', { name: 'Schlüsseltresor Hof' }))
+
+    const dialog = within(
+      await screen.findByRole('dialog', { name: 'Schlüsseltresor Hof bearbeiten' }),
+    )
+    const save = (code: string) => {
+      fireEvent.change(dialog.getByLabelText('Code oder Kombination'), { target: { value: code } })
+      fireEvent.click(dialog.getByRole('button', { name: 'Speichern' }))
+    }
+
+    save('9999')
+    await dialog.findByText('Dafür fehlt das Recht.')
+    save('')
+    await waitFor(() => {
+      expect(screen.queryByRole('dialog')).toBeNull()
+    })
+    expect(written).toHaveLength(1)
+  })
+
   it('sends a name set back where the answer got lost, and nothing somebody else changed (#774)', async () => {
     answers.set(`/properties/${school.id}/accesses`, ways)
     answerToWrite = () => ({ status: 200, body: {} })

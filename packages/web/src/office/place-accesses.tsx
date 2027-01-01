@@ -380,6 +380,17 @@ function PlaceAccessDialog({
       onClose()
     } catch (error) {
       failed?.(error)
+
+      // It may have come through all the same: a code shown on the card may be
+      // the one from before, and whether there is one is read anew (#774).
+      if (!isRefusedForGood(error)) {
+        if (access !== undefined) {
+          onChanged(access.id)
+        }
+
+        void queries.invalidateQueries({ queryKey: ['place-accesses', propertyId] })
+      }
+
       setProblem(saysWhy(error) ? error.message : placeAccessWords.offline)
     } finally {
       setWorking(false)
