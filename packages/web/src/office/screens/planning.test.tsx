@@ -338,7 +338,8 @@ describe('the board of the planning (#658)', () => {
     await user.click(dialog.getByRole('button', { name: 'Zuteilen' }))
 
     await waitFor(() => {
-      expect(written.map(({ body }) => body)).toMatchObject([
+      // The whole of it: the time somebody else set meanwhile is not sent, and so not taken back.
+      expect(written.map(({ body }) => body)).toEqual([
         {
           performer: 'own_staff',
           performerUserId: second.userId,

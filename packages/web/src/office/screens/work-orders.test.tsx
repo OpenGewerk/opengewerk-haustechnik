@@ -470,6 +470,66 @@ describe('the page of a work order', () => {
     })
   })
 
+  // Nobody answered, and the change came through all the same. What was set back
+  // here while it was asked, or after it, is what the person wants.
+  it.each(['while it was asked', 'after it'] as const)(
+    'leaves the warranty as set back %s, where the answer got lost (#767)',
+    async (when) => {
+      const path = '/work-orders/ac-waiting'
+      const accepted = (warrantyEndsOn: string) => ({
+        ...signedPage,
+        status: 'done' as const,
+        warrantyEndsOn,
+        decisions: [
+          {
+            decision: 'accepted' as const,
+            decidedAt: '2026-10-06T08:00:00.000Z',
+            name: 'Sabine Krämer',
+            reason: null,
+          },
+        ],
+      })
+      const { mounted } = mount('/auftraege/ac-waiting', { [path]: accepted('2030-01-01') })
+
+      await mounted
+      fireEvent.click(await screen.findByRole('button', { name: 'Ändern' }))
+
+      const dialog = within(await screen.findByRole('dialog', { name: 'Gewährleistung eintragen' }))
+      const until = dialog.getByLabelText<HTMLInputElement>('Gewährleistung bis')
+      const setBack = async () => {
+        fireEvent.change(until, { target: { value: '2030-01-01' } })
+        await changedElsewhere({ [path]: accepted('2040-01-01') })
+      }
+      const before = globalThis.fetch
+      let fail: () => void = () => undefined
+
+      vi.stubGlobal('fetch', (address: string, init?: RequestInit) =>
+        init?.method === 'PUT'
+          ? new Promise<Response>((resolve) => {
+              fail = () => {
+                resolve(new Response('{}', { status: 502 }))
+              }
+            })
+          : before(address, init),
+      )
+      fireEvent.change(until, { target: { value: '2040-01-01' } })
+      fireEvent.click(dialog.getByRole('button', { name: 'Speichern' }))
+
+      if (when === 'while it was asked') {
+        await setBack()
+      }
+
+      fail()
+      await dialog.findByRole('alert')
+
+      if (when === 'after it') {
+        await setBack()
+      }
+
+      expect(until.value).toBe('2030-01-01')
+    },
+  )
+
   it('offers the warranty neither before the acceptance nor to whoever does not accept', async () => {
     for (const [page, role] of [
       [signedPage, 'site_management'],

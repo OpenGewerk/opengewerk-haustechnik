@@ -257,7 +257,8 @@ function AssignDialog({
     from: item.plannedFrom ?? '',
     until: item.plannedUntil ?? '',
   }
-  const [draft, setDraft] = useFollowingDraft(stands)
+  const [working, setWorking] = useState(false)
+  const [draft, setDraft, , , lost] = useFollowingDraft(stands, working)
   const { userId, day, from, until } = draft
   // A day outside the week on the board: its entries "nicht verfügbar" come
   // with the board of its own week.
@@ -276,7 +277,6 @@ function AssignDialog({
     (away(board, userId, day) ||
       (beyond && otherWeek.data !== undefined && away(otherWeek.data, userId, day)))
   const [problem, setProblem] = useState<string | null>(null)
-  const [working, setWorking] = useState(false)
   const started = item.status !== 'open'
 
   async function send() {
@@ -327,6 +327,10 @@ function AssignDialog({
 
       if (result.outcome === 'refused') {
         setProblem(refusalFor(result))
+
+        if (result.unsure === true) {
+          lost(new Error('The change may have come through.'), draft)
+        }
 
         return
       }

@@ -315,13 +315,16 @@ function ActivityDialog({
   const keep = useKeep()
   // What somebody else changes while the dialog is open shows here, and is not
   // sent back to what it was.
-  const [draft, setDraft] = useFollowingDraft({
-    purpose: activity.purpose ?? activity.proposedPurpose,
-    legalBasis: activity.legalBasis ?? activity.proposedLegalBasis,
-    recipients: activity.recipients ?? '',
-  })
-  const { purpose, legalBasis, recipients } = draft
   const [working, setWorking] = useState(false)
+  const [draft, setDraft, , , lost] = useFollowingDraft(
+    {
+      purpose: activity.purpose ?? activity.proposedPurpose,
+      legalBasis: activity.legalBasis ?? activity.proposedLegalBasis,
+      recipients: activity.recipients ?? '',
+    },
+    working,
+  )
+  const { purpose, legalBasis, recipients } = draft
   const [trouble, setTrouble] = useState<string | null>(null)
   const path = `/settings/processing-record/activities/${activity.key}`
 
@@ -334,6 +337,7 @@ function ActivityDialog({
       onClose()
     } catch (error) {
       setTrouble(saysWhy(error) ? error.message : recordScreenWords.notSaved)
+      lost(error, draft)
       setWorking(false)
     }
   }

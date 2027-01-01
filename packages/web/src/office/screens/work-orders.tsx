@@ -1107,8 +1107,12 @@ function WarrantyDialog({
 }) {
   const client = useSync()
   const queries = useQueryClient()
-  const [{ until }, setDraft] = useFollowingDraft({ until: order.warrantyEndsOn ?? '' })
   const [working, setWorking] = useState(false)
+  const [draft, setDraft, , , lost] = useFollowingDraft(
+    { until: order.warrantyEndsOn ?? '' },
+    working,
+  )
+  const { until } = draft
   const [trouble, setTrouble] = useState<string | null>(null)
 
   async function save() {
@@ -1122,6 +1126,10 @@ function WarrantyDialog({
 
       if (result.outcome === 'refused') {
         setTrouble(refusalFor(result))
+
+        if (result.unsure === true) {
+          lost(new Error('The change may have come through.'), draft)
+        }
 
         return
       }

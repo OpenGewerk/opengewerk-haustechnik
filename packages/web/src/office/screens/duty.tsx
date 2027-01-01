@@ -995,8 +995,9 @@ export function ResponsibleDialog({
   const queries = useQueryClient()
   const colleagues = useQuery(dutyColleaguesQuery)
   const before = duty.responsibleUserId ?? ''
-  const [{ chosen }, setDraft] = useFollowingDraft({ chosen: before })
   const [working, setWorking] = useState(false)
+  const [draft, setDraft, , , lost] = useFollowingDraft({ chosen: before }, working)
+  const { chosen } = draft
   const [trouble, setTrouble] = useState<string | null>(null)
   // Where several delegations cover the duty, the choice is one of their persons (#336).
   const several = duty.covering.length > 1
@@ -1027,6 +1028,10 @@ export function ResponsibleDialog({
 
       if (result.outcome === 'refused') {
         setTrouble(refusalFor(result))
+
+        if (result.unsure === true) {
+          lost(new Error('The change may have come through.'), draft)
+        }
 
         return
       }

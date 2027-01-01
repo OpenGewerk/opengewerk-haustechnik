@@ -1647,9 +1647,9 @@ function MeterDialogs({
   const client = useSync()
   // The route takes the settings of a meter whole: what nobody touched here
   // goes as it stands by now (#767).
-  const [values, setValues] = useFollowingDraft(initialOf(meter, dialog))
-  const [problem, setProblem] = useState<string | null>(null)
   const [working, setWorking] = useState(false)
+  const [values, setValues, , , lost] = useFollowingDraft(initialOf(meter, dialog), working)
+  const [problem, setProblem] = useState<string | null>(null)
   const sub = titleOf(meter)
   const unit = meterUnitSymbol[meter.unit]
   const field = (name: string) => values[name] ?? ''
@@ -1675,6 +1675,10 @@ function MeterDialogs({
 
       if (result.outcome === 'refused') {
         setProblem(refusalFor(result))
+
+        if (result.unsure === true) {
+          lost(new Error('The change may have come through.'), values)
+        }
 
         return
       }
