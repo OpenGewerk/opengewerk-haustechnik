@@ -1,0 +1,70 @@
+import { readAnew, useFollowingDraft } from '@opengewerk/platform-web/session'
+import { refusalFor } from '@opengewerk/platform-web/sync'
+import { type QueryKey, useQueryClient } from '@tanstack/react-query'
+import { useState } from 'react'
+
+import type { RouteAnswer } from '../sync/made-at.js'
+
+/**
+ * A form that stays open over what it changes, such as a page of the settings,
+ * while an open page reads anew what others change (#767): what nobody touched
+ * here follows, and what was typed stays. `stands` is the draft as the server
+ * holds it, and may be a new object each time.
+ *
+ * `keep` asks the route and takes `now`, what the server makes of the draft,
+ * for what stands there, until what is asked under `own` is read anew. What
+ * the change touches `beside` it is read anew as well. It says whether the
+ * change was taken.
+ *
+ * `saved` holds from then on until something else is typed or read: beside a
+ * value somebody else has set since, it would be said of theirs.
+ */
+export function useKeptForm<Draft extends object>(
+  stands: Draft,
+  own: QueryKey,
+  ...beside: readonly QueryKey[]
+) {
+  const queries = useQueryClient()
+  const [draft, setDraft, kept, saved, lost] = useFollowingDraft(stands)
+  const [trouble, setTrouble] = useState<string | null>(null)
+  const [working, setWorking] = useState(false)
+
+  return {
+    draft,
+    saved,
+    trouble,
+    setTrouble,
+    working,
+    set: (fields: Partial<Draft>) => {
+      setDraft((before) => ({ ...before, ...fields }))
+      setTrouble(null)
+    },
+    keep: async (ask: () => Promise<RouteAnswer>, now: Draft): Promise<boolean> => {
+      setWorking(true)
+      setTrouble(null)
+
+      try {
+        const result = await ask()
+
+        if (result.outcome === 'refused') {
+          setTrouble(refusalFor(result))
+
+          if (result.unsure === true) {
+            lost(new Error('The change may have come through.'), draft)
+          }
+
+          return false
+        }
+
+        const read = kept(draft, now)
+
+        // Not waited for: the form shows what was saved and can be typed in.
+        void readAnew(queries, own, ...beside).then(read)
+
+        return true
+      } finally {
+        setWorking(false)
+      }
+    },
+  }
+}

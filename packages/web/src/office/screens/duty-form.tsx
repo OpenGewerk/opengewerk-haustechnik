@@ -678,7 +678,9 @@ function EditDutyForm({ duty, target }: { readonly duty: DutyDetails; readonly t
   const status = useSyncStatus()
   const queries = useQueryClient()
   const navigate = useNavigate()
-  const [typed, setTyped] = useState<Typed>(() => typedOf(duty))
+  // As the form opened: what is read since does not count as changed here (#767).
+  const [opened] = useState<Typed>(() => typedOf(duty))
+  const [typed, setTyped] = useState(opened)
   const [problems, setProblems] = useState<Readonly<Record<string, string>>>({})
   const [trouble, setTrouble] = useState<string | null>(null)
   const [working, setWorking] = useState(false)
@@ -695,7 +697,7 @@ function EditDutyForm({ duty, target }: { readonly duty: DutyDetails; readonly t
     event.preventDefault()
     setTrouble(null)
 
-    const was: Readonly<Record<string, unknown>> = described(typedOf(duty))
+    const was: Readonly<Record<string, unknown>> = described(opened)
     // A due day held from before days had a whole year (#748) keeps nobody
     // from changing the rest.
     const wrong = apartFromHeldDays(problemsOf(typed, duty.counting), described(typed), was)

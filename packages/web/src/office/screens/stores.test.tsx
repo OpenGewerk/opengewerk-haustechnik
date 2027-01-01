@@ -6,6 +6,7 @@ import userEvent from '@testing-library/user-event'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import {
+  changedElsewhere,
   mountOffice,
   type NamedArea,
   rowsOf,
@@ -448,6 +449,28 @@ describe('an article', () => {
         },
       ])
     })
+  })
+
+  it('in a store keeps what is typed while somebody else changes the other field (#767)', async () => {
+    const path = '/stores/s-main/articles/r-akku'
+    const { done } = mounted('site_management', '/lager/s-main/artikel/r-akku')
+
+    await done
+    await untilTheRightsAreKnown()
+
+    const field = (name: string | RegExp) => screen.getByLabelText<HTMLInputElement>(name)
+
+    await screen.findByLabelText('Lagerplatz')
+    await userEvent.clear(field('Lagerplatz'))
+    await userEvent.type(field('Lagerplatz'), 'Regal 3')
+    await changedElsewhere({
+      [path]: { ...answers[path], bin: 'Regal 9', minimumMilli: 44_000 },
+    })
+
+    await waitFor(() => {
+      expect(field(/^Mindestbestand/).value).toBe('44')
+    })
+    expect(field('Lagerplatz').value).toBe('Regal 3')
   })
 
   it('in a store keeps where the article lies, as whoever keeps the stores writes it (#385)', async () => {

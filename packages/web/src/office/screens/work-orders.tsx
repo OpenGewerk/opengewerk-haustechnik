@@ -62,7 +62,7 @@ import {
   Screen,
   useTableExport,
 } from '@opengewerk/platform-web/office'
-import { useRight } from '@opengewerk/platform-web/session'
+import { useRight, useFollowingDraft } from '@opengewerk/platform-web/session'
 import {
   maybeText,
   refusalFor,
@@ -1106,7 +1106,7 @@ function WarrantyDialog({
 }) {
   const client = useSync()
   const queries = useQueryClient()
-  const [until, setUntil] = useState(order.warrantyEndsOn ?? '')
+  const [{ until }, setDraft] = useFollowingDraft({ until: order.warrantyEndsOn ?? '' })
   const [working, setWorking] = useState(false)
   const [trouble, setTrouble] = useState<string | null>(null)
 
@@ -1150,7 +1150,7 @@ function WarrantyDialog({
           value={until}
           hint={workOrderWords.warrantyHint}
           onChange={(event) => {
-            setUntil(event.target.value)
+            setDraft({ until: event.target.value })
           }}
         />
         <p className="text-[12px] text-ink-faint">{workOrderWords.warrantyAtTheAsset}</p>
@@ -1529,7 +1529,9 @@ function EditWorkOrderDialog({
   const queries = useQueryClient()
   const candidates = useQuery(candidatesQuery({ ...order, orderId: order.id }))
   const formId = useId()
-  const [plan, setPlan] = useState<PlanState>({
+  // The route takes the plan whole: what nobody touched here goes as it stands
+  // by now, and not as it was when the dialog opened (#767).
+  const [plan, setPlan] = useFollowingDraft<PlanState>({
     title: order.title,
     kind: order.kind,
     measure: order.kind === 'other' ? (order.measure ?? '') : '',

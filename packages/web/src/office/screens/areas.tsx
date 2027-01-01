@@ -379,7 +379,7 @@ export function AreasScreen() {
       {table.trouble}
       {overview.isPending ? (
         <SettingsText muted>Wird geladen.</SettingsText>
-      ) : overview.isError ? (
+      ) : overview.data === undefined ? (
         <SettingsText muted>{saidWhy(overview.error, areaScreenWords.notListed)}</SettingsText>
       ) : (
         <TablePanel

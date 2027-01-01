@@ -8,11 +8,11 @@ import {
 import { Button, Cell, Column, TablePanel } from '@opengewerk/platform-web'
 import { SettingsPage, SettingsText, useTableExport } from '@opengewerk/platform-web/office'
 import { useRight } from '@opengewerk/platform-web/session'
-import { refusalFor, request, RequestRefused, useSync } from '@opengewerk/platform-web/sync'
-import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { useState } from 'react'
+import { request, RequestRefused, useSync } from '@opengewerk/platform-web/sync'
+import { useQuery } from '@tanstack/react-query'
 
 import { askAt } from '../../sync/made-at.js'
+import { useKeptForm } from '../kept-form.js'
 
 export const defectClassWords = {
   title: 'Mängelklassen',
@@ -119,47 +119,38 @@ function TermForm({
   readonly changes: boolean
 }) {
   const client = useSync()
-  const queries = useQueryClient()
-  const [days, setDays] = useState(setting.dueDays === null ? '' : String(setting.dueDays))
-  const [trouble, setTrouble] = useState<string | null>(null)
-  const [saved, setSaved] = useState(false)
-  const [working, setWorking] = useState(false)
   const held = setting.dueDays === null ? '' : String(setting.dueDays)
+  const {
+    draft: { days },
+    set,
+    saved,
+    trouble,
+    setTrouble,
+    working,
+    keep,
+  } = useKeptForm({ days: held }, ['settings', 'defect-classes'], ['defects'])
 
   async function save() {
     const said = days.trim() === '' ? null : Number(days.trim())
     const problem = said === null ? null : defectTermProblem(said)
 
-    setTrouble(problem)
-    setSaved(false)
-
     if (problem !== null) {
+      setTrouble(problem)
+
       return
     }
 
-    setWorking(true)
-
-    try {
-      const result = await askAt(
-        client,
-        'PUT',
-        `/settings/defect-classes/${encodeURIComponent(setting.key)}`,
-        setting.key,
-        { dueDays: said },
-      )
-
-      if (result.outcome === 'refused') {
-        setTrouble(refusalFor(result))
-
-        return
-      }
-
-      await queries.invalidateQueries({ queryKey: ['settings', 'defect-classes'] })
-      await queries.invalidateQueries({ queryKey: ['defects'] })
-      setSaved(true)
-    } finally {
-      setWorking(false)
-    }
+    await keep(
+      () =>
+        askAt(
+          client,
+          'PUT',
+          `/settings/defect-classes/${encodeURIComponent(setting.key)}`,
+          setting.key,
+          { dueDays: said },
+        ),
+      { days: said === null ? '' : String(said) },
+    )
   }
 
   return (
@@ -182,8 +173,7 @@ function TermForm({
           aria-label={`Vorgabe der Frist für ${setting.label} in Tagen`}
           aria-invalid={trouble === null ? undefined : true}
           onChange={(event) => {
-            setDays(event.target.value)
-            setSaved(false)
+            set({ days: event.target.value })
           }}
           className="h-[30px] w-[70px] rounded-[4px] border border-line-strong bg-surface px-2 text-[13px] text-ink tabular-nums max-lg:h-10"
         />

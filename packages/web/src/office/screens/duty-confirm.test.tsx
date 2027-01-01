@@ -14,6 +14,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { servingCatalogue, testCatalogue } from '../../app/test-catalogue.js'
 import {
+  changedElsewhere,
   mountOffice,
   type NamedArea,
   onA,
@@ -686,6 +687,21 @@ describe('the interval of a duty from the catalogue', () => {
         body: { intervalMonths: 18, performer: 'contractor', contractorId: 'c-sued' },
       },
     ])
+  })
+
+  it('is set again without taking back who somebody else named meanwhile (#767)', async () => {
+    await mount('/pflichten/d-1/frist')
+    await screen.findByRole('button', { name: 'Speichern' })
+    answerToWrite = answering(duty(), 200)
+    type(/^Frist/, '18')
+    await changedElsewhere({
+      '/duties/d-1': duty({ responsibleUserId: null, responsible: null }),
+    })
+    press('Speichern')
+
+    await waitFor(() => {
+      expect(written.map(({ body }) => body)).toEqual([{ intervalMonths: 18 }])
+    })
   })
 
   it('is reached from the card "Frist" of its page, for whoever keeps the register', async () => {

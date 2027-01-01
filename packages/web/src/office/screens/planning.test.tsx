@@ -7,6 +7,7 @@ import userEvent from '@testing-library/user-event'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import {
+  changedElsewhere,
   mountOffice,
   type NamedArea,
   signedInOffice,
@@ -154,6 +155,38 @@ describe('the board of the planning (#658)', () => {
     })
     // Who answers for it is not sent: it stays as the server holds it.
     expect(Object.keys(written[0]?.body as object)).not.toContain('responsibleUserId')
+  })
+
+  it('gives out a work order with the time somebody else set while the dialog stood open (#767)', async () => {
+    const user = userEvent.setup()
+    const { written, done } = mounted('site_management', false)
+
+    await done
+    await untilTheRightsAreKnown()
+    await user.click(await screen.findByRole('button', { name: /Wasserhahn Lehrerzimmer tropft/ }))
+
+    const dialog = within(await screen.findByRole('dialog', { name: 'Zuteilen' }))
+    const board = boardOf(false)
+
+    await user.selectOptions(dialog.getByLabelText(/^Person/), 'u-tech')
+    await user.type(dialog.getByLabelText(/^Bis/), '11:30')
+    await changedElsewhere({
+      [`/planning?week=${today()}`]: {
+        ...board,
+        unassigned: board.unassigned.map((item) => ({
+          ...item,
+          plannedFrom: '09:00',
+          plannedUntil: '10:00',
+        })),
+      },
+    })
+    await user.click(dialog.getByRole('button', { name: 'Zuteilen' }))
+
+    await waitFor(() => {
+      expect(written.map(({ body }) => body)).toMatchObject([
+        { performerUserId: 'u-tech', plannedFrom: '09:00', plannedUntil: '11:30' },
+      ])
+    })
   })
 
   it('says a person is not available on a day of another week, from the board of that week', async () => {

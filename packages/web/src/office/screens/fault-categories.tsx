@@ -12,6 +12,7 @@ import { Check } from 'lucide-react'
 import { useId, useState } from 'react'
 
 import { askAt, makeAt } from '../../sync/made-at.js'
+import { useKeptForm } from '../kept-form.js'
 
 export const faultCategoryWords = {
   title: 'Störungen',
@@ -124,42 +125,30 @@ function OutsideReporting() {
     )
   }
 
-  return (
-    <OpenByLabelForm key={String(settings.data.openByLabel)} held={settings.data.openByLabel} />
-  )
+  return <OpenByLabelForm held={settings.data.openByLabel} />
 }
 
 function OpenByLabelForm({ held }: { readonly held: boolean }) {
   const client = useSync()
-  const queries = useQueryClient()
   const changes = useRight('settings.write')
   const hintId = useId()
-  const [on, setOn] = useState(held)
-  const [trouble, setTrouble] = useState<string | null>(null)
-  const [saved, setSaved] = useState(false)
-  const [working, setWorking] = useState(false)
+  const {
+    draft: { on },
+    set,
+    saved,
+    trouble,
+    working,
+    keep,
+  } = useKeptForm({ on: held }, reportSettingsKey)
 
   async function save() {
-    setWorking(true)
-    setTrouble(null)
-    setSaved(false)
-
-    try {
-      const result = await askAt(client, 'PUT', '/settings/fault-reports', 'fault-reports', {
-        openByLabel: on,
-      })
-
-      if (result.outcome === 'refused') {
-        setTrouble(refusalFor(result))
-
-        return
-      }
-
-      await queries.invalidateQueries({ queryKey: reportSettingsKey })
-      setSaved(true)
-    } finally {
-      setWorking(false)
-    }
+    await keep(
+      () =>
+        askAt(client, 'PUT', '/settings/fault-reports', 'fault-reports', {
+          openByLabel: on,
+        }),
+      { on },
+    )
   }
 
   return (
@@ -180,8 +169,7 @@ function OpenByLabelForm({ held }: { readonly held: boolean }) {
             disabled={!changes || working}
             aria-describedby={hintId}
             onChange={(event) => {
-              setOn(event.target.checked)
-              setSaved(false)
+              set({ on: event.target.checked })
             }}
           />
           <span>
@@ -258,14 +246,24 @@ function CategoryForm({
   readonly category: FaultCategory
   readonly changes: boolean
 }) {
-  const [name, setName] = useState(category.name)
-  const [saved, setSaved] = useState(false)
-  const { client, trouble, setTrouble, working, run } = useCategoryChange()
+  const client = useSync()
+  const removal = useCategoryChange()
+  const {
+    draft: { name },
+    set,
+    saved,
+    trouble: notKept,
+    setTrouble,
+    working: keeping,
+    keep,
+  } = useKeptForm({ name: category.name }, categoriesKey, ['fault-reports'])
+  const working = keeping || removal.working
+  const trouble = removal.trouble ?? notKept
 
   async function save() {
     const problem = faultCategoryProblems({ name })['name']
 
-    setSaved(false)
+    removal.setTrouble(null)
 
     if (problem !== undefined) {
       setTrouble(problem)
@@ -273,12 +271,12 @@ function CategoryForm({
       return
     }
 
-    setSaved(
-      await run(() =>
+    await keep(
+      () =>
         askAt(client, 'PUT', `/settings/fault-categories/${category.id}`, category.id, {
           name: name.trim(),
         }),
-      ),
+      { name: name.trim() },
     )
   }
 
@@ -299,8 +297,8 @@ function CategoryForm({
           aria-label={`Name der Kategorie ${category.name}`}
           aria-invalid={trouble === null ? undefined : true}
           onChange={(event) => {
-            setName(event.target.value)
-            setSaved(false)
+            set({ name: event.target.value })
+            removal.setTrouble(null)
           }}
           className="h-[30px] min-w-0 flex-1 rounded-[4px] border border-line-strong bg-surface px-2 text-[13px] text-ink max-lg:h-10"
         />
@@ -315,7 +313,7 @@ function CategoryForm({
               disabled={working}
               aria-label={`${category.name} entfernen`}
               onClick={() => {
-                void run(() =>
+                void removal.run(() =>
                   askAt(client, 'DELETE', `/settings/fault-categories/${category.id}`, category.id),
                 )
               }}

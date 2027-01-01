@@ -687,7 +687,9 @@ function IntervalForm({
     once: onceOf(entry.definition),
   }
   const title = allowed.once === null ? confirmWords.intervalTitle : confirmWords.termTitle
-  const [typed, setTyped] = useState<Typed>(() => typedOf(duty))
+  // As the form opened: what is read since does not count as changed here (#767).
+  const [opened] = useState<Typed>(() => typedOf(duty))
+  const [typed, setTyped] = useState(opened)
   const [problems, setProblems] = useState<Readonly<Record<string, string>>>({})
   const [trouble, setTrouble] = useState<string | null>(null)
   const [working, setWorking] = useState(false)
@@ -704,7 +706,7 @@ function IntervalForm({
     event.preventDefault()
     setTrouble(null)
 
-    const was: Readonly<Record<string, unknown>> = described(typedOf(duty), allowed)
+    const was: Readonly<Record<string, unknown>> = described(opened, allowed)
     // A day held from before it had a whole year (#748) keeps nobody from
     // changing the rest.
     const wrong = apartFromHeldDays(problemsOf(typed, allowed), described(typed, allowed), was)

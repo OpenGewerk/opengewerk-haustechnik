@@ -26,6 +26,7 @@ import { Check, Trash2 } from 'lucide-react'
 import { useState } from 'react'
 
 import { askAt } from '../../sync/made-at.js'
+import { useKeptForm } from '../kept-form.js'
 import { RecordRetention } from './record-retention.js'
 
 export const retentionWords = {
@@ -112,7 +113,7 @@ export function RetentionScreen() {
           {settings.isError ? retentionWords.failed : retentionWords.loading}
         </SettingsText>
       ) : (
-        <MinimumForm key={String(settings.data.minimumYears)} held={settings.data.minimumYears} />
+        <MinimumForm held={settings.data.minimumYears} />
       )}
       <Proposals />
       <NoteBox>{retentionWords.run}</NoteBox>
@@ -124,12 +125,16 @@ export function RetentionScreen() {
 /** The longer retention, in years, and the button that keeps it. */
 function MinimumForm({ held }: { readonly held: number | null }) {
   const client = useSync()
-  const queries = useQueryClient()
   const changes = useRight('settings.write')
-  const [years, setYears] = useState(held === null ? '' : String(held))
-  const [trouble, setTrouble] = useState<string | null>(null)
-  const [saved, setSaved] = useState(false)
-  const [working, setWorking] = useState(false)
+  const {
+    draft: { years },
+    set,
+    saved,
+    trouble,
+    setTrouble,
+    working,
+    keep,
+  } = useKeptForm({ years: held === null ? '' : String(held) }, ['settings', 'evidence-retention'])
   const said = years.trim() === '' ? null : Number(years)
   const problem = retentionSettingsProblem(said)
 
@@ -140,32 +145,13 @@ function MinimumForm({ held }: { readonly held: number | null }) {
       return
     }
 
-    setWorking(true)
-    setTrouble(null)
-    setSaved(false)
-
-    try {
-      const result = await askAt(
-        client,
-        'PUT',
-        '/settings/evidence-retention',
-        'evidence-retention',
-        {
+    await keep(
+      () =>
+        askAt(client, 'PUT', '/settings/evidence-retention', 'evidence-retention', {
           minimumYears: said,
-        },
-      )
-
-      if (result.outcome === 'refused') {
-        setTrouble(refusalFor(result))
-
-        return
-      }
-
-      await queries.invalidateQueries({ queryKey: ['settings', 'evidence-retention'] })
-      setSaved(true)
-    } finally {
-      setWorking(false)
-    }
+        }),
+      { years: said === null ? '' : String(said) },
+    )
   }
 
   return (
@@ -190,9 +176,7 @@ function MinimumForm({ held }: { readonly held: number | null }) {
             value={years}
             disabled={!changes || working}
             onChange={(event) => {
-              setYears(event.target.value)
-              setSaved(false)
-              setTrouble(null)
+              set({ years: event.target.value })
             }}
             {...(trouble === null ? {} : { problem: trouble })}
           />

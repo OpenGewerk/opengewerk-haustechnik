@@ -255,11 +255,27 @@ export function AssetSuppliesDialog({
   const floors = useRecords('floors')
   const rooms = useRecords('rooms')
   const { working, trouble, ask } = useAsking(onClose)
-  const [buildingIds, setBuildingIds] = useState<readonly string[]>(() =>
-    asset.supplies.flatMap((supply) => (supply.buildingId === null ? [] : [supply.buildingId])),
+  // What was added (true) and removed (false) here, over the list as it stands
+  // by now: a place somebody else puts on it meanwhile stays (#767).
+  const [touched, setTouched] = useState<ReadonlyMap<string, boolean>>(new Map())
+  const touch = (id: string, on: boolean) => {
+    setTouched((before) => new Map(before).set(id, on))
+  }
+  const [added, setAdded] = useState<{
+    readonly buildings: readonly string[]
+    readonly rooms: readonly string[]
+  }>({ buildings: [], rooms: [] })
+  const listedNow = (held: readonly (string | null)[], more: readonly string[]) =>
+    [...new Set([...held, ...more])].flatMap((id) =>
+      id === null || touched.get(id) === false ? [] : [id],
+    )
+  const buildingIds = listedNow(
+    asset.supplies.map((supply) => supply.buildingId),
+    added.buildings,
   )
-  const [roomIds, setRoomIds] = useState<readonly string[]>(() =>
-    asset.supplies.flatMap((supply) => (supply.roomId === null ? [] : [supply.roomId])),
+  const roomIds = listedNow(
+    asset.supplies.map((supply) => supply.roomId),
+    added.rooms,
   )
   const [building, setBuilding] = useState('')
   const [room, setRoom] = useState('')
@@ -304,7 +320,7 @@ export function AssetSuppliesDialog({
       key: id,
       words: names.building(id),
       remove: () => {
-        setBuildingIds(buildingIds.filter((each) => each !== id))
+        touch(id, false)
       },
     })),
     ...roomIds.map((id) => {
@@ -314,7 +330,7 @@ export function AssetSuppliesDialog({
         key: id,
         words: itsRoom ? names.room(itsRoom) : 'Ein Raum',
         remove: () => {
-          setRoomIds(roomIds.filter((each) => each !== id))
+          touch(id, false)
         },
       }
     }),
@@ -374,7 +390,8 @@ export function AssetSuppliesDialog({
             aria-label="Gebäude hinzufügen"
             disabled={nextBuilding === ''}
             onClick={() => {
-              setBuildingIds([...buildingIds, nextBuilding])
+              touch(nextBuilding, true)
+              setAdded({ ...added, buildings: [...added.buildings, nextBuilding] })
               setBuilding('')
             }}
           >
@@ -395,7 +412,8 @@ export function AssetSuppliesDialog({
             aria-label="Raum hinzufügen"
             disabled={nextRoom === ''}
             onClick={() => {
-              setRoomIds([...roomIds, nextRoom])
+              touch(nextRoom, true)
+              setAdded({ ...added, rooms: [...added.rooms, nextRoom] })
               setRoom('')
             }}
           >

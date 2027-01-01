@@ -3,12 +3,13 @@ import { Button, Cell, Column, Field, Panel, TablePanel } from '@opengewerk/plat
 import { centsAsInput, parseEuros, today } from '@opengewerk/platform-web/format'
 import { SettingsPage, SettingsText } from '@opengewerk/platform-web/office'
 import { useRight } from '@opengewerk/platform-web/session'
-import { refusalFor, request, RequestRefused, useSync } from '@opengewerk/platform-web/sync'
+import { request, RequestRefused, useSync } from '@opengewerk/platform-web/sync'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { Check } from 'lucide-react'
 import { useId, useMemo, useState } from 'react'
 
 import { askAt } from '../../sync/made-at.js'
+import { useKeptForm } from '../kept-form.js'
 import { useCatalogue } from '../../sync/catalogue.js'
 import { costsKey } from '../costs.js'
 
@@ -45,8 +46,6 @@ const settingsKey = ['settings', 'costs'] as const
  * or per person: the hours count per work order and place.
  */
 export function CostSettingsScreen() {
-  // Kept here: saving changes the settings, and the form starts anew with them.
-  const [saved, setSaved] = useState(false)
   const settings = useQuery({
     queryKey: settingsKey,
     queryFn: () => request<CostSettings>('/settings/costs'),
@@ -60,12 +59,7 @@ export function CostSettingsScreen() {
           {settings.isError ? costSettingWords.failed : costSettingWords.loading}
         </SettingsText>
       ) : (
-        <CostForm
-          key={JSON.stringify(settings.data)}
-          held={settings.data}
-          saved={saved}
-          setSaved={setSaved}
-        />
+        <CostForm held={settings.data} />
       )}
     </SettingsPage>
   )
@@ -76,30 +70,34 @@ function asInput(cents: number | null | undefined): string {
   return cents === null || cents === undefined ? '' : centsAsInput(cents)
 }
 
-function CostForm({
-  held,
-  saved,
-  setSaved,
-}: {
-  readonly held: CostSettings
-  readonly saved: boolean
-  readonly setSaved: (saved: boolean) => void
-}) {
+/** The form as the settings fill it, a rate per trade beside the standard one. */
+type CostDraft = { readonly on: boolean; readonly standard: string } & Readonly<
+  Record<(typeof costTrades)[number], string>
+>
+
+function draftOf(held: CostSettings): CostDraft {
+  return {
+    on: held.enabled,
+    standard: asInput(held.standardRateCents),
+    ...(Object.fromEntries(
+      costTrades.map((trade) => [trade, asInput(held.tradeRatesCents[trade])] as const),
+    ) as Record<(typeof costTrades)[number], string>),
+  }
+}
+
+function CostForm({ held }: { readonly held: CostSettings }) {
   const client = useSync()
   const queries = useQueryClient()
   const catalogue = useCatalogue()
   const changes = useRight('settings.write')
   const hintId = useId()
-  const [on, setOn] = useState(held.enabled)
-  const [standard, setStandard] = useState(asInput(held.standardRateCents))
-  const [rates, setRates] = useState<Readonly<Record<string, string>>>(() =>
-    Object.fromEntries(
-      costTrades.map((trade) => [trade, asInput(held.tradeRatesCents[trade])] as const),
-    ),
+  const { draft, set, saved, trouble, working, keep } = useKeptForm(
+    draftOf(held),
+    settingsKey,
+    costsKey,
   )
+  const { on, standard } = draft
   const [problems, setProblems] = useState<Readonly<Record<string, string>>>({})
-  const [trouble, setTrouble] = useState<string | null>(null)
-  const [working, setWorking] = useState(false)
   const kinds = useMemo(() => catalogue?.assetKinds(today()) ?? [], [catalogue])
 
   /** What the form sends, or what is wrong with it, one sentence per field. */
@@ -124,7 +122,7 @@ function CostForm({
     const tradeRatesCents: Partial<Record<(typeof costTrades)[number], number>> = {}
 
     for (const trade of costTrades) {
-      const typed = rates[trade]?.trim() ?? ''
+      const typed = draft[trade].trim()
 
       if (typed === '') {
         continue
@@ -147,9 +145,6 @@ function CostForm({
   async function save() {
     const next = settingsOf()
 
-    setTrouble(null)
-    setSaved(false)
-
     if ('wrong' in next) {
       setProblems(next.wrong)
 
@@ -157,26 +152,17 @@ function CostForm({
     }
 
     setProblems({})
-    setWorking(true)
 
-    try {
-      const result = await askAt(client, 'PUT', '/settings/costs', 'costs', {
-        ...next.settings,
-      })
+    // Switched off, the rates stay as the server holds them, and what was
+    // typed beside the switch goes.
+    const taken = await keep(
+      () => askAt(client, 'PUT', '/settings/costs', 'costs', { ...next.settings }),
+      draftOf({ ...held, ...next.settings }),
+    )
 
-      if (result.outcome === 'refused') {
-        setTrouble(refusalFor(result))
-
-        return
-      }
-
-      await queries.invalidateQueries({ queryKey: settingsKey })
-      await queries.invalidateQueries({ queryKey: costsKey })
+    if (taken) {
       // A view of costs read before holds the old rates, or none at all now.
       queries.removeQueries({ queryKey: ['reports'] })
-      setSaved(true)
-    } finally {
-      setWorking(false)
     }
   }
 
@@ -213,8 +199,7 @@ function CostForm({
               disabled={!changes || working}
               aria-describedby={hintId}
               onChange={(event) => {
-                setOn(event.target.checked)
-                setSaved(false)
+                set({ on: event.target.checked })
               }}
             />
             <span>
@@ -237,8 +222,7 @@ function CostForm({
                   disabled={!changes || working}
                   {...(problems['standard'] === undefined ? {} : { problem: problems['standard'] })}
                   onChange={(event) => {
-                    setStandard(event.target.value)
-                    setSaved(false)
+                    set({ standard: event.target.value })
                   }}
                 />
               </div>
@@ -281,7 +265,7 @@ function CostForm({
                       <Field
                         label={`${costSettingWords.rate} ${name}`}
                         hideLabel
-                        value={rates[trade] ?? ''}
+                        value={draft[trade]}
                         numeric
                         inputMode="decimal"
                         unit={costSettingWords.perHour}
@@ -289,8 +273,7 @@ function CostForm({
                         disabled={!changes || working}
                         {...(problems[trade] === undefined ? {} : { problem: problems[trade] })}
                         onChange={(event) => {
-                          setRates({ ...rates, [trade]: event.target.value })
-                          setSaved(false)
+                          set({ [trade]: event.target.value })
                         }}
                       />
                     </Cell>

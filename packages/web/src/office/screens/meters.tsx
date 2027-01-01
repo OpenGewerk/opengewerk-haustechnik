@@ -56,7 +56,7 @@ import {
   Screen,
   useTableExport,
 } from '@opengewerk/platform-web/office'
-import { useRight } from '@opengewerk/platform-web/session'
+import { useRight, useFollowingDraft } from '@opengewerk/platform-web/session'
 import {
   maybeText,
   refusalFor,
@@ -1644,9 +1644,9 @@ function MeterDialogs({
   readonly onDone: () => Promise<void>
 }) {
   const client = useSync()
-  const [values, setValues] = useState<Readonly<Record<string, string>>>(() =>
-    initialOf(meter, dialog),
-  )
+  // The route takes the settings of a meter whole: what nobody touched here
+  // goes as it stands by now (#767).
+  const [values, setValues] = useFollowingDraft(initialOf(meter, dialog))
   const [problem, setProblem] = useState<string | null>(null)
   const [working, setWorking] = useState(false)
   const sub = titleOf(meter)

@@ -226,7 +226,7 @@ export function Substitutions() {
         </p>
       ) : null}
 
-      {list.isError ? (
+      {list.isError && list.data === undefined ? (
         <Panel title={substitutionWords.title}>
           <SettingsText muted>{saidWhy(list.error, substitutionWords.notListed)}</SettingsText>
         </Panel>

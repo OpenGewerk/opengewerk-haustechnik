@@ -24,6 +24,7 @@ import { Check, ChevronLeft, Pencil, RefreshCw } from 'lucide-react'
 import { type FormEvent, useState } from 'react'
 
 import { privacyDocumentsKey } from './privacy-documents.js'
+import { useFollowingDraft } from '@opengewerk/platform-web/session'
 import { saysWhy } from '../../app/says-why.js'
 
 export const recordScreenWords = {
@@ -86,7 +87,9 @@ export function ProcessingRecordScreen() {
     queryFn: () => request<ProcessingRecordView>('/settings/processing-record'),
     retry: (count, error) => !(error instanceof RequestRefused) && count < 2,
   })
-  const [open, setOpen] = useState<ProcessingActivityView | null>(null)
+  const [openKey, setOpenKey] = useState<string | null>(null)
+  // As it was read last, which may be since the dialog opened.
+  const open = read.data?.activities.find((activity) => activity.key === openKey) ?? null
   const navigate = useNavigate()
 
   return (
@@ -111,11 +114,13 @@ export function ProcessingRecordScreen() {
         </SettingsText>
       ) : (
         <>
-          <WhoPanel
-            key={`${read.data.controller ?? ''}|${read.data.officer ?? ''}`}
+          <WhoPanel read={read.data} />
+          <Activities
             read={read.data}
+            onOpen={(activity) => {
+              setOpenKey(activity.key)
+            }}
           />
-          <Activities read={read.data} onOpen={setOpen} />
         </>
       )}
       {open === null ? null : (
@@ -123,7 +128,7 @@ export function ProcessingRecordScreen() {
           key={open.key}
           activity={open}
           onClose={() => {
-            setOpen(null)
+            setOpenKey(null)
           }}
         />
       )}
@@ -142,15 +147,21 @@ function useKeep() {
 
     queries.setQueryData(recordKey, answer)
     await queries.invalidateQueries({ queryKey: privacyDocumentsKey })
+
+    return answer
   }
+}
+
+/** Who is responsible, as the form shows it. */
+function whoOf({ controller, officer }: Pick<ProcessingRecordView, 'controller' | 'officer'>) {
+  return { controller: controller ?? '', officer: officer ?? '' }
 }
 
 function WhoPanel({ read }: { readonly read: ProcessingRecordView }) {
   const keep = useKeep()
-  const [controller, setController] = useState(read.controller ?? '')
-  const [officer, setOfficer] = useState(read.officer ?? '')
+  const [draft, setDraft, kept, saved, lost] = useFollowingDraft(whoOf(read))
+  const { controller, officer } = draft
   const [working, setWorking] = useState(false)
-  const [saved, setSaved] = useState(false)
   const [trouble, setTrouble] = useState<string | null>(null)
   const problem = [
     recordText(controller, recordScreenWords.controller),
@@ -169,13 +180,13 @@ function WhoPanel({ read }: { readonly read: ProcessingRecordView }) {
     }
 
     setWorking(true)
-    setSaved(false)
     setTrouble(null)
 
     try {
-      await keep('/settings/processing-record', { controller, officer })
-      setSaved(true)
+      // The answer is in the cache by then, so nothing is left to be read.
+      kept(draft, whoOf(await keep('/settings/processing-record', { controller, officer })))
     } catch (error) {
+      lost(error, draft)
       setTrouble(saysWhy(error) ? error.message : recordScreenWords.notSaved)
     } finally {
       setWorking(false)
@@ -192,8 +203,7 @@ function WhoPanel({ read }: { readonly read: ProcessingRecordView }) {
           maxLength={recordLimits.text}
           value={controller}
           onChange={(event) => {
-            setSaved(false)
-            setController(event.target.value)
+            setDraft({ ...draft, controller: event.target.value })
           }}
         />
         <TextArea
@@ -203,8 +213,7 @@ function WhoPanel({ read }: { readonly read: ProcessingRecordView }) {
           maxLength={recordLimits.text}
           value={officer}
           onChange={(event) => {
-            setSaved(false)
-            setOfficer(event.target.value)
+            setDraft({ ...draft, officer: event.target.value })
           }}
         />
         {trouble === null ? null : <NoteBox tone="conflict">{trouble}</NoteBox>}
@@ -304,9 +313,14 @@ function ActivityDialog({
   readonly onClose: () => void
 }) {
   const keep = useKeep()
-  const [purpose, setPurpose] = useState(activity.purpose ?? activity.proposedPurpose)
-  const [legalBasis, setLegalBasis] = useState(activity.legalBasis ?? activity.proposedLegalBasis)
-  const [recipients, setRecipients] = useState(activity.recipients ?? '')
+  // What somebody else changes while the dialog is open shows here, and is not
+  // sent back to what it was.
+  const [draft, setDraft] = useFollowingDraft({
+    purpose: activity.purpose ?? activity.proposedPurpose,
+    legalBasis: activity.legalBasis ?? activity.proposedLegalBasis,
+    recipients: activity.recipients ?? '',
+  })
+  const { purpose, legalBasis, recipients } = draft
   const [working, setWorking] = useState(false)
   const [trouble, setTrouble] = useState<string | null>(null)
   const path = `/settings/processing-record/activities/${activity.key}`
@@ -358,7 +372,7 @@ function ActivityDialog({
           maxLength={recordLimits.text}
           value={purpose}
           onChange={(event) => {
-            setPurpose(event.target.value)
+            setDraft({ ...draft, purpose: event.target.value })
           }}
         />
         <TextArea
@@ -369,7 +383,7 @@ function ActivityDialog({
           {...(activity.legalBasis === null ? { hint: recordScreenWords.proposalHint } : {})}
           value={legalBasis}
           onChange={(event) => {
-            setLegalBasis(event.target.value)
+            setDraft({ ...draft, legalBasis: event.target.value })
           }}
         />
         <TextArea
@@ -380,7 +394,7 @@ function ActivityDialog({
           maxLength={recordLimits.text}
           value={recipients}
           onChange={(event) => {
-            setRecipients(event.target.value)
+            setDraft({ ...draft, recipients: event.target.value })
           }}
         />
         {trouble === null ? null : <NoteBox tone="conflict">{trouble}</NoteBox>}

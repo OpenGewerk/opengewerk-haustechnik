@@ -45,7 +45,7 @@ import {
   PageHead,
   Screen,
 } from '@opengewerk/platform-web/office'
-import { useRight } from '@opengewerk/platform-web/session'
+import { useRight, useFollowingDraft } from '@opengewerk/platform-web/session'
 import {
   maybeText,
   refusalFor,
@@ -995,7 +995,7 @@ export function ResponsibleDialog({
   const queries = useQueryClient()
   const colleagues = useQuery(dutyColleaguesQuery)
   const before = duty.responsibleUserId ?? ''
-  const [chosen, setChosen] = useState(before)
+  const [{ chosen }, setDraft] = useFollowingDraft({ chosen: before })
   const [working, setWorking] = useState(false)
   const [trouble, setTrouble] = useState<string | null>(null)
   // Where several delegations cover the duty, the choice is one of their persons (#336).
@@ -1058,7 +1058,9 @@ export function ResponsibleDialog({
           options={options}
           value={chosen}
           {...(several ? {} : { hint: dutyPageWords.whoCanBeNamed })}
-          onChange={setChosen}
+          onChange={(value) => {
+            setDraft({ chosen: value })
+          }}
         />
         <NoteBox>
           {several

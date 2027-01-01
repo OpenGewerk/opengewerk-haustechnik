@@ -55,6 +55,7 @@ import { Link, useNavigate, useParams } from '@tanstack/react-router'
 import { Check, Download, FileText, KeyRound, Pencil, Plus, Printer, Trash2 } from 'lucide-react'
 import { type ReactNode, useEffect, useMemo, useRef, useState } from 'react'
 
+import { changedFields } from '../../app/changed-fields.js'
 import { fetchPdf, fileTrouble, savePdf } from '../../app/prints.js'
 import { printKeyLabels } from '../../app/labels.js'
 import { areaName, useAreas } from '../../session/areas.js'
@@ -193,6 +194,8 @@ function SystemDialog({
   readonly system?: HandedOut<LockingSystem>
   readonly onClose: () => void
 }) {
+  // As the dialog opened: what differs from it was changed here (#767).
+  const [opened] = useState(system)
   const client = useSync()
   const navigate = useNavigate()
   const properties = useRecords('properties')
@@ -228,6 +231,18 @@ function SystemDialog({
       return
     }
 
+    const changes = changedFields(values, {
+      name: opened?.name,
+      description: opened?.description,
+    })
+
+    // Nothing changed is nothing to ask the server for.
+    if (system !== undefined && Object.keys(changes).length === 0) {
+      onClose()
+
+      return
+    }
+
     void ask(() =>
       system === undefined
         ? makeAt(client, '/locking-systems', { propertyId, ...values })
@@ -236,7 +251,7 @@ function SystemDialog({
             'PATCH',
             `/locking-systems/${encodeURIComponent(system.id)}`,
             system.id,
-            values,
+            changes,
           ),
     )
   }

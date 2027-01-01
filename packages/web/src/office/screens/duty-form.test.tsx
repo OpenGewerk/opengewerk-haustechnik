@@ -11,6 +11,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { servingCatalogue } from '../../app/test-catalogue.js'
 import {
+  changedElsewhere,
   mountOffice,
   type NamedArea,
   onA,
@@ -792,6 +793,20 @@ describe('the form over a duty of the operator own (#178)', () => {
         body: { sourceNote: 'Betriebsanleitung SW 750, Abschnitt 9.2', intervalMonths: 6 },
       },
     ])
+  })
+
+  it('sends no field that somebody else changed while the form stood open (#767)', async () => {
+    await editing()
+    answerToWrite = answering({ id: 'd-own' }, 200)
+    type('Quelle', 'Betriebsanleitung SW 750, Abschnitt 9.2')
+    await changedElsewhere({ '/duties/d-own': ownDuty({ intervalMonths: 24 }) })
+    press('Speichern')
+
+    await waitFor(() => {
+      expect(written.map(({ body }) => body)).toEqual([
+        { sourceNote: 'Betriebsanleitung SW 750, Abschnitt 9.2' },
+      ])
+    })
   })
 
   it('changes the due day of a duty that falls due once, and offers no interval for it (#441)', async () => {

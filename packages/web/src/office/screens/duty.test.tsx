@@ -14,6 +14,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { servingCatalogue } from '../../app/test-catalogue.js'
 import { memberIn } from '../../app/test-entry.js'
 import {
+  changedElsewhere,
   mountOffice,
   type NamedArea,
   onA,
@@ -680,6 +681,32 @@ describe('who answers for a duty', () => {
     await waitFor(() => {
       expect(reads).toContain('/duties/d-1')
     })
+  })
+
+  it('sends nobody where the person was changed by somebody else alone (#767)', async () => {
+    await opened('technical_management', duty(), { '/duties/colleagues': colleagues })
+    fireEvent.click(screen.getByRole('button', { name: 'Verantwortliche Person ändern' }))
+    await screen.findByRole('dialog')
+    await waitFor(() => {
+      expect(offered()).toContain('Petra Lindner')
+    })
+    await changedElsewhere({
+      '/duties/d-1': duty({
+        responsibleUserId: 'u-lindner',
+        responsible: { userId: 'u-lindner', name: 'Petra Lindner' },
+      }),
+    })
+    await waitFor(() => {
+      expect(
+        screen.getByRole<HTMLSelectElement>('combobox', { name: 'Verantwortlich' }).value,
+      ).toBe('u-lindner')
+    })
+    save()
+
+    await waitFor(() => {
+      expect(screen.queryByRole('dialog')).toBeNull()
+    })
+    expect(written).toEqual([])
   })
 
   it('takes the person from the duty with "Niemand", and names one where there was none', async () => {

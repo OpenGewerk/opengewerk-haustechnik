@@ -21,6 +21,7 @@ import {
 } from '@opengewerk/platform-web'
 import { date, today } from '@opengewerk/platform-web/format'
 import { Chip, Empty, NoteBox, PageHead, Screen } from '@opengewerk/platform-web/office'
+import { useFollowingDraft } from '@opengewerk/platform-web/session'
 import { refusalFor, request, useSync } from '@opengewerk/platform-web/sync'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { Ban, Check, ChevronLeft, ChevronRight, ClipboardList, Route } from 'lucide-react'
@@ -223,6 +224,11 @@ function WeekGrid({
   )
 }
 
+/** An activity on the board, given to somebody or not. */
+function itemOf(board: PlanningBoard, activityId: string): PlanningItem | undefined {
+  return [...board.items, ...board.unassigned].find((each) => each.activityId === activityId)
+}
+
 /** "Zuteilen": a person, a day, and for a work order a time from and until. */
 function AssignDialog({
   board,
@@ -259,8 +265,13 @@ function AssignDialog({
     userId !== '' &&
     (away(board, userId, day) ||
       (beyond && otherWeek.data !== undefined && away(otherWeek.data, userId, day)))
-  const [from, setFrom] = useState(item.plannedFrom ?? '')
-  const [until, setUntil] = useState(item.plannedUntil ?? '')
+  // The route takes both times with every change: what nobody touched here goes
+  // as it stands by now (#767).
+  const [times, setTimes] = useFollowingDraft({
+    from: item.plannedFrom ?? '',
+    until: item.plannedUntil ?? '',
+  })
+  const { from, until } = times
   const [problem, setProblem] = useState<string | null>(null)
   const [working, setWorking] = useState(false)
   const started = item.status !== 'open'
@@ -376,7 +387,7 @@ function AssignDialog({
                       type="time"
                       value={from}
                       onChange={(event) => {
-                        setFrom(event.target.value)
+                        setTimes({ ...times, from: event.target.value })
                       }}
                     />
                   </div>
@@ -386,7 +397,7 @@ function AssignDialog({
                       type="time"
                       value={until}
                       onChange={(event) => {
-                        setUntil(event.target.value)
+                        setTimes({ ...times, until: event.target.value })
                       }}
                     />
                   </div>
@@ -608,9 +619,7 @@ export function PlanningScreen() {
   }
 
   const dropped = (activityId: string, userId: string, day: string) => {
-    const item = [...(data?.items ?? []), ...(data?.unassigned ?? [])].find(
-      (each) => each.activityId === activityId,
-    )
+    const item = data === undefined ? undefined : itemOf(data, activityId)
 
     if (item !== undefined) {
       open(item, userId, day)
@@ -768,7 +777,8 @@ export function PlanningScreen() {
       {assigning !== null && data !== undefined ? (
         <AssignDialog
           board={data}
-          item={assigning.item}
+          // As the board holds it by now, and as it was opened once it has left the week.
+          item={itemOf(data, assigning.item.activityId) ?? assigning.item}
           start={{ userId: assigning.userId, day: assigning.day }}
           onClose={() => {
             setAssigning(null)

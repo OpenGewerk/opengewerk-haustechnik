@@ -14,6 +14,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { acceptedReview, servingCatalogue, testCatalogue } from '../../app/test-catalogue.js'
 import { memberIn } from '../../app/test-entry.js'
 import {
+  changedElsewhere,
   mountOffice,
   type NamedArea,
   onA,
@@ -921,6 +922,37 @@ describe('the file of an asset', () => {
   const answers = (asset: AssetDetails, duties: readonly DutyReading[] = []) => ({
     '/assets/a-lift': asset,
     '/assets/a-lift/duties': duties,
+  })
+
+  it('keeps a place somebody else has it supply while the dialog stands open (#767)', async () => {
+    const written = signedInOffice(
+      'management',
+      [sued],
+      { ...servingCatalogue(), ...answers(file()) },
+      () => ({ status: 200, body: { id: 'a-lift' } }),
+    )
+
+    await mountOffice(at, server, everything)
+    fireEvent.click(await screen.findByRole('button', { name: 'Versorgung ändern' }))
+
+    const dialog = within(await screen.findByRole('dialog'))
+
+    fireEvent.click(dialog.getByRole('button', { name: /Halle entfernen$/ }))
+    await changedElsewhere({
+      '/assets/a-lift': file({
+        supplies: [
+          ...file().supplies,
+          { id: 's-3', assetId: 'a-lift', buildingId: gym.id, roomId: null },
+        ],
+      }),
+    })
+    fireEvent.click(dialog.getByRole('button', { name: 'Speichern' }))
+
+    await waitFor(() => {
+      expect(written.map(({ body }) => body)).toEqual([
+        { buildingIds: [house.id, gym.id], roomIds: [] },
+      ])
+    })
   })
 
   it('shows what is known about it, where it stands, what it supplies and what it consists of', async () => {

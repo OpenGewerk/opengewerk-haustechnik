@@ -17,6 +17,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { servingCatalogue } from '../../app/test-catalogue.js'
 import {
+  changedElsewhere,
   mountOffice,
   type NamedArea,
   onA,
@@ -590,6 +591,38 @@ describe('the page of a work order', () => {
             contractorId: null,
           },
         },
+      ])
+    })
+  })
+
+  it('is changed without taking back what somebody else changed while the dialog stood open (#767)', async () => {
+    const { mounted, written } = mount(
+      '/auftraege/ac-remedy',
+      {
+        '/work-orders/ac-remedy': details(remedy),
+        '/work-orders/candidates?property=p-school&asset=as-door&order=ac-remedy': candidates,
+      },
+      'site_management',
+      () => ({ status: 200, body: { id: 'ac-remedy' } }),
+    )
+
+    await mounted
+    fireEvent.click(await screen.findByRole('button', { name: 'Bearbeiten' }))
+
+    const dialog = within(await screen.findByRole('dialog'))
+
+    fireEvent.click(dialog.getByRole('radio', { name: 'sofort' }))
+    await changedElsewhere({
+      '/work-orders/ac-remedy': details({ ...remedy, dueOn: '2099-11-30' }),
+    })
+    await waitFor(() => {
+      expect(dialog.getByLabelText<HTMLInputElement>(/^Frist/).value).toBe('2099-11-30')
+    })
+    fireEvent.click(dialog.getByRole('button', { name: 'Speichern' }))
+
+    await waitFor(() => {
+      expect(written.map(({ body }) => body)).toMatchObject([
+        { urgency: 'immediate', dueOn: '2099-11-30' },
       ])
     })
   })
