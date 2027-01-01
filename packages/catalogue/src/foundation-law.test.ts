@@ -128,31 +128,11 @@ const saidInWords: Partial<Record<StateLawInstallationKind, RegExp>> = {
 }
 
 /**
- * What an ordinance names within an installation of the foundation, which has
- * no entry of its own for it (opengewerk/opengewerk#1410): beside the smoke
- * extraction the machines that keep the escape routes free of smoke, and in
- * Hamburg the safety lighting as one of the electrical installations.
+ * The dry risers of Bavaria have a duty kind of their own beside the one of
+ * the wet ones, as the foundation has an entry for each: the asset kind does
+ * not tell them apart, so both are proposed and the operator dismisses one.
  */
-const alsoNamed: Partial<
-  Record<
-    StateLawInspection['state'],
-    Partial<Record<StateLawInstallationKind, StateLawInstallationKind>>
-  >
-> = {
-  'DE-BY': { smoke_extraction: 'pressurisation' },
-  'DE-SL': { smoke_extraction: 'pressurisation' },
-  'DE-TH': { smoke_extraction: 'pressurisation' },
-  'DE-HH': { electrical_installation: 'safety_lighting' },
-}
-
-/** The installations an entry has inspected, with those it names within another. */
-function systemsOf(entry: StateLawInspection): readonly StateLawInspectedSystem[] {
-  return entry.systems.flatMap((system) => {
-    const within = alsoNamed[entry.state]?.[system.kind]
-
-    return within === undefined ? [system] : [system, { ...system, kind: within }]
-  })
-}
+const dryRisers = 'landesrecht.by_dry_riser_check'
 
 /** The duty kinds of the package proposed for an asset in a building of one kind, without the smoke alarms. */
 function proposed(
@@ -223,11 +203,13 @@ describe('the inspections of the state law in the catalogue', () => {
     'has every installation of %s inspected in its interval, by whom the law names, with the reports kept as long',
     (_, entry) => {
       for (const on of daysOf(entry)) {
-        for (const system of systemsOf(entry)) {
+        for (const system of entry.systems) {
           for (const installation of installations[system.kind]) {
             for (const building of buildingsOf(entry)) {
               const where = `${system.kind} as ${installation.kind} in ${building} on ${on}`
-              const found = proposed(installation, building, entry.state, on)
+              const found = proposed(installation, building, entry.state, on).filter(
+                ({ key }) => (key === dryRisers) === (entry.key === 'dry_risers'),
+              )
 
               expect(
                 found.map(({ key }) => key),
@@ -287,7 +269,7 @@ describe('the inspections of the state law in the catalogue', () => {
       const named = new Set(
         entries
           .filter((entry) => buildingsOf(entry).includes(building))
-          .flatMap(systemsOf)
+          .flatMap((entry) => entry.systems)
           .flatMap((system) => installations[system.kind].map((each) => JSON.stringify(each))),
       )
 
@@ -333,12 +315,20 @@ describe('the inspections of the state law in the catalogue', () => {
     expect(by().sort()).toEqual(['certified_expert', 'skilled_person'])
   })
 
+  // The foundation begins with the version of the text that was read, the
+  // package with the ordinance itself.
+  const ordinanceBegins: Partial<Record<StateLawInspection['state'], IsoDate>> = {
+    'DE-NW': '2009-12-28' as IsoDate,
+    'DE-RP': '2022-07-30' as IsoDate,
+  }
+
   it('has no interval in a state before its ordinance or after its last day', () => {
     for (const state of states) {
       const entries = shippedStateLaw.inspections.filter(
         (entry) => entry.state === state && state !== 'DE-BW',
       )
-      const [first] = entries.map((entry) => entry.validFrom).sort()
+      const [read] = entries.map((entry) => entry.validFrom).sort()
+      const first = ordinanceBegins[state] ?? read
 
       if (first !== undefined) {
         const before = new Date(`${first}T00:00:00Z`)
@@ -384,36 +374,17 @@ describe('the inspections of the state law in the catalogue', () => {
 })
 
 /**
- * The entries of the foundation, with Hamburg and North Rhine-Westphalia as
- * their law has it (opengewerk/opengewerk#1410). In Hamburg the building code
- * of 2025 is in force since 2026-01-01, and until then the one before asked for
- * the same; the foundation has the new one from the day only its power to make
- * ordinances came into force. In North Rhine-Westphalia the duty stood in
- * paragraph 3 until the end of 2023, and the foundation has the number of today
- * from 2019 on.
+ * Where the package begins on another day than the foundation. A merged version
+ * is not changed and none begins before the one before it, so the three states
+ * whose text turned out to be some months older keep their day. In
+ * Mecklenburg-Western Pomerania one version says both wordings.
  */
-const smokeAlarms = shippedStateLaw.smokeAlarms.flatMap((entry) => {
-  if (entry.state === 'DE-HH' && entry.validFrom === '2025-01-15') {
-    return [
-      {
-        ...entry,
-        source: '§ 45 Abs. 6 HBauO',
-        validUntil: '2025-12-31' as IsoDate,
-        retrofitUntil: '2010-12-31' as IsoDate,
-      },
-      { ...entry, validFrom: '2026-01-01' as IsoDate },
-    ]
-  }
-
-  if (entry.state === 'DE-NW' && entry.validFrom === '2019-01-01') {
-    return [
-      { ...entry, source: '§ 47 Abs. 3 BauO NRW 2018', validUntil: '2023-12-31' as IsoDate },
-      { ...entry, validFrom: '2024-01-01' as IsoDate },
-    ]
-  }
-
-  return [entry]
-})
+const smokeAlarmsBegin: Readonly<Record<string, IsoDate>> = {
+  'DE-MV from 2026-06-12': '2015-10-31' as IsoDate,
+  'DE-RP from 2025-11-01': '2025-11-19' as IsoDate,
+  'DE-SL from 2025-04-26': '2025-08-27' as IsoDate,
+  'DE-ST from 2026-01-24': '2026-08-01' as IsoDate,
+}
 
 describe('the smoke alarms of the state law in the catalogue', () => {
   const alarm: Installation = { kind: 'brandschutz.smoke_alarm' }
@@ -436,10 +407,18 @@ describe('the smoke alarms of the state law in the catalogue', () => {
     expect(new Set(shippedStateLaw.smokeAlarms.map((entry) => entry.state)).size).toBe(16)
   })
 
-  it.each(smokeAlarms.map((entry) => [`${entry.state} from ${entry.validFrom}`, entry] as const))(
+  it.each(
+    shippedStateLaw.smokeAlarms.map(
+      (entry) => [`${entry.state} from ${entry.validFrom}`, entry] as const,
+    ),
+  )(
     'has the alarms kept working in %s, in the rooms and by whom the building code names',
-    (_, entry) => {
-      for (const on of daysOf(entry)) {
+    (name, entry) => {
+      const begins = smokeAlarmsBegin[name] ?? entry.validFrom
+
+      for (const day of daysOf(entry)) {
+        const on = day < begins ? begins : day
+
         for (const building of buildingKinds) {
           const found = proposed(alarm, building, entry.state, on)
 
@@ -452,7 +431,7 @@ describe('the smoke alarms of the state law in the catalogue', () => {
 
           const definition = found[0]?.definition
 
-          expect(found[0]?.validFrom).toBe(entry.validFrom)
+          expect(found[0]?.validFrom).toBe(begins)
           expect(definition?.source.startsWith(entry.source)).toBe(true)
           // No building code names a time between two checks.
           expect(definition?.interval.kind).toBe('none')

@@ -1,0 +1,53 @@
+{
+  "validFrom": "2018-09-01",
+  "label": "Brandmeldung, Alarmierung, Wandhydranten und Sicherheitsstrom prüfen lassen (SPrüfV BY)",
+  "description": "In Bayern lässt der Betreiber die Brandmelde- und Alarmierungsanlagen, die nichtselbsttätigen Feuerlöschanlagen wie Wandhydranten und die Sicherheitsstromversorgung prüfen: vor der ersten Nutzung und unverzüglich nach einer wesentlichen Änderung des Gebäudes oder der Anlage von einem Prüfsachverständigen, danach spätestens alle drei Jahre. Diese wiederkehrende Prüfung darf auch ein Sachkundiger übernehmen, etwa ein Handwerker mit abgeschlossener Ausbildung und fünf Jahren Erfahrung in der Fachrichtung. Von den nichtselbsttätigen Feuerlöschanlagen sind nur die mit nassen Steigleitungen und Druckerhöhung gemeint; für trockene Steigleitungen gibt es eine eigene Pflichtart ohne Frist. Die Verordnung gilt für Sonderbauten und für Mittel- und Großgaragen, wenn eine Sonderbauverordnung, eine Anordnung der Bauaufsicht oder ein geprüfter Brandschutznachweis die Anlage verlangt. Die Berichte der wiederkehrenden Prüfungen hebt der Betreiber mindestens fünf Jahre auf. Die Verordnung gilt bis zum 31. Dezember 2028.",
+  "task": "inspection",
+  "origin": "state_law",
+  "bindingness": "statute",
+  "source": "§ 2 Abs. 1 bis 3 SPrüfV BY",
+  "interval": {
+    "kind": "maximum",
+    "rule": "installation_inspection_interval"
+  },
+  "counting": "from_performance",
+  "qualification": {
+    "level": "skilled_person",
+    "note": "Sachkundige nach § 2 Abs. 3 SPrüfV für die wiederkehrende Prüfung; vor der ersten Nutzung und nach einer wesentlichen Änderung ein Prüfsachverständiger"
+  },
+  "evidence": {
+    "kinds": [
+      "report"
+    ]
+  },
+  "retention": {
+    "kind": "years",
+    "rule": "inspection_report_retention"
+  },
+  "scope": {
+    "assetKinds": [
+      "brandschutz.wall_hydrant",
+      "brandschutz.fire_alarm_system",
+      "brandschutz.alarm_system",
+      "elektro.safety_power_supply"
+    ],
+    "buildingKinds": [
+      "high_rise",
+      "retail",
+      "commercial",
+      "office",
+      "school",
+      "care",
+      "assembly",
+      "hospital",
+      "accommodation",
+      "restaurant",
+      "detention",
+      "garage",
+      "other"
+    ],
+    "states": [
+      "DE-BY"
+    ]
+  }
+}

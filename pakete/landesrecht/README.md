@@ -17,7 +17,7 @@ Anlagenarten des Pakets [`heizung`](../heizung/README.md) verlangt keine der Ver
 
 Fachkundig abgenommen hat die Fassung 1.0.0 der Pilotbetrieb am 16.10.2026 (Abschnitt 15), jeder
 Eintrag mit der Prüfsumme dessen, was abgenommen wurde. Die zweiten Fassungen der Prüfungen in
-Versammlungsstätten und Garagen aus 1.1.0 und alles aus 1.2.0 sind noch nicht abgenommen. Wird ein Eintrag geändert, fällt seine Abnahme
+Versammlungsstätten und Garagen aus 1.1.0 und alles aus 1.2.0 und 1.3.0 sind noch nicht abgenommen. Wird ein Eintrag geändert, fällt seine Abnahme
 weg, und die Oberfläche kennzeichnet ihn wieder, bis er erneut abgenommen ist.
 
 ## Woher die Angaben kommen
@@ -29,8 +29,9 @@ Aufbewahrung und Fundstelle, am 15.12.2026 an der amtlichen Quelle jedes Landes 
 `packages/catalogue` hält beide gegeneinander, jedes Land, jede Fassung und jede Frist. Ändert sich ein Gesetz
 und zieht das Fundament nach, wird der Test rot, bis das Paket folgt.
 
-Fachlich abgenommen ist davon bisher nur Baden-Württemberg. Die Abnahme der übrigen Länder läuft an
-opengewerk/opengewerk#1296; bis dahin kennzeichnet die Oberfläche ihre Einträge.
+Im Fundament sind die Einträge aller Länder geprüft (opengewerk/opengewerk#1296). Dieses Paket kennt dafür die
+Abnahme mit Name und Prüfsumme, und die gibt es bisher nur für Baden-Württemberg in der Fassung 1.0.0; alles andere
+kennzeichnet die Oberfläche.
 
 ## Die Einzelheiten je Land
 
@@ -47,7 +48,7 @@ Betreiber ablehnt, als eine Pflicht, die niemand sieht.
 
 Er wird für die Prüfungen des Blitzschutzes in Baden-Württemberg, Bayern und Sachsen-Anhalt verlangt. Ohne Art
 bleiben die Pflichtarten, bei denen die Verordnung Sachkundige nennt und mehrere Fachrichtungen meint:
-`by_alarm_and_power_inspection`, `by_fire_safety_component_check`, `by_sliding_door_check`,
+`by_alarm_and_power_inspection`, `by_dry_riser_check`, `by_fire_safety_component_check`, `by_sliding_door_check`,
 `be_safety_lighting_inspection`, `be_safety_curtain_inspection`, `st_natural_smoke_extraction_inspection`,
 `st_door_inspection` und `st_sliding_door_inspection`. Wen die Verordnung damit meint, steht an der Pflichtart.
 Für die Rauchwarnmelder nennt kein Gesetz eine Qualifikation: `bw_smoke_alarm_check`,

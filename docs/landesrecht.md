@@ -13,7 +13,7 @@ ein sachkundiger Bediensteter einer Verwaltung für deren eigene Anlagen (§ 1 B
 
 | Pflichtart | Gebäudeart | Anlagenarten | Fundstelle | Frist | Wer prüft |
 | --- | --- | --- | --- | --- | --- |
-| Anlagen einer Versammlungsstätte prüfen lassen | Versammlungs- oder Sportstätte | Lüftungsanlage, Klimaanlage, Rauch- und Wärmeabzug, Feuerlöschanlage, Wandhydrant, Brandmeldeanlage, Alarmierungsanlage, Sicherheitsstromversorgung, Sicherheitsbeleuchtung | § 37 Abs. 1 Nr. 1 bis 6 VStättVO BW | 3 Jahre | anerkannter Sachverständiger |
+| Anlagen einer Versammlungsstätte prüfen lassen | Versammlungs- oder Sportstätte | Lüftungsanlage, Klimaanlage, Rauch- und Wärmeabzug, Druckbelüftungsanlage, Feuerlöschanlage, Wandhydrant, Brandmeldeanlage, Alarmierungsanlage, Sicherheitsstromversorgung, Sicherheitsbeleuchtung | § 37 Abs. 1 Nr. 1 bis 6 VStättVO BW | 3 Jahre | anerkannter Sachverständiger |
 | Blitzschutz einer Versammlungsstätte prüfen lassen | Versammlungs- oder Sportstätte | Blitzschutzanlage | § 37 Abs. 4 VStättVO BW | 3 Jahre | Sachkundige |
 | Anlagen einer Verkaufsstätte prüfen lassen | Verkaufsstätte | Feuerlöschanlage, Rauch- und Wärmeabzug, Sicherheitsbeleuchtung, Brandmeldeanlage, Sicherheitsstromversorgung | § 30 Abs. 1 VkVO BW | 3 Jahre | anerkannter Sachverständiger |
 | Anlagen einer Garage prüfen lassen | Garage | Rauch- und Wärmeabzug, Feuerlöschanlage, Wandhydrant, Sicherheitsbeleuchtung, Sicherheitsstromversorgung, Lüftungsanlage, CO-Warnanlage | § 16 Abs. 1 GaVO BW | 3 Jahre | anerkannter Sachverständiger |
@@ -48,6 +48,10 @@ seit dem 1. Juli 2004 und dem 1. Februar 2021. Eine bestätigte Pflicht meldet d
 bisher als eigene Pflicht geführt hat, nennt sie beim Bestätigen des Vorschlags; sie endet dann, und ihr
 letzter Nachweis zählt für den Termin der neuen.
 
+Die dritte Fassung der Prüfung in Versammlungsstätten (1.3.0) nimmt die Druckbelüftungsanlagen dazu, ebenfalls
+vom 1. Juli 2004 an: § 37 Abs. 1 Nr. 2 VStättVO nennt neben den Rauchabzugsanlagen die maschinellen Anlagen,
+die Rettungswege rauchfrei halten.
+
 ## Die übrigen Länder
 
 Die meisten Länder haben eine eigene Prüfverordnung nach demselben Muster. Geprüft wird vor der ersten
@@ -63,7 +67,8 @@ und die Alarmierungsanlage und die Sicherheitsstromversorgung.
 | Land | Pflichtart | Anlagen | Gebäude | Fundstelle | Frist | Wer prüft |
 | --- | --- | --- | --- | --- | --- | --- |
 | Bayern | `by_installation_inspection` v1 | Lüftung, Klima, CO-Warnung, Rauchabzug, Druckbelüftung, Löschanlage | Hochhaus, Verkauf, Gewerbe, Büro, Schule, Pflege, Versammlung, Krankenhaus, Beherbergung, Gaststätte, Justizvollzug, Garage, Sonstiges | §§ 1 und 2 SPrüfV BY | 3 Jahre | Prüfsachverständige |
-| Bayern | `by_alarm_and_power_inspection` v1 | Wandhydrant, Brandmeldeanlage, Alarmierung, Sicherheitsstrom | Hochhaus, Verkauf, Gewerbe, Büro, Schule, Pflege, Versammlung, Krankenhaus, Beherbergung, Gaststätte, Justizvollzug, Garage, Sonstiges | § 2 Abs. 1 bis 3 SPrüfV BY | 3 Jahre | Sachkundige |
+| Bayern | `by_alarm_and_power_inspection` v2 | Wandhydrant, Brandmeldeanlage, Alarmierung, Sicherheitsstrom | Hochhaus, Verkauf, Gewerbe, Büro, Schule, Pflege, Versammlung, Krankenhaus, Beherbergung, Gaststätte, Justizvollzug, Garage, Sonstiges | § 2 Abs. 1 bis 3 SPrüfV BY | 3 Jahre | Sachkundige |
+| Bayern | `by_dry_riser_check` v1 | trockene Steigleitung, vorgeschlagen am Wandhydranten | Hochhaus, Verkauf, Gewerbe, Büro, Schule, Pflege, Versammlung, Krankenhaus, Beherbergung, Gaststätte, Justizvollzug, Garage, Sonstiges | § 2 Abs. 4 SPrüfV BY | keine genannt | Sachkundige |
 | Bayern | `by_fire_safety_component_check` v1 | Brandschutztür, verriegelte Tür, Schutzvorhang, Brandschutzklappe, Feuerlöscher | Hochhaus, Verkauf, Gewerbe, Büro, Schule, Pflege, Versammlung, Krankenhaus, Beherbergung, Gaststätte, Justizvollzug, Garage, Sonstiges | § 2 Abs. 4 SPrüfV BY | keine genannt | Sachkundige |
 | Bayern | `by_sliding_door_check` v1 | Schiebetür im Rettungsweg | Hochhaus, Verkauf, Gewerbe, Büro, Schule, Pflege, Versammlung, Krankenhaus, Beherbergung, Gaststätte, Justizvollzug, Garage, Sonstiges | § 2 Abs. 4 SPrüfV BY | keine genannt | Sachkundige |
 | Bayern | `by_lightning_protection_check` v1 | Blitzschutz | Hochhaus, Verkauf, Gewerbe, Büro, Schule, Pflege, Versammlung, Krankenhaus, Beherbergung, Gaststätte, Justizvollzug, Garage, Sonstiges | § 2 Abs. 4 SPrüfV BY | keine genannt | Sachkundige |
@@ -73,7 +78,7 @@ und die Alarmierungsanlage und die Sicherheitsstromversorgung.
 | Brandenburg | `bb_installation_inspection` v1 | Grundliste und Sicherheitsbeleuchtung | jedes | §§ 1 bis 3 BbgSGPrüfV | 3 Jahre | Prüfsachverständige |
 | Bremen | `hb_installation_inspection` v1 | Grundliste | Hochhaus, Verkauf, Schule, Versammlung, Krankenhaus, Beherbergung, Garage | §§ 1 bis 3 BremAnlPrüfV | 3 Jahre | Prüfsachverständige |
 | Hamburg | `hh_installation_inspection` v1 | Grundliste und Sicherheitsbeleuchtung, Niederspannungsanlage | Hochhaus, Verkauf, Gewerbe, Pflege, Versammlung, Krankenhaus, Beherbergung, Garage | §§ 1 und 2 PrüfVO HH | 3 Jahre | Prüfsachverständige |
-| Hamburg | `hh_school_safety_power_inspection` v1 | Sicherheitsstrom | Schule | § 1 Abs. 1 Nr. 7 und § 2 PrüfVO HH | 3 Jahre | Prüfsachverständige |
+| Hamburg | `hh_school_safety_power_inspection` v2 | Sicherheitsstrom, Sicherheitsbeleuchtung | Schule | § 1 Abs. 1 Nr. 7 und § 2 PrüfVO HH | 3 Jahre | Prüfsachverständige |
 | Hessen | `he_installation_inspection` v1 | Grundliste | Hochhaus, Verkauf, Schule, Pflege, Versammlung, Krankenhaus, Beherbergung, Garage | §§ 1 bis 4 TPrüfV HE | 3 Jahre | Prüfsachverständige |
 | Mecklenburg-Vorpommern | `mv_installation_inspection` v1 | Grundliste | Hochhaus, Verkauf, Schule, Pflege, Versammlung, Krankenhaus, Beherbergung, Garage | §§ 28 und 29 BauPrüfVO M-V | 3 Jahre | Prüfsachverständige |
 | Niedersachsen | `ni_installation_inspection` v1 | Grundliste und Sicherheitsbeleuchtung | jedes | § 30 DVO-NBauO | 3 Jahre | Prüfsachverständige |
@@ -130,15 +135,20 @@ Es gilt derselbe Grundsatz wie oben: lieber ein Vorschlag zu viel. Daraus folgt:
   und in Sachsen-Anhalt genügt für ihn ein Sachkundiger, solange er nur von Hand oder zusätzlich durch ein
   Schmelzlot auslöst. Dort hat jede Art ihre eigene Pflichtart. Es entscheidet das Merkmal „Art“ der Anlage,
   in Sachsen-Anhalt dazu die „Auslösung“. Fehlt ein Merkmal, werden alle vorgeschlagen, die in Frage kommen.
-- **Rauchfreihaltung:** Bayern, das Saarland und Thüringen nennen neben dem Rauchabzug die maschinellen
+- **Rauchfreihaltung:** Baden-Württemberg, Bayern, das Saarland und Thüringen nennen neben dem Rauchabzug die maschinellen
   Anlagen, die Rettungswege rauchfrei halten. Eine Druckbelüftungsanlage ist so eine.
 - **Ausnahmen:** Viele Verordnungen nehmen Lüftungsanlagen für einzelne Räume und trockene Steigleitungen
   aus. Die Anlagenart unterscheidet das nicht, der Text der Pflichtart sagt es.
+- **Trockene Steigleitungen in Bayern** prüfen Sachkundige, ohne Frist in der Verordnung, soweit das
+  Bauordnungsrecht sie verlangt (§ 2 Abs. 4 SPrüfV, Fragen und Antworten des Ministeriums, 3.5). Am
+  Wandhydranten stehen deshalb zwei Vorschläge, und der Betreiber lehnt ab, was nicht zu seiner Leitung passt.
 - **Elektrische Anlagen in Hamburg:** Dazu gehört die Sicherheitsbeleuchtung, so stehen sie in den Hamburger
-  Grundsätzen für die Prüfung. In einer Schule gilt dort nur die Sicherheitsstromversorgung.
+  Grundsätzen für die Prüfung. In einer Schule gilt dort nur die
+  Sicherheitsstromversorgung, zu der nach denselben Grundsätzen die Sicherheitsbeleuchtung gehört (Januar 2009,
+  Teil G Nr. 1.3).
 - **Prüfer in Niedersachsen:** Seit dem 01.10.2023 dürfen die wiederkehrende Prüfung einzelner Anlagen in Schulen,
   Garagen und kleineren Verkaufs-, Versammlungs- und Beherbergungsstätten auch öffentlich bestellte und vereidigte
-  Sachverständige übernehmen (§ 30 Abs. 4 DVO-NBauO, eingefügt durch Nds. GVBl. 2023 S. 201). Die Pflicht verlangt
+  Sachverständige übernehmen (§ 30 Abs. 4 DVO-NBauO, eingefügt durch Nds. GVBl. 2023 S. 205). Die Pflicht verlangt
   weiter einen Prüfsachverständigen, weil das für jedes Gebäude stimmt; der Text nennt die Ausnahme.
 - **Erstprüfung in Rheinland-Pfalz:** Die sechs Jahre gelten für die Berichte der wiederkehrenden Prüfungen. Der
   Bericht der Prüfung vor der ersten Nutzung gehört zu den Bauunterlagen und bleibt dort dauerhaft
@@ -169,7 +179,7 @@ Hängt der Melder nicht in einer Wohnung, lehnt der Betreiber den Vorschlag ab.
 | Land | Pflichtart | Fundstelle | Wo | Gültig ab |
 | --- | --- | --- | --- | --- |
 | Baden-Württemberg | `bw_smoke_alarm_check` v1 | § 15 Abs. 9 LBO BW | jedes Gebäude, in dem Menschen schlafen | 28.02.2026 |
-| Bayern | `by_smoke_alarm_check` v1 | Art. 46 Abs. 4 BayBO | Wohnungen | 01.05.2026 |
+| Bayern | `by_smoke_alarm_check` v2 | Art. 45 Abs. 4 und Art. 46 Abs. 4 BayBO | Wohnungen, dazu neue Beherbergungsstätten bis 30 Betten | 01.05.2026 |
 | Berlin | `be_smoke_alarm_check` v1 | § 48 Abs. 4 BauO Bln | Wohnungen | 23.07.2026 |
 | Brandenburg | `bb_smoke_alarm_check` v1 | § 48 Abs. 4 BbgBO | Wohnungen | 15.11.2018 |
 | Bremen | `hb_smoke_alarm_check` v1 | § 48 Abs. 4 BremLBO | Wohnungen | 01.07.2024 |
@@ -192,4 +202,6 @@ Hängt der Melder nicht in einer Wohnung, lehnt der Betreiber den Vorschlag ab.
 
 Der Tag ist der Beginn der Fassung, die gelesen wurde. In Hamburg gilt die neue Bauordnung seit dem 1. Januar
 2026; davor stand dasselbe in § 45 der alten. In Nordrhein-Westfalen wurde aus Absatz 3 am 1. Januar 2024
-Absatz 2, mit demselben Wortlaut. Die Pflicht selbst ist in den meisten Ländern älter.
+Absatz 2, mit demselben Wortlaut. Im Fundament beginnen Rheinland-Pfalz, das Saarland und Sachsen-Anhalt
+inzwischen einige Monate früher, und Mecklenburg-Vorpommern hat dort zwei Fassungen. Hier bleibt es bei der einen,
+denn keine Fassung beginnt vor der davor, und der Text für Mecklenburg-Vorpommern nennt beide Wortlaute. Die Pflicht selbst ist in den meisten Ländern älter.
