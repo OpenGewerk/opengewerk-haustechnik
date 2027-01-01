@@ -231,8 +231,8 @@ export function deletionRules(facts: DeletionFacts): readonly DeletionRule[] {
     },
     {
       key: 'unfiled-file',
-      data: 'Eine hochgeladene Datei, die nirgends abgelegt wurde, und wer sie hochgeladen hat',
-      when: `${count(unfiledFileDays, 'Tag', 'Tage')}, nachdem sie jemand zuletzt hochgeladen hat`,
+      data: 'Eine Datei, die nirgends abgelegt wurde oder die nichts mehr nennt, und wer sie hochgeladen hat',
+      when: `${count(unfiledFileDays, 'Tag', 'Tage')}, nachdem sie jemand zuletzt hochgeladen hat; ist niemand festgehalten, etwa beim Foto einer Meldung von außen, nachdem sie kam. Das Foto zu einem offenen Konflikt des Abgleichs bleibt, bis er entschieden ist, höchstens 180 Tage`,
       setting: 'nein',
       proofs: ['B558', 'B559'],
     },
