@@ -1248,6 +1248,7 @@ export function MeterScreen() {
       </div>
       {dialog === null ? null : (
         <MeterDialogs
+          key={meterId}
           meter={shown}
           dialog={dialog}
           figure={figure}

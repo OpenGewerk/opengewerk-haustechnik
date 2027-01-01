@@ -50,6 +50,7 @@ import {
 } from '@opengewerk/platform-web/office'
 import { useRight } from '@opengewerk/platform-web/session'
 import {
+  linkTo,
   refusalFor,
   request,
   RequestRefused,
@@ -347,7 +348,7 @@ export function EvidenceScreen() {
                 {state.files.map((file, position) => (
                   <a
                     key={`${String(position)} ${file.sha256}`}
-                    href={evidenceFilePath(shown.id, position)}
+                    href={linkTo(evidenceFilePath(shown.id, position))}
                     target="_blank"
                     rel="noopener"
                     className={factLink}

@@ -142,13 +142,6 @@ export function deletionRules(facts: DeletionFacts): readonly DeletionRule[] {
       proofs: ['B530'],
     },
     {
-      key: 'unfiled-file',
-      data: 'Eine hochgeladene Datei, die nirgends abgelegt wurde, und wer sie hochgeladen hat',
-      when: `${count(unfiledFileDays, 'Tag', 'Tage')}, nachdem sie jemand zuletzt hochgeladen hat`,
-      setting: 'nein',
-      proofs: ['B558', 'B559'],
-    },
-    {
       key: 'substitution',
       data: 'Eine Vertretung, die vor ihrem letzten Tag endet',
       when: 'sofort; das Änderungsprotokoll behält sie',
@@ -236,10 +229,20 @@ export function deletionRules(facts: DeletionFacts): readonly DeletionRule[] {
       setting: 'nein',
       proofs: ['B550', 'B551', 'B552', 'B553'],
     },
+    {
+      key: 'unfiled-file',
+      data: 'Eine hochgeladene Datei, die nirgends abgelegt wurde, und wer sie hochgeladen hat',
+      when: `${count(unfiledFileDays, 'Tag', 'Tage')}, nachdem sie jemand zuletzt hochgeladen hat`,
+      setting: 'nein',
+      proofs: ['B558', 'B559'],
+    },
   ]
 }
 
-/** The number of each rule by its key, "L1", in the order the rules stand. */
+/**
+ * The number of each rule by its key, "L1", in the order the rules stand. A new
+ * rule goes to the end: what is printed already names the others by theirs.
+ */
 export function deletionRuleNumbers(): Readonly<Record<DeletionRuleKey, string>> {
   const numbers = {} as Record<DeletionRuleKey, string>
 

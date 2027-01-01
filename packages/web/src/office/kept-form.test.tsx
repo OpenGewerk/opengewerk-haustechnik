@@ -1,6 +1,6 @@
 import { TestServer } from '@opengewerk/platform-web/testing'
 import { onlineManager } from '@tanstack/react-query'
-import { fireEvent, screen, waitFor, within } from '@testing-library/react'
+import { act, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { servingCatalogue } from '../app/test-catalogue.js'
@@ -315,6 +315,56 @@ describe('"Gespeichert." (#767)', () => {
     type(await field(/^Stichtag/), '1')
     await changedElsewhere({ [path]: { keyDay: 15 } })
     expect((await field(/^Stichtag/)).value).toBe('1')
+  })
+
+  it('stays with the second save while the page still reads what the first one made', async () => {
+    const waiting: (() => void)[] = []
+    let stands = 1
+
+    answerToWrite = (write) => {
+      stands = (write.body as { readonly keyDay: number }).keyDay
+
+      return { status: 200, body: { keyDay: stands } }
+    }
+    await mount(at, { [path]: { keyDay: 1 } })
+
+    const before = globalThis.fetch
+
+    vi.stubGlobal('fetch', async (address: string, init?: RequestInit) => {
+      if (address !== path || (init?.method ?? 'GET') !== 'GET') {
+        return before(address, init)
+      }
+
+      const read = stands
+
+      await new Promise<void>((resolve) => waiting.push(resolve))
+
+      return new Response(JSON.stringify({ keyDay: read }), {
+        headers: { 'content-type': 'application/json' },
+      })
+    })
+
+    for (const day of ['15', '16']) {
+      type(await field(/^Stichtag/), day)
+      await waitFor(async () => {
+        expect(saveOf(await field(/^Stichtag/)).disabled).toBe(false)
+      })
+      fireEvent.click(saveOf(await field(/^Stichtag/)))
+      await screen.findByText('Gespeichert.')
+    }
+
+    await waitFor(() => {
+      expect(waiting).toHaveLength(2)
+    })
+
+    for (const answer of waiting) {
+      await act(async () => {
+        answer()
+        await new Promise((resolve) => setTimeout(resolve, 20))
+      })
+      expect((await field(/^Stichtag/)).value).toBe('16')
+      expect(screen.getByText('Gespeichert.')).toBeTruthy()
+    }
   })
 
   it('can be saved again once the change is taken', async () => {

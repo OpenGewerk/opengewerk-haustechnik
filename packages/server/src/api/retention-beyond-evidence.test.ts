@@ -143,13 +143,13 @@ async function made(
   return answer.body.id as string
 }
 
+/** A day no retention has run out since, in whatever year the tests run. */
+const lately = addDays(dayInGermany(), -100)
+
 /**
  * An inspection at an asset, closed as not performed on a day the owner
  * writes, as for a row from before; with a note in its duty and a document.
  */
-/** A day no retention has run out since, in whatever year the tests run. */
-const lately = addDays(dayInGermany(), -100)
-
 async function closedInspection(assetId: string, endedOn: string, title = 'Sichtkontrolle') {
   const { id } = await one<{ id: string }>(
     `insert into activities (tenant_id, property_id, area_id, asset_id, kind, title, status,

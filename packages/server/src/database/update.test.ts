@@ -5731,11 +5731,6 @@ describe('the rounds from before they know their pass, from before 0133', () => 
 })
 
 /**
- * The prints of an evidence that was emptied while they were made (#743). The
- * emptying took the prints there were, and before 0140 a later one stayed: the
- * update takes it, with its file.
- */
-/**
  * When the files from before 0143 were stored last (#759): nobody wrote it
  * down, so their thirty days begin with the update. Under FORCE, as an
  * installation migrates.
@@ -5773,6 +5768,11 @@ describe('the uploads from before 0143', () => {
   })
 })
 
+/**
+ * The prints of an evidence that was emptied while they were made (#743). The
+ * emptying took the prints there were, and before 0140 a later one stayed: the
+ * update takes it, with its file.
+ */
 describe('the prints of an evidence emptied, from before 0140', () => {
   /** The migrations an installation carried before 0140. */
   const before = 140

@@ -963,6 +963,7 @@ export function LockingSystemScreen() {
       )}
       {editing ? (
         <SystemDialog
+          key={system.id}
           system={system}
           onClose={() => {
             setEditing(false)

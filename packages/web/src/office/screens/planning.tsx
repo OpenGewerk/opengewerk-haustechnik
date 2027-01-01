@@ -233,12 +233,13 @@ function itemOf(board: PlanningBoard, activityId: string): PlanningItem | undefi
 function AssignDialog({
   board,
   item,
-  start,
+  dropped,
   onClose,
 }: {
   readonly board: PlanningBoard
   readonly item: PlanningItem
-  readonly start: { readonly userId: string; readonly day: string }
+  /** Where the card was dropped; without it, the dialog follows what the board holds. */
+  readonly dropped: { readonly userId: string; readonly day: string } | null
   readonly onClose: () => void
 }) {
   const client = useSync()
@@ -247,8 +248,17 @@ function AssignDialog({
     queryKey: ['activities', item.activityId, 'candidates'],
     queryFn: () => request<ActivityCandidates>(`/activities/${item.activityId}/candidates`),
   })
-  const [userId, setUserId] = useState(start.userId)
-  const [day, setDay] = useState(start.day)
+  // The route takes person, day and both times with every change: what nobody
+  // touched here goes as it stands by now (#767). Somebody not on the board is
+  // offered as nobody: the card is to be given out again.
+  const held = dropped?.userId ?? item.performerUserId ?? ''
+  const [draft, setDraft] = useFollowingDraft({
+    userId: board.people.some((person) => person.userId === held) ? held : '',
+    day: dropped?.day ?? item.dueOn,
+    from: item.plannedFrom ?? '',
+    until: item.plannedUntil ?? '',
+  })
+  const { userId, day, from, until } = draft
   // A day outside the week on the board: its entries "nicht verfügbar" come
   // with the board of its own week.
   const beyond = isCalendarDay(day) && !board.days.includes(day) && board.areaId !== null
@@ -265,13 +275,6 @@ function AssignDialog({
     userId !== '' &&
     (away(board, userId, day) ||
       (beyond && otherWeek.data !== undefined && away(otherWeek.data, userId, day)))
-  // The route takes both times with every change: what nobody touched here goes
-  // as it stands by now (#767).
-  const [times, setTimes] = useFollowingDraft({
-    from: item.plannedFrom ?? '',
-    until: item.plannedUntil ?? '',
-  })
-  const { from, until } = times
   const [problem, setProblem] = useState<string | null>(null)
   const [working, setWorking] = useState(false)
   const started = item.status !== 'open'
@@ -350,7 +353,9 @@ function AssignDialog({
                 { value: '', label: 'Niemand' },
                 ...board.people.map((person) => ({ value: person.userId, label: person.name })),
               ]}
-              onChange={setUserId}
+              onChange={(value) => {
+                setDraft({ ...draft, userId: value })
+              }}
             />
             <QualificationNotes
               hints={candidates.data?.hints}
@@ -375,7 +380,7 @@ function AssignDialog({
                   starred
                   value={day}
                   onChange={(event) => {
-                    setDay(event.target.value)
+                    setDraft({ ...draft, day: event.target.value })
                   }}
                 />
               </div>
@@ -387,7 +392,7 @@ function AssignDialog({
                       type="time"
                       value={from}
                       onChange={(event) => {
-                        setTimes({ ...times, from: event.target.value })
+                        setDraft({ ...draft, from: event.target.value })
                       }}
                     />
                   </div>
@@ -397,7 +402,7 @@ function AssignDialog({
                       type="time"
                       value={until}
                       onChange={(event) => {
-                        setTimes({ ...times, until: event.target.value })
+                        setDraft({ ...draft, until: event.target.value })
                       }}
                     />
                   </div>
@@ -594,8 +599,7 @@ export function PlanningScreen() {
   const [areaId, setAreaId] = useState('')
   const [assigning, setAssigning] = useState<{
     readonly item: PlanningItem
-    readonly userId: string
-    readonly day: string
+    readonly dropped: { readonly userId: string; readonly day: string } | null
   } | null>(null)
   const [entering, setEntering] = useState(false)
   const [removing, setRemoving] = useState<string | null>(null)
@@ -611,18 +615,19 @@ export function PlanningScreen() {
     fetched === undefined || view === 'week'
       ? fetched
       : { ...fetched, days: fetched.days.filter((day) => day === shownDay) }
-  // Somebody not on the board is offered as nobody: the card is to be given out again.
-  const open = (item: PlanningItem, userId = item.performerUserId ?? '', day = item.dueOn) => {
-    const onBoard = data?.people.some((person) => person.userId === userId) === true
+  const held =
+    assigning === null || data === undefined ? undefined : itemOf(data, assigning.item.activityId)
 
-    setAssigning({ item, userId: onBoard ? userId : '', day })
+  // As the board holds it by now, and as it was seen last once it has left the week.
+  if (assigning !== null && held !== undefined && held !== assigning.item) {
+    setAssigning({ ...assigning, item: held })
   }
 
   const dropped = (activityId: string, userId: string, day: string) => {
     const item = data === undefined ? undefined : itemOf(data, activityId)
 
     if (item !== undefined) {
-      open(item, userId, day)
+      setAssigning({ item, dropped: { userId, day } })
     }
   }
 
@@ -746,7 +751,9 @@ export function PlanningScreen() {
             ) : (
               <WeekGrid
                 board={data}
-                onOpen={(item) => open(item)}
+                onOpen={(item) => {
+                  setAssigning({ item, dropped: null })
+                }}
                 onDrop={dropped}
                 onAway={setRemoving}
               />
@@ -766,7 +773,9 @@ export function PlanningScreen() {
                     key={item.activityId}
                     item={item}
                     marked={false}
-                    onOpen={(each) => open(each)}
+                    onOpen={(each) => {
+                      setAssigning({ item: each, dropped: null })
+                    }}
                   />
                 ))}
               </div>
@@ -777,9 +786,8 @@ export function PlanningScreen() {
       {assigning !== null && data !== undefined ? (
         <AssignDialog
           board={data}
-          // As the board holds it by now, and as it was opened once it has left the week.
-          item={itemOf(data, assigning.item.activityId) ?? assigning.item}
-          start={{ userId: assigning.userId, day: assigning.day }}
+          item={assigning.item}
+          dropped={assigning.dropped}
           onClose={() => {
             setAssigning(null)
           }}

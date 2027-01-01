@@ -759,33 +759,40 @@ jobs:
         run: sh ../upstream/opengewerk/docker/test-proxy.sh proxy
 
       # What this application prints is built with the helpers of the
-      # foundation and printed in its CI with the Chromium it pins. Both
-      # compose files name the image by hand, with release and digest, so this
-      # is the check that they name the same one: a submodule raised to a
-      # newer renderer turns it red until the line here has followed.
-      - name: Der Renderer ist der des Fundaments
+      # foundation and printed in its CI with the Chromium it pins, and its
+      # files are checked by the scanner the foundation asks. Both compose
+      # files name the images by hand, with release and digest, so this is the
+      # check that they name the same ones: a submodule raised to newer ones
+      # turns it red until the lines here have followed.
+      - name: Renderer und Virenscanner sind die des Fundaments
         run: |
           python3 - <<'PYTHON'
           import re
           import sys
 
 
-          def renderer(path):
+          def image(path, service):
               text = open(path, encoding="utf-8").read()
-              found = re.search(r"^  renderer:\n\s+image: (\S+)$", text, re.M)
+              found = re.search(rf"^  {service}:\n\s+image: (\S+)$", text, re.M)
               return found.group(1) if found else None
 
 
-          ours = renderer("docker/compose.yaml")
-          theirs = renderer("upstream/opengewerk/docker/compose.yaml")
+          wrong = False
 
-          if not ours or ours != theirs or "@sha256:" not in ours:
-              print("Der Renderer aus docker/compose.yaml ist nicht der des Fundaments, mit Fassung und Prüfsumme:")
+          for service in ("renderer", "scanner"):
+              ours = image("docker/compose.yaml", service)
+              theirs = image("upstream/opengewerk/docker/compose.yaml", service)
+
+              if ours and ours == theirs and "@sha256:" in ours:
+                  print(f"{service} wie im Fundament: {ours}")
+                  continue
+
+              wrong = True
+              print(f"Das Abbild von {service} aus docker/compose.yaml ist nicht das des Fundaments, mit Fassung und Prüfsumme:")
               print(f"  docker/compose.yaml:                     {ours}")
               print(f"  upstream/opengewerk/docker/compose.yaml: {theirs}")
-              sys.exit(1)
 
-          print(f"Renderer wie im Fundament: {ours}")
+          sys.exit(1 if wrong else 0)
           PYTHON
 
       # The way an installation starts, with the one command the README

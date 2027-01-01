@@ -1082,6 +1082,7 @@ function AcceptancePanel({
       </div>
       {warranting ? (
         <WarrantyDialog
+          key={order.id}
           order={order}
           onClose={() => {
             setWarranting(false)
@@ -1531,16 +1532,44 @@ function EditWorkOrderDialog({
   const formId = useId()
   // The route takes the plan whole: what nobody touched here goes as it stands
   // by now, and not as it was when the dialog opened (#767).
-  const [plan, setPlan] = useFollowingDraft<PlanState>({
+  const participants = order.participants.map((person) => person.userId)
+  // Who was added (true) and taken off (false) here, over the participants as
+  // they stand by now: one somebody else names meanwhile stays.
+  const [touched, setTouched] = useState<ReadonlyMap<string, boolean>>(new Map())
+  const [draft, setDraft] = useFollowingDraft<PlanState>({
     title: order.title,
     kind: order.kind,
     measure: order.kind === 'other' ? (order.measure ?? '') : '',
     urgency: order.urgency,
     dueOn: order.dueOn ?? '',
     responsibleUserId: order.responsible?.userId ?? '',
-    participantUserIds: order.participants.map((person) => person.userId),
+    participantUserIds: participants,
     contractorId: order.contractorId ?? '',
   })
+  const added = [...touched].flatMap(([userId, on]) => (on ? [userId] : []))
+  const plan: PlanState = {
+    ...draft,
+    participantUserIds: [...new Set([...participants, ...added])].filter(
+      (userId) => touched.get(userId) !== false && userId !== draft.responsibleUserId,
+    ),
+  }
+  const change = (next: PlanState) => {
+    const before = plan.participantUserIds
+    const now = next.participantUserIds
+
+    setTouched(
+      new Map([
+        ...touched,
+        ...before
+          .filter((userId) => !now.includes(userId))
+          .map((userId) => [userId, false] as const),
+        ...now
+          .filter((userId) => !before.includes(userId))
+          .map((userId) => [userId, true] as const),
+      ]),
+    )
+    setDraft({ ...next, participantUserIds: participants })
+  }
   const [problems, setProblems] = useState<Readonly<Record<string, string>>>({})
   const [trouble, setTrouble] = useState<string | null>(null)
   const [working, setWorking] = useState(false)
@@ -1598,7 +1627,7 @@ function EditWorkOrderDialog({
       >
         <PlanFields
           plan={plan}
-          onChange={setPlan}
+          onChange={change}
           people={people}
           peopleFailed={candidates.isError}
           problems={problems}

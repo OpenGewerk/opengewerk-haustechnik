@@ -972,12 +972,14 @@ export function StoreArticleScreen() {
                 ]}
               />
               <BinForm
+                key={`bin ${store.id} ${article.id}`}
                 storeId={store.id}
                 articleId={article.id}
                 bin={page.data.bin}
                 keeps={keeps}
               />
               <MinimumForm
+                key={`minimum ${store.id} ${article.id}`}
                 storeId={store.id}
                 articleId={article.id}
                 minimumMilli={page.data.minimumMilli}

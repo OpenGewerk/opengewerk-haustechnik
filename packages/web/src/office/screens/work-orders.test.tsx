@@ -627,6 +627,45 @@ describe('the page of a work order', () => {
     })
   })
 
+  it('keeps a person somebody else named while others were added and taken off here (#767)', async () => {
+    const [vogt, wendt, yilmaz] = candidates.people
+    const other = { userId: 'u-other', name: 'Jana Otte' }
+    const named = (...participants: unknown[]) => ({
+      '/work-orders/ac-remedy': { ...details(remedy), responsible: null, participants },
+    })
+    const { mounted, written } = mount(
+      '/auftraege/ac-remedy',
+      {
+        ...named(vogt),
+        '/work-orders/candidates?property=p-school&asset=as-door&order=ac-remedy': candidates,
+      },
+      'site_management',
+      () => ({ status: 200, body: { id: 'ac-remedy' } }),
+    )
+
+    await mounted
+    fireEvent.click(await screen.findByRole('button', { name: 'Bearbeiten' }))
+
+    const dialog = within(await screen.findByRole('dialog'))
+    const add = await dialog.findByLabelText('Person hinzufügen')
+
+    await within(add).findByRole('option', { name: yilmaz?.name ?? '' })
+    fireEvent.change(add, { target: { value: yilmaz?.userId } })
+    fireEvent.click(dialog.getByRole('button', { name: `${vogt?.name ?? ''} entfernen` }))
+    await changedElsewhere(named(vogt, other))
+    await dialog.findByRole('button', { name: 'Jana Otte entfernen' })
+    fireEvent.change(dialog.getByRole('combobox', { name: 'Verantwortlich' }), {
+      target: { value: wendt?.userId },
+    })
+    fireEvent.click(dialog.getByRole('button', { name: 'Speichern' }))
+
+    await waitFor(() => {
+      expect(written.map(({ body }) => body)).toMatchObject([
+        { responsibleUserId: 'u-wendt', participantUserIds: ['u-other', 'u-yilmaz'] },
+      ])
+    })
+  })
+
   it('is changed beside a day held with a year half typed, and asks about one typed anew (#748)', async () => {
     const { mounted, written } = mount(
       '/auftraege/ac-remedy',
