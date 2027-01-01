@@ -30,7 +30,7 @@ import { DropLine } from '../template-reorder.js'
 
 export const inverterScreenWords = {
   notThere:
-    'Diesen Wechselrichter hält dieses Gerät nicht. Entweder wurde er entfernt, er liegt außerhalb Ihrer Bereiche, oder der Abgleich steht noch aus.',
+    'Diesen Wechselrichter hält dieses Gerät nicht. Entweder wurde er entfernt, er liegt außerhalb deiner Bereiche, oder der Abgleich steht noch aus.',
 } as const
 
 /** What the dialog over the page is for, while one is open. */

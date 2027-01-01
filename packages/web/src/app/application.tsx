@@ -48,7 +48,7 @@ export const application: InterfaceApplication = {
   brand: { family: 'OpenGewerk', line: 'Haustechnik' },
   claim: 'Liegenschaft, Anlage, Pflicht, Nachweis. Was fällig ist, und womit es belegt ist.',
   hosting:
-    'Diese Instanz läuft auf einem Server Ihres Hauses. Die Daten verlassen ihn nicht, und niemand außer Ihnen kann sie abschalten.',
+    'Diese Instanz läuft auf einem Server deines Hauses. Die Daten verlassen ihn nicht, und niemand außer dir kann sie abschalten.',
   licence: 'AGPL-3.0',
   // The help on the website, at the foot of the gate (#631): the quick guides
   // and the manual from the same texts, for whoever cannot sign in.
@@ -113,11 +113,11 @@ export const application: InterfaceApplication = {
     invitation: {
       spent: {
         redeemed:
-          'Er wurde schon benutzt. Wenn das nicht Sie waren, sagen Sie der Leitung des Betreibers bitte Bescheid.',
+          'Er wurde schon benutzt. Wenn du das nicht warst, sag der Leitung des Betreibers bitte Bescheid.',
         revoked: 'Die Leitung des Betreibers hat ihn zurückgezogen. Bitte dort nachfragen.',
         expired: 'Er ist abgelaufen. Die Leitung des Betreibers kann einen neuen erzeugen.',
       },
-      tenantIsAdded: 'Sie behalten Ihr Passwort; der Betreiber kommt einfach dazu.',
+      tenantIsAdded: 'Du behältst dein Passwort; der Betreiber kommt einfach dazu.',
       join: 'Betreiber übernehmen',
       // With the roles as the Betreiber names them and the areas the
       // invitation names (opengewerk#623): "..., Rolle Haustechnik im Bereich
@@ -127,7 +127,7 @@ export const application: InterfaceApplication = {
           Der Betreiber hat einen Zugang für {name} angelegt, mit der Adresse {email}
           {rolesInWords(held.roles)}
           {held.beside === null ? '' : ` ${held.beside}`}. Fehlt nur noch ein Passwort, und das
-          wählen Sie selbst: niemand beim Betreiber bekommt es zu sehen.
+          wählst du selbst: niemand beim Betreiber bekommt es zu sehen.
         </>
       ),
     },

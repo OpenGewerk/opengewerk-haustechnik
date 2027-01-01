@@ -289,7 +289,7 @@ export class RoundPlansController {
 
       if (before.endsOn !== null && before.endsOn < today) {
         throw new ConflictException(
-          'Dieser Plan ist beendet und bleibt, wie er war. Für neue Rundgänge legen Sie einen neuen Plan an.',
+          'Dieser Plan ist beendet und bleibt, wie er war. Für neue Rundgänge legst du einen neuen Plan an.',
         )
       }
 
@@ -478,7 +478,7 @@ export class RoundPlansController {
         : []
 
     if (property === undefined) {
-      throw new BadRequestException('Der Ort ist eine Liegenschaft, die Sie sehen.')
+      throw new BadRequestException('Der Ort ist eine Liegenschaft, die du siehst.')
     }
 
     return property

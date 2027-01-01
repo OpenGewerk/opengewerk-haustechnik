@@ -50,7 +50,7 @@ export const searchSentences = {
   /** In the office, where the foot says what the search looks for until it says where it looked. */
   officeOnDevice: 'Ohne Netz: gesucht in dem, was dieses Gerät hält.',
   siteOnServer:
-    'Gesucht auf dem Server, in Ihren Bereichen. Was dieses Gerät nicht hält, öffnet im Büro.',
+    'Gesucht auf dem Server, in deinen Bereichen. Was dieses Gerät nicht hält, öffnet im Büro.',
   siteOnDevice: 'Ohne Netz sucht das Gerät in dem, was es hält.',
   inTheOffice: 'Öffnet im Büro',
 } as const

@@ -54,7 +54,7 @@ export const collectiveSiteWords = {
     `Unterschrieben wird, wenn jede Anlage ein Ergebnis hat. Noch ${String(count)} ohne.`,
   // The signature under the list.
   signTitle: 'Unterschreiben',
-  whatYouSign: 'Was Sie unterschreiben',
+  whatYouSign: 'Was du unterschreibst',
   follows: 'Daraus folgt',
   evidence: (count: number) =>
     count === 1

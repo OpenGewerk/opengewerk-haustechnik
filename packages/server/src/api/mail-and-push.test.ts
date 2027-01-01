@@ -299,7 +299,7 @@ describe('an invitation by mail', () => {
       subject: 'Einladung zu OpenGewerk Haustechnik: Liegenschaften Beispielstadt',
     })
     expect(sent[0]?.text).toContain(
-      'Sabine Krämer hat Sie eingeladen, bei Liegenschaften Beispielstadt mit OpenGewerk Haustechnik zu arbeiten.',
+      'Sabine Krämer hat dich eingeladen, bei Liegenschaften Beispielstadt mit OpenGewerk Haustechnik zu arbeiten.',
     )
     expect(sent[0]?.text).toMatch(new RegExp(`${origin}/einladung/[A-Za-z0-9_-]{10,}`))
     // The mail server has no signature of its own: the operator signs with its name.

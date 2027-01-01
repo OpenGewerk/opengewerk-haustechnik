@@ -42,7 +42,7 @@ export const readingRoundWords = {
   about:
     'Eigene Runde für die Zähler einer Liegenschaft. Jeder Stand ist sofort auf dem Gerät gesichert.',
   none: 'Hier ist kein Zähler abzulesen: keiner ist auf diesem Gerät, oder jeder ist gesperrt oder ruht.',
-  mayNot: 'Zähler abzulesen ist Ihnen nicht freigegeben.',
+  mayNot: 'Zähler abzulesen ist dir nicht freigegeben.',
 } as const
 
 /** A meter of the round, with what it shows: its title and where it is. */

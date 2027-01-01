@@ -273,7 +273,7 @@ describe('the card of the label in the file of an asset', () => {
     expect(
       question.getByText(new RegExp(`Das Etikett ${printedLabelCode(onLift.code)} öffnet danach`)),
     ).toBeDefined()
-    expect(question.getByText(/ein neues Etikett legen Sie danach an/)).toBeDefined()
+    expect(question.getByText(/ein neues Etikett legst du danach an/)).toBeDefined()
     expect(written).toEqual([])
 
     fireEvent.click(question.getByRole('button', { name: 'Sperren' }))
@@ -426,7 +426,7 @@ describe('the dialog that prints labels, at the register of assets', () => {
     const shown = await dialog()
 
     expect(shown.getByRole('alert').textContent).toBe(
-      'Das sind 241 Etiketten. Gedruckt werden höchstens 240 auf einmal, grenzen Sie die Liste vorher ein.',
+      'Das sind 241 Etiketten. Gedruckt werden höchstens 240 auf einmal, grenze die Liste vorher ein.',
     )
     expect(shown.getByRole<HTMLButtonElement>('button', { name: 'PDF erzeugen' }).disabled).toBe(
       true,
@@ -579,7 +579,7 @@ describe('the dialog that prints labels, at a building', () => {
 
     expect(
       await shown.findByText(
-        'Ein Bogen ohne Anlage hängt an einer Liegenschaft, und Sie haben den Bereich keiner Liegenschaft. Gedruckt werden die Etiketten von Anlagen und Räumen.',
+        'Ein Bogen ohne Anlage hängt an einer Liegenschaft, und du hast den Bereich keiner Liegenschaft. Gedruckt werden die Etiketten von Anlagen und Räumen.',
       ),
     ).toBeDefined()
     expect(shown.queryByRole('combobox', { name: 'Liegenschaft' })).toBeNull()
@@ -654,7 +654,7 @@ describe('the address on a label', () => {
   const unheld = '0000000000000000'
 
   it.each([
-    ['outside', 'Außerhalb Ihrer Bereiche'],
+    ['outside', 'Außerhalb deiner Bereiche'],
     ['unknown', 'Kein Etikett dieses Betreibers'],
     ['blocked', 'Etikett gesperrt'],
   ] as const)(

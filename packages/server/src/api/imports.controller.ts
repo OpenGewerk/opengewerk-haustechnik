@@ -663,7 +663,7 @@ export class ImportsController {
           (file.previewSha256 !== null && (await held(file.previewSha256)) === null)
         ) {
           throw new ConflictException(
-            `Die Datei „${name}“ ist nicht auf dem Server. Wählen Sie die Dateien noch einmal.`,
+            `Die Datei „${name}“ ist nicht auf dem Server. Wähle die Dateien noch einmal.`,
           )
         }
 
@@ -1161,7 +1161,7 @@ export class ImportsController {
 
     if (!(await areasInSight(tx)).some((area) => area.id === areaId)) {
       throw new BadRequestException(
-        'Den Bereich für neue Liegenschaften gibt es bei diesem Betreiber nicht, oder Sie sehen ihn nicht.',
+        'Den Bereich für neue Liegenschaften gibt es bei diesem Betreiber nicht, oder du siehst ihn nicht.',
       )
     }
   }

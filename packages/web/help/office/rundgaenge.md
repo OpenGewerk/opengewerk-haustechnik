@@ -1,8 +1,8 @@
 # Rundgänge
 
-Hier sehen Sie, welche Rundgänge in einer Woche offen, begonnen und abgegeben sind, nach Gebäude. Jeder fällige Durchgang ist ein eigener Rundgang mit eigener Unterschrift.
+Hier siehst du, welche Rundgänge in einer Woche offen, begonnen und abgegeben sind, nach Gebäude. Jeder fällige Durchgang ist ein eigener Rundgang mit eigener Unterschrift.
 
-Ein Rundgang, der in seiner Woche nicht stattfand, bleibt unten stehen, bis Sie ihn mit Grund schließen.
+Ein Rundgang, der in seiner Woche nicht stattfand, bleibt unten stehen, bis du ihn mit Grund schließt.
 
 Ist in einem abgegebenen Rundgang etwas falsch angegeben, öffnet „Wieder öffnen“ ihn bis zur Gegenzeichnung wieder, solange kein Mangel daraus einen Auftrag hat. Das können die Person, die ihn abgegeben hat, und wer gegenzeichnet, auch vor Ort. Die Antworten bleiben und lassen sich ändern. Die Unterschrift zählt nicht mehr, Mängel und Zählerstände aus ihr werden entfernt, und ein Nachweis aus dem Rundgang wird für ungültig erklärt; mit der nächsten Abgabe entsteht alles neu. Nach der Gegenzeichnung wird der Nachweis berichtigt oder für ungültig erklärt.
 

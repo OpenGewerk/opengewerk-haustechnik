@@ -281,7 +281,7 @@ describe('a delegation of duties', () => {
           .expect(400)
       ).body.message,
     ).toBe(
-      'Beauftragt wird jemand, der jeden Bereich der Übertragung sieht. Geben Sie der Person die Bereiche unter „Zugänge“, oder wählen Sie andere.',
+      'Beauftragt wird jemand, der jeden Bereich der Übertragung sieht. Gib der Person die Bereiche unter „Zugänge“, oder wähle andere.',
     )
 
     const made = await written({ delegateUserId: 'u-site' })

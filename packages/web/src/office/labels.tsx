@@ -46,7 +46,7 @@ const none =
   'Noch kein Etikett. Ein Etikett an der Anlage oder an der Tür des Raums öffnet diese Seite, wenn es jemand mit der App oder der Kamera des Telefons scannt.'
 
 const blocking = (code: string) =>
-  `Das Etikett ${code} öffnet danach nichts mehr, auch kein Exemplar, das schon klebt. Sperren lässt sich nicht zurücknehmen; ein neues Etikett legen Sie danach an.`
+  `Das Etikett ${code} öffnet danach nichts mehr, auch kein Exemplar, das schon klebt. Sperren lässt sich nicht zurücknehmen; ein neues Etikett legst du danach an.`
 
 /** What this application says on the card of a label, at an asset and at a room. */
 export const labelCardWords: Readonly<Record<LabelHolder, LabelCardWords>> = {
@@ -117,14 +117,14 @@ export const printLabelWords = {
   sub: 'Je Anlage oder Raum ein Etikett. Wo es noch keines gibt, wird eines angelegt; ein gültiges wird noch einmal gedruckt.',
   blank: 'Bogen ohne Anlage, für die Bestandsaufnahme',
   noSheet:
-    'Ein Bogen ohne Anlage hängt an einer Liegenschaft, und Sie haben den Bereich keiner Liegenschaft. Gedruckt werden die Etiketten von Anlagen und Räumen.',
+    'Ein Bogen ohne Anlage hängt an einer Liegenschaft, und du hast den Bereich keiner Liegenschaft. Gedruckt werden die Etiketten von Anlagen und Räumen.',
   whatBlankIs:
     'Etiketten, die noch an nichts hängen. Vor Ort werden sie geklebt und ihrer Anlage zugeordnet. Jeder Druck legt neue an.',
   startNote: 'Für einen angefangenen Bogen: 1 ist oben links, gezählt wird Zeile für Zeile.',
   noConnection: 'Etiketten legt der Server an und druckt sie, dafür braucht es Verbindung.',
   ready: 'Das PDF ist bereit. Etiketten, die es noch nicht gab, sind angelegt.',
   tooMany: (count: number) =>
-    `Das sind ${String(count)} Etiketten. Gedruckt werden höchstens ${String(labelBatchMost)} auf einmal, grenzen Sie die Liste vorher ein.`,
+    `Das sind ${String(count)} Etiketten. Gedruckt werden höchstens ${String(labelBatchMost)} auf einmal, grenze die Liste vorher ein.`,
 } as const
 
 /** A whole number from a field, or NaN for anything else, which the check refuses. */

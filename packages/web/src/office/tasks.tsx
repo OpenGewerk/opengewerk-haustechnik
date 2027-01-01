@@ -39,7 +39,7 @@ import { workOrderPlaces } from './work-order-addresses.js'
 
 export const taskCardWords = {
   none: 'Hier hängt noch keine Aufgabe.',
-  mineNone: 'Für Sie ist gerade nichts offen.',
+  mineNone: 'Für dich ist gerade nichts offen.',
   othersNone: 'Bei den anderen ist gerade nichts offen.',
   pageSub:
     'Was zu tun ist, nach Fälligkeit. Eine Aufgabe hängt an einem Ort, einer Anlage oder einem Vorgang.',

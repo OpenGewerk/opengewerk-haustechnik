@@ -89,13 +89,13 @@ export const dutyFormWords = {
     'Eine Pflicht aus dem Katalog nimmt Bezeichnung, Grundlage, Quelle und Tätigkeit von ihrer Pflichtart. Bearbeiten lässt sich hier eine eigene Pflicht.',
   ended: 'Diese Pflicht ist beendet; eine beendete Pflicht ändert sich nicht mehr.',
   placeUnread:
-    'Woran die Pflicht hängen soll, ist auf diesem Gerät nicht zu finden. Öffnen Sie das Formular von der Anlage, dem Raum, dem Gebäude oder der Liegenschaft aus.',
+    'Woran die Pflicht hängen soll, ist auf diesem Gerät nicht zu finden. Öffne das Formular von der Anlage, dem Raum, dem Gebäude oder der Liegenschaft aus.',
   noConnection: 'Angelegt wird eine Pflicht im Büro mit Verbindung. Gerade ist keine da.',
   noConnectionToChange: 'Geändert wird eine Pflicht im Büro mit Verbindung. Gerade ist keine da.',
   hangsOn: 'Woran die Pflicht hängt',
   wholeProperty: 'Die Liegenschaft selbst',
   elsewhere:
-    'Eine Pflicht an einer Anlage oder an einem Raum legen Sie von dort aus an: an der Akte der Anlage und auf der Seite des Raums steht „Pflicht hinzufügen“.',
+    'Eine Pflicht an einer Anlage oder an einem Raum legst du von dort aus an: an der Akte der Anlage und auf der Seite des Raums steht „Pflicht hinzufügen“.',
   basisHint:
     'Vorgabe des Herstellers, Auflage aus Baugenehmigung oder Brandschutzkonzept, Forderung des Versicherers oder eigene Festlegung.',
   sourceHint: 'So genau, dass jemand sie nachschlagen kann.',
@@ -114,10 +114,10 @@ export const dutyFormWords = {
   noSource: 'Die Quelle fehlt. Ohne sie wird eine eigene Pflicht nicht angenommen.',
   noInterval: 'Die Frist fehlt.',
   noProperty: 'Die Liegenschaft fehlt.',
-  check: 'Bitte prüfen Sie die markierten Felder.',
+  check: 'Bitte prüfe die markierten Felder.',
   noColleagues: 'Wer zur Wahl steht, ließ sich nicht laden. Das braucht eine Verbindung.',
   likeTheCatalogue:
-    'Eine eigene Pflicht steht im Pflichtenverzeichnis wie eine aus dem Katalog und erinnert wie sie. Sie trägt keine Kennzeichnung „Nicht abgenommen“: für sie steht die Quelle, die Sie nennen.',
+    'Eine eigene Pflicht steht im Pflichtenverzeichnis wie eine aus dem Katalog und erinnert wie sie. Sie trägt keine Kennzeichnung „Nicht abgenommen“: für sie steht die Quelle, die du nennst.',
   neverRecorded:
     'Bis der erste Nachweis eingetragen ist, ist sie nie erfasst. Einen Nachweis aus der Zeit davor übernimmt der Import als Altbestand.',
   recurring:
@@ -125,13 +125,13 @@ export const dutyFormWords = {
   generalKind:
     'Diese Anlage hat eine allgemeine Anlagenart. Für sie schlägt noch kein Fachpaket Pflichten vor; eigene Pflichten trägt sie von Anfang an.',
   placeStays:
-    'Woran die Pflicht hängt, bleibt. Gehört sie an einen anderen Ort, legen Sie sie dort neu an und beenden diese.',
+    'Woran die Pflicht hängt, bleibt. Gehört sie an einen anderen Ort, legst du sie dort neu an und beendest diese.',
   intervalCounts:
     'Ändert sich die Frist, rechnet der Termin mit ihr neu. Nachweise und Vorgänge bleiben bei der Pflicht.',
   removeOrEnd:
-    'Entfernen ist für eine Pflicht, die irrtümlich angelegt wurde: ohne Nachweis und ohne unterschriebenen Vorgang. Gilt eine Pflicht nicht mehr, beenden Sie sie auf ihrer Seite.',
+    'Entfernen ist für eine Pflicht, die irrtümlich angelegt wurde: ohne Nachweis und ohne unterschriebenen Vorgang. Gilt eine Pflicht nicht mehr, beendest du sie auf ihrer Seite.',
   removeAsks:
-    'Die Pflicht verschwindet aus dem Pflichtenverzeichnis und von ihrer Anlage und erinnert niemanden mehr. Was zu ihr geplant und nicht unterschrieben ist, geht mit. Im Änderungsprotokoll bleibt stehen, wer sie angelegt und wer sie entfernt hat. War sie kein Irrtum und gilt nur nicht mehr, beenden Sie sie stattdessen.',
+    'Die Pflicht verschwindet aus dem Pflichtenverzeichnis und von ihrer Anlage und erinnert niemanden mehr. Was zu ihr geplant und nicht unterschrieben ist, geht mit. Im Änderungsprotokoll bleibt stehen, wer sie angelegt und wer sie entfernt hat. War sie kein Irrtum und gilt nur nicht mehr, beendest du sie stattdessen.',
 } as const
 
 /** The places a new duty may hang on: the one the form was opened from, and every place above it. */

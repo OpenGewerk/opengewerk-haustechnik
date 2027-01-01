@@ -61,11 +61,11 @@ export const takeAssetWords = {
   noRoom: 'Kein Raum',
   roomMissing: 'Fehlt der Raum? Er lässt sich auf der Seite seines Geschosses aufnehmen.',
   noValue: 'Keine Angabe',
-  check: 'Bitte prüfen Sie die markierten Felder.',
+  check: 'Bitte prüfe die markierten Felder.',
   saved: 'Auf dem Gerät gesichert. Die Nummer vergibt der Server beim Abgleich.',
   checkedHere:
     'Geprüft gegen die Anlagen auf diesem Gerät. Der Server prüft beim Abgleich noch einmal.',
-  sameOne: 'Ist es dieselbe Anlage, öffnen Sie diese statt eine zweite anzulegen.',
+  sameOne: 'Ist es dieselbe Anlage, öffne diese statt eine zweite anzulegen.',
   photoField: 'Foto des Typenschilds',
   photoTaken: 'Aufgenommenes Typenschild',
   photoTitle: 'Typenschild',
@@ -73,7 +73,7 @@ export const takeAssetWords = {
     'Die Anlage ist angelegt, das Foto ließ sich nicht ablegen. Auf ihrer Seite lässt es sich noch einmal aufnehmen.',
   openAsset: 'Anlage öffnen',
   giveLabel: 'Etikett zuordnen',
-  holdThePlate: 'Halten Sie den Strichcode des Typenschilds in den Rahmen.',
+  holdThePlate: 'Halte den Strichcode des Typenschilds in den Rahmen.',
 } as const
 
 const serialCameraWords = {

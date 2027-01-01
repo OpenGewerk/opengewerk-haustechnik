@@ -100,8 +100,8 @@ export function StockStartScreen() {
     <SiteScreen>
       <TopTitle over="Bestandsaufnahme" title="Aufnehmen" />
       <SiteText>
-        In welchem Gebäude nehmen Sie auf? Räume und Anlagen legen Sie auf seiner Seite an, auch
-        ohne Netz.
+        In welchem Gebäude nimmst du auf? Räume und Anlagen legst du auf seiner Seite an, auch ohne
+        Netz.
       </SiteText>
       {properties.length === 0 ? (
         <Panel>

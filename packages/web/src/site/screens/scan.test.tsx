@@ -241,7 +241,7 @@ describe('a label the device holds', () => {
 
 describe('a label the device does not hold', () => {
   it.each([
-    ['outside', 'Außerhalb Ihrer Bereiche'],
+    ['outside', 'Außerhalb deiner Bereiche'],
     ['unknown', 'Kein Etikett dieses Betreibers'],
     ['blocked', 'Etikett gesperrt'],
   ] as const)(

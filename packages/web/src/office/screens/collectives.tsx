@@ -74,7 +74,7 @@ export const collectiveWords = {
   chooseKind: 'Pflichtart wählen',
   chooseProperty: 'Liegenschaft wählen',
   noKind: 'An diesem Ort läuft keine Pflicht mit einer Pflichtart aus dem Katalog.',
-  pickFirst: 'Wählen Sie Liegenschaft und Pflichtart; dann stehen ihre Anlagen hier.',
+  pickFirst: 'Wähle Liegenschaft und Pflichtart; dann stehen ihre Anlagen hier.',
   loading: 'Die Pflichten werden geladen.',
   wholeDays: '„Fällig ab“ und „Fällig bis“ brauchen je einen ganzen Tag, etwa 01.10.2026.',
   failed: 'Die Pflichten ließen sich nicht laden. Sie kommen vom Server, mit Verbindung.',

@@ -105,7 +105,7 @@ import { dayInGermany } from '../today.js'
 import { RequiresPermission } from './authorization.js'
 import { type Asking, changedInEveryArea, fieldsOf, placeOf, refuse } from './places.js'
 
-const missing = 'Diese Störmeldung gibt es nicht oder nicht in Ihren Bereichen.'
+const missing = 'Diese Störmeldung gibt es nicht oder nicht in deinen Bereichen.'
 const missingCategory = 'Diese Kategorie gibt es nicht oder nicht mehr.'
 
 /** The request a body is read from, as the foundation reads it. */
@@ -330,7 +330,7 @@ export class FaultReportsController {
       .then((result) => result.rows)
 
     if (found === undefined) {
-      throw new NotFoundException('Diesen Ort gibt es nicht oder nicht in Ihren Bereichen.')
+      throw new NotFoundException('Diesen Ort gibt es nicht oder nicht in deinen Bereichen.')
     }
 
     const room =
@@ -384,7 +384,7 @@ export class FaultReportsController {
 
         if (createHash('sha256').update(bytes).digest('hex') !== sha256) {
           throw new UnprocessableEntityException(
-            'Der Inhalt passt nicht zu seiner Prüfsumme. Das Foto ist unterwegs beschädigt worden; schicken Sie es noch einmal.',
+            'Der Inhalt passt nicht zu seiner Prüfsumme. Das Foto ist unterwegs beschädigt worden; schick es noch einmal.',
           )
         }
 
@@ -481,9 +481,7 @@ export class FaultReportsController {
           !(photoTypes as readonly string[]).includes(file.mediaType) ||
           !(await mayNameFile(tx, String(photo)))
         ) {
-          throw new BadRequestException(
-            'Das Foto ist nicht angekommen. Nehmen Sie es noch einmal auf.',
-          )
+          throw new BadRequestException('Das Foto ist nicht angekommen. Nimm es noch einmal auf.')
         }
       }
 
@@ -514,7 +512,7 @@ export class FaultReportsController {
         tx,
         assets,
         String(values['assetId']),
-        'Diese Anlage gibt es nicht oder nicht in Ihren Bereichen.',
+        'Diese Anlage gibt es nicht oder nicht in deinen Bereichen.',
       )
 
       return {
@@ -531,7 +529,7 @@ export class FaultReportsController {
         tx,
         rooms,
         String(values['roomId']),
-        'Diesen Raum gibt es nicht oder nicht in Ihren Bereichen.',
+        'Diesen Raum gibt es nicht oder nicht in deinen Bereichen.',
       )
 
       return {
@@ -543,7 +541,7 @@ export class FaultReportsController {
       }
     }
 
-    const missingBuilding = 'Dieses Gebäude gibt es nicht oder nicht in Ihren Bereichen.'
+    const missingBuilding = 'Dieses Gebäude gibt es nicht oder nicht in deinen Bereichen.'
 
     if (!isUuid(String(values['buildingId']))) {
       throw new NotFoundException(missingBuilding)

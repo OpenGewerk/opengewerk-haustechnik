@@ -294,7 +294,7 @@ describe('a template of a round', () => {
     expect(await made('u-lead', templateWith(temperature(goneAsset)))).toMatchObject({
       status: 400,
       message:
-        '„Temperatur am Speicheraustritt“: Die Anlage gibt es nicht mehr oder nicht in Ihren Bereichen.',
+        '„Temperatur am Speicheraustritt“: Die Anlage gibt es nicht mehr oder nicht in deinen Bereichen.',
     })
   })
 
@@ -330,7 +330,7 @@ describe('a template of a round', () => {
     expect(await versioned('u-lead', id, 1, templateWith(remark))).toMatchObject({
       status: 409,
       message:
-        'Inzwischen ist die Fassung 2 gespeichert. Sie steht jetzt im Editor; ändern Sie dort weiter.',
+        'Inzwischen ist die Fassung 2 gespeichert. Sie steht jetzt im Editor; ändere dort weiter.',
     })
     expect(await versioned('u-lead', id, 2, renamed)).toMatchObject({
       status: 400,
@@ -345,12 +345,12 @@ describe('a template of a round', () => {
     expect(await versioned('u-site', id, 1, templateWith(remark))).toMatchObject({
       status: 403,
       message:
-        'Diese Vorlage zeigt auf Anlagen, Räume oder Pflichten in Bereichen, die Sie nicht sehen. Ändern kann sie, wer diese Bereiche sieht.',
+        'Diese Vorlage zeigt auf Anlagen, Räume oder Pflichten in Bereichen, die du nicht siehst. Ändern kann sie, wer diese Bereiche sieht.',
     })
     expect(await made('u-site', templateWith(temperature(southAsset)))).toMatchObject({
       status: 400,
       message:
-        '„Temperatur am Speicheraustritt“: Die Anlage gibt es nicht mehr oder nicht in Ihren Bereichen.',
+        '„Temperatur am Speicheraustritt“: Die Anlage gibt es nicht mehr oder nicht in deinen Bereichen.',
     })
     expect((await versioned('u-duties', id, 1, templateWith(remark))).status).toBe(201)
   })

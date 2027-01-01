@@ -117,7 +117,7 @@ export const workOrderWords = {
   // Who carries it out (#330): the own people, or a firm of the list.
   ownPeople: 'Eigene Leute',
   firmHint:
-    'Führt eine Fremdfirma den Auftrag aus, wählen Sie sie hier. Den Auftrag führt weiter die verantwortliche Person.',
+    'Führt eine Fremdfirma den Auftrag aus, wählst du sie hier. Den Auftrag führt weiter die verantwortliche Person.',
   measureHint:
     'Nach DIN 31051: Wartung, Inspektion, Instandsetzung oder Verbesserung. Bei den anderen Arten folgt sie aus der Art.',
   notMeasured: 'nicht eingeordnet',

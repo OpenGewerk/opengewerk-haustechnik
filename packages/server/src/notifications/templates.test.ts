@@ -22,7 +22,7 @@ describe('the mail about an update of the instance (#631)', () => {
     expect(text.subject).toBe(
       'Die Aktualisierung von OpenGewerk Haustechnik auf 0.2.9 ist abgebrochen',
     )
-    expect(text.body).toContain('Ihrer Instanz von OpenGewerk Haustechnik auf Fassung 0.2.9')
+    expect(text.body).toContain('deiner Instanz von OpenGewerk Haustechnik auf Fassung 0.2.9')
     expect(text.body).toContain('bei der Migration der Datenbank abgebrochen')
     expect(text.body).toContain('Die Datenbank steht auf dem Stand davor')
     expect(text.body.endsWith('-- \nOpenGewerk Haustechnik')).toBe(true)

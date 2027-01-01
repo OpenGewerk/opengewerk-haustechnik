@@ -42,9 +42,9 @@ describe('the terms of a delegation', () => {
         endsOn: '2026-10-31',
       }),
     ).toEqual({
-      delegateUserId: 'Wählen Sie die beauftragte Person.',
-      areaIds: 'Wählen Sie mindestens einen Bereich.',
-      packages: 'Wählen Sie mindestens ein Paket.',
+      delegateUserId: 'Wähle die beauftragte Person.',
+      areaIds: 'Wähle mindestens einen Bereich.',
+      packages: 'Wähle mindestens ein Paket.',
       costGroups: 'Eine Kostengruppe ist eine Zahl der DIN 276 mit drei Ziffern, etwa 440.',
       tasks: 'Die Beschreibung der Aufgaben fehlt.',
       powers: 'Die Beschreibung der Befugnisse fehlt.',

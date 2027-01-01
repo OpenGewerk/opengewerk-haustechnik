@@ -74,7 +74,7 @@ export function NotOnDevice({ what, back }: { readonly what: string; readonly ba
       <SiteHeader title="Nicht auf diesem Gerät" back={back} />
       <SiteScreen>
         <SiteText>
-          {`${what} hält dieses Gerät nicht. Entweder wurde entfernt, was hier stand, es liegt außerhalb Ihrer Bereiche, oder der Abgleich steht noch aus.`}
+          {`${what} hält dieses Gerät nicht. Entweder wurde entfernt, was hier stand, es liegt außerhalb deiner Bereiche, oder der Abgleich steht noch aus.`}
         </SiteText>
       </SiteScreen>
     </>

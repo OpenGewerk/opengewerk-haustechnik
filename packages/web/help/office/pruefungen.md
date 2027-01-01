@@ -2,7 +2,7 @@
 
 Hier stehen die Prüfungen und Wartungen aus den fälligen Terminen der Pflichten, nach dem Tag, an dem sie fällig sind. Ein Vorgang entsteht von selbst, wenn der Vorlauf eines Termins beginnt, einmal je Termin. Der Termin rückt erst mit dem Nachweis weiter.
 
-Eigene Leute führen einen Vorgang vor Ort am Gerät aus, mit Protokoll und Unterschrift. Bei einer Fremdfirma tragen Sie ihren Bericht ein.
+Eigene Leute führen einen Vorgang vor Ort am Gerät aus, mit Protokoll und Unterschrift. Bei einer Fremdfirma trägst du ihren Bericht ein.
 
 ## Kurzanleitung
 

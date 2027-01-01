@@ -98,11 +98,11 @@ export const templateWords = {
   notSaved: 'Die Vorlage ist nicht gespeichert.',
   offline: 'Ohne Verbindung wird eine Vorlage nicht gespeichert. Gerade ist keine da.',
   newer: (version: number) =>
-    `Inzwischen ist die Fassung ${String(version)} gespeichert. Ihre Änderungen hier beziehen sich auf eine ältere.`,
+    `Inzwischen ist die Fassung ${String(version)} gespeichert. Deine Änderungen hier beziehen sich auf eine ältere.`,
   missing: 'Diese Vorlage gibt es nicht auf diesem Gerät.',
   noCatalogue: 'Diese Vorlage bringt kein Paket dieses Servers mit.',
   fromPackage:
-    'Ein Paket kennt Ihre Anlagen nicht. Unter „Bearbeiten“ setzen Sie an jedem Punkt die Anlage oder den Raum und, wo er sie erfüllt, die Pflicht.',
+    'Ein Paket kennt deine Anlagen nicht. Unter „Bearbeiten“ setzt du an jedem Punkt die Anlage oder den Raum und, wo er sie erfüllt, die Pflicht.',
   countersign: 'Gegenzeichnung der Objektleitung verlangt',
   countersignHint: 'Der Nachweis gilt erst mit beiden Unterschriften.',
 } as const

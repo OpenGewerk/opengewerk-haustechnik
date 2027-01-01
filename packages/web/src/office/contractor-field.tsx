@@ -17,7 +17,7 @@ export const contractorFieldWords = {
   choose: 'Bitte wählen',
   none: 'Keine aus der Liste',
   hint: 'Aus der Liste der Fremdfirmen.',
-  asText: (note: string) => `Bisher als Text: „${note}“. Wählen Sie die Firma aus der Liste.`,
+  asText: (note: string) => `Bisher als Text: „${note}“. Wähle die Firma aus der Liste.`,
   removed: 'Eine entfernte Fremdfirma',
   noList: 'Die Liste der Fremdfirmen kommt vom Server, mit Verbindung.',
 } as const

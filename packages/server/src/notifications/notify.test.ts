@@ -554,7 +554,7 @@ describe('a task that falls due', () => {
         kind: 'task_due',
         title: 'Heute fällig',
         // The title of a task is whatever somebody typed, a name included.
-        body: 'Eine Aufgabe ist heute für Sie fällig.',
+        body: 'Eine Aufgabe ist heute für dich fällig.',
         url: '/aufgaben',
         cause: `task_due:${task}:${today}`,
       },
@@ -620,7 +620,7 @@ describe('a round that waits for its countersignature', () => {
         user,
         kind: 'waiting',
         title: 'Wartet auf Gegenzeichnung',
-        body: 'Ein Rundgang wartet auf Ihre Gegenzeichnung.',
+        body: 'Ein Rundgang wartet auf deine Gegenzeichnung.',
         url: `/rundgaenge/${round.id}`,
         cause: `waiting:${signature}:${user}`,
       })),
@@ -684,7 +684,7 @@ describe('a work order that waits for its acceptance', () => {
       {
         user: 'u-site',
         title: 'Wartet auf Abnahme',
-        body: 'Ein Arbeitsauftrag wartet auf Ihre Abnahme.',
+        body: 'Ein Arbeitsauftrag wartet auf deine Abnahme.',
         url: `/auftraege/${order.id}`,
       },
     ])
@@ -732,7 +732,7 @@ describe('a work order that was sent back', () => {
         kind: 'work_order_rejected',
         title: 'Auftrag zurückgewiesen',
         // The reason somebody typed stays in the application.
-        body: 'Ein Arbeitsauftrag, den Sie unterschrieben haben, wurde zurückgewiesen.',
+        body: 'Ein Arbeitsauftrag, den du unterschrieben hast, wurde zurückgewiesen.',
         url: `/auftraege/${order.id}`,
         cause: `work_order_rejected:${decision}`,
       },
@@ -775,7 +775,7 @@ describe('an activity that goes to somebody', () => {
         user: 'u-tech',
         kind: 'assigned',
         title: 'Neu zugeteilt',
-        body: 'Ihnen wurde eine Prüfung zugeteilt, fällig am 20.10.2026.',
+        body: 'Dir wurde eine Prüfung zugeteilt, fällig am 20.10.2026.',
         url: `/pruefungen/${inspection.id}`,
         cause: `assigned:${inspection.id}:u-tech`,
       },
@@ -794,7 +794,7 @@ describe('an activity that goes to somebody', () => {
     expect(await pushed()).toMatchObject([
       {
         user: 'u-tech',
-        body: 'Ihnen wurde ein Rundgang zugeteilt, fällig am 19.10.2026.',
+        body: 'Dir wurde ein Rundgang zugeteilt, fällig am 19.10.2026.',
         url: `/rundgaenge/${first.id}`,
       },
     ])
@@ -844,7 +844,7 @@ describe('an activity that goes to somebody', () => {
         user: 'u-site',
         kind: 'assigned',
         title: 'Auftrag: sofort',
-        body: 'Sie führen einen Arbeitsauftrag der Dringlichkeit „sofort“.',
+        body: 'Du führst einen Arbeitsauftrag der Dringlichkeit „sofort“.',
         url: `/auftraege/${immediate.id}`,
         cause: `immediate:${immediate.id}:u-site`,
       },
@@ -979,7 +979,7 @@ describe('a fault that is reported', () => {
           user,
           kind: 'fault_received',
           title: 'Störung eingegangen',
-          body: 'In einem Ihrer Bereiche ist eine Störung gemeldet worden.',
+          body: 'In einem deiner Bereiche ist eine Störung gemeldet worden.',
           url: `/stoerungen/${id}`,
           cause: `fault_received:${id}:${user}`,
         }))
@@ -1061,7 +1061,7 @@ describe('a fault that is reported', () => {
         user,
         kind: 'fault_answered',
         title: 'Störmeldung angenommen',
-        body: 'Eine Störung, die Sie gemeldet haben, wird jetzt bearbeitet.',
+        body: 'Eine Störung, die du gemeldet hast, wird jetzt bearbeitet.',
         url: `/m/meldungen/${id}`,
         cause: `fault_answered:${id}:accepted`,
       })),
@@ -1209,7 +1209,7 @@ describe('an outlier at a meter (#651)', () => {
         user,
         kind: 'meter_outlier',
         title: 'Ausreißer an einem Zähler',
-        body: 'Eine Messstelle in Ihren Bereichen verbraucht deutlich mehr als üblich.',
+        body: 'Eine Messstelle in deinen Bereichen verbraucht deutlich mehr als üblich.',
         url: `/zaehler/${meter}`,
         cause: `meter_outlier:${found}:${user}`,
       })),

@@ -447,7 +447,7 @@ describe('the plan of a round', () => {
     })
     expect(await planned('u-site', { propertyId: southProperty, buildingId: null })).toMatchObject({
       status: 400,
-      message: 'Der Ort ist eine Liegenschaft, die Sie sehen.',
+      message: 'Der Ort ist eine Liegenschaft, die du siehst.',
     })
     expect(await planned('u-lead', { propertyId: southProperty })).toMatchObject({
       status: 400,
@@ -674,7 +674,7 @@ describe('the plan of a round', () => {
     expect(await changed('u-site', id, { resting: true })).toMatchObject({
       status: 409,
       message:
-        'Dieser Plan ist beendet und bleibt, wie er war. Für neue Rundgänge legen Sie einen neuen Plan an.',
+        'Dieser Plan ist beendet und bleibt, wie er war. Für neue Rundgänge legst du einen neuen Plan an.',
     })
     expect((await changed('u-tech', id, { resting: true })).status).toBe(403)
   })

@@ -121,9 +121,10 @@ function FloorFormScreen({
   async function save(
     values: Record<string, string>,
     opened: Record<string, string>,
+    form: object,
   ): Promise<EditResult> {
     const result = editing
-      ? await client.update('floors', floorId, wanted(values), wanted(opened))
+      ? await client.update('floors', floorId, wanted(values), wanted(opened), undefined, form)
       : await makeAt(client, `/buildings/${buildingId}/floors`, wanted(values))
 
     if (result.outcome === 'queued') {

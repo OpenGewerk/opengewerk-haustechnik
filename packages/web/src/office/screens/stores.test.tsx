@@ -543,7 +543,7 @@ describe('an article', () => {
 
 describe('a store and an article that go (#391)', () => {
   const carriesAnArticle =
-    'Das Lager führt noch 2 Artikel. Ziehen Sie sie zuerst in ein anderes Lager um oder entfernen Sie sie; einen Artikel mit Bestand bringt eine Zählung auf null.'
+    'Das Lager führt noch 2 Artikel. Zieh sie zuerst in ein anderes Lager um oder entferne sie; einen Artikel mit Bestand bringt eine Zählung auf null.'
 
   it('removes a store for whoever keeps the stores, and says instead why one that carries an article stays', async () => {
     const written = signedInOffice('site_management', [nord], answers, (write: Written) =>

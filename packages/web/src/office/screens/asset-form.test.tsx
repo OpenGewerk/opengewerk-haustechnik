@@ -308,7 +308,7 @@ describe('the form of a new asset', () => {
 
     const duties = within(screen.getByRole('region', { name: 'Pflichten aus dem Katalog' }))
 
-    expect(duties.getByText(/Wählen Sie eine Anlagenart/)).toBeTruthy()
+    expect(duties.getByText(/Wähle eine Anlagenart/)).toBeTruthy()
 
     choose('Anlagenart', 'probe.elevator')
 
@@ -571,7 +571,7 @@ describe('the form of a new asset', () => {
     press('Anlage anlegen')
 
     expect((await screen.findByRole('alert')).textContent).toBe(
-      'Bitte prüfen Sie die markierten Felder.',
+      'Bitte prüfe die markierten Felder.',
     )
     expect(screen.getByText('Die Bezeichnung fehlt.')).toBeTruthy()
     expect(screen.getByText('Das Gebäude fehlt.')).toBeTruthy()
@@ -667,7 +667,7 @@ describe('a possible duplicate', () => {
       found.getByRole('link', { name: 'AN-00057 Aufzug Sporthalle' }).getAttribute('href'),
     ).toBe('/anlagen/a-twin')
     expect(
-      found.getByText('Ist es dieselbe Anlage, öffnen Sie diese, statt eine zweite anzulegen.'),
+      found.getByText('Ist es dieselbe Anlage, öffne diese, statt eine zweite anzulegen.'),
     ).toBeTruthy()
     expect(
       screen.getByText('Diese Seriennummer trägt schon AN-00057 Aufzug Sporthalle, Sporthalle.'),
@@ -684,7 +684,7 @@ describe('a possible duplicate', () => {
     press('Anlage anlegen')
 
     expect((await screen.findByRole('alert')).textContent).toBe(
-      'Eine Anlage mit diesen Angaben gibt es schon. Entscheiden Sie oben, ob es dieselbe ist.',
+      'Eine Anlage mit diesen Angaben gibt es schon. Entscheide oben, ob es dieselbe ist.',
     )
     expect(await screen.findByRole('group', { name: 'Mögliche Dublette' })).toBeTruthy()
     expect(written).toEqual([])
@@ -716,19 +716,19 @@ describe('a possible duplicate', () => {
     const found = within(await screen.findByRole('group', { name: 'Mögliche Dublette' }))
 
     expect(found.getByText(/Gleiche Seriennummer wie/).textContent?.replaceAll(/\s+/g, ' ')).toBe(
-      'Gleiche Seriennummer wie eine Anlage außerhalb Ihrer Bereiche. Sie wird hier nicht gezeigt. Ob es dieselbe Anlage ist, kann die Leitung prüfen.',
+      'Gleiche Seriennummer wie eine Anlage außerhalb deiner Bereiche. Sie wird hier nicht gezeigt. Ob es dieselbe Anlage ist, kann die Leitung prüfen.',
     )
     expect(found.queryByRole('link')).toBeNull()
     expect(found.queryByRole('button', { name: 'Zur vorhandenen Anlage' })).toBeNull()
-    expect(found.queryByText(/öffnen Sie diese/)).toBeNull()
+    expect(found.queryByText(/öffnest du diese/)).toBeNull()
     expect(
-      screen.getByText('Diese Seriennummer trägt schon eine Anlage außerhalb Ihrer Bereiche.'),
+      screen.getByText('Diese Seriennummer trägt schon eine Anlage außerhalb deiner Bereiche.'),
     ).toBeTruthy()
 
     press('Anlage anlegen')
 
     expect((await screen.findByRole('alert')).textContent).toBe(
-      'Eine Anlage mit diesen Angaben gibt es schon, außerhalb Ihrer Bereiche. Oben steht, wie es weitergeht.',
+      'Eine Anlage mit diesen Angaben gibt es schon, außerhalb deiner Bereiche. Oben steht, wie es weitergeht.',
     )
     expect(written).toEqual([])
 
@@ -749,7 +749,7 @@ describe('a possible duplicate', () => {
     const found = within(await screen.findByRole('group', { name: 'Mögliche Dublette' }))
 
     expect(found.getByRole('link', { name: 'AN-00057 Aufzug Sporthalle' })).toBeTruthy()
-    expect(found.getByText(/außerhalb Ihrer Bereiche/)).toBeTruthy()
+    expect(found.getByText(/außerhalb deiner Bereiche/)).toBeTruthy()
     expect(found.getByRole('button', { name: 'Zur vorhandenen Anlage' })).toBeTruthy()
     // At the field stands the one that can be opened.
     expect(
@@ -1515,7 +1515,7 @@ describe('the form of an asset that is there', () => {
     press('Speichern')
 
     expect((await screen.findByRole('alert')).textContent).toBe(
-      'Eine Anlage mit diesen Angaben gibt es schon. Entscheiden Sie oben, ob es dieselbe ist.',
+      'Eine Anlage mit diesen Angaben gibt es schon. Entscheide oben, ob es dieselbe ist.',
     )
     expect(written).toEqual([])
 

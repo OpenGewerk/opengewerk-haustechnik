@@ -354,7 +354,7 @@ describe('the page of a defect', () => {
     await mounted
     fireEvent.click(await screen.findByRole('button', { name: 'Nicht behoben' }))
 
-    expect(await screen.findByText('Sagen Sie, was Sie vorgefunden haben.')).toBeDefined()
+    expect(await screen.findByText('Sag, was du vorgefunden hast.')).toBeDefined()
     expect(written).toEqual([])
   })
 

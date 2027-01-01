@@ -273,7 +273,7 @@ describe('handing in a round', () => {
     })
     fireEvent.click(handIn())
 
-    const signed = await screen.findByRole('list', { name: 'Was Sie unterschreiben' })
+    const signed = await screen.findByRole('list', { name: 'Was du unterschreibst' })
 
     expect(within(signed).getAllByRole('listitem')).toHaveLength(4)
     expect(
@@ -353,7 +353,7 @@ describe('handing in a round', () => {
     screen.getByRole('button', { name: 'Ohne Schriftzug unterschreiben' }).focus()
     await user.keyboard('{Enter}')
 
-    const name = screen.getByRole('textbox', { name: 'Ihr Name' })
+    const name = screen.getByRole('textbox', { name: 'Dein Name' })
 
     expect(document.activeElement).toBe(name)
     expect(screen.queryByRole('img', { name: 'Feld für die Unterschrift' })).toBeNull()
@@ -370,7 +370,7 @@ describe('handing in a round', () => {
     await user.keyboard('{Enter}')
     expect(screen.getByRole('img', { name: 'Feld für die Unterschrift' })).toBeDefined()
     await user.keyboard('{Enter}')
-    expect(screen.getByRole<HTMLInputElement>('textbox', { name: 'Ihr Name' }).value).toBe('')
+    expect(screen.getByRole<HTMLInputElement>('textbox', { name: 'Dein Name' }).value).toBe('')
 
     await user.keyboard('pia person')
     expect(sign.disabled).toBe(false)

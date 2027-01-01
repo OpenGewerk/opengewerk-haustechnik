@@ -120,9 +120,9 @@ describe('a work order on site', () => {
     expect(
       screen.getByText('Mangel vom 01.10.2026: Warmwasser am Speicheraustritt 55,5 °C'),
     ).toBeDefined()
-    expect(screen.getByText('Pia Person, Sie')).toBeDefined()
+    expect(screen.getByText('Pia Person, du')).toBeDefined()
     expect(screen.getByRole('button', { name: 'Abschließen' })).toBeDefined()
-    expect(screen.getByText('Nur Sie als verantwortliche Person schließen ab.')).toBeDefined()
+    expect(screen.getByText('Nur du als verantwortliche Person schließt ab.')).toBeDefined()
   })
 
   it('shows the photos of the defect it came of, and those of no other (#519)', async () => {

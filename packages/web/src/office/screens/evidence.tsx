@@ -117,7 +117,7 @@ export const evidencePageWords = {
   countsNoMore: 'Für die Frist zählt dieser Nachweis nicht mehr.',
   signedOnTheReplaced: 'Die Unterschriften stehen am Nachweis, den diese Berichtigung ersetzt.',
   correctionReasonHint: 'Der Grund steht am neuen Nachweis und bleibt lesbar.',
-  voidingReasonHint: 'Der Grund und Ihr Name stehen am Nachweis und bleiben lesbar.',
+  voidingReasonHint: 'Der Grund und dein Name stehen am Nachweis und bleiben lesbar.',
   whatVoidingDoes:
     'Der Nachweis bleibt lesbar und zählt für die Frist nicht mehr: die Pflicht ist fällig, als hätte es ihn nicht gegeben. Zurücknehmen lässt sich das nicht.',
 } as const

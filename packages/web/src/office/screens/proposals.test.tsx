@@ -261,7 +261,7 @@ describe('a batch', () => {
     expect(screen.getByText('6 von 7 ausgewählt')).toBeTruthy()
     expect(
       screen.getByText(
-        'Frist: 24 Monate, die Höchstfrist der Pflichtart. Eine kürzere legen Sie danach je Pflicht fest.',
+        'Frist: 24 Monate, die Höchstfrist der Pflichtart. Eine kürzere legst du danach je Pflicht fest.',
       ),
     ).toBeTruthy()
 

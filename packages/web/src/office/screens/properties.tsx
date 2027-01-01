@@ -1097,9 +1097,17 @@ function PropertyFormScreen({ propertyId }: { readonly propertyId: string | unde
   async function save(
     values: Record<string, string>,
     opened: Record<string, string>,
+    form: object,
   ): Promise<EditResult> {
     const result = editing
-      ? await client.update('properties', propertyId, wanted(values), wanted(opened))
+      ? await client.update(
+          'properties',
+          propertyId,
+          wanted(values),
+          wanted(opened),
+          undefined,
+          form,
+        )
       : await makeAt(client, '/properties', wanted(values))
 
     if (result.outcome === 'queued') {
@@ -1137,8 +1145,8 @@ function PropertyFormScreen({ propertyId }: { readonly propertyId: string | unde
           after={
             editing ? null : (
               <NoteBox>
-                Gebäude, Geschosse und Räume legen Sie danach in der Liegenschaft an, oder Sie
-                übernehmen sie mit dem Import.
+                Gebäude, Geschosse und Räume legst du danach in der Liegenschaft an, oder du
+                übernimmst sie mit dem Import.
               </NoteBox>
             )
           }

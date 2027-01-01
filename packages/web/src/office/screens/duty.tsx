@@ -172,15 +172,15 @@ export const dutyPageWords = {
     'Zur Wahl steht, wer für diesen Betreiber arbeitet und nicht gesperrt ist. „Niemand“ nimmt die Person von der Pflicht.',
   // Who answers for a duty since the delegations (#336).
   delegationRule:
-    'Deckt eine Pflichtenübertragung die Pflicht, ist ihre beauftragte Person verantwortlich. Hier benennen Sie nur, wen keine Übertragung deckt; die Person trägt dann den Hinweis „ohne Übertragung“.',
+    'Deckt eine Pflichtenübertragung die Pflicht, ist ihre beauftragte Person verantwortlich. Hier benennst du nur, wen keine Übertragung deckt; die Person trägt dann den Hinweis „ohne Übertragung“.',
   fromDelegation: (lastDay: string) => `aus der Pflichtenübertragung, bis ${date(lastDay)}`,
   withoutDelegation: 'ohne Übertragung',
   severalCover: (count: number) =>
     `${count === 2 ? 'zwei' : 'mehrere'} Pflichtenübertragungen decken die Pflicht`,
   chooseAmong: (names: readonly string[]) =>
     names.length === 2
-      ? `Die Übertragungen an ${names.join(' und an ')} decken beide diese Pflicht. Wählen Sie, wer verantwortlich ist.`
-      : `Die Übertragungen an ${names.slice(0, -1).join(', ')} und ${names.at(-1) ?? ''} decken alle diese Pflicht. Wählen Sie, wer verantwortlich ist.`,
+      ? `Die Übertragungen an ${names.join(' und an ')} decken beide diese Pflicht. Wähle, wer verantwortlich ist.`
+      : `Die Übertragungen an ${names.slice(0, -1).join(', ')} und ${names.at(-1) ?? ''} decken alle diese Pflicht. Wähle, wer verantwortlich ist.`,
   nobody: 'Niemand',
   whatEnds:
     'Vom Tag des Endes an ruft die Pflicht nach nichts mehr: sie hat keinen Termin und erinnert niemanden. Ihre Nachweise bleiben, und im Verzeichnis steht sie unter „Beendet“.',
@@ -192,12 +192,12 @@ export const dutyPageWords = {
   whatMakingDoes:
     'entsteht, wie sie aus dem Termin entstanden wäre, mit dem Formular der Pflichtart. Wer ausführt und an welchem Tag, wird danach auf ihrer Seite geplant. Der Termin der Pflicht ändert sich dadurch nicht.',
   removeAsks:
-    'Die Pflicht verschwindet aus dem Pflichtenverzeichnis und von ihrer Anlage und erinnert niemanden mehr. Was zu ihr geplant und nicht unterschrieben ist, geht mit. Der Katalog schlägt ihre Pflichtart für die Anlage danach wieder vor; gilt sie dort nicht, verwerfen Sie den Vorschlag. Im Änderungsprotokoll bleibt stehen, wer sie bestätigt und wer sie entfernt hat. War sie kein Irrtum und gilt nur nicht mehr, beenden Sie sie stattdessen.',
+    'Die Pflicht verschwindet aus dem Pflichtenverzeichnis und von ihrer Anlage und erinnert niemanden mehr. Was zu ihr geplant und nicht unterschrieben ist, geht mit. Der Katalog schlägt ihre Pflichtart für die Anlage danach wieder vor; gilt sie dort nicht, verwirfst du den Vorschlag. Im Änderungsprotokoll bleibt stehen, wer sie bestätigt und wer sie entfernt hat. War sie kein Irrtum und gilt nur nicht mehr, beendest du sie stattdessen.',
   documentRemoved: 'aus der Ablage entfernt',
   checkWithChange: 'Mit „Ändern“ und „Speichern“ zeigt die Pflicht auf die neue Fassung.',
   removedCheck:
-    'Das Dokument, das die Frist trägt, ist aus der Ablage entfernt. Prüfen Sie, ob die Frist noch stimmt.',
-  removedWithChange: 'Unter „Ändern“ wählen Sie ein anderes Dokument oder keines.',
+    'Das Dokument, das die Frist trägt, ist aus der Ablage entfernt. Prüfe, ob die Frist noch stimmt.',
+  removedWithChange: 'Unter „Ändern“ wählst du ein anderes Dokument oder keines.',
 } as const
 
 /**
@@ -216,7 +216,7 @@ function intervalCheckNote(document: NonNullable<DutyDetails['intervalDocument']
   return [
     document.newer === null
       ? null
-      : `Seit dem ${date(document.newer.filedOn)} liegt Fassung ${String(document.newer.number)} des Dokuments vor. Prüfen Sie, ob die Frist noch stimmt.`,
+      : `Seit dem ${date(document.newer.filedOn)} liegt Fassung ${String(document.newer.number)} des Dokuments vor. Prüfe, ob die Frist noch stimmt.`,
     can ? dutyPageWords.checkWithChange : null,
   ]
     .filter(Boolean)

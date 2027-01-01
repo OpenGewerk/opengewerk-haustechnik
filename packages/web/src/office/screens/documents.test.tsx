@@ -686,7 +686,7 @@ describe('filing a document from the list', () => {
     fireEvent.click(dialog.getByRole('button', { name: 'Hochladen' }))
     await waitFor(() => {
       expect(dialog.getByRole('alert').textContent).toBe(
-        'An der Liegenschaft selbst legt nur etwas an, wer ihren Bereich hat. Wählen Sie ein Gebäude.',
+        'An der Liegenschaft selbst legt nur etwas an, wer ihren Bereich hat. Wähle ein Gebäude.',
       )
     })
 

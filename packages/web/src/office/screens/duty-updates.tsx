@@ -66,17 +66,17 @@ import { packageOf } from '../proposal-addresses.js'
 export const updateWords = {
   title: 'Neue Fassung im Katalog',
   intro:
-    'Eine bestätigte Pflicht ändert sich nicht von selbst: Sie übernehmen die neue Fassung oder lassen die Pflicht, wie sie ist, mit Begründung. Nur eine kürzere Höchstfrist gilt ab ihrem Tag auch ohne Übernahme.',
-  none: 'Der Katalog sagt über keine bestätigte Pflicht in Ihren Bereichen etwas Neues.',
+    'Eine bestätigte Pflicht ändert sich nicht von selbst: Du übernimmst die neue Fassung oder lässt die Pflicht, wie sie ist, mit Begründung. Nur eine kürzere Höchstfrist gilt ab ihrem Tag auch ohne Übernahme.',
+  none: 'Der Katalog sagt über keine bestätigte Pflicht in deinen Bereichen etwas Neues.',
   unread: 'Die Meldung kommt vom Server, mit Verbindung.',
   loading: 'Die Meldung wird geladen.',
   mayNot: 'Übernehmen und so lassen kann, wer das Pflichtenverzeichnis führt.',
   choose:
-    'Öffnen Sie eine Pflichtart. Was Sie dort auswählen, übernehmen Sie hier oder lassen es mit Begründung, wie es ist.',
+    'Öffne eine Pflichtart. Was du dort auswählst, übernimmst du hier oder lässt es mit Begründung, wie es ist.',
   intervalStays:
     'Ihre Frist bleibt, wo sie innerhalb der neuen Höchstfrist liegt; sonst wird sie die neue Höchstfrist.',
   shortenFirst:
-    'Ist ihre Frist länger als die Höchstfrist, verkürzen Sie sie vorher auf ihrer Seite.',
+    'Ist ihre Frist länger als die Höchstfrist, verkürzt du sie vorher auf ihrer Seite.',
   keepHint:
     'Pflicht beim Lassen. Begründung und Fassung bleiben an der Pflicht festgehalten, wer entschieden hat im Änderungsprotokoll.',
   keepPlaceholder: 'Warum die Pflicht bleibt, wie sie ist',
@@ -601,7 +601,7 @@ function Group({
               {update.obstacle}{' '}
               {update.lapse === 'gone'
                 ? 'Die Pflicht bleibt, bis jemand sie auf ihrer Seite beendet.'
-                : 'Lassen Sie die Pflicht mit Begründung, wie sie ist, oder beenden Sie sie auf ihrer Seite.'}
+                : 'Lass die Pflicht mit Begründung, wie sie ist, oder beende sie auf ihrer Seite.'}
               {update.lapse !== 'gone' && group.entries.some(({ update: each }) => each.shorter)
                 ? ` ${updateWords.shortenFirst}`
                 : ''}

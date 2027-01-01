@@ -357,7 +357,7 @@ describe('the list of the contractors', () => {
     await untilTheRightsAreKnown()
     expect(
       await screen.findByText(
-        'An 3 Pflichten steht eine Fremdfirma noch als Text: „Kälte Klima Süd“ (2 Pflichten) und „Prüfdienst Weber“ (1 Pflicht). Übernehmen Sie sie in die Liste, dann wählen die Pflichten sie aus.',
+        'An 3 Pflichten steht eine Fremdfirma noch als Text: „Kälte Klima Süd“ (2 Pflichten) und „Prüfdienst Weber“ (1 Pflicht). Übernimm sie in die Liste, dann wählen die Pflichten sie aus.',
       ),
     ).toBeTruthy()
     await userEvent.click(screen.getByRole('button', { name: 'Namen übernehmen' }))
@@ -671,7 +671,7 @@ describe('the duties that bear a name as text (#732)', () => {
     }
 
     expect(takeoverSentence([only])).toBe(
-      'An der Pflicht „Notruf prüfen“ (A-0001 Aufzug 1, Schulzentrum Am Lindenhain) steht eine Fremdfirma noch als Text: „Aufzug Beispiel“. Übernehmen Sie sie in die Liste, dann wählt die Pflicht sie aus.',
+      'An der Pflicht „Notruf prüfen“ (A-0001 Aufzug 1, Schulzentrum Am Lindenhain) steht eine Fremdfirma noch als Text: „Aufzug Beispiel“. Übernimm sie in die Liste, dann wählt die Pflicht sie aus.',
     )
     expect(takeoverSentence([{ ...only, bearers: [] }])).toContain('An einer Pflicht steht')
   })
@@ -742,7 +742,7 @@ describe('the page of a contractor', () => {
 
     expect(
       dialog.getByText(
-        'Solange eine offene Pflicht oder ein offener Vorgang die Firma nennt, lässt sie sich nicht entfernen. 3 offene Pflichten und 1 offener Vorgang nennen sie; wählen Sie dort eine andere Firma oder die eigenen Leute.',
+        'Solange eine offene Pflicht oder ein offener Vorgang die Firma nennt, lässt sie sich nicht entfernen. 3 offene Pflichten und 1 offener Vorgang nennen sie; wähle dort eine andere Firma oder die eigenen Leute.',
       ),
     ).toBeTruthy()
     expect(dialog.queryByRole('button', { name: 'Entfernen' })).toBeNull()

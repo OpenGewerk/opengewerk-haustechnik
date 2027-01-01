@@ -83,7 +83,7 @@ export const storeDialogWords = {
   quantityProblem: 'Die Menge ist eine Zahl ab null, mit höchstens drei Stellen nach dem Komma.',
   priceProblem: 'Der Preis ist ein Betrag in Euro, etwa 23,80.',
   eanHint: 'Ohne EAN bekommt das Lagerfach ein eigenes Etikett.',
-  customerNumberHint: 'Ihre Nummer beim Lieferanten.',
+  customerNumberHint: 'Deine Nummer beim Lieferanten.',
   whereHint: 'Freier Text: wo das Lager steht.',
   storeHasNoArea: 'Ein Lager und ein Fahrzeug gehören dem Betreiber, ohne Bereich.',
   fixedStore: {
@@ -128,7 +128,7 @@ export const storeDialogWords = {
     `Das Lager führt den Artikel schon mit ${there}; danach sind es dort ${after}, und sein Mindestbestand und sein Lagerplatz dort bleiben.`,
   moveLeaves: 'Hier steht der Artikel danach nicht mehr.',
   moveNote: 'Steht an beiden Buchungen.',
-  noOtherStore: 'Es gibt kein anderes Lager. Legen Sie zuerst eines an.',
+  noOtherStore: 'Es gibt kein anderes Lager. Lege zuerst eines an.',
 } as const
 
 /** Asks a route, shows what it refused with, and has the stores read again once it is done. */
@@ -517,7 +517,7 @@ export function BookingDialog({
     const found: Record<string, string> = { ...stockMovementProblems(values) }
 
     if (article === null) {
-      found['articleId'] = 'Wählen Sie den Artikel.'
+      found['articleId'] = 'Wähle den Artikel.'
     }
 
     if (milli === null || milli < 0) {

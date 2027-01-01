@@ -117,7 +117,7 @@ export const confirmWords = {
   otherKind: 'Diese Pflichtart gilt nicht für Anlagen dieser Art.',
   otherState: 'Diese Pflichtart gilt nicht in dem Land, in dem die Anlage steht.',
   notNamed: 'Die Adresse nennt keine Anlage und keine Pflichtart.',
-  ownDuty: 'Eine eigene Pflicht ändern Sie in ihrem Formular, unter „Bearbeiten“ auf ihrer Seite.',
+  ownDuty: 'Eine eigene Pflicht änderst du in ihrem Formular, unter „Bearbeiten“ auf ihrer Seite.',
   ended: 'Diese Pflicht ist beendet; eine beendete Pflicht ändert sich nicht mehr.',
   noConnection: 'Bestätigt wird eine Pflicht im Büro mit Verbindung. Gerade ist keine da.',
   noConnectionToChange: 'Geändert wird eine Pflicht im Büro mit Verbindung. Gerade ist keine da.',
@@ -125,11 +125,11 @@ export const confirmWords = {
   onceCounted:
     'Gibt die Pflichtart vor. Mit dem ersten Nachweis ist die Pflicht erledigt und kehrt nicht wieder.',
   fromTheFile:
-    'Aus der Akte der Anlage. Wurde sie an einem anderen Tag in Betrieb genommen oder wieder in Betrieb genommen, tragen Sie diesen ein.',
+    'Aus der Akte der Anlage. Wurde sie an einem anderen Tag in Betrieb genommen oder wieder in Betrieb genommen, trägst du diesen ein.',
   fromTheDay:
-    'Von diesem Tag an zählt der Termin. Gilt ein neuer, etwa nach einer Wiederinbetriebnahme, tragen Sie diesen ein.',
+    'Von diesem Tag an zählt der Termin. Gilt ein neuer, etwa nach einer Wiederinbetriebnahme, trägst du diesen ein.',
   earlier: 'Geprüft werden darf früher.',
-  check: 'Bitte prüfen Sie die markierten Felder.',
+  check: 'Bitte prüfe die markierten Felder.',
   countingGiven: 'Gibt die Pflichtart vor.',
   reasonForGuide: 'Pflicht, weil die Frist vom Richtwert abweicht.',
   reasonForNone: 'Pflicht, weil die Pflichtart keine Frist vorgibt.',
@@ -144,8 +144,8 @@ export const confirmWords = {
   allows: {
     maximum:
       'Die Vorschrift nennt sie. Die Frist lässt sich nur verkürzen, dafür braucht es keine Begründung.',
-    guide: 'Sie legen die Frist fest. Weicht sie vom Richtwert ab, begründen Sie es.',
-    none: 'Sie ermitteln die Frist selbst, etwa in der Gefährdungsbeurteilung, und begründen sie immer.',
+    guide: 'Du legst die Frist fest. Weicht sie vom Richtwert ab, begründest du es.',
+    none: 'Du ermittelst die Frist selbst, etwa in der Gefährdungsbeurteilung, und begründest sie immer.',
     once: 'Die Vorschrift nennt einen Tag oder einen Abstand zu einem Tag der Anlage. Mit dem ersten Nachweis ist die Pflicht erledigt.',
   },
   intervalCounts:
@@ -160,7 +160,7 @@ export const confirmWords = {
   noDocumentThere:
     'In der Ablage der Anlage, ihres Raums, ihres Gebäudes und ihrer Liegenschaft liegt kein Dokument.',
   documentRemoved: 'aus der Ablage entfernt',
-  removedChoose: 'Das Dokument ist aus der Ablage entfernt. Wählen Sie ein anderes oder keines.',
+  removedChoose: 'Das Dokument ist aus der Ablage entfernt. Wähle ein anderes oder keines.',
 } as const
 
 /** What the form holds, each field as the text that stands in it. */

@@ -66,7 +66,7 @@ export const workOrderWords = {
   asset: 'Anlage',
   origin: 'Ursprung',
   responsible: 'Verantwortlich',
-  you: (name: string) => (name === '' ? 'Sie' : `${name}, Sie`),
+  you: (name: string) => (name === '' ? 'Du' : `${name}, du`),
   somebodyElse: 'Eine andere Person',
   nobody: 'Noch niemand, das Büro gibt den Auftrag aus',
   fromDefect: (foundOn: string | null, description: string) =>
@@ -101,7 +101,7 @@ export const workOrderWords = {
   noDuration: 'nicht angegeben',
   durationShown: (minutes: number) => `${durationWords(minutes)} Std.`,
   close: 'Abschließen',
-  onlyYou: 'Nur Sie als verantwortliche Person schließen ab.',
+  onlyYou: 'Nur du als verantwortliche Person schließt ab.',
   onlyResponsible: 'Abschließen kann einen Auftrag nur, wer ihn führt.',
   nobodyCloses: 'Diesen Auftrag führt noch niemand. Abschließen kann ihn, wem das Büro ihn gibt.',
   signed: 'Unterschrieben. Der Auftrag wartet auf die Abnahme durch die Objektleitung.',
@@ -114,7 +114,7 @@ export const noteWords = {
   field: 'Notiz',
   photoField: 'Foto zur Notiz',
   photo: 'Foto zur Notiz',
-  hint: 'Jede Notiz ist ein eigener Eintrag mit Ihrem Namen und der Uhrzeit des Geräts. Geändert wird sie danach nicht.',
+  hint: 'Jede Notiz ist ein eigener Eintrag mit deinem Namen und der Uhrzeit des Geräts. Geändert wird sie danach nicht.',
   cancel: 'Abbrechen',
   save: 'Speichern',
   notTaken: 'Eine Notiz nimmt dieser Auftrag nicht mehr.',
@@ -141,7 +141,7 @@ export const closeWords = {
 export const reportWords = {
   title: 'Leistungsnachweis',
   offer:
-    'Wenn ein Auftraggeber da ist und ihn möchte: er unterschreibt die geleistete Arbeit hier auf dem Gerät, vor Ihrer eigenen Unterschrift.',
+    'Wenn ein Auftraggeber da ist und ihn möchte: er unterschreibt die geleistete Arbeit hier auf dem Gerät, vor deiner eigenen Unterschrift.',
   toReport: 'Vom Auftraggeber unterschreiben lassen',
   client: 'Auftraggeber',
   signedAt: 'Unterschrieben',
@@ -168,7 +168,7 @@ export const reportWords = {
     `Aufgenommen auf dem Gerät von ${name}. Die Signatur dieses Kontos deckt diese Seite mit Schriftzug und Namen.`,
   back: 'Zurück',
   confirm: 'Unterschrift bestätigen',
-  then: 'Danach unterschreiben Sie selbst und schließen den Auftrag ab.',
+  then: 'Danach unterschreibst du selbst und schließt den Auftrag ab.',
   had: 'Dieser Auftrag hat schon einen Leistungsnachweis.',
 } as const
 

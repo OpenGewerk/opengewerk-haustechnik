@@ -35,7 +35,7 @@ import { sitePlaces, stockTaking } from '../places.js'
 
 export const giveLabelWords = {
   mayNot: 'Etiketten zuordnen gehört nicht zu den Rechten dieses Zugangs.',
-  hold: 'Halten Sie ein Etikett vom Bogen in den Rahmen. Den Bogen druckt das Büro.',
+  hold: 'Halte ein Etikett vom Bogen in den Rahmen. Den Bogen druckt das Büro.',
   scanned: 'Gescannt, noch keiner Anlage zugeordnet.',
   forGood:
     'Ein Etikett trägt einen eigenen Code und nicht die Nummer der Anlage. Es gehört ihr, bis es gesperrt wird.',

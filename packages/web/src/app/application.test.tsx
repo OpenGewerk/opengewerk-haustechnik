@@ -101,7 +101,7 @@ describe('the gate of this application', () => {
       'OpenGewerk' +
         'Haustechnik' +
         'Liegenschaft, Anlage, Pflicht, Nachweis. Was fällig ist, und womit es belegt ist.' +
-        'Diese Instanz läuft auf einem Server Ihres Hauses. Die Daten verlassen ihn nicht, und niemand außer Ihnen kann sie abschalten.' +
+        'Diese Instanz läuft auf einem Server deines Hauses. Die Daten verlassen ihn nicht, und niemand außer dir kann sie abschalten.' +
         'AGPL-3.0' +
         // The help on the website, for whoever cannot sign in (#631).
         'Hilfe',
@@ -141,7 +141,7 @@ describe('the gate of this application', () => {
     render(inApplication(<SecondFactorSetupScreen onDone={vi.fn()} />))
 
     expect(
-      screen.getByText(/^Für die Rolle Leitung ist ein zweiter Faktor Pflicht\. Richten Sie/),
+      screen.getByText(/^Für die Rolle Leitung ist ein zweiter Faktor Pflicht\. Richte/),
     ).toBeTruthy()
   })
 
@@ -165,7 +165,7 @@ describe('the gate of this application', () => {
     expect(said(['Haustechnik'], 'im Bereich Süd')).toBe(
       'Der Betreiber hat einen Zugang für Kai Neumann angelegt, mit der Adresse ' +
         'k.neumann@beispielstadt.example, Rolle Haustechnik im Bereich Süd. Fehlt nur noch ein ' +
-        'Passwort, und das wählen Sie selbst: niemand beim Betreiber bekommt es zu sehen.',
+        'Passwort, und das wählst du selbst: niemand beim Betreiber bekommt es zu sehen.',
     )
     expect(said(['Objektleitung', 'Haustechnik'], null)).toContain(
       'k.neumann@beispielstadt.example, Rollen Objektleitung und Haustechnik. Fehlt',

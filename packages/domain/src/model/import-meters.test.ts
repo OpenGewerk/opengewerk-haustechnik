@@ -129,7 +129,7 @@ describe('a reading of a list', () => {
 
     expect(whats(found)).toEqual([
       'Die Messstelle fehlt: Zählernummer, Anlagennummer, Kennzeichen oder Seriennummer',
-      'Eine Anlage mit der Zählernummer „X-1“ gibt es in Ihren Bereichen nicht',
+      'Eine Anlage mit der Zählernummer „X-1“ gibt es in deinen Bereichen nicht',
     ])
   })
 

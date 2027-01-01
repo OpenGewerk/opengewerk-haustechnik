@@ -35,7 +35,7 @@ describe('the occasions of push', () => {
       'Wartet auf Gegenzeichnung oder Abnahme',
       'Zurückgewiesene Aufträge',
       'Eingegangene Störungen',
-      'Ihre Störmeldungen',
+      'Deine Störmeldungen',
       'Ausreißer an Zählern',
       'Abgewiesene Dateien',
     ])

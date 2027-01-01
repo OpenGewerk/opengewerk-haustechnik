@@ -28,7 +28,7 @@ export const importPageWords = {
   about: 'Import',
   made: 'Angelegt',
   caption: 'Was der Import angelegt hat, mit Art und Datensatz',
-  note: 'Es stehen nur Datensätze in Ihren Bereichen da. Was der Import angelegt hat und inzwischen entfernt ist, steht nicht mehr da.',
+  note: 'Es stehen nur Datensätze in deinen Bereichen da. Was der Import angelegt hat und inzwischen entfernt ist, steht nicht mehr da.',
   nothing:
     'Hier steht kein Datensatz. Ein Import von Fristen, Zählerständen oder Vorlagen legt keinen Ort und keine Anlage an, und was ein Import aus einer früheren Fassung angelegt hat, steht hier nicht.',
   more: 'Weitere laden',

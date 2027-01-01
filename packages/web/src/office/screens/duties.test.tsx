@@ -860,7 +860,7 @@ describe('the register as an auditor from outside reads it (#339)', () => {
 
     expect(
       await screen.findByText(
-        /^Sie lesen als Prüfer bis zum 30\.11\.2036: Schulzentrum Am Lindenhain, die Anlagenart /,
+        /^Du liest als Prüfer bis zum 30\.11\.2036: Schulzentrum Am Lindenhain, die Anlagenart /,
       ),
     ).toBeTruthy()
   })
@@ -872,7 +872,7 @@ describe('the register as an auditor from outside reads it (#339)', () => {
     })
     await screen.findByRole('table', { name: register })
 
-    expect(screen.queryByText(/^Sie lesen als Prüfer/)).toBeNull()
+    expect(screen.queryByText(/^Du liest als Prüfer/)).toBeNull()
   })
 })
 

@@ -45,45 +45,45 @@ export const pushOccasionWords: Readonly<
   // A deadline reminds whoever is responsible for its duty.
   deadline_due: {
     label: 'Fristen',
-    about: 'Wenn eine Frist, für die Sie verantwortlich sind, erinnert.',
+    about: 'Wenn eine Frist, für die du verantwortlich bist, erinnert.',
     right: 'duty.read',
   },
   assigned: {
     label: 'Zuteilungen',
-    about: 'Wenn Ihnen ein Rundgang, eine Prüfung oder ein Auftrag zugeteilt wird.',
+    about: 'Wenn dir ein Rundgang, eine Prüfung oder ein Auftrag zugeteilt wird.',
     right: 'activity.perform',
   },
   task_due: {
     label: 'Fällige Aufgaben',
-    about: 'Am Morgen des Tages, an dem eine Aufgabe für Sie fällig ist.',
+    about: 'Am Morgen des Tages, an dem eine Aufgabe für dich fällig ist.',
     right: 'task.read',
   },
   // Whoever leads a work order, or accepts in the area of a round.
   waiting: {
     label: 'Wartet auf Gegenzeichnung oder Abnahme',
-    about: 'Wenn ein Rundgang oder ein Auftrag in Ihren Bereichen auf Sie wartet.',
+    about: 'Wenn ein Rundgang oder ein Auftrag in deinen Bereichen auf dich wartet.',
     right: 'activity.read',
   },
   work_order_rejected: {
     label: 'Zurückgewiesene Aufträge',
-    about: 'Wenn ein Auftrag, den Sie unterschrieben haben, zurückgewiesen wird.',
+    about: 'Wenn ein Auftrag, den du unterschrieben hast, zurückgewiesen wird.',
     right: 'activity.perform',
   },
   // The two occasions of the fault reports (#331, sections 3 and 4.7 of the concept).
   fault_received: {
     label: 'Eingegangene Störungen',
-    about: 'Wenn in einem Bereich, in dem Sie Störungen annehmen, eine Störung gemeldet wird.',
+    about: 'Wenn in einem Bereich, in dem du Störungen annimmst, eine Störung gemeldet wird.',
     right: 'fault.accept',
   },
   fault_answered: {
-    label: 'Ihre Störmeldungen',
-    about: 'Wenn eine Störung, die Sie gemeldet haben, angenommen oder erledigt ist.',
+    label: 'Deine Störmeldungen',
+    about: 'Wenn eine Störung, die du gemeldet hast, angenommen oder erledigt ist.',
     right: 'fault.report',
   },
   // An outlier at a meter, to whoever cares for the meters of its area (#651, decided 11.12.2026).
   meter_outlier: {
     label: 'Ausreißer an Zählern',
-    about: 'Wenn eine Messstelle in Ihren Bereichen deutlich mehr verbraucht als üblich.',
+    about: 'Wenn eine Messstelle in deinen Bereichen deutlich mehr verbraucht als üblich.',
     right: 'asset.write',
   },
   // A file the virus scanner refused, to whoever manages the accesses (#723,

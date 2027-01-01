@@ -38,12 +38,12 @@ import { sizeWords } from '../template-draft.js'
  */
 
 export const templateListWords = {
-  none: 'Noch gibt es keine Vorlage. Legen Sie eine an oder übernehmen Sie eine aus einem Paket.',
+  none: 'Noch gibt es keine Vorlage. Lege eine an oder übernimm eine aus einem Paket.',
   stays: 'Ein laufender Rundgang bleibt auf der Fassung, in der er begann.',
   noPackaged: 'Die Pakete dieses Servers bringen keine Vorlagen mit.',
   takeOver: 'Übernehmen und anpassen',
   takenOver:
-    'Eine übernommene Vorlage ist Ihre eigene. Ein Paket kennt Ihre Anlagen nicht: das Ziel und die Pflicht setzen Sie an jedem Punkt.',
+    'Eine übernommene Vorlage ist deine eigene. Ein Paket kennt deine Anlagen nicht: das Ziel und die Pflicht setzt du an jedem Punkt.',
 } as const
 
 /** How many rounds stand on a version of a template, as the server counts them in the areas of the person. */

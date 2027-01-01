@@ -15,7 +15,7 @@ export type GivenSignature =
 export const signatureWayWords = {
   withoutDrawing: 'Ohne Schriftzug unterschreiben',
   withDrawing: 'Mit Schriftzug unterschreiben',
-  typedName: 'Ihr Name',
+  typedName: 'Dein Name',
   typedHint: (name: string) =>
     `Den eigenen Namen tippen, wie er im Konto steht: ${name}. Er gilt wie der Schriftzug für genau diese Seite.`,
   notYours: (name: string) =>

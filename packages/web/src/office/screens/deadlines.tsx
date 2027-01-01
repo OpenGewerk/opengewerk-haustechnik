@@ -52,13 +52,13 @@ export const deadlineWords = {
   anchor: 'dem letzten Nachweis',
   defectAnchor: 'dem Tag der Feststellung',
   settingsNote:
-    'Eine Frist entsteht nie von Hand. Hier steht, was jede Art von sich aus tut; eine einzelne Frist ändern Sie in der Liste „Fristen“.',
+    'Eine Frist entsteht nie von Hand. Hier steht, was jede Art von sich aus tut; eine einzelne Frist änderst du in der Liste „Fristen“.',
 } as const
 
 /**
  * Whoever a deadline can be given to, from the choice of the register of
  * duties: the same two roles look after both. Nobody is called "du" here,
- * the office of this application says "Sie".
+ * the office of this application says "du".
  */
 function usePeople(): DeadlinePeople {
   const colleagues = useQuery(dutyColleaguesQuery)
@@ -312,7 +312,7 @@ export function DeadlineSettingsScreen() {
             : kind.source === 'round_plan'
               ? 'Die Tage nennt jeder Plan selbst.'
               : kind.source === 'meter'
-                ? 'Den Stichtag stellen Sie unter „Zähler“ ein; eine Messstelle kann davon abweichen.'
+                ? 'Den Stichtag stellst du unter „Zähler“ ein; eine Messstelle kann davon abweichen.'
                 : kind.source === 'contract_notice' || kind.source === 'contract_end'
                   ? 'Laufzeit und Kündigungsfrist nennt jeder Vertrag selbst.'
                   : kind.source === 'warranty'
@@ -329,7 +329,7 @@ export function DeadlineSettingsScreen() {
               : kind.source === 'contract_notice' ||
                   kind.source === 'contract_end' ||
                   kind.source === 'warranty'
-                ? 'Erinnert die Leitung, wenn der Vorlauf beginnt, oder wen Sie hier nennen.'
+                ? 'Erinnert die Leitung, wenn der Vorlauf beginnt, oder wen du hier nennst.'
                 : 'Erinnert die verantwortliche Person und legt bei ihr die Prüfung oder Wartung an, wenn der Vorlauf beginnt. Nennt die Pflicht niemanden, die Leitung.'
       }
       badge={() => null}

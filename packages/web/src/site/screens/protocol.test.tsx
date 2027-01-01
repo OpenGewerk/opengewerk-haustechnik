@@ -346,7 +346,7 @@ describe('the kind of qualification an inspection asks for (#337)', () => {
     await begun([])
 
     expect((await screen.findByRole('note')).textContent).toBe(
-      'Gefordert ist „Sachkundiger für Speicher“. Unter Ihren Qualifikationen steht sie nicht. Sagen Sie es der Leitung; weiterarbeiten können Sie trotzdem.',
+      'Gefordert ist „Sachkundiger für Speicher“. Unter deinen Qualifikationen steht sie nicht. Sag es der Leitung; weiterarbeiten kannst du trotzdem.',
     )
     expect(screen.getByRole('group', { name: 'Sicherheitsventil löst aus' })).toBeTruthy()
   })
@@ -355,7 +355,7 @@ describe('the kind of qualification an inspection asks for (#337)', () => {
     await begun([heldUntil('2020-01-31')])
 
     expect((await screen.findByRole('note')).textContent).toBe(
-      'Gefordert ist „Sachkundiger für Speicher“. Unter Ihren Qualifikationen ist sie am 31.01.2020 abgelaufen. Sagen Sie es der Leitung; weiterarbeiten können Sie trotzdem.',
+      'Gefordert ist „Sachkundiger für Speicher“. Unter deinen Qualifikationen ist sie am 31.01.2020 abgelaufen. Sag es der Leitung; weiterarbeiten kannst du trotzdem.',
     )
   })
 

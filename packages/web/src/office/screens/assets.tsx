@@ -461,7 +461,7 @@ export const kindCorrectionWords = {
       ? `Heute ${labels[0] ?? ''}.`
       : `Heute ${String(labels.length)} Anlagenarten.`,
   after:
-    'Ihre Pflichten schlägt der Katalog danach unter „Vorschläge“ vor; Angaben der neuen Art tragen Sie in der Akte nach.',
+    'Ihre Pflichten schlägt der Katalog danach unter „Vorschläge“ vor; Angaben der neuen Art trägst du in der Akte nach.',
   noKind: 'Die neue Anlagenart fehlt.',
   correct: (count: number) =>
     count === 1 ? '1 Anlage berichtigen' : `${count.toLocaleString('de-DE')} Anlagen berichtigen`,

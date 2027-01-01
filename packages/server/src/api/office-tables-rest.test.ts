@@ -1543,7 +1543,7 @@ describe('the tasks as a table (#236)', () => {
     for (const format of ['xlsx', 'csv'] as const) {
       expect(await tableOf('/tasks/table', {}, by('u-lead'), format)).toEqual([
         heads,
-        ['Ihre Aufgaben', ...own, 'Lena Leitung'],
+        ['Deine Aufgaben', ...own, 'Lena Leitung'],
         ['Offen bei anderen', ...others, 'Hana Haus'],
       ])
       // Without the right of the staff: whose a task is, by its list alone.
@@ -1575,13 +1575,13 @@ describe('the tasks as a table (#236)', () => {
 
     // Their own and those they wrote, as their device holds them.
     expect(await titles(by('u-tech', large))).toEqual([
-      'Ihre Aufgaben: Nordtür ölen',
+      'Deine Aufgaben: Nordtür ölen',
       'Offen bei anderen: Nordschild richten',
     ])
     expect(await titles(by('u-lead', large))).toEqual([
-      'Ihre Aufgaben: Südtür ölen',
-      'Ihre Aufgaben: Nordlicht tauschen',
-      'Ihre Aufgaben: Nordschild richten',
+      'Deine Aufgaben: Südtür ölen',
+      'Deine Aufgaben: Nordlicht tauschen',
+      'Deine Aufgaben: Nordschild richten',
       'Offen bei anderen: Nordtür ölen',
     ])
   })

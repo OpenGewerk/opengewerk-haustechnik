@@ -1,6 +1,6 @@
 # Rollen
 
-Hier steht jede Rolle Ihres Betreibers mit ihren Rechten und wie vielen Zugängen sie zugeordnet ist. Die mitgelieferten Rollen bleiben, wie sie sind. Passt keine, legen Sie eine eigene an und wählen ihre Rechte selbst.
+Hier steht jede Rolle deines Betreibers mit ihren Rechten und wie vielen Zugängen sie zugeordnet ist. Die mitgelieferten Rollen bleiben, wie sie sind. Passt keine, legst du eine eigene an und wählst ihre Rechte selbst.
 
 ## Kurzanleitung
 
@@ -14,4 +14,4 @@ Hier steht jede Rolle Ihres Betreibers mit ihren Rechten und wie vielen Zugänge
 - Zugänge, Mailserver, Pflichtenübertragung und Änderungsprotokoll bleiben der Leitung.
 - Eine Änderung gilt beim nächsten Aufruf jeder Person mit dieser Rolle.
 - Entfernen geht erst, wenn die Rolle keinem Zugang und keiner offenen Einladung mehr zugeordnet ist.
-- Bringt eine neue Fassung ein Recht, bekommt es eine eigene Rolle nicht von selbst. Die Liste sagt es, und an der Rolle steht es als „neu“, bis Sie sie wieder speichern.
+- Bringt eine neue Fassung ein Recht, bekommt es eine eigene Rolle nicht von selbst. Die Liste sagt es, und an der Rolle steht es als „neu“, bis du sie wieder speicherst.

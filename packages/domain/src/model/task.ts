@@ -72,7 +72,7 @@ export function taskHomeOf(task: Readonly<Record<string, unknown>>): TaskHome {
 }
 
 /** How the person looking is addressed as the one a task is for. */
-export const taskWords = { you: 'Sie' } as const
+export const taskWords = { you: 'du' } as const
 
 /** One person a task can name, by their name. */
 export interface TaskPerson {

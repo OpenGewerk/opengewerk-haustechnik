@@ -558,7 +558,7 @@ describe('an area that goes', () => {
     signedIn({}, [nord, sued])
     answerToWrite = () => ({
       status: 409,
-      body: { message: 'In diesem Bereich liegen Liegenschaften, die Sie nicht sehen.' },
+      body: { message: 'In diesem Bereich liegen Liegenschaften, die du nicht siehst.' },
     })
 
     const { dialog } = await open(user, sued)
@@ -566,7 +566,7 @@ describe('an area that goes', () => {
     await user.click(within(dialog).getByRole('button', { name: areaScreenWords.moveAndRemove }))
 
     expect((await within(dialog).findByRole('alert')).textContent).toBe(
-      'In diesem Bereich liegen Liegenschaften, die Sie nicht sehen.',
+      'In diesem Bereich liegen Liegenschaften, die du nicht siehst.',
     )
   })
 

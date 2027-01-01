@@ -192,8 +192,8 @@ describe('the list "Aufgaben"', () => {
     await mount('/aufgaben')
 
     await waitFor(() => {
-      expect(rows('Ihre Aufgaben')).toEqual([
-        'Plaketten bestellenFällig am 01.01.2020, überfällig, verantwortlich: SieLiegenschaft Werkhof NordErledigt',
+      expect(rows('Deine Aufgaben')).toEqual([
+        'Plaketten bestellenFällig am 01.01.2020, überfällig, verantwortlich: duLiegenschaft Werkhof NordErledigt',
       ])
     })
     await waitFor(() => {
@@ -214,7 +214,7 @@ describe('the list "Aufgaben"', () => {
 
     await waitFor(() => {
       expect(Array.from(responsible.options).map((option) => option.text)).toEqual([
-        'Pia Person (Sie)',
+        'Pia Person (du)',
         'Lena Vogt',
       ])
     })
@@ -252,7 +252,7 @@ describe('the list "Aufgaben"', () => {
       Array.from((screen.getByLabelText(/Verantwortlich/) as HTMLSelectElement).options).map(
         (option) => option.text,
       ),
-    ).toEqual(['Pia Person (Sie)'])
+    ).toEqual(['Pia Person (du)'])
     expect(asked).not.toContain('/tasks/candidates')
   })
 
@@ -294,7 +294,7 @@ describe('the list "Aufgaben"', () => {
     })
     expect(card('Offen bei anderen').queryByRole('button', { name: 'Erledigt' })).toBeNull()
 
-    await userEvent.click(card('Ihre Aufgaben').getByRole('button', { name: 'Erledigt' }))
+    await userEvent.click(card('Deine Aufgaben').getByRole('button', { name: 'Erledigt' }))
     await client.synchronise()
 
     expect(server.queued()).toEqual([
@@ -309,7 +309,7 @@ describe('the card "Aufgaben" on the page of a property', () => {
 
     await waitFor(() => {
       expect(rows('Aufgaben')).toEqual([
-        'Plaketten bestellenFällig am 01.01.2020, überfällig, verantwortlich: SieErledigt',
+        'Plaketten bestellenFällig am 01.01.2020, überfällig, verantwortlich: duErledigt',
         'Tor schmierenFällig am 10.01.2099, verantwortlich: Lena VogtGebäude Halle 1, Werkhof NordErledigt',
         'Schon erledigtFällig am 10.01.2099, verantwortlich: Lena Vogt, erledigtWieder öffnen',
       ])
@@ -339,7 +339,7 @@ describe('the tasks as a table (#236)', () => {
   it('are asked for by whoever looks at tasks', async () => {
     await mount('/aufgaben')
     await waitFor(() => {
-      expect(rows('Ihre Aufgaben')).toHaveLength(1)
+      expect(rows('Deine Aufgaben')).toHaveLength(1)
     })
 
     // After the answers of the test, which it hands every other request to.

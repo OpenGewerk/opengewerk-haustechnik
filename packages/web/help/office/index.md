@@ -2,7 +2,7 @@
 
 Die Übersicht zeigt die Betreiberverantwortung in Zahlen: was überfällig ist, was in 30 und in 90 Tagen fällig wird, wo zu einer Pflicht der Nachweis fehlt und welche Mängel über ihrer Frist sind. Darunter stehen die Liegenschaften und was dort ansteht.
 
-Gezählt wird, was in Ihren Bereichen liegt. Mit dem Filter „Bereich“ sehen Sie die Zahlen eines einzelnen Bereichs.
+Gezählt wird, was in deinen Bereichen liegt. Mit dem Filter „Bereich“ siehst du die Zahlen eines einzelnen Bereichs.
 
 ## Kurzanleitung
 

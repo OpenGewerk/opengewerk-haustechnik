@@ -84,7 +84,7 @@ const cameraWords = {
 }
 
 const holdIntoTheFrame =
-  'Halten Sie das Etikett in den Rahmen. Ohne Kamera geht es über die Suche am Start.'
+  'Halte das Etikett in den Rahmen. Ohne Kamera geht es über die Suche am Start.'
 
 /** What the header of a scan says, and the way back where it is no tab. */
 export interface ScanHead {

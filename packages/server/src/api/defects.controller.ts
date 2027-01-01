@@ -95,7 +95,7 @@ import { pdf, Printer } from './prints.controller.js'
 const missing = 'Diesen Mangel gibt es nicht oder nicht mehr.'
 
 const changedMeanwhile =
-  'Klasse oder Frist dieses Mangels hat inzwischen jemand anderes geändert. Bitte prüfen Sie den neuen Stand und speichern Sie dann noch einmal.'
+  'Klasse oder Frist dieses Mangels hat inzwischen jemand anderes geändert. Bitte prüfe den neuen Stand und speichere dann noch einmal.'
 
 /** A defect the person asking sees, held until the transaction ends, so that two changes of it come one after the other. */
 async function heldDefect(tx: TenantTransaction, id: string): Promise<Defect> {

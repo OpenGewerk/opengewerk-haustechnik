@@ -6,7 +6,7 @@ Wann ein Gebäude abgerissen ist, hält die Anwendung nicht fest. Einen Nachweis
 
 ## Länger aufbewahren
 
-Unter „Mindestens aufbewahren“ legen Sie eine Zahl von Jahren ab dem Tag der Durchführung fest. Es gilt das spätere Ende von Regel und Einstellung; kürzer als die Regel wird nichts aufbewahrt.
+Unter „Mindestens aufbewahren“ legst du eine Zahl von Jahren ab dem Tag der Durchführung fest. Es gilt das spätere Ende von Regel und Einstellung; kürzer als die Regel wird nichts aufbewahrt.
 
 ## Löschen nach Ablauf
 

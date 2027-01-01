@@ -411,7 +411,7 @@ export function ImportDeadlinesScreen() {
           ]}
         />
         <NoteBox>
-          Wer für eine Pflicht verantwortlich ist und wer sie ausführt, tragen Sie im
+          Wer für eine Pflicht verantwortlich ist und wer sie ausführt, trägst du im
           Pflichtenverzeichnis nach. Die Fristen stehen nach dem nächsten Lauf unter „Fristen“.
         </NoteBox>
         <div className="flex flex-wrap items-center justify-end gap-2">
@@ -479,7 +479,7 @@ export function ImportDeadlinesScreen() {
           ursprünglichen Datei; nichts wird neu unterschrieben oder umgeschrieben. Übernommen wird
           ganz oder gar nicht.{' '}
           {open > 0
-            ? 'Solange etwas zu klären ist, bleibt der Knopf aus. Berichtigen Sie die Liste und wählen Sie sie im ersten Schritt neu.'
+            ? 'Solange etwas zu klären ist, bleibt der Knopf aus. Berichtige die Liste und wähle sie im ersten Schritt neu.'
             : total === 0
               ? 'In dieser Liste steht nichts, was es nicht schon gibt.'
               : ''}

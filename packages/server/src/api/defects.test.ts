@@ -786,7 +786,7 @@ describe('checking a defect again', () => {
     })
 
     expect(silent.status).toBe(400)
-    expect(silent.body.message).toBe('Sagen Sie, was Sie vorgefunden haben.')
+    expect(silent.body.message).toBe('Sag, was du vorgefunden hast.')
 
     await check(defect, by('u-site'), {
       outcome: 'not_remedied',

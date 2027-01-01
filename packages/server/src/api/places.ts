@@ -110,7 +110,7 @@ export async function refuseOutsideItsArea(
 ): Promise<void> {
   if (!(await holdsTheArea(tx, property.areaId))) {
     throw new ForbiddenException(
-      'An der Liegenschaft selbst ändert nur etwas, wer ihren Bereich hat. Sie sehen sie über ein Gebäude in Ihrem Bereich.',
+      'An der Liegenschaft selbst ändert nur etwas, wer ihren Bereich hat. Du siehst sie über ein Gebäude in deinem Bereich.',
     )
   }
 }

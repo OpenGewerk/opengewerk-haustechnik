@@ -44,7 +44,7 @@ import { longDay } from './start-items.js'
 export const siteTaskWords = {
   title: 'Meine Aufgaben',
   open: 'offen',
-  none: 'Für Sie ist gerade nichts offen.',
+  none: 'Für dich ist gerade nichts offen.',
   cardNone: 'Hier hängt noch keine Aufgabe.',
   write: 'Aufgabe notieren',
   saved: 'Auf dem Gerät gesichert, übertragen beim nächsten Abgleich.',

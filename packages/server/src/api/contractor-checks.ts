@@ -32,7 +32,7 @@ export async function checkContractor(tx: TenantTransaction, contractorId: unkno
 
   if (found === undefined) {
     throw new BadRequestException(
-      'Diese Fremdfirma gibt es nicht oder nicht mehr. Wählen Sie eine aus der Liste.',
+      'Diese Fremdfirma gibt es nicht oder nicht mehr. Wähle eine aus der Liste.',
     )
   }
 }

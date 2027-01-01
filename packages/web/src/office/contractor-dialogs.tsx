@@ -47,10 +47,10 @@ export const contractorDialogWords = {
   servicesHint:
     'Die Kostengruppen, in denen die Firma arbeitet. Sie filtern die Liste und die Auswahl an einer Pflicht.',
   takeoverLead:
-    'Jeder gewählte Name wird eine Fremdfirma, oder er wird einer zugeordnet, die schon in der Liste steht. Die Pflichten nennen sie danach aus der Liste. Anschrift, Ansprechpartner und Leistungen tragen Sie an der Firma nach.',
+    'Jeder gewählte Name wird eine Fremdfirma, oder er wird einer zugeordnet, die schon in der Liste steht. Die Pflichten nennen sie danach aus der Liste. Anschrift, Ansprechpartner und Leistungen trägst du an der Firma nach.',
   takeoverKeeps: 'Nachweise behalten ihre Organisation, wie sie geschrieben wurde.',
   asNew: 'Als neue Fremdfirma',
-  noneChosen: 'Wählen Sie mindestens einen Namen.',
+  noneChosen: 'Wähle mindestens einen Namen.',
   noneLeft: 'An keiner Pflicht steht noch eine Fremdfirma als Text.',
   seeDuty: 'Pflicht ansehen',
   contacts: 'Ansprechpartner',
@@ -60,7 +60,7 @@ export const contractorDialogWords = {
   firstContact: 'Ansprechpartner hinzufügen',
   removeContact: 'Entfernen',
   contactsHint:
-    'Ein leerer Ansprechpartner wird nicht angelegt. Firma und Ansprechpartner entstehen zusammen; später pflegen Sie sie auf der Seite der Firma.',
+    'Ein leerer Ansprechpartner wird nicht angelegt. Firma und Ansprechpartner entstehen zusammen; später pflegst du sie auf der Seite der Firma.',
 } as const
 
 /** One person to talk to as the dialog holds it, before anything is sent (#383). */

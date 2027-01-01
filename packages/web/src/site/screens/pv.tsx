@@ -78,7 +78,7 @@ export const sitePvWords = {
   scanWithoutNetwork: 'Das Scannen geht auch ohne Netz: die Kamera liest den Code auf dem Gerät.',
   serialHint: 'Groß und klein wie auf dem Etikett.',
   serialRead: 'Vom Code auf dem Etikett gelesen. Groß und klein wie auf dem Etikett.',
-  holdTheLabel: 'Halten Sie den Code auf dem Etikett des Moduls in den Rahmen.',
+  holdTheLabel: 'Halte den Code auf dem Etikett des Moduls in den Rahmen.',
   inTakingOrder: 'in der Reihenfolge der Aufnahme',
   check: 'Nicht gespeichert. Bitte die markierten Felder ansehen.',
   notKept: 'Auf diesem Gerät ließ sich das nicht speichern. Die Eingaben stehen noch da.',

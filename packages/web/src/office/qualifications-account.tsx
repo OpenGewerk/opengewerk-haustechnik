@@ -8,13 +8,13 @@ import { usePdf } from './pdf-button.js'
 import { certificateAddress, myQualificationsQuery } from './qualification-addresses.js'
 
 /**
- * "Ihre Qualifikationen" under "Konto" (#337, 4.3 of the concept): what the
+ * "Deine Qualifikationen" under "Konto" (#337, 4.3 of the concept): what the
  * person signed in holds, until when, how it stands, and the certificate.
  * Nothing for somebody of whom nothing is entered.
  */
 
 export const myQualificationWords = {
-  note: 'Eingetragen von der Leitung. Stimmt etwas nicht, wenden Sie sich an sie.',
+  note: 'Eingetragen von der Leitung. Stimmt etwas nicht, wendest du sich an sie.',
 } as const
 
 function Certificate({ entry }: { readonly entry: QualificationEntry }) {
@@ -49,8 +49,8 @@ export function MyQualificationsCard() {
 
   return (
     <TablePanel
-      title="Ihre Qualifikationen"
-      caption="Ihre Qualifikationen mit gültig bis und Stand"
+      title="Deine Qualifikationen"
+      caption="Deine Qualifikationen mit gültig bis und Stand"
       grow={false}
       note={myQualificationWords.note}
       cards={rows.map((entry) => ({

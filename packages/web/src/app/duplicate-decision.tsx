@@ -343,7 +343,7 @@ function DuplicateDecision({
       reason={
         there.length > 0
           ? `Mögliche Dublette: ${sharedInLine} wie eine Anlage, die es schon gibt.`
-          : `Mögliche Dublette: ${sharedInLine} wie eine Anlage außerhalb Ihrer Bereiche. Dieses Gerät zeigt sie nicht.`
+          : `Mögliche Dublette: ${sharedInLine} wie eine Anlage außerhalb deiner Bereiche. Dieses Gerät zeigt sie nicht.`
       }
     >
       {there.length === 0 ? null : (

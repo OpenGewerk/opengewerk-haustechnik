@@ -1305,7 +1305,7 @@ describe('a building with an area of its own', () => {
       ((await sent.set(testIdentityHeader, fromTheSouth).expect(403)).body as { message: string })
         .message
     const sentence =
-      'An der Liegenschaft selbst ändert nur etwas, wer ihren Bereich hat. Sie sehen sie über ein Gebäude in Ihrem Bereich.'
+      'An der Liegenschaft selbst ändert nur etwas, wer ihren Bereich hat. Du siehst sie über ein Gebäude in deinem Bereich.'
 
     await http().get(`/properties/${place.id}`).set(testIdentityHeader, fromTheSouth).expect(200)
     expect(await refused(http().patch(`/properties/${place.id}`).send({ name: 'Umbenannt' }))).toBe(

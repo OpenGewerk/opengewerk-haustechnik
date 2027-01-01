@@ -346,7 +346,7 @@ describe('the form of a duty of the operator own', () => {
 
     expect(
       await screen.findByText(
-        'An der Liegenschaft selbst legt nur etwas an, wer ihren Bereich hat. Wählen Sie ein Gebäude.',
+        'An der Liegenschaft selbst legt nur etwas an, wer ihren Bereich hat. Wähle ein Gebäude.',
       ),
     ).toBeTruthy()
     expect(written).toEqual([])

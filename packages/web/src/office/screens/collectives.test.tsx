@@ -320,7 +320,7 @@ describe('composing a collective activity', () => {
     await screen.findByRole('checkbox', { name: 'AN-d1 Feuerlöscher wählen' })
 
     const note =
-      'Gefordert ist „Elektrotechnisch unterwiesene Person“. Bei Tobias Wendt ist sie am 15.09.2026 abgelaufen. Sie können trotzdem speichern.'
+      'Gefordert ist „Elektrotechnisch unterwiesene Person“. Bei Tobias Wendt ist sie am 15.09.2026 abgelaufen. Du kannst trotzdem speichern.'
 
     expect(screen.queryByText(note)).toBeNull()
     await choose('Ausführend', 'u-wendt')

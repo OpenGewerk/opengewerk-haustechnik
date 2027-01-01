@@ -274,7 +274,7 @@ export function defectCheckProblems(
   const found = countedFoundOn(foundOn, today)
 
   if (!(defectCheckOutcomes as readonly unknown[]).includes(outcome)) {
-    problems['outcome'] = 'Sagen Sie, ob der Mangel behoben ist.'
+    problems['outcome'] = 'Sag, ob der Mangel behoben ist.'
   }
 
   if (!calendarDay(checkedOn)) {
@@ -298,7 +298,7 @@ export function defectCheckProblems(
     problems['note'] === undefined &&
     (typeof note !== 'string' || note.trim() === '')
   ) {
-    problems['note'] = 'Sagen Sie, was Sie vorgefunden haben.'
+    problems['note'] = 'Sag, was du vorgefunden hast.'
   }
 
   return problems

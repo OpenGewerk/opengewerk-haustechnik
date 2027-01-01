@@ -333,7 +333,7 @@ describe('reporting a fault', () => {
           roomId: south.room,
         }).expect(404)
       ).body.message,
-    ).toBe('Diesen Raum gibt es nicht oder nicht in Ihren Bereichen.')
+    ).toBe('Diesen Raum gibt es nicht oder nicht in deinen Bereichen.')
   })
 
   it('names exactly one place and a category that is still offered', async () => {
@@ -558,7 +558,7 @@ describe('reporting a fault', () => {
           photoSha256: theirs.sha256,
         }).expect(400)
       ).body.message,
-    ).toBe('Das Foto ist nicht angekommen. Nehmen Sie es noch einmal auf.')
+    ).toBe('Das Foto ist nicht angekommen. Nimm es noch einmal auf.')
 
     // Past what an hour allows: refused before anything is kept.
     const limits = vi

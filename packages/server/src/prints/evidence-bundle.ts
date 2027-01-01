@@ -32,8 +32,8 @@ export function goneFrom(attached: { readonly gone: number }): string {
   return attached.gone === 0
     ? ''
     : attached.gone === 1
-      ? ' Ein Nachweis der Liste ist für Sie inzwischen nicht mehr sichtbar und folgt nicht.'
-      : ` ${String(attached.gone)} Nachweise der Liste sind für Sie inzwischen nicht mehr sichtbar und folgen nicht.`
+      ? ' Ein Nachweis der Liste ist für dich inzwischen nicht mehr sichtbar und folgt nicht.'
+      : ` ${String(attached.gone)} Nachweise der Liste sind für dich inzwischen nicht mehr sichtbar und folgen nicht.`
 }
 
 /**

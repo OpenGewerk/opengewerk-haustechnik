@@ -56,7 +56,7 @@ import { DropLine } from '../template-reorder.js'
 
 export const boardScreenWords = {
   notThere:
-    'Diesen Verteiler hält dieses Gerät nicht. Entweder wurde er entfernt, er liegt außerhalb Ihrer Bereiche, oder der Abgleich steht noch aus.',
+    'Diesen Verteiler hält dieses Gerät nicht. Entweder wurde er entfernt, er liegt außerhalb deiner Bereiche, oder der Abgleich steht noch aus.',
   pick: 'Ein Stromkreis aus der Liste zeigt hier seine Angaben und Betriebsmittel.',
   circuitGone: 'Diesen Stromkreis hält dieses Gerät nicht, vielleicht wurde er gerade entfernt.',
 } as const

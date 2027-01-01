@@ -325,9 +325,9 @@ describe('"Gespeichert." (#767)', () => {
     fireEvent.click(saveOf(years))
     await screen.findByText('Gespeichert.')
 
-    answerToWrite = () => ({ status: 403, body: { message: 'Das dürfen Sie nicht mehr.' } })
+    answerToWrite = () => ({ status: 403, body: { message: 'Das darfst du nicht mehr.' } })
     fireEvent.click(saveOf(years))
-    await screen.findByText('Das dürfen Sie nicht mehr.')
+    await screen.findByText('Das darfst du nicht mehr.')
     expect(screen.queryByText('Gespeichert.')).toBeNull()
   })
 

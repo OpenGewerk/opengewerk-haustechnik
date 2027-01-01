@@ -24,7 +24,7 @@ import {
 import { saysWhy } from '../app/says-why.js'
 
 /**
- * "Ihre Pflichtenübertragungen" under "Konto" (#336, 4.3 of the concept):
+ * "Deine Pflichtenübertragungen" under "Konto" (#336, 4.3 of the concept):
  * the delegations to the person signed in, from the signature of the Leitung
  * on. One waiting for their signature opens to be read whole and signed; one
  * they signed hands out its PDF, the copy they keep. Nothing for somebody to
@@ -32,11 +32,11 @@ import { saysWhy } from '../app/says-why.js'
  */
 
 export const myDelegationWords = {
-  note: 'Ihre Ausfertigung ist das PDF der Übertragung mit beiden Unterschriften. Eine Übertragung gilt erst, wenn Sie unterschrieben haben.',
-  waiting: 'Wartet auf Ihre Unterschrift',
+  note: 'Deine Ausfertigung ist das PDF der Übertragung mit beiden Unterschriften. Eine Übertragung gilt erst, wenn du unterschrieben hast.',
+  waiting: 'Wartet auf deine Unterschrift',
   copy: 'Ausfertigung',
   signNote:
-    'Mit Ihrer Unterschrift nehmen Sie die Pflichten an, wie sie hier stehen. Danach gilt die Übertragung; ändern lässt sie sich nicht.',
+    'Mit deiner Unterschrift nimmst du die Pflichten an, wie sie hier stehen. Danach gilt die Übertragung; ändern lässt sie sich nicht.',
   failed: 'Die Pflichtenübertragung ließ sich nicht laden. Sie kommt vom Server, mit Verbindung.',
 } as const
 
@@ -122,8 +122,8 @@ export function MyDelegationsCard() {
   return (
     <>
       <TablePanel
-        title="Ihre Pflichtenübertragungen"
-        caption="Ihre Pflichtenübertragungen mit Umfang, Zeitraum und Stand"
+        title="Deine Pflichtenübertragungen"
+        caption="Deine Pflichtenübertragungen mit Umfang, Zeitraum und Stand"
         grow={false}
         note={myDelegationWords.note}
         cards={rows.map((entry) => ({

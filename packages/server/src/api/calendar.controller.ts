@@ -78,7 +78,7 @@ export class CalendarController {
 
       if (!renew && (await ownCalendar(tx, calendarFeeds, identity.userId)).since !== null) {
         throw new ConflictException(
-          'Sie haben schon ein Abo. Eine neue Adresse beendet es; erzeugen Sie sie über „Neue Adresse erzeugen“.',
+          'Du hast schon ein Abo. Eine neue Adresse beendet es; erzeuge sie über „Neue Adresse erzeugen“.',
         )
       }
 

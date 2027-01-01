@@ -289,7 +289,7 @@ describe('the report of a new version', () => {
 
       expect(
         screen.getByText(
-          `${obstacle} Lassen Sie die Pflicht mit Begründung, wie sie ist, oder beenden Sie sie auf ihrer Seite.`,
+          `${obstacle} Lass die Pflicht mit Begründung, wie sie ist, oder beende sie auf ihrer Seite.`,
         ),
       ).toBeTruthy()
       expect(screen.getByRole('button', { name: '0 Pflichten übernehmen' })).toHaveProperty(

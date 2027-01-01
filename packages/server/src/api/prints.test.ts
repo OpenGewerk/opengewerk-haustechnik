@@ -143,7 +143,7 @@ describe('a print of a record that went out of sight while its page was made (#7
     const operator = { tenantId: '019a0000-0000-7000-8000-000000000002' } as Asking
 
     await expect(printer.printed(operator, asked, () => Promise.resolve(job))).rejects.toThrow(
-      `${record} gibt es nicht oder nicht in Ihren Bereichen.`,
+      `${record} gibt es nicht oder nicht in deinen Bereichen.`,
     )
     expect(forTenant).toHaveBeenCalledTimes(2)
   })

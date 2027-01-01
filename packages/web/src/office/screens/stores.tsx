@@ -113,7 +113,7 @@ export const storeWords = {
   saveBin: 'Lagerplatz speichern',
   saved: 'Gespeichert.',
   priceNote: 'Angabe für die Kostensicht',
-  atAnOrder: 'Entnahme an einem Auftrag außerhalb Ihrer Bereiche',
+  atAnOrder: 'Entnahme an einem Auftrag außerhalb deiner Bereiche',
 } as const
 
 const tabs = [

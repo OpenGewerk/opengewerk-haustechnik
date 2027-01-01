@@ -101,13 +101,13 @@ export function invitationMessage(facts: {
   const body = [
     greeting(facts.name || null),
     '',
-    `${facts.inviter ?? 'Jemand'} hat Sie eingeladen, bei ${facts.operator} mit ${facts.application} ` +
-      'zu arbeiten. Über diesen Link legen Sie Ihr Passwort fest und sind danach angemeldet:',
+    `${facts.inviter ?? 'Jemand'} hat dich eingeladen, bei ${facts.operator} mit ${facts.application} ` +
+      'zu arbeiten. Über diesen Link legst du dein Passwort fest und bist danach angemeldet:',
     '',
     invitationLink,
     '',
-    `Der Link gilt bis zum ${until} und funktioniert genau einmal. Wenn Sie mit dieser ` +
-      'Einladung nichts anfangen können, müssen Sie nichts tun.',
+    `Der Link gilt bis zum ${until} und funktioniert genau einmal. Wenn du mit dieser ` +
+      'Einladung nichts anfangen kannst, musst du nichts tun.',
     '',
     '-- ',
     facts.signature,
@@ -125,14 +125,14 @@ export function passwordResetMessage(facts: {
   const body = [
     greeting(facts.name || null),
     '',
-    `für Ihren Zugang zu ${facts.application} wurde ein neues Passwort angefordert. Über diesen ` +
-      'Link wählen Sie es:',
+    `für deinen Zugang zu ${facts.application} wurde ein neues Passwort angefordert. Über diesen ` +
+      'Link wählst du es:',
     '',
     facts.link,
     '',
     'Der Link gilt eine Stunde und funktioniert genau einmal. Danach sind alle Geräte ' +
-      'abgemeldet, auf denen Sie angemeldet waren. Wenn Sie kein neues Passwort angefordert ' +
-      'haben, müssen Sie nichts tun: das alte gilt weiter.',
+      'abgemeldet, auf denen du angemeldet warst. Wenn du kein neues Passwort angefordert ' +
+      'hast, musst du nichts tun: das alte gilt weiter.',
     '',
     '-- ',
     facts.application,
@@ -161,16 +161,16 @@ export function passkeyAddedMessage(facts: {
   const body = [
     greeting(facts.name || null),
     '',
-    `für Ihren Zugang zu ${facts.application} wurde am ${when} Uhr ein neuer Passkey angelegt: ` +
-      `„${facts.passkey}“. Mit ihm melden Sie sich ohne Passwort an, bestätigt mit ` +
+    `für deinen Zugang zu ${facts.application} wurde am ${when} Uhr ein neuer Passkey angelegt: ` +
+      `„${facts.passkey}“. Mit ihm meldest du dich ohne Passwort an, bestätigt mit ` +
       'Fingerabdruck, Gesicht oder PIN am Gerät.',
     '',
-    'Ihre Passkeys sehen Sie unter „Konto“:',
+    'Deine Passkeys siehst du unter „Konto“:',
     '',
     facts.link,
     '',
-    'Wenn Sie diesen Passkey nicht selbst angelegt haben, löschen Sie ihn dort, ändern Sie Ihr ' +
-      'Passwort und sagen Sie der Leitung Bescheid.',
+    'Wenn du diesen Passkey nicht selbst angelegt hast, lösche ihn dort, ändere dein ' +
+      'Passwort und sag der Leitung Bescheid.',
     '',
     '-- ',
     facts.application,
@@ -205,15 +205,15 @@ export function recoveryCodesRenewedMessage(facts: {
   const body = [
     greeting(facts.name || null),
     '',
-    `für Ihren Zugang zu ${facts.application} wurden am ${momentOf(facts.renewedAt)} Uhr neue ` +
+    `für deinen Zugang zu ${facts.application} wurden am ${momentOf(facts.renewedAt)} Uhr neue ` +
       'Wiederherstellungscodes erzeugt. Die bisherigen gelten seitdem nicht mehr.',
     '',
-    'Ihren Zugang sehen Sie unter „Konto“:',
+    'Deinen Zugang siehst du unter „Konto“:',
     '',
     facts.link,
     '',
-    'Wenn Sie die Codes nicht selbst erzeugt haben, ändern Sie Ihr Passwort, erzeugen Sie dort ' +
-      'neue Codes und sagen Sie der Leitung Bescheid.',
+    'Wenn du die Codes nicht selbst erzeugt hast, ändere dein Passwort, erzeuge dort ' +
+      'neue Codes und sag der Leitung Bescheid.',
     '',
     '-- ',
     facts.application,
@@ -242,18 +242,18 @@ export function secondFactorChangedMessage(facts: {
         'Faktor eingerichtet.'
       : `wurde am ${momentOf(facts.changedAt)} Uhr der zweite Faktor zurückgesetzt: die ` +
         'Authenticator-App und alle Passkeys sind entfernt, und alle Geräte sind abgemeldet. ' +
-        'Bei der nächsten Anmeldung richten Sie einen neuen ein.'
+        'Bei der nächsten Anmeldung richtest du einen neuen ein.'
   const yourself =
     facts.change === 'app'
-      ? 'Wenn Sie die App nicht selbst eingerichtet haben, ändern Sie Ihr Passwort und sagen ' +
-        'Sie der Leitung Bescheid.'
-      : 'Wenn Sie das nicht erwartet haben, sagen Sie der Leitung Bescheid.'
+      ? 'Wenn du die App nicht selbst eingerichtet hast, ändere dein Passwort und sag ' +
+        'der Leitung Bescheid.'
+      : 'Wenn du das nicht erwartet hast, sag der Leitung Bescheid.'
   const body = [
     greeting(facts.name || null),
     '',
-    `für Ihren Zugang zu ${facts.application} ${what}`,
+    `für deinen Zugang zu ${facts.application} ${what}`,
     '',
-    'Ihren Zugang sehen Sie unter „Konto“:',
+    'Deinen Zugang siehst du unter „Konto“:',
     '',
     facts.link,
     '',
@@ -291,16 +291,16 @@ export function addressConfirmationMessage(facts: {
     greeting(facts.name || null),
     '',
     facts.change
-      ? `für Ihren Zugang zu ${facts.application} soll ab jetzt ${facts.address} gelten. Sie ` +
-        'gilt, sobald Sie den Link öffnen und dort bestätigen; bis dahin gilt die bisherige Adresse.'
-      : `bestätigen Sie bitte, dass ${facts.address} die Adresse Ihres Zugangs zu ` +
+      ? `für deinen Zugang zu ${facts.application} soll ab jetzt ${facts.address} gelten. Sie ` +
+        'gilt, sobald du den Link öffnest und dort bestätigst; bis dahin gilt die bisherige Adresse.'
+      : `bestätige bitte, dass ${facts.address} die Adresse deines Zugangs zu ` +
         `${facts.application} ist. Dafür den Link öffnen und dort bestätigen.`,
     '',
     facts.link,
     '',
     `Der Link gilt bis ${momentOf(facts.expiresAt)} Uhr und einmal.`,
     '',
-    'Wenn Sie das nicht erwartet haben, öffnen Sie den Link nicht. Es ändert sich dann nichts.',
+    'Wenn du das nicht erwartet hast, öffne den Link nicht. Es ändert sich dann nichts.',
     '',
     '-- ',
     facts.application,
@@ -328,14 +328,14 @@ export function addressChangedMessage(facts: {
   const body = [
     greeting(facts.name || null),
     '',
-    `für Ihren Zugang zu ${facts.application} gilt seit ${momentOf(facts.changedAt)} Uhr die ` +
-      `Adresse ${facts.address}. An diese Adresse geht keine Mail mehr zu Ihrem Zugang.`,
+    `für deinen Zugang zu ${facts.application} gilt seit ${momentOf(facts.changedAt)} Uhr die ` +
+      `Adresse ${facts.address}. An diese Adresse geht keine Mail mehr zu deinem Zugang.`,
     '',
-    'Ihren Zugang sehen Sie unter „Konto“:',
+    'Deinen Zugang siehst du unter „Konto“:',
     '',
     facts.link,
     '',
-    'Wenn Sie das nicht selbst veranlasst haben, sagen Sie der Leitung Bescheid.',
+    'Wenn du das nicht selbst veranlasst hast, sag der Leitung Bescheid.',
     '',
     '-- ',
     facts.application,
@@ -361,8 +361,8 @@ export function operatorsChangedMessage(facts: {
 }): MessageText {
   const who = facts.person ? `${facts.person} (${facts.personEmail})` : facts.personEmail
   const what = facts.appointed
-    ? `wurde ${who} zur Verwaltung Ihrer Instanz von ${facts.application} benannt.`
-    : `wurde ${who} aus der Verwaltung Ihrer Instanz von ${facts.application} genommen.`
+    ? `wurde ${who} zur Verwaltung deiner Instanz von ${facts.application} benannt.`
+    : `wurde ${who} aus der Verwaltung deiner Instanz von ${facts.application} genommen.`
 
   const body = [
     greeting(facts.name || null),
@@ -375,7 +375,7 @@ export function operatorsChangedMessage(facts: {
     '',
     facts.link,
     '',
-    'Wenn Ihnen niemand diese Änderung angekündigt hat, fragen Sie bei den anderen Konten der ' +
+    'Wenn dir niemand diese Änderung angekündigt hat, frag bei den anderen Konten der ' +
       'Verwaltung nach.',
     '',
     '-- ',
@@ -383,7 +383,7 @@ export function operatorsChangedMessage(facts: {
   ].join('\n')
 
   return {
-    subject: `Die Verwaltung Ihrer Instanz von ${facts.application} hat sich geändert`,
+    subject: `Die Verwaltung deiner Instanz von ${facts.application} hat sich geändert`,
     body,
   }
 }
@@ -427,20 +427,20 @@ export function mailServerChangedMessage(facts: {
     '',
     `${what} Diese Nachricht kommt noch über den Mailserver von vorher.`,
     '',
-    'Die Änderung steht im Änderungsprotokoll Ihres Betreibers, ebenso jedes Passwort, das ' +
+    'Die Änderung steht im Änderungsprotokoll deines Betreibers, ebenso jedes Passwort, das ' +
       'für einen Zugang dort neu gesetzt wird:',
     '',
     facts.link,
     '',
-    'Wenn Ihnen niemand, der die Instanz betreibt, diese Änderung angekündigt hat, fragen Sie ' +
-      'nach und sehen Sie im Änderungsprotokoll nach, ob ein Passwort neu gesetzt wurde, das ' +
-      'niemand von Ihnen neu gesetzt hat.',
+    'Wenn dir niemand, der die Instanz betreibt, diese Änderung angekündigt hat, frag ' +
+      'nach und sieh im Änderungsprotokoll nach, ob ein Passwort neu gesetzt wurde, das ' +
+      'niemand von euch neu gesetzt hat.',
     '',
     '-- ',
     facts.application,
   ].join('\n')
 
-  return { subject: `Der Mailserver Ihrer Instanz von ${facts.application} wurde geändert`, body }
+  return { subject: `Der Mailserver deiner Instanz von ${facts.application} wurde geändert`, body }
 }
 
 /** Where an update stopped, for the mail: in which step, and what that left behind. */
@@ -522,12 +522,12 @@ export function instanceUpdatedMessage(facts: {
         : stoppedIn[facts.step]
   const what = facts.succeeded
     ? [
-        `die Aktualisierung Ihrer Instanz von ${facts.application} auf Fassung ${facts.version}, am ` +
+        `die Aktualisierung deiner Instanz von ${facts.application} auf Fassung ${facts.version}, am ` +
           `${momentOf(facts.startedAt)} Uhr${asked} angestoßen, ist durch. Die Instanz läuft ` +
           `jetzt mit ${facts.version}, vorher mit ${before}.`,
       ]
     : [
-        `die Aktualisierung Ihrer Instanz von ${facts.application} auf Fassung ${facts.version}, am ` +
+        `die Aktualisierung deiner Instanz von ${facts.application} auf Fassung ${facts.version}, am ` +
           `${momentOf(facts.startedAt)} Uhr${asked} angestoßen, ist ${stopped.where} abgebrochen.`,
         '',
         stopped.left(before),
@@ -578,8 +578,8 @@ export function assignedPush(facts: {
   return {
     title: 'Neu zugeteilt',
     body: facts.dueOn
-      ? `Ihnen wurde ${assignedWords[facts.kind]} zugeteilt, fällig am ${germanDate(facts.dueOn)}.`
-      : `Ihnen wurde ${assignedWords[facts.kind]} zugeteilt.`,
+      ? `Dir wurde ${assignedWords[facts.kind]} zugeteilt, fällig am ${germanDate(facts.dueOn)}.`
+      : `Dir wurde ${assignedWords[facts.kind]} zugeteilt.`,
   }
 }
 
@@ -587,22 +587,22 @@ export function assignedPush(facts: {
 export function immediatePush(): PushText {
   return {
     title: 'Auftrag: sofort',
-    body: 'Sie führen einen Arbeitsauftrag der Dringlichkeit „sofort“.',
+    body: 'Du führst einen Arbeitsauftrag der Dringlichkeit „sofort“.',
   }
 }
 
 /** A task of the person's that falls due today. */
 export function taskDuePush(): PushText {
-  return { title: 'Heute fällig', body: 'Eine Aufgabe ist heute für Sie fällig.' }
+  return { title: 'Heute fällig', body: 'Eine Aufgabe ist heute für dich fällig.' }
 }
 
 /** A round that waits for its countersignature, or a work order that waits for its acceptance. */
 export function waitingPush(kind: ActivityKind): PushText {
   return kind === 'work_order'
-    ? { title: 'Wartet auf Abnahme', body: 'Ein Arbeitsauftrag wartet auf Ihre Abnahme.' }
+    ? { title: 'Wartet auf Abnahme', body: 'Ein Arbeitsauftrag wartet auf deine Abnahme.' }
     : {
         title: 'Wartet auf Gegenzeichnung',
-        body: 'Ein Rundgang wartet auf Ihre Gegenzeichnung.',
+        body: 'Ein Rundgang wartet auf deine Gegenzeichnung.',
       }
 }
 
@@ -610,7 +610,7 @@ export function waitingPush(kind: ActivityKind): PushText {
 export function rejectedPush(): PushText {
   return {
     title: 'Auftrag zurückgewiesen',
-    body: 'Ein Arbeitsauftrag, den Sie unterschrieben haben, wurde zurückgewiesen.',
+    body: 'Ein Arbeitsauftrag, den du unterschrieben hast, wurde zurückgewiesen.',
   }
 }
 
@@ -618,7 +618,7 @@ export function rejectedPush(): PushText {
 export function faultReceivedPush(): PushText {
   return {
     title: 'Störung eingegangen',
-    body: 'In einem Ihrer Bereiche ist eine Störung gemeldet worden.',
+    body: 'In einem deiner Bereiche ist eine Störung gemeldet worden.',
   }
 }
 
@@ -627,9 +627,9 @@ export function faultAnsweredPush(step: 'accepted' | 'done'): PushText {
   return step === 'accepted'
     ? {
         title: 'Störmeldung angenommen',
-        body: 'Eine Störung, die Sie gemeldet haben, wird jetzt bearbeitet.',
+        body: 'Eine Störung, die du gemeldet hast, wird jetzt bearbeitet.',
       }
-    : { title: 'Störung erledigt', body: 'Eine Störung, die Sie gemeldet haben, ist erledigt.' }
+    : { title: 'Störung erledigt', body: 'Eine Störung, die du gemeldet hast, ist erledigt.' }
 }
 
 /** The message a person sends themselves from "Konto", to see that push works. */
@@ -644,7 +644,7 @@ export function testPush(application: string): PushText {
 export function meterOutlierPush(): PushText {
   return {
     title: 'Ausreißer an einem Zähler',
-    body: 'Eine Messstelle in Ihren Bereichen verbraucht deutlich mehr als üblich.',
+    body: 'Eine Messstelle in deinen Bereichen verbraucht deutlich mehr als üblich.',
   }
 }
 

@@ -514,7 +514,7 @@ describe('the one signature', () => {
       ...withTheForm,
     })
 
-    const named = await screen.findByRole('list', { name: 'Was Sie unterschreiben' })
+    const named = await screen.findByRole('list', { name: 'Was du unterschreibst' })
 
     expect(
       within(named)
@@ -567,7 +567,7 @@ describe('the one signature', () => {
       ...withTheForm,
     })
 
-    await screen.findByRole('list', { name: 'Was Sie unterschreiben' })
+    await screen.findByRole('list', { name: 'Was du unterschreibst' })
     draw()
 
     const sign = screen.getByRole<HTMLButtonElement>('button', { name: 'Unterschreiben' })

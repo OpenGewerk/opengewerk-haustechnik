@@ -515,7 +515,7 @@ export class ContractsController {
 
         if (naming > 0) {
           throw new ConflictException(
-            'Die Fremdfirma eines Vertrags lässt sich nicht ändern, solange Pflichten ihn nennen. Legen Sie für die andere Firma einen eigenen Vertrag an.',
+            'Die Fremdfirma eines Vertrags lässt sich nicht ändern, solange Pflichten ihn nennen. Lege für die andere Firma einen eigenen Vertrag an.',
           )
         }
       }
@@ -558,7 +558,7 @@ export class ContractsController {
 
       if (open > 0) {
         throw new ConflictException(
-          `Der Vertrag lässt sich nicht entfernen, solange ${String(open)} offene Pflichten ihn nennen. Wählen Sie dort einen anderen Vertrag oder keinen.`,
+          `Der Vertrag lässt sich nicht entfernen, solange ${String(open)} offene Pflichten ihn nennen. Wähle dort einen anderen Vertrag oder keinen.`,
         )
       }
 
@@ -599,7 +599,7 @@ export class ContractsController {
 
       if (place === undefined) {
         throw new BadRequestException(
-          'Dieses Gebäude oder diese Anlage gibt es nicht oder nicht in Ihren Bereichen.',
+          'Dieses Gebäude oder diese Anlage gibt es nicht oder nicht in deinen Bereichen.',
         )
       }
 

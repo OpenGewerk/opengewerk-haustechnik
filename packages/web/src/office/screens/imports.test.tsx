@@ -645,7 +645,7 @@ describe('the import of places', () => {
   it('shows what the server refuses, at the preview and at the take-over, and has taken nothing over', async () => {
     const { user } = await withTheFile()
     const noArea =
-      'Den Bereich für neue Liegenschaften gibt es bei diesem Betreiber nicht, oder Sie sehen ihn nicht.'
+      'Den Bereich für neue Liegenschaften gibt es bei diesem Betreiber nicht, oder du siehst ihn nicht.'
 
     answers['/imports/structure/preview'] = refused(400, noArea)
     await user.click(button('Weiter zur Vorschau'))
@@ -923,7 +923,7 @@ describe('the import of assets', () => {
 
     expect(tiles('Was die Tabelle anlegen würde')).toEqual([
       '5Anlagen neu',
-      '0Gibt es vielleicht schonSie entscheiden je Zeile',
+      '0Gibt es vielleicht schonDu entscheidest je Zeile',
       '0Zeilen offenvor der Übernahme zu klären',
     ])
     expect(screen.queryByRole('table', { name: duplicatesTable })).toBeNull()
@@ -958,7 +958,7 @@ describe('the import of assets', () => {
 
     expect(tiles('Was die Tabelle anlegen würde')).toEqual([
       '3Anlagen neu',
-      '2Gibt es vielleicht schonSie entscheiden je Zeile',
+      '2Gibt es vielleicht schonDu entscheidest je Zeile',
       '0Zeilen offenvor der Übernahme zu klären',
     ])
     expect(rowsOf(duplicatesTable).map((row) => row.slice(0, 3))).toEqual([
@@ -1058,8 +1058,8 @@ describe('the import of assets', () => {
         .getAllByRole('listitem')
         .map((box) => box.textContent.split('Nicht anlegen')[0]),
     ).toEqual([
-      'Aufzug SüdZeile 3 · AN-00012 Aufzug Schulhaus · Gleiche Seriennummer · Eine Anlage außerhalb Ihrer Bereiche · Gleiches Kennzeichen',
-      'Speicher KellerZeile 5 · Eine Anlage außerhalb Ihrer Bereiche · Gleiche Seriennummer und gleiches Kennzeichen',
+      'Aufzug SüdZeile 3 · AN-00012 Aufzug Schulhaus · Gleiche Seriennummer · Eine Anlage außerhalb deiner Bereiche · Gleiches Kennzeichen',
+      'Speicher KellerZeile 5 · Eine Anlage außerhalb deiner Bereiche · Gleiche Seriennummer und gleiches Kennzeichen',
     ])
     expect(screen.getByText(elsewhereWords.notShown)).toBeTruthy()
   })
@@ -1071,12 +1071,12 @@ describe('the import of assets', () => {
       [
         '3',
         'Aufzug Süd',
-        'AN-00012 Aufzug SchulhausGleiche SeriennummerEine Anlage außerhalb Ihrer BereicheGleiches Kennzeichen',
+        'AN-00012 Aufzug SchulhausGleiche SeriennummerEine Anlage außerhalb deiner BereicheGleiches Kennzeichen',
       ],
       [
         '5',
         'Speicher Keller',
-        'Eine Anlage außerhalb Ihrer BereicheGleiche Seriennummer und gleiches Kennzeichen',
+        'Eine Anlage außerhalb deiner BereicheGleiche Seriennummer und gleiches Kennzeichen',
       ],
     ])
     // The one asset to open is the one the person sees.
@@ -1204,7 +1204,7 @@ describe('the import of assets', () => {
     ])
     expect(tiles('Was die Tabelle anlegen würde')).toEqual([
       '3Anlagen neu',
-      '0Gibt es vielleicht schonSie entscheiden je Zeile',
+      '0Gibt es vielleicht schonDu entscheidest je Zeile',
       '2Zeile offenvor der Übernahme zu klären',
     ])
     expect(button('3 Anlagen anlegen').disabled).toBe(true)
@@ -1330,7 +1330,7 @@ describe('the import of assets', () => {
       ).toEqual(['', '', ''])
       expect(
         screen.getByText(
-          'Was nur eine Anlagenart hat, etwa Löschmittel oder Nennleistung, ordnen Sie im Schritt „Felder“ zu. Hier bleibt eine solche Spalte auf „Nicht übernehmen“.',
+          'Was nur eine Anlagenart hat, etwa Löschmittel oder Nennleistung, ordnest du im Schritt „Felder“ zu. Hier bleibt eine solche Spalte auf „Nicht übernehmen“.',
         ),
       ).toBeTruthy()
     })

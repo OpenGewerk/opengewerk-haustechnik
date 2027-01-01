@@ -1,8 +1,8 @@
 # E-Mail-Einstellungen
 
-Hier tragen Sie den Mailserver Ihres Betreibers ein. Über ihn gehen Einladungen und Erinnerungen hinaus, mit Ihrer Absenderadresse. Darunter steht die Signatur, die jede E-Mail abschließt.
+Hier trägst du den Mailserver deines Betreibers ein. Über ihn gehen Einladungen und Erinnerungen hinaus, mit deiner Absenderadresse. Darunter steht die Signatur, die jede E-Mail abschließt.
 
-Das Passwort des Mailservers wird verschlüsselt gespeichert und nicht wieder angezeigt. Solange kein Mailserver eingetragen ist, geht eine Einladung als Link hinaus, den Sie selbst weitergeben.
+Das Passwort des Mailservers wird verschlüsselt gespeichert und nicht wieder angezeigt. Solange kein Mailserver eingetragen ist, geht eine Einladung als Link hinaus, den du selbst weitergibst.
 
 ## Kurzanleitung
 

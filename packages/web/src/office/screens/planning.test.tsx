@@ -516,7 +516,7 @@ describe('the board of the planning (#658)', () => {
     await untilTheRightsAreKnown()
     await screen.findByRole('table', { name: /^Woche KW/ })
 
-    expect(screen.getByText('Ihre Woche: was Ihnen zugeteilt ist.')).toBeTruthy()
+    expect(screen.getByText('Deine Woche: was dir zugeteilt ist.')).toBeTruthy()
     expect(screen.queryByRole('button', { name: 'Nicht verfügbar eintragen' })).toBeNull()
     expect(screen.queryByText('Nicht zugeteilt')).toBeNull()
   })

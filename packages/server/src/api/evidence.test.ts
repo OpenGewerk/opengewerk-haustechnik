@@ -1117,7 +1117,7 @@ describe('the PDF of a round (#111)', () => {
     await http()
       .get(`/rounds/${another}/pdf`)
       .set(testIdentityHeader, by('u-tech'))
-      .expect(404, /nicht in Ihren Bereichen/)
+      .expect(404, /nicht in deinen Bereichen/)
     await http().get(`/rounds/${another}/pdf`).set(testIdentityHeader, by('u-site')).expect(200)
   })
 

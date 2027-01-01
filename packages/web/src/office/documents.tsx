@@ -464,6 +464,9 @@ export function EditDocumentDialog({
     title: text(document, 'title').trim(),
     kind: maybeText(document, 'kind'),
   }))
+  // For the client to know this dialog again after a save without an answer
+  // (opengewerk/opengewerk#1522).
+  const [form] = useState(() => ({}))
   const [working, setWorking] = useState(false)
   const [trouble, setTrouble] = useState<string | null>(null)
   const [asked, setAsked] = useState(false)
@@ -485,6 +488,8 @@ export function EditDocumentDialog({
         String(document['id']),
         { title: title.trim(), kind: kind === '' ? null : kind },
         opened,
+        undefined,
+        form,
       )
 
       if (result.outcome === 'refused') {

@@ -27,7 +27,7 @@ import { saysWhy } from '../../app/says-why.js'
 export const subjectAccessWords = {
   title: 'Auskunft über eine Person',
   intro:
-    'Alles, was diese Anwendung über eine Person hält, aus jedem Bereich, als Datei: zum Lesen als PDF und maschinenlesbar als JSON. Ob die anfragende Person die ist, um die es geht, prüfen Sie vorher selbst.',
+    'Alles, was diese Anwendung über eine Person hält, aus jedem Bereich, als Datei: zum Lesen als PDF und maschinenlesbar als JSON. Ob die anfragende Person die ist, um die es geht, prüfst du vorher selbst.',
   who: 'Um wen es geht',
   withAccess: 'Person mit Zugang',
   withAccessNote: 'Beschäftigte, Prüfer von außen, Melder mit Konto',
@@ -39,7 +39,7 @@ export const subjectAccessWords = {
   search: 'Suchen',
   found: (count: number, term: string) => `${String(count)} Treffer für „${term}“`,
   foundNote:
-    'Die Auskunft enthält alles, was zu diesen Treffern gehört. Was nicht zu der Person gehört, nehmen Sie vorher aus der Suche, indem Sie genauer suchen.',
+    'Die Auskunft enthält alles, was zu diesen Treffern gehört. Was nicht zu der Person gehört, nimmst du vorher aus der Suche, indem du genauer suchst.',
   nothing: (term: string) => `Zu „${term}“ hält die Anwendung nichts.`,
   where: 'Wo',
   name: 'Name',

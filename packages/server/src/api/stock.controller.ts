@@ -802,7 +802,7 @@ export class StoresController {
 
       if (carried > 0) {
         throw new ConflictException(
-          `Das Lager führt noch ${String(carried)} Artikel. Ziehen Sie sie zuerst in ein anderes Lager um oder entfernen Sie sie; einen Artikel mit Bestand bringt eine Zählung auf null.`,
+          `Das Lager führt noch ${String(carried)} Artikel. Zieh sie zuerst in ein anderes Lager um oder entferne sie; einen Artikel mit Bestand bringt eine Zählung auf null.`,
         )
       }
 

@@ -71,7 +71,7 @@ import { pdf, Printer } from './prints.controller.js'
 // whoever reads the keys. A device hands out through the sync, with the same
 // rules (`sync/signatures.ts`).
 
-const missingIssue = 'Diese Ausgabe gibt es nicht oder nicht in Ihren Bereichen.'
+const missingIssue = 'Diese Ausgabe gibt es nicht oder nicht in deinen Bereichen.'
 const unknownAccount = 'Unbekanntes Konto'
 
 /** The first sentence of the rules of a form, as the answer of the route. */

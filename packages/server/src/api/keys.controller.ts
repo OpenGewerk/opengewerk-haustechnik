@@ -726,7 +726,7 @@ export class LockingSystemsController {
 
     if (said.propertyId !== undefined) {
       throw new UnprocessableEntityException(
-        'Eine Schließanlage bleibt an ihrer Liegenschaft. Legen Sie an der anderen eine neue an.',
+        'Eine Schließanlage bleibt an ihrer Liegenschaft. Lege an der anderen eine neue an.',
       )
     }
 
