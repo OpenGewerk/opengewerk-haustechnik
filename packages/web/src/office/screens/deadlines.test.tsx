@@ -78,7 +78,7 @@ function deadline(
     kindTitle: 'Fälligkeit einer Pflicht',
     status: 'open',
     anchorOn: '2025-03-12',
-    dueOn: '2027-03-12',
+    dueOn: '2037-03-12',
     remindOn: '2027-02-10',
     leadDays: 30,
     ownLeadDays: null,
@@ -102,7 +102,7 @@ function deadline(
 
 const lift = deadline('dl-lift')
 const yardDuty = deadline('dl-yard', {
-  dueOn: '2027-05-02',
+  dueOn: '2037-05-02',
   remindOn: '2027-04-02',
   dutyId: 'd-yard',
   dutyTitle: 'Wartung des Rolltors',
@@ -169,13 +169,13 @@ describe('the list "Fristen"', () => {
     })
     expect(rowsOf('Fristen').map((row) => row.slice(0, 4))).toEqual([
       [
-        '12.03.2027',
+        '12.03.2037',
         'Hauptprüfung der AufzugsanlageFälligkeit einer Pflicht',
         'AN-00012 Aufzug SchulhausSchulzentrum Am Lindenhain, Schulhaus',
         'Dennis Roth',
       ],
       [
-        '02.05.2027',
+        '02.05.2037',
         'Wartung des RolltorsFälligkeit einer Pflicht',
         'Werkhof NordLiegenschaft',
         'Petra Lindner',
