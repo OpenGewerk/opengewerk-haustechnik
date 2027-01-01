@@ -682,18 +682,20 @@ function PlanForm({
   const [trouble, setTrouble] = useState<string | null>(null)
   const [working, setWorking] = useState(false)
   const [ending, setEnding] = useState(false)
-  // The end "Beenden" asked for, while nobody has answered for it.
-  const [endAsked, setEndAsked] = useState<string | null>(null)
+  // "Beenden" asked for an end, and nobody has answered for it.
+  const [endUnsure, setEndUnsure] = useState(false)
+  const endHeld = plan === null ? '' : (maybeText(plan, 'endsOn') ?? '')
 
-  // Its answer got lost and the plan has it all the same (#774): the form shows it
-  // like the head of the page, or the next save would take it back unasked. What
-  // somebody typed meanwhile stays, and goes out over it.
-  if (endAsked !== null && plan !== null && maybeText(plan, 'endsOn') === endAsked) {
-    setEndAsked(null)
-    setKept({ ...kept, endsOn: endAsked })
+  // Its answer got lost, and the plan has an end all the same (#774), this one or
+  // one a colleague set: the form shows it like the head of the page, or the next
+  // save would take it back unasked. What somebody typed meanwhile stays, and goes
+  // out over it.
+  if (endUnsure && endHeld !== kept.endsOn) {
+    setEndUnsure(false)
+    setKept({ ...kept, endsOn: endHeld })
 
     if (draft.endsOn === kept.endsOn) {
-      setDraft({ ...draft, endsOn: endAsked })
+      setDraft({ ...draft, endsOn: endHeld })
     }
   }
 
@@ -1416,7 +1418,7 @@ function PlanForm({
           onEnd={async (endsOn) => {
             // Compared as well: an end that came through without an answer would stand
             // at the server while the form goes on showing the one before.
-            setEndAsked(endsOn)
+            setEndUnsure(true)
 
             const done = await send(
               { endsOn },
@@ -1424,7 +1426,7 @@ function PlanForm({
             )
 
             if (done) {
-              setEndAsked(null)
+              setEndUnsure(false)
               // The form shows the end from now on, and counts it as kept.
               setDraft((before) => ({ ...before, endsOn }))
               setKept((before) => ({ ...before, endsOn }))

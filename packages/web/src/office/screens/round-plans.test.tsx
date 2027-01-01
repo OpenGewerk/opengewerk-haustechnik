@@ -711,10 +711,13 @@ describe('a plan that runs', () => {
     }
 
     /** The plan as another exchange brings it, with the end that came through. */
-    async function theEndArrives(client: Awaited<ReturnType<typeof afterLosingTheEnd>>) {
-      server.put('round_plans', { ...daily, version: 2, endsOn: end })
+    async function theEndArrives(
+      client: Awaited<ReturnType<typeof afterLosingTheEnd>>,
+      arrived: IsoDate = end,
+    ) {
+      server.put('round_plans', { ...daily, version: 2, endsOn: arrived })
       await act(() => client.synchronise())
-      expect(client.get('round_plans', daily.id)?.['endsOn']).toBe(end)
+      expect(client.get('round_plans', daily.id)?.['endsOn']).toBe(arrived)
     }
 
     it('is taken back with the next save, as the form shows none', async () => {
@@ -726,17 +729,24 @@ describe('a plan that runs', () => {
       })
     })
 
-    it('shows in the form once the plan has it, and stays with the next save', async () => {
-      await theEndArrives(await afterLosingTheEnd())
-      expect(until().value).toBe(end)
-      type('Vorlauf', '2')
-      press('Speichern')
-      await waitFor(() => {
-        expect(written).toHaveLength(2)
-      })
-      expect(written[1]?.body).toMatchObject({ leadDays: 2 })
-      expect(written[1]?.body).not.toHaveProperty('endsOn')
-    })
+    it.each([
+      ['it', end],
+      // Of a colleague, or of an earlier try at it.
+      ['another one', addDays(on, 7)],
+    ])(
+      'shows in the form once the plan has %s, and stays with the next save',
+      async (_, arrived) => {
+        await theEndArrives(await afterLosingTheEnd(), arrived)
+        expect(until().value).toBe(arrived)
+        type('Vorlauf', '2')
+        press('Speichern')
+        await waitFor(() => {
+          expect(written).toHaveLength(2)
+        })
+        expect(written[1]?.body).toMatchObject({ leadDays: 2 })
+        expect(written[1]?.body).not.toHaveProperty('endsOn')
+      },
+    )
 
     it('leaves what was typed meanwhile, which goes out over it', async () => {
       const client = await afterLosingTheEnd()

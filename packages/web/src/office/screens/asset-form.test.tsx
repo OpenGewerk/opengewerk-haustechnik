@@ -998,6 +998,46 @@ describe('the form of an asset that is there', () => {
     })
   })
 
+  it('cleans the values again after a lost answer from the file as it stands then (#774)', async () => {
+    const withRetired = (stops: number, name = 'Aufzug Altbau') =>
+      file({ name, values: { firefighters_lift: true, stops, retired_field: 7 } })
+
+    await mount(at, { '/assets/a-lift': withRetired(4, 'Aufzug'), [itself]: theseDuplicates() })
+    await untilTheKindsAreThere()
+    answerToWrite = answering({ id: 'a-lift' })
+
+    // A device changes the stops, and the file is read again under the open form.
+    const answer = globalThis.fetch
+
+    vi.stubGlobal('fetch', (path: string, init?: RequestInit) =>
+      (init?.method ?? 'GET') === 'GET' && path === '/assets/a-lift'
+        ? Promise.resolve(
+            new Response(JSON.stringify(withRetired(5)), {
+              status: 200,
+              headers: { 'content-type': 'application/json' },
+            }),
+          )
+        : answer(path, init),
+    )
+    focusManager.setFocused(false)
+    focusManager.setFocused(true)
+    await screen.findByRole('heading', { level: 1, name: 'Aufzug Altbau bearbeiten' })
+    answersGetLost()
+    type('Bezeichnung', 'Aufzug Schulhaus Nord')
+    press('Speichern')
+    await screen.findByRole('alert')
+    press('Speichern')
+
+    const sent = {
+      name: 'Aufzug Schulhaus Nord',
+      values: { firefighters_lift: true, stops: 5 },
+    }
+
+    await waitFor(() => {
+      expect(written.map(({ body }) => body)).toEqual([sent, sent])
+    })
+  })
+
   it('sends a name set back where the answer got lost (#774)', async () => {
     await mount(at, { '/assets/a-lift': file(), [itself]: theseDuplicates() })
     await untilTheKindsAreThere()
