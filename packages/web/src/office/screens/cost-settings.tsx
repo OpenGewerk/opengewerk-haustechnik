@@ -157,11 +157,11 @@ function CostForm({ held }: { readonly held: CostSettings }) {
 
     setProblems({})
 
-    // Switched off, the rates stay as the server holds them, and what was
-    // typed beside the switch goes.
+    // Switched off, the rates stay as the server holds them, also those saved
+    // here a moment ago, and what was typed beside the switch goes.
     const taken = await keep(
       () => askAt(client, 'PUT', '/settings/costs', 'costs', { ...next.settings }),
-      draftOf({ ...held, ...next.settings }),
+      next.settings.enabled ? draftOf({ ...held, ...next.settings }) : { ...stands, on: false },
     )
 
     if (taken) {

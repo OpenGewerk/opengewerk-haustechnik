@@ -15,6 +15,7 @@ import { acceptedReview, servingCatalogue, testCatalogue } from '../../app/test-
 import { memberIn } from '../../app/test-entry.js'
 import { exchangeWords } from '../asset-exchange.js'
 import {
+  changedElsewhere,
   mountOffice,
   type NamedArea,
   onA,
@@ -1609,6 +1610,10 @@ describe('what is changed at the file of an asset', () => {
 
     const dialog = within(await screen.findByRole('dialog', { name: 'Aufzug Schulhaus verlegen' }))
 
+    // Somebody else moves it while the dialog is open.
+    await changedElsewhere({
+      '/assets/a-lift': file({ buildingId: gym.id, roomId: null }),
+    })
     fireEvent.click(dialog.getByRole('button', { name: 'Verlegen' }))
     await waitFor(() => {
       expect(screen.queryByRole('dialog')).toBeNull()

@@ -346,18 +346,27 @@ describe('"Gespeichert." (#767)', () => {
     expect(saveOf(await field(/^Stichtag/)).disabled).toBe(false)
   })
 
-  it('lets the costs be switched off again right after they were switched on', async () => {
+  it('lets the costs be switched off again right after they were switched on, and keeps the rate (#767)', async () => {
     answerToWrite = () => ({ status: 200, body: { ...costs, enabled: true } })
-    await mount('/einstellungen/kosten', { '/settings/costs': { ...costs, enabled: false } })
+    await mount('/einstellungen/kosten', {
+      '/settings/costs': { enabled: false, standardRateCents: null, tradeRatesCents: {} },
+    })
     unreadableFromNowOn('/settings/costs')
 
     const shown = await field(/^Kostensicht einschalten/)
 
     fireEvent.click(shown)
+    fireEvent.change(await field(/^Standardsatz/), { target: { value: '65,00' } })
     fireEvent.click(saveOf(shown))
     await screen.findByText('Gespeichert.')
-    fireEvent.click(await field(/^Kostensicht einschalten/))
-    expect(saveOf(await field(/^Kostensicht einschalten/)).disabled).toBe(false)
+    fireEvent.click(shown)
+    expect(saveOf(shown).disabled).toBe(false)
+    fireEvent.click(saveOf(shown))
+    await screen.findByText('Gespeichert.')
+
+    // What the server kept, although nothing could be read since.
+    fireEvent.click(shown)
+    expect((await field(/^Standardsatz/)).value).toBe('65,00')
   })
 
   it('leaves a field as set back where nobody answered and the change came through all the same', async () => {

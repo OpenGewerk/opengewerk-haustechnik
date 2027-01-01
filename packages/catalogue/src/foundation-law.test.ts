@@ -208,7 +208,9 @@ describe('the inspections of the state law in the catalogue', () => {
             for (const building of buildingsOf(entry)) {
               const where = `${system.kind} as ${installation.kind} in ${building} on ${on}`
               const found = proposed(installation, building, entry.state, on).filter(
-                ({ key }) => (key === dryRisers) === (entry.key === 'dry_risers'),
+                // Only Bavaria has the dry risers as a duty of their own.
+                ({ key }) =>
+                  entry.state !== 'DE-BY' || (key === dryRisers) === (entry.key === 'dry_risers'),
               )
 
               expect(
