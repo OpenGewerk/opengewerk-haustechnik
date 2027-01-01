@@ -63,6 +63,7 @@ import {
   useRecord,
   useRecords,
   useSync,
+  isUnauthenticated,
 } from '@opengewerk/platform-web/sync'
 import { keepPreviousData, useInfiniteQuery, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Link, useNavigate, useParams, useSearch } from '@tanstack/react-router'
@@ -1159,10 +1160,10 @@ function KeepForm({
    * itself and not through the query of the page, which without a connection
    * waits for one, and the dialog with it.
    */
-  async function showDecidedSince() {
+  async function showDecidedSince(before: Decided) {
     const held = await decidedNow().catch(() => null)
 
-    if (held !== null && !sameValue(held, decidedOf(opened))) {
+    if (held !== null && !sameValue(held, decidedOf(before))) {
       setDefectClass(held.defectClass ?? '')
       setDueOn(held.dueOn ?? '')
       setOpened((before) => ({ ...before, ...held }))
@@ -1207,6 +1208,11 @@ function KeepForm({
         try {
           held = await decidedNow()
         } catch (error) {
+          if (isUnauthenticated(error)) {
+            // As with a change: the exchange asks for the sign in again.
+            void client.synchronise()
+          }
+
           setTrouble(saysWhy(error) ? error.message : refusalFor({ reason: 'online_only' }))
 
           return
@@ -1263,7 +1269,7 @@ function KeepForm({
         }
 
         if (result.conflict === true) {
-          await showDecidedSince()
+          await showDecidedSince(before)
         }
 
         setTrouble(refusalFor(result))

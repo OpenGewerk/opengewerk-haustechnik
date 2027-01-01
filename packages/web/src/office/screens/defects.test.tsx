@@ -735,9 +735,11 @@ describe('the page of a defect', () => {
     })
 
     it.each([
-      ['what the server says', { message: 'Dafür fehlt das Recht.' }, 'Dafür fehlt das Recht.'],
+      ['what the server says', 403, 'Dafür fehlt das Recht.'],
       ['that it needs a connection', null, refusalFor({ reason: 'online_only' })],
-    ])('stays open and says %s where the defect cannot be read', async (_case, answer, said) => {
+      // The exchange asks for the sign in again, as it does after a change.
+      ['that the session has run out', 401, 'Bitte neu anmelden.'],
+    ])('stays open and says %s where the defect cannot be read', async (_case, status, said) => {
       const save = () => {
         fireEvent.click(screen.getByRole('button', { name: 'Speichern' }))
       }
@@ -748,7 +750,8 @@ describe('the page of a defect', () => {
         () => ({ status: 200, body: { id: 'df-new' } }),
       )
 
-      await mounted
+      const { client } = await mounted
+
       fireEvent.click(await screen.findByRole('button', { name: 'Bearbeiten' }))
       answersGetLost()
       fireEvent.change(screen.getByLabelText('Klasse'), { target: { value: 'probe.slight' } })
@@ -756,14 +759,15 @@ describe('the page of a defect', () => {
       await screen.findByRole('alert')
 
       const before = globalThis.fetch
+      const exchanged = vi.spyOn(client, 'synchronise').mockResolvedValue()
 
       vi.stubGlobal('fetch', (path: string, init?: RequestInit) =>
         path.endsWith('/defects/df-new') && (init?.method ?? 'GET') === 'GET'
-          ? answer === null
+          ? status === null
             ? Promise.reject(new TypeError('Failed to fetch'))
             : Promise.resolve(
-                new Response(JSON.stringify(answer), {
-                  status: 403,
+                new Response(JSON.stringify({ message: said }), {
+                  status,
                   headers: { 'content-type': 'application/json' },
                 }),
               )
@@ -779,6 +783,57 @@ describe('the page of a defect', () => {
         false,
       )
       expect(written).toHaveLength(1)
+      expect(exchanged).toHaveBeenCalledTimes(status === 401 ? 1 : 0)
+    })
+
+    it('shows what somebody else decided again after what came through', async () => {
+      const first = { defectClass: null, dueOn: '2099-01-10' }
+      const held = { ...reading({ ...unclassed, ...first }) }
+      let tries = 0
+      const { written, mounted } = mount(
+        '/maengel/df-new',
+        { '/defects/df-new': held },
+        'site_management',
+        () => {
+          tries += 1
+
+          // The first comes through, and somebody takes it back before the second.
+          Object.assign(
+            held,
+            tries === 1 ? { defectClass: 'probe.slight', dueOn: '2099-01-15' } : first,
+          )
+
+          return tries === 1
+            ? { status: 200, body: { id: 'df-new' } }
+            : { status: 409, body: { message: 'Inzwischen anders entschieden.' } }
+        },
+      )
+      const due = () => screen.getByLabelText<HTMLInputElement>('Frist zur Beseitigung')
+      const save = () => {
+        fireEvent.click(screen.getByRole('button', { name: 'Speichern' }))
+      }
+
+      await mounted
+      fireEvent.click(await screen.findByRole('button', { name: 'Bearbeiten' }))
+
+      const reached = globalThis.fetch
+
+      answersGetLost()
+      fireEvent.change(screen.getByLabelText('Klasse'), { target: { value: 'probe.slight' } })
+      fireEvent.change(due(), { target: { value: '2099-01-15' } })
+      save()
+      await screen.findByRole('alert')
+      vi.stubGlobal('fetch', reached)
+      fireEvent.change(due(), { target: { value: '2099-01-20' } })
+      save()
+      expect(await screen.findByText('Inzwischen anders entschieden.')).toBeDefined()
+      expect(written[1]?.body).toMatchObject({
+        dueOn: '2099-01-20',
+        classBefore: 'probe.slight',
+        dueOnBefore: '2099-01-15',
+      })
+      expect(due().value).toBe('2099-01-10')
+      expect(screen.getByLabelText<HTMLSelectElement>('Klasse').value).toBe('')
     })
 
     it.each([

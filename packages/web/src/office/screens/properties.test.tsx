@@ -1913,10 +1913,16 @@ describe('the ways into a property (#654)', () => {
       await screen.findByRole('dialog', { name: 'Schlüsseltresor Hof bearbeiten' }),
     )
 
+    // Somebody else writes another hint meanwhile, and the list brings it.
+    answers.set(
+      `/properties/${school.id}/accesses`,
+      ways.map((way) => ({ ...way, hint: 'Rechts neben dem Hoftor' })),
+    )
     answersGetLost()
     fireEvent.change(dialog.getByLabelText(/^Was er öffnet/), { target: { value: 'Tresor' } })
     fireEvent.click(dialog.getByRole('button', { name: 'Speichern' }))
     await dialog.findByRole('alert')
+    expect((await within(card()).findAllByText(/Rechts neben dem Hoftor/)).length).toBe(2)
     fireEvent.change(dialog.getByLabelText(/^Was er öffnet/), {
       target: { value: 'Schlüsseltresor Hof' },
     })

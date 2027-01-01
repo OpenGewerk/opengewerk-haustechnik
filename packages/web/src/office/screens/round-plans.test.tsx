@@ -727,13 +727,20 @@ describe('a plan that runs', () => {
       expect(client.get('round_plans', daily.id)?.['endsOn']).toBe(arrived)
     }
 
-    it('is taken back with the next save, as the form shows none', async () => {
-      await afterLosingTheEnd()
+    it('is taken back with the next save, as the form shows none, and nothing is in doubt then', async () => {
+      const client = await afterLosingTheEnd()
+
       expect(until().value).toBe('')
       press('Speichern')
       await waitFor(() => {
         expect(written.map(({ body }) => body)).toEqual([{ endsOn: end }, { endsOn: null }])
       })
+      await waitFor(() => {
+        expect(screen.getByRole('button', { name: 'Beenden' })).toHaveProperty('disabled', false)
+      })
+      // One of a colleague after that is not taken for it.
+      await theEndArrives(client, addDays(on, 9))
+      expect(until().value).toBe('')
     })
 
     it.each([
@@ -754,6 +761,49 @@ describe('a plan that runs', () => {
         expect(written[1]?.body).not.toHaveProperty('endsOn')
       },
     )
+
+    it('stays taken back where it arrives while that is on its way, and the exchange after it fails', async () => {
+      const client = await afterLosingTheEnd()
+      const reached = globalThis.fetch
+
+      let answer: (() => void) | undefined
+      const answering = new Promise<void>((resolve) => {
+        answer = resolve
+      })
+
+      vi.stubGlobal('fetch', async (path: string, init?: RequestInit) => {
+        if (init?.method === 'PATCH') {
+          await answering
+        }
+
+        return reached(path, init)
+      })
+      press('Speichern')
+      await theEndArrives(client)
+
+      const exchanged = vi.spyOn(client, 'synchronise').mockResolvedValue()
+
+      answer?.()
+      await waitFor(() => {
+        expect(written.map(({ body }) => body)).toEqual([{ endsOn: end }, { endsOn: null }])
+        expect(screen.getByRole('button', { name: 'Beenden' })).toHaveProperty('disabled', false)
+      })
+      expect(until().value).toBe('')
+
+      // Ended once more, and lost again: the end of before does not come back.
+      answersGetLost()
+      press('Beenden')
+      fireEvent.click(
+        within(await screen.findByRole('dialog', { name: 'Plan beenden' })).getByRole('button', {
+          name: 'Beenden',
+        }),
+      )
+      await waitFor(() => {
+        expect(written).toHaveLength(3)
+      })
+      expect(until().value).toBe('')
+      exchanged.mockRestore()
+    })
 
     it('leaves what was typed meanwhile, which goes out over it', async () => {
       const client = await afterLosingTheEnd()

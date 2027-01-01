@@ -872,7 +872,14 @@ function PlanForm({
       const result =
         planId === null
           ? await makeAt(client, '/round-plans', values)
-          : await askAt(client, 'PATCH', `/round-plans/${planId}`, planId, values)
+          : await askAt(client, 'PATCH', `/round-plans/${planId}`, planId, values, () => {
+              // What this device holds by now is from before the answer, also an end that
+              // came while it was on its way: the form goes by what it sent.
+              if ('endsOn' in values) {
+                setEndUnsure(false)
+                setEndSeen(text(client.get('round_plans', planId) ?? {}, 'endsOn'))
+              }
+            })
 
       if (planId !== null && compared !== undefined) {
         doubt(result, compared.was, compared.now, values)
@@ -990,20 +997,13 @@ function PlanForm({
     const sent = Object.keys(changes).length === 0 || (await send(changes, { was, now }))
 
     if (sent) {
-      const endSent = 'endsOn' in changes
-
       // What was not offered was not sent, and stays as it was kept (#671). So does an
       // end that was not sent: the exchange may have brought another one meanwhile.
       setKept((before) => ({
         ...draft,
         ...(holidayState === null ? { skipHolidays: kept.skipHolidays } : {}),
-        ...(endSent ? {} : { endsOn: before.endsOn }),
+        ...('endsOn' in changes ? {} : { endsOn: before.endsOn }),
       }))
-
-      if (endSent) {
-        setEndUnsure(false)
-        setEndSeen(endHeld)
-      }
     }
   }
 
@@ -1456,7 +1456,6 @@ function PlanForm({
             )
 
             if (done) {
-              setEndUnsure(false)
               // The form shows the end from now on, and counts it as kept.
               setDraft((before) => ({ ...before, endsOn }))
               setKept((before) => ({ ...before, endsOn }))
