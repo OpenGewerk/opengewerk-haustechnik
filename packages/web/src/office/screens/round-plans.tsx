@@ -685,18 +685,32 @@ function PlanForm({
   // "Beenden" asked for an end, and nobody has answered for it.
   const [endUnsure, setEndUnsure] = useState(false)
   const endHeld = plan === null ? '' : (maybeText(plan, 'endsOn') ?? '')
+  // The end this device held when the form last went by it. The form may know a later
+  // one: a save counts once it is answered, also where the exchange after it fails.
+  const [endSeen, setEndSeen] = useState(endHeld)
+
+  /** Shows the end this device holds, where it changed since the form last went by it. */
+  function goByTheEndHeld(): string {
+    if (endHeld === endSeen) {
+      return kept.endsOn
+    }
+
+    setEndSeen(endHeld)
+    setKept((before) => ({ ...before, endsOn: endHeld }))
+
+    // What somebody typed meanwhile stays, and goes out over it.
+    if (draft.endsOn === kept.endsOn) {
+      setDraft((before) => ({ ...before, endsOn: endHeld }))
+    }
+
+    return endHeld
+  }
 
   // Its answer got lost, and the plan has an end all the same (#774), this one or
   // one a colleague set: the form shows it like the head of the page, or the next
-  // save would take it back unasked. What somebody typed meanwhile stays, and goes
-  // out over it.
-  if (endUnsure && endHeld !== kept.endsOn) {
-    setEndUnsure(false)
-    setKept({ ...kept, endsOn: endHeld })
-
-    if (draft.endsOn === kept.endsOn) {
-      setDraft({ ...draft, endsOn: endHeld })
-    }
+  // save would take it back unasked.
+  if (endUnsure) {
+    goByTheEndHeld()
   }
 
   // The rounds of the plan over a period as a table (#344).
@@ -975,8 +989,20 @@ function PlanForm({
     const sent = Object.keys(changes).length === 0 || (await send(changes, { was, now }))
 
     if (sent) {
-      // What was not offered was not sent, and stays as it was kept (#671).
-      setKept(holidayState === null ? { ...draft, skipHolidays: kept.skipHolidays } : draft)
+      const endSent = 'endsOn' in changes
+
+      // What was not offered was not sent, and stays as it was kept (#671). So does an
+      // end that was not sent: the exchange may have brought another one meanwhile.
+      setKept((before) => ({
+        ...draft,
+        ...(holidayState === null ? { skipHolidays: kept.skipHolidays } : {}),
+        ...(endSent ? {} : { endsOn: before.endsOn }),
+      }))
+
+      if (endSent) {
+        setEndUnsure(false)
+        setEndSeen(endHeld)
+      }
     }
   }
 
@@ -1416,13 +1442,16 @@ function PlanForm({
             setEnding(false)
           }}
           onEnd={async (endsOn) => {
+            // One a colleague set since the form was opened stands there by now.
+            const stood = goByTheEndHeld()
+
             // Compared as well: an end that came through without an answer would stand
             // at the server while the form goes on showing the one before.
             setEndUnsure(true)
 
             const done = await send(
               { endsOn },
-              { was: { endsOn: kept.endsOn === '' ? null : kept.endsOn }, now: { endsOn } },
+              { was: { endsOn: stood === '' ? null : stood }, now: { endsOn } },
             )
 
             if (done) {
