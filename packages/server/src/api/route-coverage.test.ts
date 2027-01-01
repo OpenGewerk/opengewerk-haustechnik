@@ -406,9 +406,10 @@ describe('a route that takes a file', () => {
   })
 
   it('leaves the open line uncollected in the template for nginx (#767)', () => {
-    expect(/location = \/sync\/changes \{([^}]*)\}/.exec(template('nginx.conf'))?.[1]).toMatch(
-      /^\s*proxy_buffering off;$/m,
-    )
+    const block = /location = \/sync\/changes \{([^}]*)\}/.exec(template('nginx.conf'))?.[1]
+
+    expect(block).toMatch(/^\s*proxy_buffering off;$/m)
+    expect(block).toMatch(/^\s*proxy_pass http:\/\/opengewerk_haustechnik;$/m)
   })
 
   it('is let through by the template for Apache, and nothing beside it', () => {
