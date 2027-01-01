@@ -668,6 +668,7 @@ describe('a plan that runs', () => {
       expect(screen.queryByRole('dialog')).toBeNull()
       expect(written).toHaveLength(2)
     })
+    expect(written[1]?.body).toEqual({ endsOn: end })
     type('Vorlauf', '2')
     press('Speichern')
     await waitFor(() => {
