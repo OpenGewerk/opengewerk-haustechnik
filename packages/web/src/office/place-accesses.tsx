@@ -17,7 +17,7 @@ import {
 } from '@opengewerk/platform-web'
 import { NoteBox } from '@opengewerk/platform-web/office'
 import { useRight } from '@opengewerk/platform-web/session'
-import { request, text, useRelated } from '@opengewerk/platform-web/sync'
+import { isRefusedForGood, request, text, useRelated } from '@opengewerk/platform-web/sync'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { Check, Eye, KeyRound, Plus, Trash2 } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
@@ -62,6 +62,8 @@ export const placeAccessWords = {
   value: 'Code oder Kombination',
   valueHint: 'Wird versiegelt gespeichert. Leer, wenn es nur einen Hinweis gibt.',
   valueKept: 'Leer lassen, um den gespeicherten Code zu behalten.',
+  valueInDoubt:
+    'Der neue Code kann trotz des Abbruchs schon gelten. Tragen Sie ihn oder den alten noch einmal ein. Sie können auch abbrechen und den Code aufdecken, dann sehen Sie, welcher gilt.',
   onSite:
     'Vor Ort steht der Code auf einem Gerät nur, solange seine Person dort einen offenen Rundgang, Auftrag oder Vorgang hat. Jedes Aufdecken steht ein Jahr lang im Protokoll, mit Person und Zeit.',
   remove: 'Entfernen',
@@ -338,6 +340,9 @@ function PlaceAccessDialog({
   const [roomId, setRoomId] = useState(access?.roomId ?? '')
   const [hint, setHint] = useState(access?.hint ?? '')
   const [value, setValue] = useState('')
+  // A new code whose answer got lost may stand there already, and the old one is
+  // not known here: an empty field would leave it without a word (#774).
+  const [valueInDoubt, setValueInDoubt] = useState(false)
   const [problem, setProblem] = useState<string | null>(null)
   const [working, setWorking] = useState(false)
   const [asking, setAsking] = useState(false)
@@ -418,6 +423,12 @@ function PlaceAccessDialog({
             return
           }
 
+          if (value === '' && valueInDoubt) {
+            setProblem(placeAccessWords.valueInDoubt)
+
+            return
+          }
+
           // Only what changed here goes out (#671).
           const changed = changedFields(values, known(opened))
           const body = { ...changed, ...(value === '' ? {} : { value }) }
@@ -430,6 +441,7 @@ function PlaceAccessDialog({
 
           void sent('PATCH', `${path}/${encodeURIComponent(access.id)}`, body, (error) => {
             doubtAfter(error, opened, values, body)
+            setValueInDoubt((before) => before || (value !== '' && !isRefusedForGood(error)))
           })
         }}
       >

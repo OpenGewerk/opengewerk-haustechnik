@@ -81,6 +81,7 @@ import { type ReactNode, useId, useMemo, useRef, useState } from 'react'
 import { fileDocument } from '../../app/documents.js'
 import { circuitTitle, structurePlaces } from '../../app/structure-places.js'
 import { titleOfRoom } from '../../app/place-records.js'
+import { saysWhy } from '../../app/says-why.js'
 import { askAt, makeAt } from '../../sync/made-at.js'
 import { useAreas, useHeldArea } from '../../session/areas.js'
 import { useCatalogue } from '../../sync/catalogue.js'
@@ -1142,14 +1143,10 @@ function KeepForm({
   const [working, setWorking] = useState(false)
   const choice = defect.classChoices.find((each) => each.key === defectClass)
 
-  /** The class and the term as they stand at the server, or null where it cannot be asked. */
-  async function decidedNow(): Promise<Decided | null> {
+  /** The class and the term as they stand at the server. */
+  async function decidedNow(): Promise<Decided> {
     const { queryKey, queryFn } = defectQuery(defect.id)
-    const now = await queryFn().catch(() => null)
-
-    if (now === null) {
-      return null
-    }
+    const now = await queryFn()
 
     queries.setQueryData(queryKey, now)
 
@@ -1163,7 +1160,7 @@ function KeepForm({
    * waits for one, and the dialog with it.
    */
   async function showDecidedSince() {
-    const held = await decidedNow()
+    const held = await decidedNow().catch(() => null)
 
     if (held !== null && !sameValue(held, decidedOf(opened))) {
       setDefectClass(held.defectClass ?? '')
@@ -1199,20 +1196,24 @@ function KeepForm({
     try {
       let before = opened
       let settled = true
+      let cameThrough = false
 
       // Whether a change came through whose answer got lost is asked first: the
       // server holds the next one against what stands there, and a class set
       // back here would look like no change, or like somebody else's (#774).
       if (asked !== null) {
-        const held = await decidedNow()
+        let held: Decided
 
-        if (held === null) {
-          setTrouble(refusalFor({ reason: 'online_only' }))
+        try {
+          held = await decidedNow()
+        } catch (error) {
+          setTrouble(saysWhy(error) ? error.message : refusalFor({ reason: 'online_only' }))
 
           return
         }
 
         if (sameValue(held, asked)) {
+          cameThrough = true
           before = { ...opened, ...held }
           setOpened(before)
         }
@@ -1235,6 +1236,12 @@ function KeepForm({
       )
 
       if (Object.keys(changes).length === 0) {
+        // The lists have not heard of what came through without an answer.
+        if (cameThrough) {
+          await queries.invalidateQueries({ queryKey: ['defects'] })
+          await queries.invalidateQueries({ queryKey: ['assets'] })
+        }
+
         onDone()
 
         return

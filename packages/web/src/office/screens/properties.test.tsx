@@ -9,6 +9,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { memberIn, mountedWithItsDevice, tenantName } from '../../app/test-entry.js'
 import type { SyncClient } from '../../sync/client.js'
 import { officeApplication } from '../application.js'
+import { placeAccessWords } from '../place-accesses.js'
 import { officeRoutes } from '../router.js'
 import { answersGetLost, servingTables } from '../test-office.js'
 
@@ -1804,6 +1805,35 @@ describe('the ways into a property (#654)', () => {
           body: { hint: 'Rechts' },
         },
       ])
+    })
+  })
+
+  it('does not close over a code whose answer got lost (#774)', async () => {
+    answers.set(`/properties/${school.id}/accesses`, ways)
+    answerToWrite = () => ({ status: 200, body: {} })
+    await mount(`/liegenschaften/${school.id}`)
+    await screen.findByRole('region', { name: 'Zugänge' })
+    fireEvent.click(await within(card()).findByRole('button', { name: 'Schlüsseltresor Hof' }))
+
+    const dialog = within(
+      await screen.findByRole('dialog', { name: 'Schlüsseltresor Hof bearbeiten' }),
+    )
+    const save = (code: string) => {
+      fireEvent.change(dialog.getByLabelText('Code oder Kombination'), { target: { value: code } })
+      fireEvent.click(dialog.getByRole('button', { name: 'Speichern' }))
+    }
+
+    answersGetLost()
+    save('9999')
+    await dialog.findByRole('alert')
+    save('')
+    await waitFor(() => {
+      expect(dialog.getByRole('alert').textContent).toBe(placeAccessWords.valueInDoubt)
+    })
+    save('0815')
+
+    await waitFor(() => {
+      expect(written.map(({ body }) => body)).toEqual([{ value: '9999' }, { value: '0815' }])
     })
   })
 

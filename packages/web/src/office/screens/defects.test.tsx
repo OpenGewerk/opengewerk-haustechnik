@@ -6,6 +6,7 @@ import type {
   RoleKey,
 } from '@opengewerk/haustechnik-domain'
 import { today } from '@opengewerk/platform-web/format'
+import { refusalFor } from '@opengewerk/platform-web/sync'
 import { TestServer } from '@opengewerk/platform-web/testing'
 import { focusManager, onlineManager, QueryClient } from '@tanstack/react-query'
 import { act, fireEvent, screen, waitFor, within } from '@testing-library/react'
@@ -701,6 +702,82 @@ describe('the page of a defect', () => {
     }
 
     const back = { defectClass: null, dueOn: '2099-01-10' }
+
+    it('sends a description set back', async () => {
+      const held = reading({ ...unclassed })
+      const { written, mounted } = mount(
+        '/maengel/df-new',
+        { '/defects/df-new': held },
+        undefined,
+        () => ({
+          status: 200,
+          body: { id: 'df-new' },
+        }),
+      )
+      const describeAs = (text: string) => {
+        fireEvent.change(screen.getByLabelText(/^Beschreibung/), { target: { value: text } })
+        fireEvent.click(screen.getByRole('button', { name: 'Speichern' }))
+      }
+
+      await mounted
+      fireEvent.click(await screen.findByRole('button', { name: 'Bearbeiten' }))
+      answersGetLost()
+      describeAs('Etwas anderes')
+      await screen.findByRole('alert')
+      describeAs(held.description)
+
+      await waitFor(() => {
+        expect(written.map(({ body }) => body)).toEqual([
+          { description: 'Etwas anderes' },
+          { description: held.description },
+        ])
+      })
+    })
+
+    it.each([
+      ['what the server says', { message: 'Dafür fehlt das Recht.' }, 'Dafür fehlt das Recht.'],
+      ['that it needs a connection', null, refusalFor({ reason: 'online_only' })],
+    ])('stays open and says %s where the defect cannot be read', async (_case, answer, said) => {
+      const save = () => {
+        fireEvent.click(screen.getByRole('button', { name: 'Speichern' }))
+      }
+      const { written, mounted } = mount(
+        '/maengel/df-new',
+        { '/defects/df-new': reading({ ...unclassed }) },
+        undefined,
+        () => ({ status: 200, body: { id: 'df-new' } }),
+      )
+
+      await mounted
+      fireEvent.click(await screen.findByRole('button', { name: 'Bearbeiten' }))
+      answersGetLost()
+      fireEvent.change(screen.getByLabelText('Klasse'), { target: { value: 'probe.slight' } })
+      save()
+      await screen.findByRole('alert')
+
+      const before = globalThis.fetch
+
+      vi.stubGlobal('fetch', (path: string, init?: RequestInit) =>
+        path.endsWith('/defects/df-new')
+          ? answer === null
+            ? Promise.reject(new TypeError('Failed to fetch'))
+            : Promise.resolve(
+                new Response(JSON.stringify(answer), {
+                  status: 403,
+                  headers: { 'content-type': 'application/json' },
+                }),
+              )
+          : before(path, init),
+      )
+      fireEvent.change(screen.getByLabelText('Klasse'), { target: { value: '' } })
+      save()
+
+      await waitFor(() => {
+        expect(screen.getByRole('alert').textContent).toBe(said)
+      })
+      expect(screen.getByRole('button', { name: 'Speichern' })).toBeTruthy()
+      expect(written).toHaveLength(1)
+    })
 
     it.each([
       [

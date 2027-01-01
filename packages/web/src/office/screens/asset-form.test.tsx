@@ -979,7 +979,26 @@ describe('the form of an asset that is there', () => {
     ])
   })
 
-  it('sends a name and a value set back where the answer got lost (#774)', async () => {
+  it('sends the facts of its kind set back where the answer got lost (#774)', async () => {
+    await mount(at, { '/assets/a-lift': file(), [itself]: theseDuplicates() })
+    await untilTheKindsAreThere()
+    answerToWrite = answering({ id: 'a-lift' })
+    answersGetLost()
+    type('Haltestellen', '5')
+    press('Speichern')
+    await screen.findByRole('alert')
+    type('Haltestellen', '4')
+    press('Speichern')
+
+    await waitFor(() => {
+      expect(written.map(({ body }) => body)).toEqual([
+        { values: { firefighters_lift: true, stops: 5 } },
+        { values: { firefighters_lift: true, stops: 4 } },
+      ])
+    })
+  })
+
+  it('sends a name set back where the answer got lost (#774)', async () => {
     await mount(at, { '/assets/a-lift': file(), [itself]: theseDuplicates() })
     await untilTheKindsAreThere()
     answerToWrite = answering({ id: 'a-lift' })

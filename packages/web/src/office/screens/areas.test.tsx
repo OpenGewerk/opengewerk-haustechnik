@@ -388,6 +388,24 @@ describe('another name for an area', () => {
     })
   })
 
+  it('sends nothing set back after the server refused (#774)', async () => {
+    signedIn()
+    answerToWrite = () => ({ status: 403, body: { message: 'Dafür fehlt das Recht.' } })
+
+    const dialog = within(await open(userEvent.setup()))
+
+    fireEvent.change(dialog.getByLabelText(/^Name/), { target: { value: 'Südstadt' } })
+    fireEvent.click(dialog.getByRole('button', { name: areaScreenWords.rename }))
+    await dialog.findByText('Dafür fehlt das Recht.')
+    fireEvent.change(dialog.getByLabelText(/^Name/), { target: { value: 'Süd' } })
+    fireEvent.click(dialog.getByRole('button', { name: areaScreenWords.rename }))
+
+    await waitFor(() => {
+      expect(screen.queryByRole('dialog')).toBeNull()
+    })
+    expect(written.map(({ body }) => body)).toEqual([{ name: 'Südstadt' }])
+  })
+
   it('sends nothing where the name stays as it was', async () => {
     const user = userEvent.setup()
 

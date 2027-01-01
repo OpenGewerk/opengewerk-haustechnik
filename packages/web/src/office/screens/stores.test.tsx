@@ -6,6 +6,7 @@ import userEvent from '@testing-library/user-event'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import { storeArticleQuery } from '../store-addresses.js'
+import { storeDialogWords } from '../store-dialogs.js'
 import {
   answersGetLost,
   changedElsewhere,
@@ -907,6 +908,34 @@ describe('a vehicle (#653)', () => {
       ),
     ).toBeTruthy()
     expect(within(dialog).getByRole('button', { name: 'Noch einmal laden' })).toBeTruthy()
+  })
+
+  it('sends the kind of a store set back where the answer got lost (#774)', async () => {
+    const { written, done } = mountedWith('site_management', '/lager?lager=s-van')
+
+    await done
+    await untilTheRightsAreKnown()
+    await userEvent.click(await screen.findByRole('button', { name: 'Bearbeiten' }))
+
+    const dialog = within(
+      await screen.findByRole('dialog', { name: 'Transporter Haustechnik bearbeiten' }),
+    )
+    const choose = (kind: string) => {
+      fireEvent.click(dialog.getByRole('radio', { name: new RegExp(`^${kind}`) }))
+      fireEvent.click(dialog.getByRole('button', { name: 'Speichern' }))
+    }
+
+    answersGetLost()
+    choose(storeDialogWords.fixedStore.label)
+    await dialog.findByRole('alert')
+    choose(storeDialogWords.vehicleStore.label)
+
+    await waitFor(() => {
+      expect(written.map(({ body }) => body)).toEqual([
+        { vehicle: false, plate: null, userId: null },
+        { vehicle: true, plate: vehicle.plate, userId: vehicle.userId },
+      ])
+    })
   })
 
   it('sends a plate set back where the answer got lost (#774)', async () => {
