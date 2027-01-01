@@ -63,7 +63,7 @@ export const placeAccessWords = {
   valueHint: 'Wird versiegelt gespeichert. Leer, wenn es nur einen Hinweis gibt.',
   valueKept: 'Leer lassen, um den gespeicherten Code zu behalten.',
   valueInDoubt:
-    'Der neue Code kann trotz des Abbruchs schon gelten. Tragen Sie ihn oder den alten noch einmal ein. Sie können auch abbrechen und den Code aufdecken, dann sehen Sie, welcher gilt.',
+    'Der neue Code kann trotz des Abbruchs schon gelten. Tragen Sie noch einmal ein, welcher gelten soll. Sie können auch abbrechen und den Code aufdecken, dann sehen Sie, welcher gilt.',
   onSite:
     'Vor Ort steht der Code auf einem Gerät nur, solange seine Person dort einen offenen Rundgang, Auftrag oder Vorgang hat. Jedes Aufdecken steht ein Jahr lang im Protokoll, mit Person und Zeit.',
   remove: 'Entfernen',

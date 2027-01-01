@@ -677,7 +677,7 @@ function PlanForm({
   const [draft, setDraft] = useState<PlanDraft>(() => draftOf(plan, on))
   // What the form began with, or what it sent last and the server took.
   const [kept, setKept] = useState(draft)
-  const { known, doubt, sure } = useKnown()
+  const { known, doubt } = useKnown()
   const [problems, setProblems] = useState<Readonly<Record<string, string>>>({})
   const [trouble, setTrouble] = useState<string | null>(null)
   const [working, setWorking] = useState(false)
@@ -844,9 +844,6 @@ function PlanForm({
 
       if (planId !== null && compared !== undefined) {
         doubt(result, compared.was, compared.now, values)
-      } else if (result.outcome !== 'refused') {
-        // The end of a plan is known as well once it was answered.
-        sure(values)
       }
 
       if (result.outcome === 'refused') {
@@ -1402,7 +1399,12 @@ function PlanForm({
             setEnding(false)
           }}
           onEnd={async (endsOn) => {
-            const done = await send({ endsOn })
+            // Compared as well: an end that came through without an answer would stand
+            // at the server while the form goes on showing the one before.
+            const done = await send(
+              { endsOn },
+              { was: { endsOn: kept.endsOn === '' ? null : kept.endsOn }, now: { endsOn } },
+            )
 
             if (done) {
               // The form shows the end from now on, and counts it as kept.

@@ -678,6 +678,41 @@ describe('a plan that runs', () => {
     expect(written[2]?.body).not.toHaveProperty('endsOn')
   })
 
+  it('takes back an end whose answer got lost with the next save, as the form shows none (#774)', async () => {
+    answerToWrite = () => ({ status: 200, body: { id: daily.id } })
+    await mountOffice(`/rundgaenge/plaene/${daily.id}`, server, everything)
+    await screen.findByRole('button', { name: 'Speichern' })
+
+    const reached = globalThis.fetch
+
+    answersGetLost()
+    press('Beenden')
+
+    const dialog = within(await screen.findByRole('dialog', { name: 'Plan beenden' }))
+
+    fireEvent.change(dialog.getByLabelText('Letzter Durchgang am'), {
+      target: { value: addDays(on, 5) },
+    })
+    fireEvent.click(dialog.getByRole('button', { name: 'Beenden' }))
+    await waitFor(() => {
+      expect(written).toHaveLength(1)
+      expect(dialog.getByRole('button', { name: 'Abbrechen' })).toHaveProperty('disabled', false)
+    })
+    vi.stubGlobal('fetch', reached)
+    fireEvent.click(dialog.getByRole('button', { name: 'Abbrechen' }))
+    await waitFor(() => {
+      expect(screen.queryByRole('dialog')).toBeNull()
+    })
+    expect((screen.getByLabelText(/^Bis/) as HTMLInputElement).value).toBe('')
+    press('Speichern')
+    await waitFor(() => {
+      expect(written.map(({ body }) => body)).toEqual([
+        { endsOn: addDays(on, 5) },
+        { endsOn: null },
+      ])
+    })
+  })
+
   it('keeps an end once set when the calendar changes after it (#671)', async () => {
     answerToWrite = () => ({ status: 200, body: { id: daily.id } })
     await mountOffice(`/rundgaenge/plaene/${daily.id}`, server, everything)
