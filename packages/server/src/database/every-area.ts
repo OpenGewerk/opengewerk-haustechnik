@@ -22,12 +22,22 @@ export function inEveryArea<Result>(
   work: (tx: TenantTransaction) => Promise<Result>,
 ): Promise<Result> {
   return database.forTenant(actor, async (tx) => {
-    // Local to the transaction, like the tenant the foundation sets: the
-    // connection goes back to the pool without it.
-    await tx.execute(sql`select set_config('app.all_areas', 'on', true)`)
+    await openEveryArea(tx)
 
     return work(tx)
   })
+}
+
+/**
+ * The same for a run of the foundation, which opens its transactions itself and
+ * asks the application what to do first in each: the one that takes what nobody
+ * filed (#776). Without it, it sees no row that names a file and takes every old
+ * one for unfiled, under the lock of the tenant; only the keys keep them then.
+ */
+export async function openEveryArea(tx: TenantTransaction): Promise<void> {
+  // Local to the transaction, like the tenant the foundation sets: the
+  // connection goes back to the pool without it.
+  await tx.execute(sql`select set_config('app.all_areas', 'on', true)`)
 }
 
 /**

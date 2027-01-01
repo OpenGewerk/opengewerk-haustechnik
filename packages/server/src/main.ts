@@ -18,6 +18,7 @@ import {
 import { access } from './authentication/access.js'
 import { shippedCatalogue } from './catalogue.js'
 import { application } from './configuration.js'
+import { openEveryArea } from './database/every-area.js'
 import { startDeadlineWorker } from './deadlines/engine.js'
 import { openInstance } from './instance.js'
 import { accountMessages } from './mail/account-messages.js'
@@ -96,8 +97,9 @@ async function start(): Promise<void> {
       catalogue: shippedCatalogue(),
     })
     // The bytes of a file no operator holds any more go out of the store,
-    // once a day (#657 in the repository opengewerk).
-    fileSweep = startFileSweep(instance.database, instance.files)
+    // once a day (#657 in the repository opengewerk), and a file nobody filed
+    // before that, which is asked in every area (#776).
+    fileSweep = startFileSweep(instance.database, instance.files, undefined, openEveryArea)
     // A new address whose link ran out goes, checked every hour (#862 in
     // the repository opengewerk).
     addressSweep = startAddressSweep(instance.database)
