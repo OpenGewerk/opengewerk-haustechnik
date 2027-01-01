@@ -28,6 +28,8 @@ import { Ban, Check, ChevronLeft, ChevronRight, ClipboardList, Route } from 'luc
 import { type ReactNode, useState } from 'react'
 
 import { askAt } from '../../sync/made-at.js'
+import { changedFields } from '../../app/changed-fields.js'
+import { useKnown } from '../known.js'
 import { QualificationNotes } from '../qualification-note.js'
 import { RegisterFilter } from '../register-filter.js'
 
@@ -260,6 +262,7 @@ function AssignDialog({
   const [working, setWorking] = useState(false)
   const [draft, setDraft, , , lost] = useFollowingDraft(stands, working)
   const { userId, day, from, until } = draft
+  const { known, doubt } = useKnown()
   // A day outside the week on the board: its entries "nicht verfügbar" come
   // with the board of its own week.
   const beyond = isCalendarDay(day) && !board.days.includes(day) && board.areaId !== null
@@ -284,9 +287,10 @@ function AssignDialog({
     // stays as the server holds it, also where somebody gave it to a firm or
     // moved it out of the week meanwhile, which this board no longer shows. Who
     // carries it out goes as a whole, and so does its time.
+    const was = known(stands)
     const values = {
       ...(dropped !== null ||
-      userId !== stands.userId ||
+      userId !== was.userId ||
       (userId === '' && item.performerUserId !== null)
         ? {
             performer: 'own_staff',
@@ -295,8 +299,8 @@ function AssignDialog({
             contractorId: null,
           }
         : {}),
-      ...(dropped !== null || day !== stands.day ? { dueOn: day } : {}),
-      ...(from !== stands.from || until !== stands.until
+      ...(dropped !== null || day !== was.day ? { dueOn: day } : {}),
+      ...(from !== was.from || until !== was.until
         ? { plannedFrom: from === '' ? null : from, plannedUntil: until === '' ? null : until }
         : {}),
     }
@@ -327,6 +331,7 @@ function AssignDialog({
 
       if (result.outcome === 'refused') {
         setProblem(refusalFor(result))
+        doubt(result, stands, draft, changedFields(draft, was))
 
         if (result.unsure === true) {
           lost(new Error('The change may have come through.'), draft)

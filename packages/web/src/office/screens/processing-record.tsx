@@ -159,9 +159,9 @@ function whoOf({ controller, officer }: Pick<ProcessingRecordView, 'controller' 
 
 function WhoPanel({ read }: { readonly read: ProcessingRecordView }) {
   const keep = useKeep()
-  const [draft, setDraft, kept, saved, lost] = useFollowingDraft(whoOf(read))
-  const { controller, officer } = draft
   const [working, setWorking] = useState(false)
+  const [draft, setDraft, kept, saved, lost] = useFollowingDraft(whoOf(read), working)
+  const { controller, officer } = draft
   const [trouble, setTrouble] = useState<string | null>(null)
   const problem = [
     recordText(controller, recordScreenWords.controller),
@@ -169,8 +169,12 @@ function WhoPanel({ read }: { readonly read: ProcessingRecordView }) {
   ]
     .map((each) => (each !== null && typeof each === 'object' ? each.problem : null))
     .find((each) => each !== null)
+  // After a save that failed there is something to send, whatever stands here: it
+  // may have come through all the same.
   const changed =
-    controller.trim() !== (read.controller ?? '') || officer.trim() !== (read.officer ?? '')
+    trouble !== null ||
+    controller.trim() !== (read.controller ?? '') ||
+    officer.trim() !== (read.officer ?? '')
 
   async function submit(event: FormEvent) {
     event.preventDefault()

@@ -11,6 +11,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { servingCatalogue } from '../../app/test-catalogue.js'
 import {
+  answersGetLost,
   changedElsewhere,
   mountOffice,
   type NamedArea,
@@ -805,6 +806,28 @@ describe('the form over a duty of the operator own (#178)', () => {
     await waitFor(() => {
       expect(written.map(({ body }) => body)).toEqual([
         { sourceNote: 'Betriebsanleitung SW 750, Abschnitt 9.2' },
+      ])
+    })
+  })
+
+  it('sends what was set back where the answer got lost, also an interval sent in days (#767)', async () => {
+    await editing()
+    answersGetLost()
+    type('Frist', '30')
+    choose('Einheit', 'days')
+    press('Speichern')
+    await waitFor(() => {
+      expect(written.map(({ body }) => body)).toEqual([{ intervalDays: 30 }])
+    })
+    await screen.findByRole('alert')
+    type('Frist', '12')
+    choose('Einheit', 'months')
+    press('Speichern')
+
+    await waitFor(() => {
+      expect(written.map(({ body }) => body)).toEqual([
+        { intervalDays: 30 },
+        { intervalMonths: 12 },
       ])
     })
   })

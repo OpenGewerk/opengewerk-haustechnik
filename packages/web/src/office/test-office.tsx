@@ -146,6 +146,17 @@ export async function changedElsewhere(now: Readonly<Record<string, unknown>>): 
   })
 }
 
+/** From now on what is written comes through, and the answer to it gets lost on the way (#767). */
+export function answersGetLost(): void {
+  const before = globalThis.fetch
+
+  vi.stubGlobal('fetch', async (path: string, init?: RequestInit) => {
+    const answer = await before(path, init)
+
+    return (init?.method ?? 'GET') === 'GET' ? answer : json({}, 502)
+  })
+}
+
 /** The rights have arrived once the tenant stands in the header: both come with the same answer. */
 export async function untilTheRightsAreKnown(): Promise<void> {
   await within(screen.getByRole('banner')).findByText(tenantName)

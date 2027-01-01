@@ -1544,16 +1544,20 @@ function EditWorkOrderDialog({
   // Who was added (true) and taken off (false) here, over the participants as
   // they stand by now: one somebody else names meanwhile stays.
   const [touched, setTouched] = useState<ReadonlyMap<string, boolean>>(new Map())
-  const [draft, setDraft] = useFollowingDraft<PlanState>({
-    title: order.title,
-    kind: order.kind,
-    measure: order.kind === 'other' ? (order.measure ?? '') : '',
-    urgency: order.urgency,
-    dueOn: order.dueOn ?? '',
-    responsibleUserId: order.responsible?.userId ?? '',
-    participantUserIds: participants,
-    contractorId: order.contractorId ?? '',
-  })
+  const [working, setWorking] = useState(false)
+  const [draft, setDraft, , , lost] = useFollowingDraft<PlanState>(
+    {
+      title: order.title,
+      kind: order.kind,
+      measure: order.kind === 'other' ? (order.measure ?? '') : '',
+      urgency: order.urgency,
+      dueOn: order.dueOn ?? '',
+      responsibleUserId: order.responsible?.userId ?? '',
+      participantUserIds: participants,
+      contractorId: order.contractorId ?? '',
+    },
+    working,
+  )
   const added = [...touched].flatMap(([userId, on]) => (on ? [userId] : []))
   const plan: PlanState = {
     ...draft,
@@ -1580,7 +1584,6 @@ function EditWorkOrderDialog({
   }
   const [problems, setProblems] = useState<Readonly<Record<string, string>>>({})
   const [trouble, setTrouble] = useState<string | null>(null)
-  const [working, setWorking] = useState(false)
   const people = offeredWith(candidates.data?.people, [
     ...(order.responsible === null ? [] : [order.responsible]),
     ...order.participants,
@@ -1606,6 +1609,10 @@ function EditWorkOrderDialog({
 
       if (result.outcome === 'refused') {
         setTrouble(refusalFor(result))
+
+        if (result.unsure === true) {
+          lost(new Error('The change may have come through.'), draft)
+        }
 
         return
       }

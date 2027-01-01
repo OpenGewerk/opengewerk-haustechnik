@@ -45,6 +45,7 @@ import { dutyPlaces, dutyRegisterPlace, newDutyStart } from '../duty-addresses.j
 import { officePlaces } from '../place-addresses.js'
 import { RemovePlace } from '../place-forms.js'
 import { dutyChanges } from '../duty-changes.js'
+import { useKnown } from '../known.js'
 import { assetFileQuery, AssetFileUnread } from './asset.js'
 import {
   dutyColleaguesQuery,
@@ -682,6 +683,7 @@ function EditDutyForm({ duty, target }: { readonly duty: DutyDetails; readonly t
   // As the form opened: what is read since does not count as changed here (#767).
   const [opened] = useState<Typed>(() => typedOf(duty))
   const [typed, setTyped] = useState(opened)
+  const { known, doubt } = useKnown()
   const [problems, setProblems] = useState<Readonly<Record<string, string>>>({})
   const [trouble, setTrouble] = useState<string | null>(null)
   const [working, setWorking] = useState(false)
@@ -711,7 +713,7 @@ function EditDutyForm({ duty, target }: { readonly duty: DutyDetails; readonly t
       return
     }
 
-    const changes = dutyChanges(was, described(typed))
+    const changes = dutyChanges(known(was), described(typed))
 
     if (Object.keys(changes).length === 0) {
       back()
@@ -726,6 +728,7 @@ function EditDutyForm({ duty, target }: { readonly duty: DutyDetails; readonly t
 
       if (result.outcome === 'refused') {
         setTrouble(refusalFor(result))
+        doubt(result, was, described(typed), changes)
 
         return
       }

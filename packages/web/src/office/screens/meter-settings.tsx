@@ -60,7 +60,7 @@ function KeyDayForm({ held }: { readonly held: number }) {
   const changes = useRight('settings.write')
   const {
     draft: { day },
-    held: stands,
+    same,
     set,
     saved,
     trouble,
@@ -108,12 +108,7 @@ function KeyDayForm({ held }: { readonly held: number }) {
         )}
         {changes ? (
           <div className="flex items-center gap-2">
-            <Button
-              type="submit"
-              tone="primary"
-              icon={Check}
-              disabled={working || day === stands.day}
-            >
+            <Button type="submit" tone="primary" icon={Check} disabled={working || same({ day })}>
               {meterSettingWords.save}
             </Button>
             {saved ? (

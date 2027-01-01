@@ -7,6 +7,7 @@ import userEvent from '@testing-library/user-event'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import {
+  answersGetLost,
   changedElsewhere,
   mountOffice,
   type NamedArea,
@@ -248,6 +249,43 @@ describe('the board of the planning (#658)', () => {
         },
       ])
     })
+  })
+
+  it('takes back what was given out where the answer got lost (#767)', async () => {
+    const user = userEvent.setup()
+    const { written, done } = mounted('site_management', false)
+    const board = boardOf(false)
+
+    await done
+    await untilTheRightsAreKnown()
+    await user.click(await screen.findByRole('button', { name: /Wasserhahn Lehrerzimmer tropft/ }))
+
+    const dialog = within(await screen.findByRole('dialog', { name: 'Zuteilen' }))
+    const give = async (person: string, day: string | undefined, from: string, until: string) => {
+      fireEvent.change(dialog.getByLabelText(/^Person/), { target: { value: person } })
+      fireEvent.change(dialog.getByLabelText(/^Tag/), { target: { value: day } })
+      fireEvent.change(dialog.getByLabelText(/^Von/), { target: { value: from } })
+      fireEvent.change(dialog.getByLabelText(/^Bis/), { target: { value: until } })
+      await user.click(dialog.getByRole('button', { name: 'Zuteilen' }))
+      await dialog.findByRole('alert')
+    }
+    const plan = (performerUserId: string | null, dueOn: unknown, time: object) => ({
+      performer: 'own_staff',
+      performerUserId,
+      contractorNote: null,
+      contractorId: null,
+      dueOn,
+      ...time,
+    })
+
+    answersGetLost()
+    await give('u-tech', board.days[4], '09:00', '10:30')
+    await give('', board.days[2], '', '')
+
+    expect(written.map(({ body }) => body)).toEqual([
+      plan('u-tech', board.days[4], { plannedFrom: '09:00', plannedUntil: '10:30' }),
+      plan(null, board.days[2], { plannedFrom: null, plannedUntil: null }),
+    ])
   })
 
   it('sends nothing and closes where nothing was changed', async () => {

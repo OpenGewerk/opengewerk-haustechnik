@@ -94,6 +94,7 @@ function CostForm({ held }: { readonly held: CostSettings }) {
   const {
     draft,
     held: stands,
+    same,
     set,
     saved,
     trouble,
@@ -172,7 +173,7 @@ function CostForm({ held }: { readonly held: CostSettings }) {
 
   const button = changes ? (
     <div className="flex items-center gap-2">
-      <Button type="submit" tone="primary" icon={Check} disabled={working || (!on && !stands.on)}>
+      <Button type="submit" tone="primary" icon={Check} disabled={working || (!on && same({ on }))}>
         {costSettingWords.save}
       </Button>
       {saved ? <span className="text-[13px] text-done">{costSettingWords.saved}</span> : null}

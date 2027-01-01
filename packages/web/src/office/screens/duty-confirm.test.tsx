@@ -14,6 +14,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { servingCatalogue, testCatalogue } from '../../app/test-catalogue.js'
 import {
+  answersGetLost,
   changedElsewhere,
   mountOffice,
   type NamedArea,
@@ -708,6 +709,21 @@ describe('the interval of a duty from the catalogue', () => {
     await waitFor(() => {
       expect(written.map(({ body }) => body)).toEqual([{ intervalMonths: 18 }])
     })
+  })
+
+  it('is set back where the answer got lost (#767)', async () => {
+    await mount('/pflichten/d-1/frist')
+    await screen.findByRole('button', { name: 'Speichern' })
+    answersGetLost()
+
+    for (const months of ['18', '12']) {
+      type(/^Frist/, months)
+      press('Speichern')
+      await screen.findByRole('alert')
+      await waitFor(() => {
+        expect(written.at(-1)?.body).toEqual({ intervalMonths: Number(months) })
+      })
+    }
   })
 
   it('goes to the own people with nothing left of a firm somebody else named meanwhile (#767)', async () => {

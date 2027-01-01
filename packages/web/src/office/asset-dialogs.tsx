@@ -28,7 +28,9 @@ import { useQueryClient } from '@tanstack/react-query'
 import { type ReactNode, useMemo, useState } from 'react'
 
 import { byLevel, byNumber, titleOfRoom } from '../app/place-records.js'
+import { changedFields } from '../app/changed-fields.js'
 import { askAt, makeAt } from '../sync/made-at.js'
+import { useKnown } from './known.js'
 
 /**
  * What is changed at the file of an asset and not in its form, each in a
@@ -126,6 +128,7 @@ export function MoveAssetDialog({
   const [opened] = useState({ buildingId: asset.buildingId as string, roomId: asset.roomId ?? '' })
   const [buildingId, setBuildingId] = useState(opened.buildingId)
   const [roomId, setRoomId] = useState<string>(opened.roomId)
+  const { known, doubt } = useKnown()
   const [floorId, setFloorId] = useState<string>(() => {
     const room = rooms.find((each) => each['id'] === asset.roomId)
 
@@ -162,19 +165,25 @@ export function MoveAssetDialog({
         onSubmit={(event) => {
           event.preventDefault()
 
+          const place = { buildingId, roomId }
+
           // Nowhere else chosen: somebody may have moved it meanwhile (#767).
-          if (buildingId === opened.buildingId && roomId === opened.roomId) {
+          if (Object.keys(changedFields(place, known(opened))).length === 0) {
             onClose()
 
             return
           }
 
-          void ask(() =>
-            askAt(client, 'PUT', `/assets/${asset.id}/location`, asset.id, {
+          void ask(async () => {
+            const answer = await askAt(client, 'PUT', `/assets/${asset.id}/location`, asset.id, {
               buildingId,
               roomId: roomId === '' ? null : roomId,
-            }),
-          )
+            })
+
+            doubt(answer, opened, place, place)
+
+            return answer
+          })
         }}
       >
         <SelectField

@@ -7,6 +7,7 @@ import { servingCatalogue } from '../app/test-catalogue.js'
 import { recordScreenWords } from './screens/processing-record.js'
 import {
   answeringNow,
+  answersGetLost,
   changedElsewhere,
   mountOffice,
   type NamedArea,
@@ -22,11 +23,11 @@ import {
  * and "Gespeichert." is said only of what was saved here.
  */
 
-const nord: NamedArea = { id: 'a-nord', name: 'Nord' }
+const north: NamedArea = { id: 'a-nord', name: 'Nord' }
 
 const years = {
-  activity: 3,
-  defect: 3,
+  activity: 7,
+  defect: 7,
   task: null,
   reading_person: null,
   booking_person: null,
@@ -104,7 +105,7 @@ const forms: readonly Kept[] = [
       { ...years, defect: 6 },
       { ...years, defect: 8 },
     ],
-    shown: ['3', '6', '8'],
+    shown: ['7', '6', '8'],
     typed: '12',
   },
   {
@@ -180,7 +181,7 @@ let answerToWrite: (write: Written) => WriteAnswer
 async function mount(at: string, answers: Readonly<Record<string, unknown>>) {
   written = signedInOffice(
     'management',
-    [nord],
+    [north],
     { ...servingCatalogue(), ...beside, ...answers },
     (write) => answerToWrite(write),
   )
@@ -385,6 +386,94 @@ describe('"Gespeichert." (#767)', () => {
     type(await field(/^Stichtag/), '1')
     await changedElsewhere({ [path]: { keyDay: 15 } })
     expect((await field(/^Stichtag/)).value).toBe('1')
+  })
+
+  it.each(forms)(
+    'lets $what be set back and saved where the answer got lost',
+    async ({ at, path, field: name, held, shown, typed }) => {
+      await mount(at, { [path]: held })
+      answersGetLost()
+      type(await field(name), typed)
+      fireEvent.click(saveOf(await field(name)))
+      await waitFor(async () => {
+        expect(written).toHaveLength(1)
+        expect(saveOf(await field(name)).disabled).toBe(false)
+      })
+      type(await field(name), shown[0])
+      await waitFor(async () => {
+        expect(saveOf(await field(name)).disabled).toBe(false)
+      })
+      fireEvent.click(saveOf(await field(name)))
+      await waitFor(() => {
+        expect(written).toHaveLength(2)
+      })
+    },
+  )
+
+  it.each([
+    ...switches,
+    {
+      what: 'the costs',
+      at: '/einstellungen/kosten',
+      path: '/settings/costs',
+      field: /^Kostensicht einschalten/,
+      off: { ...costs, enabled: false },
+    },
+  ])(
+    'lets $what be switched off and saved where the answer to switching on got lost',
+    async ({ at, path, field: name, off }) => {
+      await mount(at, { [path]: off })
+      answersGetLost()
+
+      for (const times of [1, 2]) {
+        fireEvent.click(await field(name))
+        expect(saveOf(await field(name)).disabled).toBe(false)
+        fireEvent.click(saveOf(await field(name)))
+        await screen.findByRole('alert')
+        await waitFor(() => {
+          expect(written).toHaveLength(times)
+        })
+      }
+    },
+  )
+
+  it('leaves who is responsible as set back while the save was on its way', async () => {
+    const at = '/einstellungen/datenschutz/verzeichnis'
+    const path = '/settings/processing-record'
+    const name = new RegExp(`^${recordScreenWords.controller}`)
+    const now = { ...who, controller: 'Neu eG' }
+    let answer: (() => void) | undefined
+
+    await mount(at, { [path]: { ...who, controller: 'Wohnbau Nord' } })
+
+    const before = globalThis.fetch
+
+    vi.stubGlobal('fetch', (address: string, init?: RequestInit) =>
+      init?.method === 'PUT'
+        ? new Promise<Response>((resolve) => {
+            answer = () => {
+              resolve(
+                new Response(JSON.stringify(now), {
+                  headers: { 'content-type': 'application/json' },
+                }),
+              )
+            }
+          })
+        : before(address, init),
+    )
+    type(await field(name), 'Neu eG')
+    fireEvent.click(saveOf(await field(name)))
+    type(await field(name), 'Wohnbau Nord')
+    await changedElsewhere({ [path]: now })
+    expect((await field(name)).value).toBe('Wohnbau Nord')
+    await waitFor(() => {
+      expect(answer).toBeDefined()
+    })
+    answer?.()
+    await waitFor(async () => {
+      expect(saveOf(await field(name)).disabled).toBe(false)
+    })
+    expect((await field(name)).value).toBe('Wohnbau Nord')
   })
 
   it('stays with the second save while the page still reads what the first one made', async () => {

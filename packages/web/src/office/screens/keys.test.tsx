@@ -6,6 +6,7 @@ import userEvent from '@testing-library/user-event'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import {
+  answersGetLost,
   changedElsewhere,
   mountOffice,
   type NamedArea,
@@ -841,6 +842,25 @@ describe('a locking system that somebody else changes meanwhile (#767)', () => {
 
     await waitFor(() => {
       expect(written.map(({ body }) => body)).toEqual([{ name: 'Schließanlage Schule' }])
+    })
+  })
+
+  it('is sent the name set back where the answer got lost', async () => {
+    const { written, dialog } = await editing()
+    const name = dialog.getByLabelText(/^Name/)
+
+    answersGetLost()
+    fireEvent.change(name, { target: { value: 'Schließanlage Schule' } })
+    await userEvent.click(dialog.getByRole('button', { name: 'Speichern' }))
+    await dialog.findByRole('alert')
+    fireEvent.change(name, { target: { value: system.name } })
+    await userEvent.click(dialog.getByRole('button', { name: 'Speichern' }))
+
+    await waitFor(() => {
+      expect(written.map(({ body }) => body)).toEqual([
+        { name: 'Schließanlage Schule' },
+        { name: system.name },
+      ])
     })
   })
 

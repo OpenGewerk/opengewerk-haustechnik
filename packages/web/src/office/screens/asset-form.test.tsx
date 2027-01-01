@@ -15,6 +15,7 @@ import { acceptedReview, servingCatalogue, testCatalogue } from '../../app/test-
 import { memberIn } from '../../app/test-entry.js'
 import { exchangeWords } from '../asset-exchange.js'
 import {
+  answersGetLost,
   changedElsewhere,
   mountOffice,
   type NamedArea,
@@ -1619,6 +1620,28 @@ describe('what is changed at the file of an asset', () => {
       expect(screen.queryByRole('dialog')).toBeNull()
     })
     expect(written).toEqual([])
+  })
+
+  it('is moved back where the answer to the move got lost (#767)', async () => {
+    await opened('site_management')
+    answersGetLost()
+    press('Verlegen')
+
+    const dialog = within(await screen.findByRole('dialog', { name: 'Aufzug Schulhaus verlegen' }))
+
+    choose('Gebäude', gym.id)
+    fireEvent.click(dialog.getByRole('button', { name: 'Verlegen' }))
+    await dialog.findByRole('alert')
+    choose('Gebäude', house.id)
+    choose('Raum', boilerRoom.id)
+    fireEvent.click(dialog.getByRole('button', { name: 'Verlegen' }))
+
+    await waitFor(() => {
+      expect(written.map(({ body }) => body)).toEqual([
+        { buildingId: gym.id, roomId: null },
+        { buildingId: house.id, roomId: boilerRoom.id },
+      ])
+    })
   })
 
   it('shows what the server refuses a move with, and keeps the dialog open', async () => {

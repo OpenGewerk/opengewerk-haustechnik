@@ -67,7 +67,7 @@ function NamesAndTimesForm({ held }: { readonly held: boolean }) {
   const hintId = useId()
   const {
     draft: { on },
-    held: stands,
+    same,
     set,
     saved,
     trouble,
@@ -118,12 +118,7 @@ function NamesAndTimesForm({ held }: { readonly held: boolean }) {
         )}
         {changes ? (
           <div className="flex items-center gap-2">
-            <Button
-              type="submit"
-              tone="primary"
-              icon={Check}
-              disabled={working || on === stands.on}
-            >
+            <Button type="submit" tone="primary" icon={Check} disabled={working || same({ on })}>
               {workOrderSettingWords.save}
             </Button>
             {saved ? (

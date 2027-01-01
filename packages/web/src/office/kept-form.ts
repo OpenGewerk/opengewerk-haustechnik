@@ -16,9 +16,11 @@ import type { RouteAnswer } from '../sync/made-at.js'
  * the change touches `beside` it is read anew as well. It says whether the
  * change was taken.
  *
- * `held` is what the server holds as far as this knows, for a button that takes
- * a change: after a save what came of it, also while the reading after it is on
- * its way or failed.
+ * `held` is what the server holds as far as this knows: after a save what came
+ * of it, also while the reading after it is on its way or failed. `same` is for
+ * a button that takes a change: whether these fields say just that. Once the
+ * answer to a save got lost nobody knows what the server holds, and until the
+ * next one is taken none says the same.
  *
  * `saved` holds from then on until something else is typed or read, or sent
  * again: beside a value somebody else has set since, it would be said of theirs,
@@ -34,10 +36,15 @@ export function useKeptForm<Draft extends object>(
   const [trouble, setTrouble] = useState<string | null>(null)
   const [working, setWorking] = useState(false)
   const [answer, setAnswer] = useState<Draft | null>(null)
+  const [unsure, setUnsure] = useState(false)
+  const held = answer ?? stands
 
   return {
     draft,
-    held: answer ?? stands,
+    held,
+    same: (fields: Partial<Draft>): boolean =>
+      !unsure &&
+      (Object.keys(fields) as (keyof Draft)[]).every((field) => fields[field] === held[field]),
     saved: saved && !working && trouble === null,
     trouble,
     setTrouble,
@@ -58,6 +65,7 @@ export function useKeptForm<Draft extends object>(
 
           if (result.unsure === true) {
             lost(new Error('The change may have come through.'), draft)
+            setUnsure(true)
           }
 
           return false
@@ -66,6 +74,7 @@ export function useKeptForm<Draft extends object>(
         const read = kept(draft, now)
 
         setAnswer(now)
+        setUnsure(false)
 
         // Not waited for: the form shows what was saved and can be typed in.
         void readAnew(queries, own, ...beside).then(() => {

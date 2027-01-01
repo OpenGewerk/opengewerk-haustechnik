@@ -1052,7 +1052,7 @@ function BinForm({
   const held = bin ?? ''
   const {
     draft: { value },
-    held: stands,
+    same,
     set,
     saved,
     trouble,
@@ -1101,7 +1101,7 @@ function BinForm({
             type="submit"
             icon={Check}
             aria-label={storeWords.saveBin}
-            disabled={working || value.trim() === stands.value}
+            disabled={working || same({ value: value.trim() })}
           >
             Speichern
           </Button>
@@ -1135,7 +1135,7 @@ function MinimumForm({
   const held = minimumMilli === null ? '' : amount(minimumMilli)
   const {
     draft: { value },
-    held: stands,
+    same,
     set,
     saved,
     trouble,
@@ -1191,7 +1191,7 @@ function MinimumForm({
           />
         </div>
         {keeps ? (
-          <Button type="submit" icon={Check} disabled={working || value.trim() === stands.value}>
+          <Button type="submit" icon={Check} disabled={working || same({ value: value.trim() })}>
             Speichern
           </Button>
         ) : null}

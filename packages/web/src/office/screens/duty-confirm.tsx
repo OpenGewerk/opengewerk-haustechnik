@@ -66,6 +66,7 @@ import { kindOfDuty } from '../duty-words.js'
 import { officePlaces } from '../place-addresses.js'
 import { packageOf, proposalFilterOf, proposalPlace } from '../proposal-addresses.js'
 import { dutyChanges } from '../duty-changes.js'
+import { useKnown } from '../known.js'
 import { assetDutiesQuery, assetFileQuery, AssetFileUnread } from './asset.js'
 import {
   dutyColleaguesQuery,
@@ -691,6 +692,7 @@ function IntervalForm({
   // As the form opened: what is read since does not count as changed here (#767).
   const [opened] = useState<Typed>(() => typedOf(duty))
   const [typed, setTyped] = useState(opened)
+  const { known, doubt } = useKnown()
   const [problems, setProblems] = useState<Readonly<Record<string, string>>>({})
   const [trouble, setTrouble] = useState<string | null>(null)
   const [working, setWorking] = useState(false)
@@ -720,7 +722,7 @@ function IntervalForm({
       return
     }
 
-    const changes = dutyChanges(was, described(typed, allowed))
+    const changes = dutyChanges(known(was), described(typed, allowed))
 
     // A newer version lies over the one the duty points at: saving with the
     // same document is the check, and the duty points at the newest (#74).
@@ -741,6 +743,7 @@ function IntervalForm({
 
       if (result.outcome === 'refused') {
         setTrouble(refusalFor(result))
+        doubt(result, was, described(typed, allowed), changes)
 
         return
       }

@@ -14,6 +14,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { servingCatalogue } from '../../app/test-catalogue.js'
 import { memberIn } from '../../app/test-entry.js'
 import {
+  answersGetLost,
   changedElsewhere,
   mountOffice,
   type NamedArea,
@@ -707,6 +708,33 @@ describe('who answers for a duty', () => {
       expect(screen.queryByRole('dialog')).toBeNull()
     })
     expect(written).toEqual([])
+  })
+
+  it('sends the person from before where the answer got lost (#767)', async () => {
+    await opened('technical_management', duty(), { '/duties/colleagues': colleagues })
+    fireEvent.click(screen.getByRole('button', { name: 'Verantwortliche Person ändern' }))
+
+    const dialog = within(await screen.findByRole('dialog'))
+
+    await waitFor(() => {
+      expect(offered()).toContain('Petra Lindner')
+    })
+
+    const before = screen.getByRole<HTMLSelectElement>('combobox', { name: 'Verantwortlich' }).value
+
+    answersGetLost()
+    choose('u-lindner')
+    save()
+    await dialog.findByRole('alert')
+    choose(before)
+    save()
+
+    await waitFor(() => {
+      expect(written.map(({ body }) => body)).toEqual([
+        { responsibleUserId: 'u-lindner' },
+        { responsibleUserId: before },
+      ])
+    })
   })
 
   it('takes the person from the duty with "Niemand", and names one where there was none', async () => {

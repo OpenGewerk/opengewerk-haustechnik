@@ -17,6 +17,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { servingCatalogue } from '../../app/test-catalogue.js'
 import {
+  answersGetLost,
   changedElsewhere,
   mountOffice,
   type NamedArea,
@@ -501,7 +502,7 @@ describe('the page of a work order', () => {
         await changedElsewhere({ [path]: accepted('2040-01-01') })
       }
       const before = globalThis.fetch
-      let fail: () => void = () => undefined
+      let fail: (() => void) | undefined
 
       vi.stubGlobal('fetch', (address: string, init?: RequestInit) =>
         init?.method === 'PUT'
@@ -519,7 +520,10 @@ describe('the page of a work order', () => {
         await setBack()
       }
 
-      fail()
+      await waitFor(() => {
+        expect(fail).toBeDefined()
+      })
+      fail?.()
       await dialog.findByRole('alert')
 
       if (when === 'after it') {
@@ -683,6 +687,41 @@ describe('the page of a work order', () => {
     await waitFor(() => {
       expect(written.map(({ body }) => body)).toMatchObject([
         { urgency: 'immediate', dueOn: '2099-11-30' },
+      ])
+    })
+  })
+
+  it('sends the term as set back after the answer got lost, and not the one that came through (#767)', async () => {
+    const path = '/work-orders/ac-remedy'
+    const { mounted, written } = mount(
+      '/auftraege/ac-remedy',
+      {
+        [path]: details({ ...remedy, dueOn: '2099-10-12' }),
+        '/work-orders/candidates?property=p-school&asset=as-door&order=ac-remedy': candidates,
+      },
+      'site_management',
+      () => ({ status: 200, body: { id: 'ac-remedy' } }),
+    )
+
+    await mounted
+    answersGetLost()
+    fireEvent.click(await screen.findByRole('button', { name: 'Bearbeiten' }))
+
+    const dialog = within(await screen.findByRole('dialog'))
+    const term = dialog.getByLabelText<HTMLInputElement>(/^Frist/)
+
+    fireEvent.change(term, { target: { value: '2099-12-24' } })
+    fireEvent.click(dialog.getByRole('button', { name: 'Speichern' }))
+    await dialog.findByRole('alert')
+    fireEvent.change(term, { target: { value: '2099-10-12' } })
+    await changedElsewhere({ [path]: details({ ...remedy, dueOn: '2099-12-24' }) })
+    expect(term.value).toBe('2099-10-12')
+    fireEvent.click(dialog.getByRole('button', { name: 'Speichern' }))
+
+    await waitFor(() => {
+      expect(written.map(({ body }) => (body as { readonly dueOn: string }).dueOn)).toEqual([
+        '2099-12-24',
+        '2099-10-12',
       ])
     })
   })
