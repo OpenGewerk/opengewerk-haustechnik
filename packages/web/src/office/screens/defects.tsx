@@ -1171,6 +1171,11 @@ function KeepForm({
     }
   }
 
+  async function readListsAnew(): Promise<void> {
+    await queries.invalidateQueries({ queryKey: ['defects'] })
+    await queries.invalidateQueries({ queryKey: ['assets'] })
+  }
+
   async function save() {
     const values = {
       description: description.trim(),
@@ -1244,8 +1249,7 @@ function KeepForm({
       if (Object.keys(changes).length === 0) {
         // The lists have not heard of what came through without an answer.
         if (cameThrough) {
-          await queries.invalidateQueries({ queryKey: ['defects'] })
-          await queries.invalidateQueries({ queryKey: ['assets'] })
+          await readListsAnew()
         }
 
         onDone()
@@ -1274,11 +1278,15 @@ function KeepForm({
 
         setTrouble(refusalFor(result))
 
+        // What came through before is theirs to show, whatever became of this one.
+        if (cameThrough) {
+          void readListsAnew()
+        }
+
         return
       }
 
-      await queries.invalidateQueries({ queryKey: ['defects'] })
-      await queries.invalidateQueries({ queryKey: ['assets'] })
+      await readListsAnew()
       onDone()
     } finally {
       setWorking(false)

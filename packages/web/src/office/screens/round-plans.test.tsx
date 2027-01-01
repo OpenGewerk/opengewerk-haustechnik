@@ -743,6 +743,25 @@ describe('a plan that runs', () => {
       expect(until().value).toBe('')
     })
 
+    it('leaves nothing in doubt where the server said no to it', async () => {
+      answerToWrite = () => ({ status: 403, body: { message: 'Dafür fehlt das Recht.' } })
+
+      const { client } = await mountOffice(`/rundgaenge/plaene/${daily.id}`, server, everything)
+
+      await screen.findByRole('button', { name: 'Speichern' })
+      press('Beenden')
+
+      const dialog = within(await screen.findByRole('dialog', { name: 'Plan beenden' }))
+
+      fireEvent.change(dialog.getByLabelText('Letzter Durchgang am'), { target: { value: end } })
+      fireEvent.click(dialog.getByRole('button', { name: 'Beenden' }))
+      expect(await dialog.findByText('Dafür fehlt das Recht.')).toBeDefined()
+      fireEvent.click(dialog.getByRole('button', { name: 'Abbrechen' }))
+      // One of a colleague is not taken for it.
+      await theEndArrives(client, addDays(on, 9))
+      expect(until().value).toBe('')
+    })
+
     it.each([
       ['it', end],
       // Of a colleague, or of an earlier try at it.

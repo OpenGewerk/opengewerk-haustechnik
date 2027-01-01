@@ -682,7 +682,7 @@ function PlanForm({
   const [trouble, setTrouble] = useState<string | null>(null)
   const [working, setWorking] = useState(false)
   const [ending, setEnding] = useState(false)
-  // "Beenden" asked for an end, and nobody has answered for it.
+  // "Beenden" asked for an end, and its answer got lost.
   const [endUnsure, setEndUnsure] = useState(false)
   const endHeld = plan === null ? '' : (maybeText(plan, 'endsOn') ?? '')
   // The end this device held when the form last went by it. The form may know a later
@@ -864,6 +864,7 @@ function PlanForm({
   async function send(
     values: Record<string, unknown>,
     compared?: { readonly was: object; readonly now: object },
+    onLost?: () => void,
   ): Promise<boolean> {
     setTrouble(null)
     setWorking(true)
@@ -886,6 +887,10 @@ function PlanForm({
       }
 
       if (result.outcome === 'refused') {
+        if ('unsure' in result && result.unsure === true) {
+          onLost?.()
+        }
+
         setTrouble(refusalFor(result))
 
         return false
@@ -1448,11 +1453,12 @@ function PlanForm({
 
             // Compared as well: an end that came through without an answer would stand
             // at the server while the form goes on showing the one before.
-            setEndUnsure(true)
-
             const done = await send(
               { endsOn },
               { was: { endsOn: stood === '' ? null : stood }, now: { endsOn } },
+              () => {
+                setEndUnsure(true)
+              },
             )
 
             if (done) {

@@ -789,6 +789,7 @@ describe('the page of a defect', () => {
     it('shows what somebody else decided again after what came through', async () => {
       const first = { defectClass: null, dueOn: '2099-01-10' }
       const held = { ...reading({ ...unclassed, ...first }) }
+      const queries = new QueryClient({ defaultOptions: { queries: { retry: false } } })
       let tries = 0
       const { written, mounted } = mount(
         '/maengel/df-new',
@@ -807,6 +808,7 @@ describe('the page of a defect', () => {
             ? { status: 200, body: { id: 'df-new' } }
             : { status: 409, body: { message: 'Inzwischen anders entschieden.' } }
         },
+        queries,
       )
       const due = () => screen.getByLabelText<HTMLInputElement>('Frist zur Beseitigung')
       const save = () => {
@@ -824,6 +826,7 @@ describe('the page of a defect', () => {
       save()
       await screen.findByRole('alert')
       vi.stubGlobal('fetch', reached)
+      queries.setQueryData(['assets', 'a list'], [])
       fireEvent.change(due(), { target: { value: '2099-01-20' } })
       save()
       expect(await screen.findByText('Inzwischen anders entschieden.')).toBeDefined()
@@ -834,6 +837,10 @@ describe('the page of a defect', () => {
       })
       expect(due().value).toBe('2099-01-10')
       expect(screen.getByLabelText<HTMLSelectElement>('Klasse').value).toBe('')
+      // The lists hear of what came through, although the second was refused.
+      await waitFor(() => {
+        expect(queries.getQueryState(['assets', 'a list'])?.isInvalidated).toBe(true)
+      })
     })
 
     it.each([
