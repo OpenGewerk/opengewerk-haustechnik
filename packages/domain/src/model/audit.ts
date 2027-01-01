@@ -1597,6 +1597,9 @@ export const auditVocabulary: AuditVocabulary = {
     // A report over a label from somebody without an account (#332): the log
     // names no person for it, and this is why.
     'report.outside': 'Störmeldung ohne Anmeldung über ein Etikett',
+    // What the daily passes take out, in no name.
+    'retention.removal': 'Von selbst, Aufbewahrung abgelaufen',
+    unfiled: 'Von selbst, nicht abgelegte Datei gelöscht',
   },
   rights: rightLabel,
   roles: Object.fromEntries(shippedRoles.map((role) => [role.key, role.label])),

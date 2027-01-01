@@ -60,6 +60,7 @@ function KeyDayForm({ held }: { readonly held: number }) {
   const changes = useRight('settings.write')
   const {
     draft: { day },
+    held: stands,
     set,
     saved,
     trouble,
@@ -111,7 +112,7 @@ function KeyDayForm({ held }: { readonly held: number }) {
               type="submit"
               tone="primary"
               icon={Check}
-              disabled={working || day === String(held)}
+              disabled={working || day === stands.day}
             >
               {meterSettingWords.save}
             </Button>

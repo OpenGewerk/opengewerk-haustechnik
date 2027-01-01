@@ -1,6 +1,6 @@
 import {
   type ActivityCandidates,
-  activityPlanProblems,
+  activityPlanChangeProblems,
   addDays,
   isCalendarDay,
   isoWeekOf,
@@ -248,16 +248,16 @@ function AssignDialog({
     queryKey: ['activities', item.activityId, 'candidates'],
     queryFn: () => request<ActivityCandidates>(`/activities/${item.activityId}/candidates`),
   })
-  // The route takes person, day and both times with every change: what nobody
-  // touched here goes as it stands by now (#767). Somebody not on the board is
-  // offered as nobody: the card is to be given out again.
+  // Somebody not on the board is offered as nobody: the card is to be given out
+  // again.
   const held = dropped?.userId ?? item.performerUserId ?? ''
-  const [draft, setDraft] = useFollowingDraft({
+  const stands = {
     userId: board.people.some((person) => person.userId === held) ? held : '',
     day: dropped?.day ?? item.dueOn,
     from: item.plannedFrom ?? '',
     until: item.plannedUntil ?? '',
-  })
+  }
+  const [draft, setDraft] = useFollowingDraft(stands)
   const { userId, day, from, until } = draft
   // A day outside the week on the board: its entries "nicht verfügbar" come
   // with the board of its own week.
@@ -280,23 +280,35 @@ function AssignDialog({
   const started = item.status !== 'open'
 
   async function send() {
-    // Who answers for it is left out: it stays as the server holds it, also
-    // where somebody changed it while the dialog was open.
+    // Only what was changed here, or where the card was dropped (#767): the rest
+    // stays as the server holds it, also where somebody gave it to a firm or
+    // moved it out of the week meanwhile, which this board no longer shows. Who
+    // carries it out goes as a whole, and so does its time.
     const values = {
-      performer: 'own_staff',
-      performerUserId: userId === '' ? null : userId,
-      contractorNote: null,
-      contractorId: null,
-      dueOn: day,
-      ...(item.kind === 'work_order'
+      ...(dropped !== null || userId !== stands.userId
+        ? {
+            performer: 'own_staff',
+            performerUserId: userId === '' ? null : userId,
+            contractorNote: null,
+            contractorId: null,
+          }
+        : {}),
+      ...(dropped !== null || day !== stands.day ? { dueOn: day } : {}),
+      ...(from !== stands.from || until !== stands.until
         ? { plannedFrom: from === '' ? null : from, plannedUntil: until === '' ? null : until }
         : {}),
     }
-    const [found] = Object.values(activityPlanProblems(values))
+    const [found] = Object.values(activityPlanChangeProblems(values))
 
     setProblem(found ?? null)
 
     if (found !== undefined) {
+      return
+    }
+
+    if (Object.keys(values).length === 0) {
+      onClose()
+
       return
     }
 

@@ -122,6 +122,7 @@ function TermForm({
   const held = setting.dueDays === null ? '' : String(setting.dueDays)
   const {
     draft: { days },
+    held: stands,
     set,
     saved,
     trouble,
@@ -179,7 +180,7 @@ function TermForm({
         />
         <span className="text-[13px] text-ink-muted">{defectClassWords.days}</span>
         {changes ? (
-          <Button size="small" type="submit" disabled={working || days.trim() === held}>
+          <Button size="small" type="submit" disabled={working || days.trim() === stands.days}>
             Speichern
           </Button>
         ) : null}

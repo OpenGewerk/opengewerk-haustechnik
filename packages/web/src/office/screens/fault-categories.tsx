@@ -134,6 +134,7 @@ function OpenByLabelForm({ held }: { readonly held: boolean }) {
   const hintId = useId()
   const {
     draft: { on },
+    held: stands,
     set,
     saved,
     trouble,
@@ -187,7 +188,12 @@ function OpenByLabelForm({ held }: { readonly held: boolean }) {
         )}
         {changes ? (
           <div className="flex items-center gap-2">
-            <Button type="submit" tone="primary" icon={Check} disabled={working || on === held}>
+            <Button
+              type="submit"
+              tone="primary"
+              icon={Check}
+              disabled={working || on === stands.on}
+            >
               {faultCategoryWords.save}
             </Button>
             {saved ? (
@@ -250,6 +256,7 @@ function CategoryForm({
   const removal = useCategoryChange()
   const {
     draft: { name },
+    held: stands,
     set,
     saved,
     trouble: notKept,
@@ -304,7 +311,7 @@ function CategoryForm({
         />
         {changes ? (
           <>
-            <Button size="small" type="submit" disabled={working || name.trim() === category.name}>
+            <Button size="small" type="submit" disabled={working || name.trim() === stands.name}>
               Speichern
             </Button>
             <Button

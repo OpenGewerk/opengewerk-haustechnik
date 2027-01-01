@@ -809,6 +809,27 @@ describe('the form over a duty of the operator own (#178)', () => {
     })
   })
 
+  it('lets go of a contract somebody else named for the firm before, where another firm is chosen here (#767)', async () => {
+    await editing(ownDuty({ performerNote: null, contractorId: 'c-heizung' }))
+    answerToWrite = answering({ id: 'd-own' }, 200)
+    await screen.findByRole('option', { name: 'Dachdecker Beispiel GmbH' })
+    choose('Fremdfirma', 'c-dach')
+    await changedElsewhere({
+      '/duties/d-own': ownDuty({
+        performerNote: null,
+        contractorId: 'c-heizung',
+        contractId: 'k-heizung',
+      }),
+    })
+    press('Speichern')
+
+    await waitFor(() => {
+      expect(written.map(({ body }) => body)).toEqual([
+        { performerNote: null, contractorId: 'c-dach', contractId: null },
+      ])
+    })
+  })
+
   it('changes the due day of a duty that falls due once, and offers no interval for it (#441)', async () => {
     await editing(
       ownDuty({
@@ -883,7 +904,12 @@ describe('the form over a duty of the operator own (#178)', () => {
     await waitFor(() => {
       expect(written).toHaveLength(1)
     })
-    expect(written[0]?.body).toEqual({ performer: 'own_staff', performerNote: null })
+    expect(written[0]?.body).toEqual({
+      performer: 'own_staff',
+      performerNote: null,
+      contractorId: null,
+      contractId: null,
+    })
   })
 
   it('asks the server nothing where nothing changed, and leads back to the page of the duty', async () => {

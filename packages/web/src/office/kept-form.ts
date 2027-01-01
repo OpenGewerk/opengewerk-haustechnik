@@ -16,6 +16,10 @@ import type { RouteAnswer } from '../sync/made-at.js'
  * the change touches `beside` it is read anew as well. It says whether the
  * change was taken.
  *
+ * `held` is what the server holds as far as this knows, for a button that takes
+ * a change: after a save what came of it, also while the reading after it is on
+ * its way or failed.
+ *
  * `saved` holds from then on until something else is typed or read: beside a
  * value somebody else has set since, it would be said of theirs.
  */
@@ -28,9 +32,11 @@ export function useKeptForm<Draft extends object>(
   const [draft, setDraft, kept, saved, lost] = useFollowingDraft(stands)
   const [trouble, setTrouble] = useState<string | null>(null)
   const [working, setWorking] = useState(false)
+  const [answer, setAnswer] = useState<Draft | null>(null)
 
   return {
     draft,
+    held: answer ?? stands,
     saved,
     trouble,
     setTrouble,
@@ -58,8 +64,13 @@ export function useKeptForm<Draft extends object>(
 
         const read = kept(draft, now)
 
+        setAnswer(now)
+
         // Not waited for: the form shows what was saved and can be typed in.
-        void readAnew(queries, own, ...beside).then(read)
+        void readAnew(queries, own, ...beside).then(() => {
+          read()
+          setAnswer((current) => (current === now ? null : current))
+        })
 
         return true
       } finally {

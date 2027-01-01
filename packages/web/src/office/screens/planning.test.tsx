@@ -180,15 +180,60 @@ describe('the board of the planning (#658)', () => {
         })),
       },
     })
-    // And then moved it out of the week: what was seen last counts.
+    // And then moved it out of the week: the day is not sent, and stays theirs.
     await changedElsewhere({ [`/planning?week=${today()}`]: { ...board, unassigned: [] } })
     await user.click(dialog.getByRole('button', { name: 'Zuteilen' }))
 
     await waitFor(() => {
-      expect(written.map(({ body }) => body)).toMatchObject([
-        { performerUserId: 'u-tech', plannedFrom: '09:00', plannedUntil: '11:30' },
+      expect(written.map(({ body }) => body)).toEqual([
+        {
+          performer: 'own_staff',
+          performerUserId: 'u-tech',
+          contractorNote: null,
+          contractorId: null,
+          plannedFrom: '09:00',
+          plannedUntil: '11:30',
+        },
       ])
     })
+  })
+
+  it('leaves an order with the firm somebody else gave it to, where only the day is changed here (#767)', async () => {
+    const user = userEvent.setup()
+    const { written, done } = mounted('site_management', false)
+
+    await done
+    await untilTheRightsAreKnown()
+    await user.click(await screen.findByRole('button', { name: /Wasserhahn Lehrerzimmer tropft/ }))
+
+    const dialog = within(await screen.findByRole('dialog', { name: 'Zuteilen' }))
+    const board = boardOf(false)
+
+    fireEvent.change(dialog.getByLabelText(/^Tag/), { target: { value: board.days[4] } })
+    // What a firm does stands on no board.
+    await changedElsewhere({ [`/planning?week=${today()}`]: { ...board, unassigned: [] } })
+    await user.click(dialog.getByRole('button', { name: 'Zuteilen' }))
+
+    await waitFor(() => {
+      expect(written.map(({ body }) => body)).toEqual([{ dueOn: board.days[4] }])
+    })
+  })
+
+  it('sends nothing and closes where nothing was changed', async () => {
+    const user = userEvent.setup()
+    const { written, done } = mounted('site_management', false)
+
+    await done
+    await untilTheRightsAreKnown()
+    await user.click(await screen.findByRole('button', { name: /Wasserhahn Lehrerzimmer tropft/ }))
+
+    const dialog = within(await screen.findByRole('dialog', { name: 'Zuteilen' }))
+
+    await user.click(dialog.getByRole('button', { name: 'Zuteilen' }))
+    await waitFor(() => {
+      expect(screen.queryByRole('dialog', { name: 'Zuteilen' })).toBeNull()
+    })
+    expect(written).toEqual([])
   })
 
   const second = { userId: 'u-vogt', name: 'Lena Vogt' }
@@ -232,13 +277,9 @@ describe('the board of the planning (#658)', () => {
     await user.click(dialog.getByRole('button', { name: 'Zuteilen' }))
 
     await waitFor(() => {
-      expect(written.map(({ body }) => body)).toMatchObject([
-        {
-          performerUserId: 'u-tech',
-          dueOn: boardOf(false).days[3],
-          plannedFrom: '09:00',
-          plannedUntil: '11:30',
-        },
+      // Neither is sent, and so neither is taken back.
+      expect(written.map(({ body }) => body)).toEqual([
+        { plannedFrom: '09:00', plannedUntil: '11:30' },
       ])
     })
   })
@@ -267,7 +308,13 @@ describe('the board of the planning (#658)', () => {
 
     await waitFor(() => {
       expect(written.map(({ body }) => body)).toMatchObject([
-        { performerUserId: second.userId, dueOn: chosen, plannedFrom: '09:00' },
+        {
+          performer: 'own_staff',
+          performerUserId: second.userId,
+          contractorNote: null,
+          contractorId: null,
+          dueOn: chosen,
+        },
       ])
     })
   })

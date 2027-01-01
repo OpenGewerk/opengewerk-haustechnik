@@ -305,6 +305,26 @@ describe('"Gespeichert." (#767)', () => {
     expect(screen.queryByText('Das darf nur die Leitung.')).toBeNull()
   })
 
+  it('can be set back at once, also where the reading after the save fails', async () => {
+    answerToWrite = () => ({ status: 200, body: { keyDay: 15 } })
+    await mount(at, { [path]: { keyDay: 1 } })
+    type(await field(/^Stichtag/), '15')
+
+    const before = globalThis.fetch
+
+    vi.stubGlobal('fetch', (address: string, init?: RequestInit) =>
+      address === path && (init?.method ?? 'GET') === 'GET'
+        ? Promise.reject(new TypeError('Failed to fetch'))
+        : before(address, init),
+    )
+    fireEvent.click(saveOf(await field(/^Stichtag/)))
+    await screen.findByText('Gespeichert.')
+    expect(saveOf(await field(/^Stichtag/)).disabled).toBe(true)
+
+    type(await field(/^Stichtag/), '1')
+    expect(saveOf(await field(/^Stichtag/)).disabled).toBe(false)
+  })
+
   it('leaves a field as set back where nobody answered and the change came through all the same', async () => {
     answerToWrite = () => ({ status: 502, body: {} })
     await mount(at, { [path]: { keyDay: 1 } })

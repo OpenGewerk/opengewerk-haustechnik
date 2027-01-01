@@ -713,9 +713,17 @@ function EditDutyForm({ duty, target }: { readonly duty: DutyDetails; readonly t
     // What differs from what the duty said, field by field: a unit that
     // changed sends the interval under its own name, and the route lets the
     // other one go.
-    const changes = Object.fromEntries(
-      Object.entries(described(typed)).filter(([field, value]) => was[field] !== value),
+    const now = described(typed)
+    const changed = Object.fromEntries(
+      Object.entries(now).filter(([field, value]) => was[field] !== value),
     )
+    // Another firm, or nobody from outside, lets go of the note and the contract
+    // of the one before, also of those somebody else wrote down meanwhile (#767).
+    const { performerNote, contractorId, contractId } = now
+    const changes =
+      'performer' in changed || 'contractorId' in changed
+        ? { ...changed, performerNote, contractorId, contractId }
+        : changed
 
     if (Object.keys(changes).length === 0) {
       back()
