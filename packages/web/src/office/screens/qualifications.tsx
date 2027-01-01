@@ -393,9 +393,13 @@ export function QualificationDialog({
 
     setWorking(true)
 
+    // A certificate that did not go up asked for no change yet.
+    let asked = false
+
     try {
       const certificate = file === null ? {} : { certificateSha256: await sendCertificate(file) }
 
+      asked = true
       await request(
         entry === undefined ? '/qualifications' : `/qualifications/${encodeURIComponent(entry.id)}`,
         {
@@ -408,7 +412,10 @@ export function QualificationDialog({
       await queries.invalidateQueries({ queryKey: qualificationKey })
       onClose()
     } catch (error) {
-      doubtAfter(error, opened, wanted, changes)
+      if (asked) {
+        doubtAfter(error, opened, wanted, changes)
+      }
+
       setTrouble(saysWhy(error) ? error.message : qualificationWords.noConnection)
     } finally {
       setWorking(false)

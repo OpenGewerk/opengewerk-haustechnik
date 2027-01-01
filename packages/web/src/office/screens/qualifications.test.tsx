@@ -354,6 +354,45 @@ describe('the dialog of a qualification (#683)', () => {
   })
 })
 
+describe('a certificate that did not go up (#774)', () => {
+  it('asks for no note set back after it', async () => {
+    const { written, done } = mounted('management', '/qualifikationen')
+
+    await done
+    fireEvent.click(
+      await screen.findByRole('button', { name: 'Elektrofachkraft von Murat Yilmaz bearbeiten' }),
+    )
+
+    const element = await screen.findByRole('dialog', { name: 'Qualifikation bearbeiten' })
+    const dialog = within(element)
+    const reached = globalThis.fetch
+    const note = (value: string) => {
+      fireEvent.change(dialog.getByLabelText(/^Notiz/), { target: { value } })
+    }
+
+    fireEvent.change(element.querySelector('input[type="file"]') as HTMLInputElement, {
+      target: { files: [new File(['%PDF'], 'nachweis.pdf', { type: 'application/pdf' })] },
+    })
+    note('Schulung im Haus')
+    vi.stubGlobal('fetch', (path: string, init?: RequestInit) =>
+      init?.method === 'PUT'
+        ? Promise.reject(new TypeError('Failed to fetch'))
+        : reached(path, init),
+    )
+    fireEvent.click(dialog.getByRole('button', { name: 'Speichern' }))
+    await dialog.findByRole('alert')
+    vi.stubGlobal('fetch', reached)
+    note('')
+    fireEvent.click(dialog.getByRole('button', { name: 'Speichern' }))
+
+    await waitFor(() => {
+      expect(written.filter(({ method }) => method === 'PATCH').map(({ body }) => body)).toEqual([
+        { certificateSha256: expect.any(String) as string },
+      ])
+    })
+  })
+})
+
 describe('a file without a virus scanner (#723)', () => {
   it('says beside the file that nothing checks it, where the instance runs no scanner', async () => {
     const user = userEvent.setup()

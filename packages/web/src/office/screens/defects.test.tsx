@@ -758,7 +758,7 @@ describe('the page of a defect', () => {
       const before = globalThis.fetch
 
       vi.stubGlobal('fetch', (path: string, init?: RequestInit) =>
-        path.endsWith('/defects/df-new')
+        path.endsWith('/defects/df-new') && (init?.method ?? 'GET') === 'GET'
           ? answer === null
             ? Promise.reject(new TypeError('Failed to fetch'))
             : Promise.resolve(

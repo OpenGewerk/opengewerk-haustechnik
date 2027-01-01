@@ -638,6 +638,45 @@ describe('a plan that runs', () => {
     await save(2)
   })
 
+  it('knows the end again once the plan was ended on it, after the answer got lost (#774)', async () => {
+    const end = addDays(on, 5)
+
+    answerToWrite = () => ({ status: 200, body: { id: daily.id } })
+    server.put('round_plans', { ...daily, version: 2, endsOn: end })
+    await mountOffice(`/rundgaenge/plaene/${daily.id}`, server, everything)
+    await screen.findByRole('button', { name: 'Speichern' })
+
+    const reached = globalThis.fetch
+
+    answersGetLost()
+    fireEvent.change(screen.getByLabelText(/^Bis/), { target: { value: addDays(on, 8) } })
+    press('Speichern')
+    await waitFor(() => {
+      expect(written).toHaveLength(1)
+      expect(screen.getByRole('button', { name: 'Beenden' })).toHaveProperty('disabled', false)
+    })
+    vi.stubGlobal('fetch', reached)
+    press('Beenden')
+
+    const dialog = await screen.findByRole('dialog', { name: 'Plan beenden' })
+
+    fireEvent.change(within(dialog).getByLabelText('Letzter Durchgang am'), {
+      target: { value: end },
+    })
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Beenden' }))
+    await waitFor(() => {
+      expect(screen.queryByRole('dialog')).toBeNull()
+      expect(written).toHaveLength(2)
+    })
+    type('Vorlauf', '2')
+    press('Speichern')
+    await waitFor(() => {
+      expect(written).toHaveLength(3)
+    })
+    expect(written[2]?.body).toMatchObject({ leadDays: 2 })
+    expect(written[2]?.body).not.toHaveProperty('endsOn')
+  })
+
   it('keeps an end once set when the calendar changes after it (#671)', async () => {
     answerToWrite = () => ({ status: 200, body: { id: daily.id } })
     await mountOffice(`/rundgaenge/plaene/${daily.id}`, server, everything)
