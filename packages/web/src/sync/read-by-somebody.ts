@@ -10,7 +10,8 @@ const writtenDown: RoleKey = 'auditor'
 /**
  * Whether nobody is at the page of somebody whose reads are written down. What
  * is written there is what somebody was shown, so such a page does not read
- * anew what others change until somebody is back at it (#767).
+ * anew what others change until somebody is back at it (#767). Only what failed
+ * on a trouble or a lost connection is fetched once that is over, as ever.
  */
 export function readsForNobody(): boolean {
   const tenantId = queries.getQueryData(accountQuery.queryKey)?.tenantId

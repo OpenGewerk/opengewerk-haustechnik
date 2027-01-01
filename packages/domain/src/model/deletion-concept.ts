@@ -224,7 +224,7 @@ export function deletionRules(facts: DeletionFacts): readonly DeletionRule[] {
     },
     {
       key: 'sign-in-note',
-      data: 'Ein Vermerk über das Ende einer Anmeldung, das nach einem Wechsel des Betreibers, dem Löschen eines Passkeys, dem Zurücksetzen des zweiten Faktors oder neuen Wiederherstellungscodes noch einzutragen ist: das Konto und die Sitzung mit Zeitpunkt und Grund, beim Zurücksetzen auch das Konto, das es getan hat, bei einem gelöschten Passkey auch dessen Name',
+      data: 'Ein Vermerk, was bei einem Betreiber noch in das Änderungsprotokoll einzutragen ist: Beginn oder Ende einer Anmeldung mit Konto, Sitzung und Zeitpunkt, beim Beginn auch das Gerät und die Art der Anmeldung, beim Ende der Grund und wer es ausgelöst hat; ein neues Passwort über den Link oder eine eingerichtete App für den zweiten Faktor mit Konto und Zeitpunkt; ein gelöschter Passkey auch mit seinem Namen',
       when: 'sobald es bei jedem Betreiber eingetragen ist, in der Regel sofort; sonst versucht es der Server jede Stunde, außer solange die Instanz geschlossen ist',
       setting: 'nein',
       proofs: ['B550', 'B551', 'B552', 'B553'],

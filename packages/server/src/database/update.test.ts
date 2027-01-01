@@ -7,7 +7,7 @@ import {
   shippedRoles,
   type TenantId,
 } from '@opengewerk/haustechnik-domain'
-import { Database, newId } from '@opengewerk/platform-server'
+import { Database, newId, takeUnfiledFiles } from '@opengewerk/platform-server'
 import type { Pool } from 'pg'
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 
@@ -5765,6 +5765,29 @@ describe('the uploads from before 0143', () => {
     )
 
     expect(rows).toEqual([{ fresh: true, forced: true }])
+
+    // What nobody was written down for has no such day, and shows that the run takes files at all.
+    await admin.query(
+      `insert into files (tenant_id, sha256, size_bytes, media_type, created_at)
+       values ($1, $2, 3, 'image/png', now() - interval '90 days')`,
+      [tenantId, 'cd'.repeat(32)],
+    )
+    await allowApplicationLogin(admin)
+    const database = Database.connect(applicationDatabaseUrl())
+
+    try {
+      await takeUnfiledFiles(database)
+    } finally {
+      await database.close()
+    }
+
+    expect(
+      (
+        await admin.query(
+          'select f.sha256, u.user_id from files f left join file_uploads u using (tenant_id, sha256)',
+        )
+      ).rows,
+    ).toEqual([{ sha256, user_id: 'user-lead' }])
   })
 })
 

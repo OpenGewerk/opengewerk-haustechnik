@@ -191,6 +191,8 @@ describe('the board of the planning (#658)', () => {
     })
   })
 
+  const second = { userId: 'u-vogt', name: 'Lena Vogt' }
+
   /** The order as somebody else gave it out meanwhile: to a person, on the next day, with a time. */
   function givenOutElsewhere() {
     const board = boardOf(false)
@@ -199,6 +201,7 @@ describe('the board of the planning (#658)', () => {
     return changedElsewhere({
       [`/planning?week=${today()}`]: {
         ...board,
+        people: [...board.people, second],
         items: [
           ...board.items,
           {
@@ -242,12 +245,15 @@ describe('the board of the planning (#658)', () => {
 
   it('goes to the person and the day the card was dropped on, whatever somebody else chose (#767)', async () => {
     const user = userEvent.setup()
-    const { written, done } = mounted('site_management', false)
+    const board = boardOf(false)
+    const { written, done } = mounted('site_management', false, {
+      [`/planning?week=${today()}`]: { ...board, people: [...board.people, second] },
+    })
 
     await done
     await untilTheRightsAreKnown()
 
-    const row = (await screen.findAllByRole('row', { name: /Tobias Wendt/ }))[0] as HTMLElement
+    const row = await screen.findByRole('row', { name: /Lena Vogt/ })
     const day = within(row).getAllByRole('cell')[4] as HTMLElement
 
     fireEvent.drop(day, { dataTransfer: { getData: () => 'a-order' } })
@@ -261,7 +267,7 @@ describe('the board of the planning (#658)', () => {
 
     await waitFor(() => {
       expect(written.map(({ body }) => body)).toMatchObject([
-        { performerUserId: 'u-tech', dueOn: chosen, plannedFrom: '09:00' },
+        { performerUserId: second.userId, dueOn: chosen, plannedFrom: '09:00' },
       ])
     })
   })

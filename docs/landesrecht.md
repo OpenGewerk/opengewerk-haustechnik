@@ -179,7 +179,7 @@ Hängt der Melder nicht in einer Wohnung, lehnt der Betreiber den Vorschlag ab.
 | Land | Pflichtart | Fundstelle | Wo | Gültig ab |
 | --- | --- | --- | --- | --- |
 | Baden-Württemberg | `bw_smoke_alarm_check` v1 | § 15 Abs. 9 LBO BW | jedes Gebäude, in dem Menschen schlafen | 28.02.2026 |
-| Bayern | `by_smoke_alarm_check` v2 | Art. 45 Abs. 4 und Art. 46 Abs. 4 BayBO | Wohnungen, dazu neue Beherbergungsstätten bis 30 Betten | 01.05.2026 |
+| Bayern | `by_smoke_alarm_check` v2 | Art. 45 Abs. 4 und Art. 46 Abs. 4 BayBO | Wohnungen, dazu neue Beherbergungsstätten, die keine Sonderbauten sind (höchstens 30 Betten) | 01.05.2026 |
 | Berlin | `be_smoke_alarm_check` v1 | § 48 Abs. 4 BauO Bln | Wohnungen | 23.07.2026 |
 | Brandenburg | `bb_smoke_alarm_check` v1 | § 48 Abs. 4 BbgBO | Wohnungen | 15.11.2018 |
 | Bremen | `hb_smoke_alarm_check` v1 | § 48 Abs. 4 BremLBO | Wohnungen | 01.07.2024 |
