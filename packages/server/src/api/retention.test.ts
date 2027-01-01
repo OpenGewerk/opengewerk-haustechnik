@@ -953,6 +953,7 @@ describe('the retention of an evidence (#340)', () => {
       ofPrint: '7'.repeat(64),
       ofConflict: '8'.repeat(64),
       previewOfConflict: 'ab'.repeat(32),
+      ofForgotten: 'ae'.repeat(32),
       ofDecided: 'ac'.repeat(32),
       storedAgain: 'ad'.repeat(32),
     }
@@ -997,17 +998,19 @@ describe('the retention of an evidence (#340)', () => {
     )
 
     // What a device wanted to file, as long as nobody has decided on it.
-    for (const [sha256, previewSha256, resolvedAt] of [
-      [hashes.ofConflict, hashes.previewOfConflict, null],
-      [hashes.ofDecided, null, '2026-10-01T08:00:00Z'],
+    // Half a year after it came, nobody will.
+    for (const [sha256, previewSha256, resolvedAt, days] of [
+      [hashes.ofConflict, hashes.previewOfConflict, null, 179],
+      [hashes.ofForgotten, null, null, 181],
+      [hashes.ofDecided, null, '2026-10-01T08:00:00Z', 1],
     ]) {
       await admin.query(
         `insert into sync_conflicts
            (tenant_id, operation_id, entity, record_id, reason, fields, wanted, seen, found, device_id,
-            recorded_at, resolved_at)
+            recorded_at, resolved_at, created_at)
          values ($1, $2, 'attachment_versions', $3, 'record_missing', array['attachmentId'], $4, '{}', '{}',
-                 'tablet-a', now(), $5)`,
-        [tenant, newId(), newId(), JSON.stringify({ sha256, previewSha256 }), resolvedAt],
+                 'tablet-a', now(), $5, now() - make_interval(days => $6))`,
+        [tenant, newId(), newId(), JSON.stringify({ sha256, previewSha256 }), resolvedAt, days],
       )
     }
 

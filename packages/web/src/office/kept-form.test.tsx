@@ -364,6 +364,12 @@ describe('"Gespeichert." (#767)', () => {
     fireEvent.click(saveOf(shown))
     await screen.findByText('Gespeichert.')
 
+    expect(written.map(({ body }) => body)).toEqual([
+      { enabled: true, standardRateCents: 6500, tradeRatesCents: {} },
+      // The switch alone: the server keeps the rates.
+      { enabled: false },
+    ])
+
     // What the server kept, although nothing could be read since.
     fireEvent.click(shown)
     expect((await field(/^Standardsatz/)).value).toBe('65,00')

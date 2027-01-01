@@ -20,6 +20,8 @@
 --   file, in what it wanted to write. Once somebody else is at the device, the
 --   server alone has the bytes, and deciding the conflict files them. So the
 --   run leaves them until it is decided, and the owner reads the conflicts.
+--   Half a year at most, by the clock of the server: only the same person at
+--   the same device sees a conflict, and with a lost phone nobody ever does.
 --   The run alone asks for that, which no trigger calls: an evidence, an
 --   activity or a defect emptied after its retention takes its files as before,
 --   also where a conflict stays open about them.
@@ -60,6 +62,7 @@ AS $$
 		  FROM public.sync_conflicts c
 		 WHERE c.tenant_id = p_tenant
 		   AND c.resolved_at IS NULL
+		   AND c.created_at >= now() - interval '180 days'
 		   AND jsonb_path_exists(c.wanted, '$.** ? (@ == $hash)', jsonb_build_object('hash', p_hash))
 	))
 $$;--> statement-breakpoint
