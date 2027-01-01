@@ -5735,6 +5735,44 @@ describe('the rounds from before they know their pass, from before 0133', () => 
  * emptying took the prints there were, and before 0140 a later one stayed: the
  * update takes it, with its file.
  */
+/**
+ * When the files from before 0143 were stored last (#759): nobody wrote it
+ * down, so their thirty days begin with the update. Under FORCE, as an
+ * installation migrates.
+ */
+describe('the uploads from before 0143', () => {
+  it('count as stored with the update, so that the first run takes none of them', async () => {
+    await runMigrations(ownerDatabaseUrl(), kept(migrationsFolderUpTo(143)))
+
+    const tenantId = newId<'tenant'>()
+    const sha256 = 'ab'.repeat(32)
+
+    await admin.query('insert into tenants (id, name) values ($1, $2)', [
+      tenantId,
+      'Wohnbau Nord eG',
+    ])
+    await admin.query(
+      `insert into files (tenant_id, sha256, size_bytes, media_type, created_at)
+       values ($1, $2, 3, 'image/png', now() - interval '90 days')`,
+      [tenantId, sha256],
+    )
+    await admin.query(
+      `insert into file_uploads (tenant_id, sha256, user_id, created_at, updated_at)
+       values ($1, $2, 'user-lead', now() - interval '90 days', now() - interval '90 days')`,
+      [tenantId, sha256],
+    )
+
+    await runMigrations(ownerDatabaseUrl())
+
+    const { rows } = await admin.query<{ fresh: boolean; forced: boolean }>(
+      `select u.updated_at > now() - interval '1 hour' as fresh, c.relforcerowsecurity as forced
+         from file_uploads u, pg_class c where c.oid = 'public.file_uploads'::regclass`,
+    )
+
+    expect(rows).toEqual([{ fresh: true, forced: true }])
+  })
+})
+
 describe('the prints of an evidence emptied, from before 0140', () => {
   /** The migrations an installation carried before 0140. */
   const before = 140

@@ -17,6 +17,8 @@ const words: BackupWords = {
     'Eine Sicherung auf derselben Platte wie die Daten übersteht einen Fehler, aber keinen Ausfall der Platte. Die Verwaltung der Instanz legt die Archive deshalb auf eine andere Maschine; das Handbuch beschreibt, wie.',
   unencrypted:
     'Das Archiv liegt unverschlüsselt, und es enthält Namen, Nachweise und Unterschriften. Die Verwaltung der Instanz verschlüsselt es mit einem öffentlichen Schlüssel; das Handbuch beschreibt, wie.',
+  olderKey:
+    'Das Archiv ist mit einem Schlüssel aus einer früheren Fassung verschlüsselt. Ein künftiger Quantencomputer könnte es lesen, auch eine Kopie, die schon heute jemand mitnimmt. Die Verwaltung der Instanz gibt den nächsten Sicherungen einen neuen Schlüssel; das Handbuch beschreibt, wie.',
   fresh: 'Die letzte Sicherung ist keine 24 Stunden alt.',
 }
 

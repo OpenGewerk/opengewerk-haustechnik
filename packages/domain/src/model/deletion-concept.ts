@@ -1,4 +1,4 @@
-import { plainInMarkdown } from '@opengewerk/platform-domain'
+import { plainInMarkdown, unfiledFileDays } from '@opengewerk/platform-domain'
 
 import { membershipRemovalDays } from './membership-end.js'
 import { type DeletionRuleKey, holdsForInWords } from './processing-record.js'
@@ -140,6 +140,13 @@ export function deletionRules(facts: DeletionFacts): readonly DeletionRule[] {
       when: 'am nächsten Tag, und mit ihrem Zugang',
       setting: 'nein',
       proofs: ['B530'],
+    },
+    {
+      key: 'unfiled-file',
+      data: 'Eine hochgeladene Datei, die nirgends abgelegt wurde, und wer sie hochgeladen hat',
+      when: `${count(unfiledFileDays, 'Tag', 'Tage')}, nachdem sie jemand zuletzt hochgeladen hat`,
+      setting: 'nein',
+      proofs: ['B558', 'B559'],
     },
     {
       key: 'substitution',
