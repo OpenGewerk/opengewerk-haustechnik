@@ -691,6 +691,7 @@ function IntervalForm({
   const title = allowed.once === null ? confirmWords.intervalTitle : confirmWords.termTitle
   // As the form opened: what is read since does not count as changed here (#767).
   const [opened] = useState<Typed>(() => typedOf(duty))
+  const [openedContract] = useState(duty.contractId)
   const [typed, setTyped] = useState(opened)
   const { known, doubt } = useKnown()
   const [problems, setProblems] = useState<Readonly<Record<string, string>>>({})
@@ -722,7 +723,18 @@ function IntervalForm({
       return
     }
 
-    const changes = dutyChanges(known(was), described(typed, allowed))
+    const now = described(typed, allowed)
+    // The form does not show the contract. Back with the firm it is for, it goes
+    // along, so that setting the firm back does not take it away (#767).
+    const contract =
+      now.contractorId === null
+        ? null
+        : now.contractorId === duty.contractorId
+          ? duty.contractId
+          : typed.contractorId === opened.contractorId
+            ? openedContract
+            : null
+    const changes = dutyChanges(known(was), now, contract)
 
     // A newer version lies over the one the duty points at: saving with the
     // same document is the check, and the duty points at the newest (#74).

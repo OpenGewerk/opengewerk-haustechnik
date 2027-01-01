@@ -72,6 +72,8 @@ interface Kept {
   /** What the field shows over each of the three. */
   readonly shown: readonly [string, string, string]
   readonly typed: string
+  /** What goes out with what was typed, and with what the server held. */
+  readonly sent: readonly [object, object]
 }
 
 const forms: readonly Kept[] = [
@@ -84,6 +86,7 @@ const forms: readonly Kept[] = [
     changed: [{ keyDay: 5 }, { keyDay: 9 }],
     shown: ['1', '5', '9'],
     typed: '15',
+    sent: [{ keyDay: 15 }, { keyDay: 1 }],
   },
   {
     what: 'the longer retention of the evidence',
@@ -94,6 +97,7 @@ const forms: readonly Kept[] = [
     changed: [{ minimumYears: 4 }, { minimumYears: null }],
     shown: ['2', '4', ''],
     typed: '12',
+    sent: [{ minimumYears: 12 }, { minimumYears: 2 }],
   },
   {
     what: 'the years of what hangs on no evidence',
@@ -107,6 +111,7 @@ const forms: readonly Kept[] = [
     ],
     shown: ['7', '6', '8'],
     typed: '12',
+    sent: [{ defect: 12 }, { defect: 7 }],
   },
   {
     what: 'the default of a class of defects',
@@ -117,6 +122,7 @@ const forms: readonly Kept[] = [
     changed: [[{ ...minor, dueDays: 30 }], [{ ...minor, dueDays: 60 }]],
     shown: ['', '30', '60'],
     typed: '14',
+    sent: [{ dueDays: 14 }, { dueDays: null }],
   },
   {
     what: 'the name of a category',
@@ -127,6 +133,7 @@ const forms: readonly Kept[] = [
     changed: [[{ ...heating, name: 'Heizung, Lüftung' }], [{ ...heating, name: 'Wärme' }]],
     shown: ['Heizung', 'Heizung, Lüftung', 'Wärme'],
     typed: 'Heizung und Warmwasser',
+    sent: [{ name: 'Heizung und Warmwasser' }, { name: 'Heizung' }],
   },
   {
     what: 'a rate of the costs',
@@ -140,6 +147,7 @@ const forms: readonly Kept[] = [
     ],
     shown: ['72,00', '75,00', ''],
     typed: '80,00',
+    sent: [{ tradeRatesCents: { '460': 8000 } }, { tradeRatesCents: { '460': 7200 } }],
   },
   {
     what: 'who is responsible for the processing',
@@ -153,6 +161,7 @@ const forms: readonly Kept[] = [
     ],
     shown: ['Wohnbau Nord', 'Wohnbau Nord eG', 'Wohnbau Süd'],
     typed: 'Wohnbau West',
+    sent: [{ controller: 'Wohnbau West' }, { controller: 'Wohnbau Nord' }],
   },
 ]
 
@@ -390,7 +399,7 @@ describe('"Gespeichert." (#767)', () => {
 
   it.each(forms)(
     'lets $what be set back and saved where the answer got lost',
-    async ({ at, path, field: name, held, shown, typed }) => {
+    async ({ at, path, field: name, held, shown, typed, sent }) => {
       await mount(at, { [path]: held })
       answersGetLost()
       type(await field(name), typed)
@@ -405,33 +414,35 @@ describe('"Gespeichert." (#767)', () => {
       })
       fireEvent.click(saveOf(await field(name)))
       await waitFor(() => {
-        expect(written).toHaveLength(2)
+        expect(written.map(({ body }) => body)).toMatchObject(sent)
       })
     },
   )
 
   it.each([
-    ...switches,
+    ...switches.map((each) => ({ ...each, goes: each.off })),
     {
       what: 'the costs',
       at: '/einstellungen/kosten',
       path: '/settings/costs',
       field: /^Kostensicht einschalten/,
       off: { ...costs, enabled: false },
+      on: costs,
+      goes: { enabled: false },
     },
   ])(
     'lets $what be switched off and saved where the answer to switching on got lost',
-    async ({ at, path, field: name, off }) => {
+    async ({ at, path, field: name, off, on, goes }) => {
       await mount(at, { [path]: off })
       answersGetLost()
 
-      for (const times of [1, 2]) {
+      for (const sent of [[on], [on, goes]]) {
         fireEvent.click(await field(name))
         expect(saveOf(await field(name)).disabled).toBe(false)
         fireEvent.click(saveOf(await field(name)))
         await screen.findByRole('alert')
         await waitFor(() => {
-          expect(written).toHaveLength(times)
+          expect(written.map(({ body }) => body)).toMatchObject(sent)
         })
       }
     },

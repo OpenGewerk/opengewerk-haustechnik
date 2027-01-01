@@ -726,6 +726,48 @@ describe('the interval of a duty from the catalogue', () => {
     }
   })
 
+  // The change may have come through or not: either way the firm comes back with its contract.
+  it.each([true, false])(
+    'goes back to the firm with its contract where the answer got lost (#767), come through: %s',
+    async (cameThrough) => {
+      await mount('/pflichten/d-1/frist', 'technical_management', {
+        '/duties/d-1': duty({
+          performer: 'contractor',
+          contractorId: 'c-sued',
+          contractId: 'k-sued',
+        }),
+      })
+      await screen.findByRole('button', { name: 'Speichern' })
+      await screen.findByRole('option', { name: 'Prüfdienst Süd' })
+      answersGetLost()
+      fireEvent.click(screen.getByRole('radio', { name: 'Eigene Leute' }))
+      press('Speichern')
+      await screen.findByRole('alert')
+
+      if (cameThrough) {
+        await changedElsewhere({ '/duties/d-1': duty() })
+      }
+
+      fireEvent.click(screen.getByRole('radio', { name: 'Fremdfirma' }))
+      fireEvent.change(await screen.findByRole('combobox', { name: 'Fremdfirma' }), {
+        target: { value: 'c-sued' },
+      })
+      press('Speichern')
+
+      await waitFor(() => {
+        expect(written.map(({ body }) => body)).toEqual([
+          { performer: 'own_staff', performerNote: null, contractorId: null, contractId: null },
+          {
+            performer: 'contractor',
+            performerNote: null,
+            contractorId: 'c-sued',
+            contractId: 'k-sued',
+          },
+        ])
+      })
+    },
+  )
+
   it('goes to the own people with nothing left of a firm somebody else named meanwhile (#767)', async () => {
     await mount('/pflichten/d-1/frist', 'technical_management', {
       '/duties/d-1': duty({ performer: 'contractor', performerNote: 'Aufzugsfirma' }),

@@ -6,11 +6,12 @@
  * Another firm, or nobody from outside, lets go of the note and the contract of
  * the one before, also of those somebody else wrote down meanwhile (#767). So
  * who performs it goes as a whole, and a firm chosen here is the one that does.
- * A form that offers no contract (`contractId`) lets go of it.
+ * `contractId` is the contract that goes with it, where the form offers none.
  */
 export function dutyChanges(
   was: Readonly<Record<string, unknown>>,
   now: Readonly<Record<string, unknown>>,
+  contractId: unknown = now['contractId'] ?? null,
 ): Record<string, unknown> {
   const changed = Object.fromEntries(
     Object.entries(now).filter(([field, value]) => was[field] !== value),
@@ -25,6 +26,6 @@ export function dutyChanges(
     performer: now['performer'],
     performerNote: now['performerNote'],
     contractorId: now['contractorId'],
-    contractId: now['contractId'] ?? null,
+    contractId,
   }
 }
