@@ -726,10 +726,47 @@ describe('the interval of a duty from the catalogue', () => {
     }
   })
 
-  // The change may have come through or not: either way the firm comes back with its contract.
-  it.each([true, false])(
-    'goes back to the firm with its contract where the answer got lost (#767), come through: %s',
-    async (cameThrough) => {
+  it('goes to another firm without the contract of the one before', async () => {
+    await mount('/pflichten/d-1/frist', 'technical_management', {
+      '/duties/d-1': duty({
+        performer: 'contractor',
+        contractorId: 'c-before',
+        contractId: 'k-before',
+      }),
+    })
+    await screen.findByRole('button', { name: 'Speichern' })
+    await screen.findByRole('option', { name: 'Prüfdienst Süd' })
+    answerToWrite = answering(duty(), 200)
+    fireEvent.change(screen.getByRole('combobox', { name: 'Fremdfirma' }), {
+      target: { value: 'c-sued' },
+    })
+    press('Speichern')
+
+    await waitFor(() => {
+      expect(written.map(({ body }) => body)).toEqual([
+        {
+          performer: 'contractor',
+          performerNote: null,
+          contractorId: 'c-sued',
+          contractId: null,
+        },
+      ])
+    })
+  })
+
+  // Whether the change came through or not, the firm comes back with its contract: the one
+  // from before, or the one somebody else named for it meanwhile.
+  it.each([
+    { stands: 'without the firm', read: duty(), contractId: 'k-sued' },
+    { stands: 'as before', read: null, contractId: 'k-sued' },
+    {
+      stands: 'with another contract',
+      read: duty({ performer: 'contractor', contractorId: 'c-sued', contractId: 'k-new' }),
+      contractId: 'k-new',
+    },
+  ])(
+    'goes back to the firm with its contract where the answer got lost and the duty stands $stands (#767)',
+    async ({ read, contractId }) => {
       await mount('/pflichten/d-1/frist', 'technical_management', {
         '/duties/d-1': duty({
           performer: 'contractor',
@@ -744,8 +781,8 @@ describe('the interval of a duty from the catalogue', () => {
       press('Speichern')
       await screen.findByRole('alert')
 
-      if (cameThrough) {
-        await changedElsewhere({ '/duties/d-1': duty() })
+      if (read !== null) {
+        await changedElsewhere({ '/duties/d-1': read })
       }
 
       fireEvent.click(screen.getByRole('radio', { name: 'Fremdfirma' }))
@@ -761,7 +798,7 @@ describe('the interval of a duty from the catalogue', () => {
             performer: 'contractor',
             performerNote: null,
             contractorId: 'c-sued',
-            contractId: 'k-sued',
+            contractId,
           },
         ])
       })

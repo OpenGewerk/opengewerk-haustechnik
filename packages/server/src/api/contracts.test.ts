@@ -550,7 +550,7 @@ describe('a duty on a contract', () => {
       .expect(400)
 
     expect(refused.body.message).toBe(
-      'Dieser Vertrag gibt es nicht oder nicht mehr, oder er ist keiner der gewählten Fremdfirma.',
+      'Diesen Vertrag gibt es nicht oder nicht mehr, oder er ist keiner der gewählten Fremdfirma.',
     )
 
     const id = await made('/duties', { ...duty, contractId: ended.id })
