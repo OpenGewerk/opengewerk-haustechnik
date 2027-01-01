@@ -65,6 +65,7 @@ import { dutyPlaces, dutyRegisterPlace } from '../duty-addresses.js'
 import { kindOfDuty } from '../duty-words.js'
 import { officePlaces } from '../place-addresses.js'
 import { packageOf, proposalFilterOf, proposalPlace } from '../proposal-addresses.js'
+import { dutyChanges } from '../duty-changes.js'
 import { assetDutiesQuery, assetFileQuery, AssetFileUnread } from './asset.js'
 import {
   dutyColleaguesQuery,
@@ -719,12 +720,7 @@ function IntervalForm({
       return
     }
 
-    // What differs from what the duty said, field by field: a unit that
-    // changed sends the interval under its own name, and the route lets the
-    // other one go.
-    const changes = Object.fromEntries(
-      Object.entries(described(typed, allowed)).filter(([field, value]) => was[field] !== value),
-    )
+    const changes = dutyChanges(was, described(typed, allowed))
 
     // A newer version lies over the one the duty points at: saving with the
     // same document is the check, and the duty points at the newest (#74).

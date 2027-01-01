@@ -847,6 +847,12 @@ describe('a locking system that somebody else changes meanwhile (#767)', () => {
   it('is sent nothing where nothing was changed here', async () => {
     const { written, dialog } = await editing()
 
+    await changedElsewhere({
+      '/locking-systems/ls-1': {
+        ...answers['/locking-systems/ls-1'],
+        system: { ...system, description: 'Neue Karte 41-9000' },
+      },
+    })
     await userEvent.click(dialog.getByRole('button', { name: 'Speichern' }))
     await waitFor(() => {
       expect(screen.queryByRole('dialog')).toBeNull()

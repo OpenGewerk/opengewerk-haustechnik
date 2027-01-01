@@ -684,7 +684,13 @@ describe('the interval of a duty from the catalogue', () => {
       {
         method: 'PATCH',
         path: '/duties/d-1',
-        body: { intervalMonths: 18, performer: 'contractor', contractorId: 'c-sued' },
+        body: {
+          intervalMonths: 18,
+          performer: 'contractor',
+          performerNote: null,
+          contractorId: 'c-sued',
+          contractId: null,
+        },
       },
     ])
   })
@@ -701,6 +707,30 @@ describe('the interval of a duty from the catalogue', () => {
 
     await waitFor(() => {
       expect(written.map(({ body }) => body)).toEqual([{ intervalMonths: 18 }])
+    })
+  })
+
+  it('goes to the own people with nothing left of a firm somebody else named meanwhile (#767)', async () => {
+    await mount('/pflichten/d-1/frist', 'technical_management', {
+      '/duties/d-1': duty({ performer: 'contractor', performerNote: 'Aufzugsfirma' }),
+    })
+    await screen.findByRole('button', { name: 'Speichern' })
+    answerToWrite = answering(duty(), 200)
+    fireEvent.click(screen.getByRole('radio', { name: 'Eigene Leute' }))
+    await changedElsewhere({
+      '/duties/d-1': duty({
+        performer: 'contractor',
+        performerNote: null,
+        contractorId: 'c-sued',
+        contractId: 'k-sued',
+      }),
+    })
+    press('Speichern')
+
+    await waitFor(() => {
+      expect(written.map(({ body }) => body)).toEqual([
+        { performer: 'own_staff', performerNote: null, contractorId: null, contractId: null },
+      ])
     })
   })
 

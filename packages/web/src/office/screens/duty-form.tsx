@@ -44,6 +44,7 @@ import { askAt, makeAt } from '../../sync/made-at.js'
 import { dutyPlaces, dutyRegisterPlace, newDutyStart } from '../duty-addresses.js'
 import { officePlaces } from '../place-addresses.js'
 import { RemovePlace } from '../place-forms.js'
+import { dutyChanges } from '../duty-changes.js'
 import { assetFileQuery, AssetFileUnread } from './asset.js'
 import {
   dutyColleaguesQuery,
@@ -710,21 +711,7 @@ function EditDutyForm({ duty, target }: { readonly duty: DutyDetails; readonly t
       return
     }
 
-    // What differs from what the duty said, field by field: a unit that
-    // changed sends the interval under its own name, and the route lets the
-    // other one go.
-    const now = described(typed)
-    const changed = Object.fromEntries(
-      Object.entries(now).filter(([field, value]) => was[field] !== value),
-    )
-    // Another firm, or nobody from outside, lets go of the note and the contract
-    // of the one before, also of those somebody else wrote down meanwhile (#767).
-    // So it goes as a whole, and a firm chosen here is the one that does it.
-    const { performer, performerNote, contractorId, contractId } = now
-    const changes =
-      'performer' in changed || 'contractorId' in changed
-        ? { ...changed, performer, performerNote, contractorId, contractId }
-        : changed
+    const changes = dutyChanges(was, described(typed))
 
     if (Object.keys(changes).length === 0) {
       back()

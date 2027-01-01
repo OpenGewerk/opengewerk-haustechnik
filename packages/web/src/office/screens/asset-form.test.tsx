@@ -1603,6 +1603,19 @@ describe('what is changed at the file of an asset', () => {
     })
   })
 
+  it('is not moved back by a dialog in which nothing was chosen (#767)', async () => {
+    await opened('site_management')
+    press('Verlegen')
+
+    const dialog = within(await screen.findByRole('dialog', { name: 'Aufzug Schulhaus verlegen' }))
+
+    fireEvent.click(dialog.getByRole('button', { name: 'Verlegen' }))
+    await waitFor(() => {
+      expect(screen.queryByRole('dialog')).toBeNull()
+    })
+    expect(written).toEqual([])
+  })
+
   it('shows what the server refuses a move with, and keeps the dialog open', async () => {
     await opened('site_management')
 
@@ -1611,6 +1624,7 @@ describe('what is changed at the file of an asset', () => {
 
     const dialog = within(await screen.findByRole('dialog'))
 
+    choose('Gebäude', gym.id)
     fireEvent.click(dialog.getByRole('button', { name: 'Verlegen' }))
 
     expect((await dialog.findByRole('alert')).textContent).toBe(

@@ -91,11 +91,15 @@ function CostForm({ held }: { readonly held: CostSettings }) {
   const catalogue = useCatalogue()
   const changes = useRight('settings.write')
   const hintId = useId()
-  const { draft, set, saved, trouble, working, keep } = useKeptForm(
-    draftOf(held),
-    settingsKey,
-    costsKey,
-  )
+  const {
+    draft,
+    held: stands,
+    set,
+    saved,
+    trouble,
+    working,
+    keep,
+  } = useKeptForm(draftOf(held), settingsKey, costsKey)
   const { on, standard } = draft
   const [problems, setProblems] = useState<Readonly<Record<string, string>>>({})
   const kinds = useMemo(() => catalogue?.assetKinds(today()) ?? [], [catalogue])
@@ -168,12 +172,7 @@ function CostForm({ held }: { readonly held: CostSettings }) {
 
   const button = changes ? (
     <div className="flex items-center gap-2">
-      <Button
-        type="submit"
-        tone="primary"
-        icon={Check}
-        disabled={working || (!on && !held.enabled)}
-      >
+      <Button type="submit" tone="primary" icon={Check} disabled={working || (!on && !stands.on)}>
         {costSettingWords.save}
       </Button>
       {saved ? <span className="text-[13px] text-done">{costSettingWords.saved}</span> : null}

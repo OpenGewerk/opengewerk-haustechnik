@@ -321,24 +321,43 @@ describe('"Gespeichert." (#767)', () => {
     expect(screen.queryByText('Gespeichert.')).toBeNull()
   })
 
+  /** Every later reading of the address fails; what is written there goes through. */
+  function unreadableFromNowOn(at: string) {
+    const before = globalThis.fetch
+
+    vi.stubGlobal('fetch', (address: string, init?: RequestInit) =>
+      address === at && (init?.method ?? 'GET') === 'GET'
+        ? Promise.reject(new TypeError('Failed to fetch'))
+        : before(address, init),
+    )
+  }
+
   it('can be set back at once, also where the reading after the save fails', async () => {
     answerToWrite = () => ({ status: 200, body: { keyDay: 15 } })
     await mount(at, { [path]: { keyDay: 1 } })
     type(await field(/^Stichtag/), '15')
 
-    const before = globalThis.fetch
-
-    vi.stubGlobal('fetch', (address: string, init?: RequestInit) =>
-      address === path && (init?.method ?? 'GET') === 'GET'
-        ? Promise.reject(new TypeError('Failed to fetch'))
-        : before(address, init),
-    )
+    unreadableFromNowOn(path)
     fireEvent.click(saveOf(await field(/^Stichtag/)))
     await screen.findByText('Gespeichert.')
     expect(saveOf(await field(/^Stichtag/)).disabled).toBe(true)
 
     type(await field(/^Stichtag/), '1')
     expect(saveOf(await field(/^Stichtag/)).disabled).toBe(false)
+  })
+
+  it('lets the costs be switched off again right after they were switched on', async () => {
+    answerToWrite = () => ({ status: 200, body: { ...costs, enabled: true } })
+    await mount('/einstellungen/kosten', { '/settings/costs': { ...costs, enabled: false } })
+    unreadableFromNowOn('/settings/costs')
+
+    const shown = await field(/^Kostensicht einschalten/)
+
+    fireEvent.click(shown)
+    fireEvent.click(saveOf(shown))
+    await screen.findByText('Gespeichert.')
+    fireEvent.click(await field(/^Kostensicht einschalten/))
+    expect(saveOf(await field(/^Kostensicht einschalten/)).disabled).toBe(false)
   })
 
   it('leaves a field as set back where nobody answered and the change came through all the same', async () => {

@@ -331,9 +331,9 @@ describe('the board of the planning (#658)', () => {
     fireEvent.drop(day, { dataTransfer: { getData: () => 'a-order' } })
 
     const dialog = within(await screen.findByRole('dialog', { name: 'Zuteilen' }))
-    const chosen = dialog.getByLabelText<HTMLInputElement>(/^Tag/).value
+    const chosen = board.days[4]
 
-    expect(chosen).not.toBe(boardOf(false).days[3])
+    expect(dialog.getByLabelText<HTMLInputElement>(/^Tag/).value).toBe(chosen)
     await givenOutElsewhere()
     await user.click(dialog.getByRole('button', { name: 'Zuteilen' }))
 

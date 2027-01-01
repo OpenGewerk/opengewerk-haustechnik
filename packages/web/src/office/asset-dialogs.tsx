@@ -122,8 +122,10 @@ export function MoveAssetDialog({
   const floors = useRecords('floors')
   const rooms = useRecords('rooms')
   const { working, trouble, ask } = useAsking(onClose)
-  const [buildingId, setBuildingId] = useState<string>(asset.buildingId)
-  const [roomId, setRoomId] = useState<string>(asset.roomId ?? '')
+  // Where it stood as the dialog opened: what differs from it was chosen here.
+  const [opened] = useState({ buildingId: asset.buildingId as string, roomId: asset.roomId ?? '' })
+  const [buildingId, setBuildingId] = useState(opened.buildingId)
+  const [roomId, setRoomId] = useState<string>(opened.roomId)
   const [floorId, setFloorId] = useState<string>(() => {
     const room = rooms.find((each) => each['id'] === asset.roomId)
 
@@ -159,6 +161,14 @@ export function MoveAssetDialog({
         className="flex flex-col gap-3"
         onSubmit={(event) => {
           event.preventDefault()
+
+          // Nowhere else chosen: somebody may have moved it meanwhile (#767).
+          if (buildingId === opened.buildingId && roomId === opened.roomId) {
+            onClose()
+
+            return
+          }
+
           void ask(() =>
             askAt(client, 'PUT', `/assets/${asset.id}/location`, asset.id, {
               buildingId,
