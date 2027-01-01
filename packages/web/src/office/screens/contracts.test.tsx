@@ -406,10 +406,11 @@ describe('the dialog of a contract (#683)', () => {
    * for in doubt while nobody saw it, it took back what a colleague set.
    */
   it('leaves out a flat rate that was not there yet when the answer got lost (#774)', async () => {
+    const held = answers['/contracts/k-lifts'] as { readonly contract: object }
     const { written, done } = mounted('technical_management', '/vertraege/k-lifts', {
       '/contracts/k-lifts': {
-        ...(answers['/contracts/k-lifts'] as object),
-        annualFlatCents: 10_000,
+        ...held,
+        contract: { ...held.contract, annualFlatCents: 10_000 },
       },
       '/costs': { enabled: true },
     })
@@ -444,7 +445,7 @@ describe('the dialog of a contract (#683)', () => {
     named('Aufzüge')
     await dialog.findByRole('alert')
     knowCosts()
-    await dialog.findByLabelText(/^Pauschale je Jahr/)
+    expect(await dialog.findByLabelText(/^Pauschale je Jahr/)).toHaveProperty('value', '100,00')
     named('Alle Aufzüge')
 
     await waitFor(() => {

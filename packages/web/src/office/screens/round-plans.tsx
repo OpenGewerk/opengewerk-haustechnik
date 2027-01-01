@@ -708,8 +708,9 @@ function PlanForm({
 
   // Its answer got lost, and the plan has an end all the same (#774), this one or
   // one a colleague set: the form shows it like the head of the page, or the next
-  // save would take it back unasked.
-  if (endUnsure) {
+  // save would take it back unasked. Not while something is on its way: one that is
+  // just being taken back would stay in the form.
+  if (endUnsure && !working) {
     goByTheEndHeld()
   }
 

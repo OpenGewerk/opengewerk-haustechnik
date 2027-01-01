@@ -859,6 +859,29 @@ describe('a plan that runs', () => {
       }
     })
 
+    it('stays taken back where it arrives while the next save is on its way', async () => {
+      const client = await afterLosingTheEnd()
+      const reached = globalThis.fetch
+
+      vi.stubGlobal('fetch', async (path: string, init?: RequestInit) => {
+        if (init?.method === 'PATCH') {
+          server.put('round_plans', { ...daily, version: 3, endsOn: end })
+          await client.synchronise()
+          // What the save did does not come back any more.
+          vi.spyOn(client, 'synchronise').mockResolvedValue(undefined as never)
+        }
+
+        return reached(path, init)
+      })
+      press('Speichern')
+      await waitFor(() => {
+        expect(written.map(({ body }) => body)).toEqual([{ endsOn: end }, { endsOn: null }])
+        expect(screen.getByRole('button', { name: 'Beenden' })).toHaveProperty('disabled', false)
+      })
+      expect(client.get('round_plans', daily.id)?.['endsOn']).toBe(end)
+      expect(until().value).toBe('')
+    })
+
     it('goes by each end the plan gets after it, also while another field is saved', async () => {
       const client = await afterLosingTheEnd()
 
