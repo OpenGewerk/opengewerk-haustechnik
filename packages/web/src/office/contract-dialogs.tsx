@@ -248,7 +248,9 @@ export function ContractDialog({
         changes,
       )
 
-      doubt(answer, opened, values, changes)
+      // The flat rate the dialog does not show was not asked for either: taken for in
+      // doubt, it would go out as it was once the field is there (#774).
+      doubt(answer, opened, { ...opened, ...values }, changes)
 
       return answer
     })

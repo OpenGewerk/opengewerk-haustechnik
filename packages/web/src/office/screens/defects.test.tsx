@@ -775,7 +775,9 @@ describe('the page of a defect', () => {
       await waitFor(() => {
         expect(screen.getByRole('alert').textContent).toBe(said)
       })
-      expect(screen.getByRole('button', { name: 'Speichern' })).toBeTruthy()
+      expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Speichern' }).disabled).toBe(
+        false,
+      )
       expect(written).toHaveLength(1)
     })
 

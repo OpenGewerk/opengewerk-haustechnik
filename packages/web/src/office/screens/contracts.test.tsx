@@ -401,6 +401,60 @@ describe('the dialog of a contract (#683)', () => {
     expect(written).toEqual([])
   })
 
+  /**
+   * The flat rate is there only once the view of costs is known to be on. Taken
+   * for in doubt while nobody saw it, it took back what a colleague set.
+   */
+  it('leaves out a flat rate that was not there yet when the answer got lost (#774)', async () => {
+    const { written, done } = mounted('technical_management', '/vertraege/k-lifts', {
+      '/contracts/k-lifts': {
+        ...(answers['/contracts/k-lifts'] as object),
+        annualFlatCents: 10_000,
+      },
+      '/costs': { enabled: true },
+    })
+    const answering = globalThis.fetch
+    let knowCosts: () => void = () => undefined
+    const known = new Promise<void>((resolve) => {
+      knowCosts = resolve
+    })
+
+    vi.stubGlobal('fetch', async (path: string, init?: RequestInit) => {
+      if (path.endsWith('/costs')) {
+        await known
+      }
+
+      return answering(path, init)
+    })
+
+    await done
+    await untilTheRightsAreKnown()
+    await userEvent.click(await screen.findByRole('button', { name: 'Bearbeiten' }))
+
+    const dialog = within(
+      await screen.findByRole('dialog', { name: 'Wartung der Aufzüge bearbeiten' }),
+    )
+    const named = (title: string) => {
+      fireEvent.change(dialog.getByLabelText(/^Bezeichnung/), { target: { value: title } })
+      fireEvent.click(dialog.getByRole('button', { name: 'Speichern' }))
+    }
+
+    answersGetLost()
+    expect(dialog.queryByLabelText(/^Pauschale je Jahr/)).toBeNull()
+    named('Aufzüge')
+    await dialog.findByRole('alert')
+    knowCosts()
+    await dialog.findByLabelText(/^Pauschale je Jahr/)
+    named('Alle Aufzüge')
+
+    await waitFor(() => {
+      expect(written.map(({ body }) => body)).toEqual([
+        { title: 'Aufzüge' },
+        { title: 'Alle Aufzüge' },
+      ])
+    })
+  })
+
   it('sends a notice set back, with its unit, where the answer got lost (#774)', async () => {
     const { written, done } = mounted('technical_management', '/vertraege/k-lifts')
 
