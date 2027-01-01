@@ -825,7 +825,7 @@ describe('the form over a duty of the operator own (#178)', () => {
 
     await waitFor(() => {
       expect(written.map(({ body }) => body)).toEqual([
-        { performerNote: null, contractorId: 'c-dach', contractId: null },
+        { performer: 'contractor', performerNote: null, contractorId: 'c-dach', contractId: null },
       ])
     })
   })

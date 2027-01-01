@@ -305,6 +305,22 @@ describe('"Gespeichert." (#767)', () => {
     expect(screen.queryByText('Das darf nur die Leitung.')).toBeNull()
   })
 
+  it('is not said any more once the same is sent again and refused', async () => {
+    const minimum = '/settings/evidence-retention'
+
+    answerToWrite = () => ({ status: 200, body: { minimumYears: 5 } })
+    await mount('/einstellungen/aufbewahrung', { [minimum]: { minimumYears: 5 } })
+    const years = await field(/^Mindestens/)
+
+    fireEvent.click(saveOf(years))
+    await screen.findByText('Gespeichert.')
+
+    answerToWrite = () => ({ status: 403, body: { message: 'Das dürfen Sie nicht mehr.' } })
+    fireEvent.click(saveOf(years))
+    await screen.findByText('Das dürfen Sie nicht mehr.')
+    expect(screen.queryByText('Gespeichert.')).toBeNull()
+  })
+
   it('can be set back at once, also where the reading after the save fails', async () => {
     answerToWrite = () => ({ status: 200, body: { keyDay: 15 } })
     await mount(at, { [path]: { keyDay: 1 } })

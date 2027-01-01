@@ -20,8 +20,9 @@ import type { RouteAnswer } from '../sync/made-at.js'
  * a change: after a save what came of it, also while the reading after it is on
  * its way or failed.
  *
- * `saved` holds from then on until something else is typed or read: beside a
- * value somebody else has set since, it would be said of theirs.
+ * `saved` holds from then on until something else is typed or read, or sent
+ * again: beside a value somebody else has set since, it would be said of theirs,
+ * and beside a refusal of what was refused.
  */
 export function useKeptForm<Draft extends object>(
   stands: Draft,
@@ -37,7 +38,7 @@ export function useKeptForm<Draft extends object>(
   return {
     draft,
     held: answer ?? stands,
-    saved,
+    saved: saved && !working && trouble === null,
     trouble,
     setTrouble,
     working,

@@ -951,6 +951,10 @@ describe('the retention of an evidence (#340)', () => {
       ofDocument: '5'.repeat(64),
       preview: '6'.repeat(64),
       ofPrint: '7'.repeat(64),
+      ofConflict: '8'.repeat(64),
+      previewOfConflict: 'ab'.repeat(32),
+      ofDecided: 'ac'.repeat(32),
+      storedAgain: 'ad'.repeat(32),
     }
 
     for (const [name, sha256] of Object.entries(hashes)) {
@@ -992,6 +996,27 @@ describe('the retention of an evidence (#340)', () => {
       [duty.years, hashes.ofDocument, hashes.preview],
     )
 
+    // What a device wanted to file, as long as nobody has decided on it.
+    for (const [sha256, previewSha256, resolvedAt] of [
+      [hashes.ofConflict, hashes.previewOfConflict, null],
+      [hashes.ofDecided, null, '2026-10-01T08:00:00Z'],
+    ]) {
+      await admin.query(
+        `insert into sync_conflicts
+           (tenant_id, operation_id, entity, record_id, reason, fields, wanted, seen, found, device_id,
+            recorded_at, resolved_at)
+         values ($1, $2, 'attachment_versions', $3, 'record_missing', array['attachmentId'], $4, '{}', '{}',
+                 'tablet-a', now(), $5)`,
+        [tenant, newId(), newId(), JSON.stringify({ sha256, previewSha256 }), resolvedAt],
+      )
+    }
+
+    // First stored long ago, and by somebody again the day before yesterday.
+    await admin.query(
+      `insert into file_uploads (tenant_id, sha256, user_id, created_at, updated_at)
+       values ($1, $2, 'u-duties', now() - interval '31 days', now() - interval '2 days')`,
+      [tenant, hashes.storedAgain],
+    )
     await takeUnfiledFiles(database)
 
     const { rows: held } = await admin.query<{ sha256: string }>(
@@ -1006,6 +1031,9 @@ describe('the retention of an evidence (#340)', () => {
       hashes.ofDocument,
       hashes.preview,
       hashes.ofPrint,
+      hashes.ofConflict,
+      hashes.previewOfConflict,
+      hashes.storedAgain,
     ])
   })
 

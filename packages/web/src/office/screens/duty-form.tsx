@@ -719,10 +719,11 @@ function EditDutyForm({ duty, target }: { readonly duty: DutyDetails; readonly t
     )
     // Another firm, or nobody from outside, lets go of the note and the contract
     // of the one before, also of those somebody else wrote down meanwhile (#767).
-    const { performerNote, contractorId, contractId } = now
+    // So it goes as a whole, and a firm chosen here is the one that does it.
+    const { performer, performerNote, contractorId, contractId } = now
     const changes =
       'performer' in changed || 'contractorId' in changed
-        ? { ...changed, performerNote, contractorId, contractId }
+        ? { ...changed, performer, performerNote, contractorId, contractId }
         : changed
 
     if (Object.keys(changes).length === 0) {

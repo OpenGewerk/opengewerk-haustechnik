@@ -219,6 +219,37 @@ describe('the board of the planning (#658)', () => {
     })
   })
 
+  it('takes an order from somebody who no longer works here, where nobody is left standing', async () => {
+    const user = userEvent.setup()
+    const board = boardOf(false)
+    const { written, done } = mounted('site_management', false, {
+      [`/planning?week=${today()}`]: {
+        ...board,
+        unassigned: board.unassigned.map((item) => ({ ...item, performerUserId: 'u-gone' })),
+      },
+    })
+
+    await done
+    await untilTheRightsAreKnown()
+    await user.click(await screen.findByRole('button', { name: /Wasserhahn Lehrerzimmer tropft/ }))
+
+    const dialog = within(await screen.findByRole('dialog', { name: 'Zuteilen' }))
+
+    expect(dialog.getByLabelText<HTMLSelectElement>(/^Person/).value).toBe('')
+    await user.click(dialog.getByRole('button', { name: 'Zuteilen' }))
+
+    await waitFor(() => {
+      expect(written.map(({ body }) => body)).toEqual([
+        {
+          performer: 'own_staff',
+          performerUserId: null,
+          contractorNote: null,
+          contractorId: null,
+        },
+      ])
+    })
+  })
+
   it('sends nothing and closes where nothing was changed', async () => {
     const user = userEvent.setup()
     const { written, done } = mounted('site_management', false)

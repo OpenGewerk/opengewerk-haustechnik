@@ -16,6 +16,13 @@
 --   photo of a fault report and the certificate of a qualification. The photos
 --   in the frozen state of a round are documents of its activity, and both go
 --   together once the activity is emptied.
+-- - A conflict of the sync that is open names the photo a device wanted to
+--   file, in what it wanted to write. Once somebody else is at the device, the
+--   server alone has the bytes, and deciding the conflict files them. So the
+--   run leaves them until it is decided, and the owner reads the conflicts.
+--   The run alone asks for that, which no trigger calls: an evidence, an
+--   activity or a defect emptied after its retention takes its files as before,
+--   also where a conflict stays open about them.
 -- - `file_uploads.updated_at` is when a person stored the bytes last. The
 --   application moves it on, that column and no other, to the time of the
 --   transaction and to no other (`timed_by_the_database`), and the owner of
@@ -32,6 +39,30 @@ ALTER TABLE "file_uploads" FORCE ROW LEVEL SECURITY;--> statement-breakpoint
 CREATE POLICY "readable_by_the_owner" ON "file_uploads" AS PERMISSIVE FOR SELECT TO current_user USING (true);--> statement-breakpoint
 CREATE POLICY "timed_by_the_database" ON "file_uploads" AS RESTRICTIVE FOR ALL TO "opengewerk_app" USING (true) WITH CHECK ("file_uploads"."updated_at" = now());--> statement-breakpoint
 GRANT UPDATE ("updated_at") ON "file_uploads" TO "opengewerk_app";--> statement-breakpoint
+CREATE POLICY "readable_by_the_owner" ON "sync_conflicts" AS PERMISSIVE FOR SELECT TO current_user USING (true);--> statement-breakpoint
+CREATE OR REPLACE FUNCTION "application_file_named_by_a_value"(p_tenant uuid, p_hash text) RETURNS boolean
+	LANGUAGE sql
+	STABLE
+	SET search_path = pg_catalog, public, pg_temp
+AS $$
+	SELECT EXISTS (
+		SELECT 1
+		  FROM public.evidence e
+		 WHERE e.tenant_id = p_tenant
+		   AND e.emptied_at IS NULL
+		   AND (e.state @> jsonb_build_object('files', jsonb_build_array(jsonb_build_object('sha256', p_hash)))
+		        OR e.state @> jsonb_build_object('answers', jsonb_build_array(
+		             jsonb_build_object('photo', jsonb_build_object('sha256', p_hash))))
+		        OR e.state @> jsonb_build_object('answers', jsonb_build_array(
+		             jsonb_build_object('morePhotos', jsonb_build_array(jsonb_build_object('sha256', p_hash))))))
+	) OR (pg_trigger_depth() = 0 AND EXISTS (
+		SELECT 1
+		  FROM public.sync_conflicts c
+		 WHERE c.tenant_id = p_tenant
+		   AND c.resolved_at IS NULL
+		   AND jsonb_path_exists(c.wanted, '$.** ? (@ == $hash)', jsonb_build_object('hash', p_hash))
+	))
+$$;--> statement-breakpoint
 CREATE FUNCTION "unfiled_files"(p_stored_before timestamp with time zone, p_after text, p_most integer) RETURNS SETOF text
 	LANGUAGE plpgsql
 	STABLE

@@ -5766,11 +5766,21 @@ describe('the uploads from before 0143', () => {
 
     expect(rows).toEqual([{ fresh: true, forced: true }])
 
-    // What nobody was written down for has no such day, and shows that the run takes files at all.
+    // What nobody was written down for has no such day, and shows that the run takes files at all;
+    // but for the one an open conflict names.
+    const wanted = 'ef'.repeat(32)
+
     await admin.query(
       `insert into files (tenant_id, sha256, size_bytes, media_type, created_at)
-       values ($1, $2, 3, 'image/png', now() - interval '90 days')`,
-      [tenantId, 'cd'.repeat(32)],
+       select $1, hash, 3, 'image/png', now() - interval '90 days' from unnest($2::text[]) as hash`,
+      [tenantId, ['cd'.repeat(32), wanted]],
+    )
+    await admin.query(
+      `insert into sync_conflicts
+         (tenant_id, operation_id, entity, record_id, reason, fields, wanted, seen, found, device_id, recorded_at)
+       values ($1, $2, 'attachment_versions', $3, 'record_missing', array['attachmentId'],
+               jsonb_build_object('sha256', $4::text), '{}', '{}', 'tablet-a', now())`,
+      [tenantId, newId(), newId(), wanted],
     )
     await allowApplicationLogin(admin)
     const database = Database.connect(applicationDatabaseUrl())
@@ -5784,10 +5794,13 @@ describe('the uploads from before 0143', () => {
     expect(
       (
         await admin.query(
-          'select f.sha256, u.user_id from files f left join file_uploads u using (tenant_id, sha256)',
+          'select f.sha256, u.user_id from files f left join file_uploads u using (tenant_id, sha256) order by 1',
         )
       ).rows,
-    ).toEqual([{ sha256, user_id: 'user-lead' }])
+    ).toEqual([
+      { sha256, user_id: 'user-lead' },
+      { sha256: wanted, user_id: null },
+    ])
   })
 })
 

@@ -249,7 +249,7 @@ function AssignDialog({
     queryFn: () => request<ActivityCandidates>(`/activities/${item.activityId}/candidates`),
   })
   // Somebody not on the board is offered as nobody: the card is to be given out
-  // again.
+  // again, and goes to nobody where that is left standing.
   const held = dropped?.userId ?? item.performerUserId ?? ''
   const stands = {
     userId: board.people.some((person) => person.userId === held) ? held : '',
@@ -285,7 +285,9 @@ function AssignDialog({
     // moved it out of the week meanwhile, which this board no longer shows. Who
     // carries it out goes as a whole, and so does its time.
     const values = {
-      ...(dropped !== null || userId !== stands.userId
+      ...(dropped !== null ||
+      userId !== stands.userId ||
+      (userId === '' && item.performerUserId !== null)
         ? {
             performer: 'own_staff',
             performerUserId: userId === '' ? null : userId,

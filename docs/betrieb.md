@@ -186,7 +186,7 @@ nginx -t && systemctl reload nginx
 
 Was die Leitung sonst braucht:
 
-- **Eine Zeitgrenze über 30 Sekunden.** Der Server sagt spätestens alle 25 Sekunden etwas, damit kein Proxy die Leitung für tot hält. `ProxyTimeout` und `proxy_read_timeout` stehen von Haus aus auf 60 Sekunden, in den Vorlagen auf 600.
+- **Eine Zeitgrenze über 30 Sekunden.** Der Server sagt etwa alle 25 Sekunden etwas, damit kein Proxy die Leitung für tot hält. `ProxyTimeout` und `proxy_read_timeout` stehen von Haus aus auf 60 Sekunden, in den Vorlagen auf 600.
 - **Einen freien Platz je sichtbarer Seite.** Eine Seite im Hintergrund legt ihre Leitung auf. Bei Apache belegt jede offene einen der `MaxRequestWorkers`, von Haus aus 150.
 
 **Ob es klappt**, zeigt der Browser: angemeldet die Entwicklerwerkzeuge mit F12 öffnen, unter „Netzwerk“ nach `/sync/` filtern und die Seite neu laden. Nach etwa zehn Sekunden steht dort ein Eintrag `changes`, der offen bleibt, und in seiner Antwort kommt mit jeder Änderung eine Zeile dazu. Kommt stattdessen alle zehn Sekunden ein neuer Eintrag `mark`, läuft der Ersatz: Dann hält der Proxy die Leitung zurück oder trennt sie.
