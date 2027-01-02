@@ -15,6 +15,7 @@ import { acceptedReview, servingCatalogue, testCatalogue } from '../../app/test-
 import { memberIn } from '../../app/test-entry.js'
 import { exchangeWords } from '../asset-exchange.js'
 import {
+  answeringNow,
   answersGetLost,
   changedElsewhere,
   mountOffice,
@@ -1003,7 +1004,7 @@ describe('the form of an asset that is there', () => {
 
     await mount(at, {
       '/assets/a-lift': file(),
-      [itself]: theseDuplicates([twin]),
+      [itself]: theseDuplicates(),
       [other]: theseDuplicates(),
     })
     await untilTheKindsAreThere()
@@ -1015,6 +1016,8 @@ describe('the form of an asset that is there', () => {
       expect(written).toHaveLength(1)
     })
     await screen.findByRole('alert')
+    // Another asset gets the number only now.
+    answeringNow({ [itself]: theseDuplicates([twin]) })
     type('Seriennummer', 'SN-4711')
     press('Speichern')
     expect(await screen.findByText(assetFormWords.decide)).toBeTruthy()

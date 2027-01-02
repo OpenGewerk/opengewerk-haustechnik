@@ -695,7 +695,7 @@ function PlanForm({
   // also the same day is news with a later one. The form may know a later end: a save
   // counts once it is answered, also where the exchange after it fails.
   const [endSeen, setEndSeen] = useState(endAt)
-  // Whether somebody typed an end since that answer got lost: also one emptied again
+  // Whether somebody typed an end since that answer got lost, or one to a save with an end: also one emptied again
   // is meant, though it looks like what the form kept.
   const [endTyped, setEndTyped] = useState(false)
   // Whether the form itself sent an end whose answer got lost. An end that arrives after
@@ -714,7 +714,7 @@ function PlanForm({
     sure({ endsOn: endHeld })
 
     // What somebody typed meanwhile stays, and goes out over it.
-    if (!(endUnsure && endTyped) && draft.endsOn === kept.endsOn) {
+    if (!((endUnsure || endInDoubt) && endTyped) && draft.endsOn === kept.endsOn) {
       setDraft((before) => ({ ...before, endsOn: endHeld }))
     }
 

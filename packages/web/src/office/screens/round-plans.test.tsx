@@ -1044,6 +1044,40 @@ describe('a plan that runs', () => {
       expect(written[3]?.body).not.toHaveProperty('endsOn')
     })
 
+    it('keeps the end set back after a lost save, where "Beenden" is refused after that', async () => {
+      const stood = addDays(on, 3)
+
+      server.put('round_plans', { ...daily, version: 2, endsOn: stood })
+      answerToWrite = () => ({ status: 200, body: { id: daily.id } })
+
+      const { client } = await mountOffice(`/rundgaenge/plaene/${daily.id}`, server, everything)
+      const reached = globalThis.fetch
+
+      await screen.findByRole('button', { name: 'Speichern' })
+      answersGetLost()
+      fireEvent.change(until(), { target: { value: addDays(on, 8) } })
+      press('Speichern')
+      await waitFor(() => {
+        expect(written).toHaveLength(1)
+        expect(screen.getByRole('button', { name: 'Beenden' })).toHaveProperty('disabled', false)
+      })
+      vi.stubGlobal('fetch', reached)
+      fireEvent.change(until(), { target: { value: stood } })
+      // A colleague sets another one, and ending the plan is refused.
+      server.put('round_plans', { ...daily, version: 5, endsOn: addDays(on, 9) })
+      await act(() => client.synchronise())
+      answerToWrite = () => ({ status: 403, body: { message: 'Dafür fehlt das Recht.' } })
+      press('Beenden')
+
+      const dialog = within(await screen.findByRole('dialog', { name: 'Plan beenden' }))
+
+      fireEvent.change(dialog.getByLabelText('Letzter Durchgang am'), { target: { value: end } })
+      fireEvent.click(dialog.getByRole('button', { name: 'Beenden' }))
+      expect(await dialog.findByText('Dafür fehlt das Recht.')).toBeDefined()
+      fireEvent.click(dialog.getByRole('button', { name: 'Abbrechen' }))
+      expect(until().value).toBe(stood)
+    })
+
     it('leaves the field empty where somebody typed an end meanwhile and took it out again', async () => {
       const client = await afterLosingTheEnd()
 
