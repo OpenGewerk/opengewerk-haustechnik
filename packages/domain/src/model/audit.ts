@@ -1597,9 +1597,11 @@ export const auditVocabulary: AuditVocabulary = {
     // A report over a label from somebody without an account (#332): the log
     // names no person for it, and this is why.
     'report.outside': 'Störmeldung ohne Anmeldung über ein Etikett',
-    // What the daily passes take out, in no name.
+    // What the daily passes take out, in no name. The foundation words its own.
     'retention.removal': 'Von selbst, Aufbewahrung abgelaufen',
-    unfiled: 'Von selbst, nicht abgelegte Datei gelöscht',
+    'membership.data_removal': 'Von selbst, Angaben nach dem Ende des Zugangs gelöscht',
+    // Confirmed by whoever leads the operator, and not by itself (#656).
+    'key_receipt.removal': 'Schlüsselquittung nach Ablauf der Aufbewahrung gelöscht',
   },
   rights: rightLabel,
   roles: Object.fromEntries(shippedRoles.map((role) => [role.key, role.label])),

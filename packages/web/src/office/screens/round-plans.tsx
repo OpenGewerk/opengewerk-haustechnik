@@ -129,7 +129,7 @@ export const planWords = {
     'Was in kürzerem Abstand zu belegen ist, etwa eine Spülung nach spätestens 72 Stunden, ist eine eigene Pflicht mit eigenem Nachweis, kein schnellerer Rhythmus dieses Plans.',
   noTemplate: 'Die Vorlage fehlt.',
   noPlace: 'Der Ort fehlt.',
-  noPerson: 'Die Person fehlt. Oder wählst du „Alle im Bereich“.',
+  noPerson: 'Die Person fehlt. Oder wähle „Alle im Bereich“.',
   offline:
     'Ohne Verbindung lässt sich ein Plan nicht speichern. Er ist gleich wieder da, wenn das Gerät verbunden ist.',
   endSub:

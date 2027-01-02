@@ -14,7 +14,7 @@ import { certificateAddress, myQualificationsQuery } from './qualification-addre
  */
 
 export const myQualificationWords = {
-  note: 'Eingetragen von der Leitung. Stimmt etwas nicht, wendest du sich an sie.',
+  note: 'Eingetragen von der Leitung. Stimmt etwas nicht, wende dich an sie.',
 } as const
 
 function Certificate({ entry }: { readonly entry: QualificationEntry }) {

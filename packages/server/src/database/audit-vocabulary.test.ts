@@ -1,6 +1,7 @@
 import { auditLanguage, auditValues, auditVocabulary } from '@opengewerk/haustechnik-domain'
-import { auditVocabularyGaps } from '@opengewerk/platform-server/testing'
+import { auditReasonGaps, auditVocabularyGaps } from '@opengewerk/platform-server/testing'
 import type { Pool } from 'pg'
+import { fileURLToPath } from 'node:url'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 
 import { applyMigrations, connect, resetSchema } from './test-database.js'
@@ -29,6 +30,25 @@ afterAll(async () => {
 describe('the words of the change log', () => {
   it('name every table and column the triggers watch, through columns that exist', async () => {
     expect(await auditVocabularyGaps(admin, auditVocabulary)).toEqual([])
+  })
+
+  it('name every reason a transaction is given, those of the foundation as well (#776)', () => {
+    const sources = ['..', '../../../../upstream/opengewerk/packages/platform/server/src'].map(
+      (folder) => fileURLToPath(new URL(folder, import.meta.url)),
+    )
+
+    const without = [
+      // A subscribed calendar is read, and a transmission asks for names: both write nothing.
+      'calendar',
+      'sync',
+      // The foundation writes it only where somebody may open a tenant of their own, and nobody
+      // may here.
+      'tenant.create',
+      // Of a correction in the sample data, and of no transaction.
+      'Im Bericht steht ein anderer Tag.',
+    ]
+
+    expect(auditReasonGaps(auditVocabulary, sources, without)).toEqual([])
   })
 
   it('write every value of a list the way the office reads it, in every column the triggers watch (#80)', async () => {
