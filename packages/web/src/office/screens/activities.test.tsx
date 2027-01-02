@@ -865,6 +865,88 @@ describe('the plan of an activity', () => {
     expect(written[2]?.body).toMatchObject({ dueOn: stood })
   })
 
+  it('takes a begun one from nobody who took it over again, once a lost handover was read (#774)', async () => {
+    const shown = details({ ...own, status: 'started' })
+    const { mounted, written } = mount(
+      '/pruefungen/ac-own',
+      { '/activities/ac-own': shown, '/activities/ac-own/candidates': candidates },
+      'site_management',
+      () => ({ status: 200, body: shown }),
+    )
+    const performing = () => screen.getByLabelText<HTMLInputElement>('Ausführend')
+    const has = (userId: string, name: string) =>
+      changedElsewhere({ '/activities/ac-own': { ...shown, performerPerson: { userId, name } } })
+    const save = async (times: number) => {
+      fireEvent.click(screen.getByRole('button', { name: 'Speichern' }))
+      await waitFor(() => {
+        expect(written).toHaveLength(times)
+      })
+    }
+
+    await mounted
+    await untilTheRightsAreKnown()
+    await screen.findByRole('option', { name: 'Murat Yilmaz' })
+
+    const reached = globalThis.fetch
+
+    answersGetLost()
+    fireEvent.change(performing(), { target: { value: 'u-yilmaz' } })
+    await save(1)
+    await screen.findByRole('alert')
+    vi.stubGlobal('fetch', reached)
+    await has('u-yilmaz', 'Murat Yilmaz')
+    await has('u-roth', 'Dennis Roth')
+    fireEvent.change(performing(), { target: { value: 'u-wendt' } })
+    // The one it was handed to first takes it over again before this is saved.
+    await has('u-yilmaz', 'Murat Yilmaz')
+    await save(2)
+    expect(written[1]?.body).toMatchObject({
+      performerUserId: 'u-wendt',
+      handedOnFrom: 'u-roth',
+    })
+  })
+
+  it('hands on a begun one from whom a lost handover gave it to, chosen before that was read (#774)', async () => {
+    const shown = details({ ...own, status: 'started' })
+    const { mounted, written } = mount(
+      '/pruefungen/ac-own',
+      { '/activities/ac-own': shown, '/activities/ac-own/candidates': candidates },
+      'site_management',
+      () => ({ status: 200, body: shown }),
+    )
+    const performing = () => screen.getByLabelText<HTMLInputElement>('Ausführend')
+    const save = async (times: number) => {
+      fireEvent.click(screen.getByRole('button', { name: 'Speichern' }))
+      await waitFor(() => {
+        expect(written).toHaveLength(times)
+      })
+    }
+
+    await mounted
+    await untilTheRightsAreKnown()
+    await screen.findByRole('option', { name: 'Murat Yilmaz' })
+
+    const reached = globalThis.fetch
+
+    answersGetLost()
+    fireEvent.change(performing(), { target: { value: 'u-yilmaz' } })
+    await save(1)
+    await screen.findByRole('alert')
+    vi.stubGlobal('fetch', reached)
+    fireEvent.change(performing(), { target: { value: 'u-roth' } })
+    await changedElsewhere({
+      '/activities/ac-own': {
+        ...shown,
+        performerPerson: { userId: 'u-yilmaz', name: 'Murat Yilmaz' },
+      },
+    })
+    await save(2)
+    expect(written[1]?.body).toMatchObject({
+      performerUserId: 'u-roth',
+      handedOnFrom: 'u-yilmaz',
+    })
+  })
+
   it('hands nobody the work again with another field, once the page read who has it (#774)', async () => {
     const shown = details(own)
     const { mounted, written } = mount(

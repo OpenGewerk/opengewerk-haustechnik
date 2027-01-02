@@ -1354,19 +1354,28 @@ function PlanForm({
   // after it, or reads it as it was: set back, it goes out again (#774).
   const { known, doubt, seen } = useKnown()
 
+  // Whom such saves handed it to, one or several in a row: where one of them has it by now,
+  // it was handed on from here, and nobody else took it over.
+  const [handedTo, setHandedTo] = useState<readonly (string | null)[]>([])
+
   // What came through after all is no choice any more, and somebody else may change it again.
   // Only of the fields that were read: another one is still in doubt, and was set back for that.
   const read = working ? [] : seen(held, carried)
 
   if (read.length > 0) {
     const there = Object.fromEntries(Object.entries(held).filter(([field]) => read.includes(field)))
+    const has = carrierOf(held)
+    const fromHere = handedTo.includes(has)
 
-    setChosen((before) => differing(before, there))
+    setChosen((before) =>
+      differing(before.from !== undefined && fromHere ? { ...before, from: has } : before, there),
+    )
+
+    // Once it is read who has it, whoever gets it again later took it over from somebody.
+    if (handedTo.length > 0 && carried.some((field) => read.includes(field))) {
+      setHandedTo([])
+    }
   }
-
-  // Whom such saves handed it to, one or several in a row: where one of them has it by now,
-  // it was handed on from here, and nobody else took it over.
-  const [handedTo, setHandedTo] = useState<readonly (string | null)[]>([])
 
   function choose(choice: PlanChoice) {
     // Back to what the server holds is no choice of one's own, except while
