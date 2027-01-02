@@ -6148,12 +6148,15 @@ describe('the conflicts about a record never made, from before 0145', () => {
       unseen: await answer({ activityId: emptied }, unseen, unseen),
     }
     /** A second conflict about the version of a document, which names only its file. */
-    const nameless = async (ofDocument: readonly string[] | null) => {
+    const nameless = async (
+      ofDocument: readonly string[] | null,
+      ofNaming: readonly string[] | null = unseen,
+    ) => {
       const document = newId()
       const version = newId()
 
       await conflict('attachments', document, {}, ofDocument)
-      await conflict('attachment_versions', version, { attachmentId: document }, unseen)
+      await conflict('attachment_versions', version, { attachmentId: document }, ofNaming)
 
       return conflict('attachment_versions', version, { fileName: file.fileName }, unseen)
     }
@@ -6171,6 +6174,7 @@ describe('the conflicts about a record never made, from before 0145', () => {
 
     const namelessGone = {
       besideMarked: await nameless(at(emptied)),
+      besideOlder: await nameless(at(emptied), null),
       besideEmptied: await nameless(null),
       besidePurged: await conflict(
         'attachment_versions',

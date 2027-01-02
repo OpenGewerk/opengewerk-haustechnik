@@ -202,8 +202,11 @@ BEGIN
 	RETURN NULL;
 END;
 $$;--> statement-breakpoint
-DROP FUNCTION IF EXISTS "unseen_record_marks"(uuid, text, text, uuid, uuid);--> statement-breakpoint
+DROP FUNCTION IF EXISTS "unseen_record_marks"(uuid, text, text, uuid, uuid, boolean);--> statement-breakpoint
 DROP FUNCTION IF EXISTS "document_of_contract_or_firm"(uuid, uuid);--> statement-breakpoint
-DROP FUNCTION IF EXISTS "document_named_beside"(uuid, text, uuid);--> statement-breakpoint
+DROP FUNCTION IF EXISTS "document_named_beside"(uuid, text, uuid, boolean);--> statement-breakpoint
+DROP INDEX IF EXISTS "sync_conflicts_out_of_sight_idx";--> statement-breakpoint
+DROP INDEX IF EXISTS "sync_conflicts_marked_parent_idx";--> statement-breakpoint
+DROP INDEX IF EXISTS "sync_conflicts_naming_document_idx";--> statement-breakpoint
 DROP INDEX IF EXISTS "sync_conflicts_named_document_idx";--> statement-breakpoint
 ALTER TABLE "sync_conflicts" DROP COLUMN IF EXISTS "named_document";

@@ -249,6 +249,9 @@ describe('the foundation in this database', () => {
           'distribution_boards.distribution_boards_building_idx',
           // Migration 0145, with its column above.
           'sync_conflicts.sync_conflicts_named_document_idx',
+          'sync_conflicts.sync_conflicts_naming_document_idx',
+          'sync_conflicts.sync_conflicts_marked_parent_idx',
+          'sync_conflicts.sync_conflicts_out_of_sight_idx',
         ],
         policies: [
           'deadlines.within_areas',

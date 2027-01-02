@@ -10,9 +10,11 @@
 --
 -- - Such a conflict now takes the marks of the one that names the record it
 --   hangs on, of the same person: held, and by that record (`beside`). Where
---   several name one, the newest does, and whichever of them comes first, the
---   later one sees to it. Where the person did not see that record, no conflict
---   has such a mark, and all keep what the device sent, as before.
+--   several name one, it is the newest there is when the conflict comes, or
+--   else the first that comes after it. None is written again after that: a
+--   device may send thousands about one record at once, and the other writes of
+--   the tenant wait for them. Where the person did not see that record, no
+--   conflict has such a mark, and all keep what the device sent, as before.
 -- - A record that is there, or went, out of the areas of the person, and a
 --   document of a contract or a contractor, are taken for one never made. 0120
 --   left its conflict out of sight, whatever it named, so that it kept its
@@ -22,8 +24,8 @@
 --   those whose record went already. What a person saw as an older conflict was
 --   written nobody knows any more: one about a record that was made keeps the
 --   marks it has, and goes with what it went with before. No later conflict
---   changes one from before this version (`before`, or no marks at all), since
---   what became of it would tell whether its record is there.
+--   changes one from before this version (`before`, or no marks at all), and
+--   none takes anything from it: its marks tell whether its record is there.
 -- - Where only the marks of a conflict change, `updated_at` stays: the list
 --   hands it out, and it would tell what the marks are kept back for.
 -- The document a conflict about a version names, in a column of its own: the
@@ -32,10 +34,16 @@
 -- foundation does not know it and never hands it out.
 ALTER TABLE "sync_conflicts" ADD COLUMN "named_document" uuid
 	GENERATED ALWAYS AS (CASE WHEN "entity" = 'attachment_versions' THEN public.named_record("wanted", 'attachmentId') END) STORED;--> statement-breakpoint
-CREATE INDEX "sync_conflicts_named_document_idx" ON "sync_conflicts" USING btree ("tenant_id","named_document") WHERE "named_document" IS NOT NULL;--> statement-breakpoint
+-- One index for each lookup of the trigger below, so that a conflict costs the
+-- same however many there are about its record already.
+CREATE INDEX "sync_conflicts_named_document_idx" ON "sync_conflicts" USING btree ("tenant_id","named_document") WHERE 'out_of_sight' = ANY ("sight_marks");--> statement-breakpoint
+CREATE INDEX "sync_conflicts_naming_document_idx" ON "sync_conflicts" USING btree ("tenant_id","entity","record_id","created_at" DESC,"id" DESC) WHERE "named_document" IS NOT NULL;--> statement-breakpoint
+CREATE INDEX "sync_conflicts_marked_parent_idx" ON "sync_conflicts" USING btree ("tenant_id","entity","record_id","created_at" DESC,"id" DESC) WHERE "sight_marks"[2] LIKE 'parent:%';--> statement-breakpoint
+CREATE INDEX "sync_conflicts_out_of_sight_idx" ON "sync_conflicts" USING btree ("tenant_id","entity","record_id") WHERE 'out_of_sight' = ANY ("sight_marks");--> statement-breakpoint
 -- The document of a version, as the newest conflict of a person about that
--- version names it.
-CREATE FUNCTION "document_named_beside"(p_tenant uuid, p_user text, p_version uuid) RETURNS uuid
+-- version names it. One from before this version counts only for the update
+-- below (`p_update`).
+CREATE FUNCTION "document_named_beside"(p_tenant uuid, p_user text, p_version uuid, p_update boolean) RETURNS uuid
 	LANGUAGE sql
 	STABLE
 	SET search_path = pg_catalog, public, pg_temp
@@ -44,14 +52,17 @@ AS $$
 	  FROM public.sync_conflicts c
 	 WHERE c.tenant_id = p_tenant AND c.entity = 'attachment_versions' AND c.record_id = p_version
 	   AND c.user_id IS NOT DISTINCT FROM p_user AND c.named_document IS NOT NULL
+	   AND (p_update OR NOT 'before' = ANY (coalesce(c.sight_marks, ARRAY['before'])))
 	 ORDER BY c.created_at DESC, c.id DESC
 	 LIMIT 1
 $$;--> statement-breakpoint
 -- The marks of the newest conflict of a person that names what a record they do
 -- not see hangs on: one about the same record, or about the document of a
--- version, which another conflict about that version may name. A conflict from
+-- version, which another conflict about that version may name. One from before
+-- this version counts only for the update below, which marks those as such
+-- (`before`) when it is done. A conflict from
 -- before 0096 may have no person; those belong together.
-CREATE FUNCTION "unseen_record_marks"(p_tenant uuid, p_user text, p_entity text, p_record uuid, p_document uuid) RETURNS text[]
+CREATE FUNCTION "unseen_record_marks"(p_tenant uuid, p_user text, p_entity text, p_record uuid, p_document uuid, p_update boolean) RETURNS text[]
 	LANGUAGE plpgsql
 	STABLE
 	SET search_path = pg_catalog, public, pg_temp
@@ -61,7 +72,7 @@ DECLARE
 	document uuid := p_document;
 BEGIN
 	IF document IS NULL AND p_entity = 'attachment_versions' THEN
-		document := public.document_named_beside(p_tenant, p_user, p_record);
+		document := public.document_named_beside(p_tenant, p_user, p_record, p_update);
 	END IF;
 
 	-- Two lookups of their own, so that each takes the index.
@@ -70,6 +81,7 @@ BEGIN
 	           FROM public.sync_conflicts c
 	          WHERE c.tenant_id = p_tenant AND c.entity = p_entity AND c.record_id = p_record
 	            AND c.user_id IS NOT DISTINCT FROM p_user AND c.sight_marks[2] LIKE 'parent:%'
+	            AND NOT 'before' = ANY (c.sight_marks)
 	          ORDER BY c.created_at DESC, c.id DESC
 	          LIMIT 1)
 	        UNION ALL
@@ -77,6 +89,7 @@ BEGIN
 	           FROM public.sync_conflicts c
 	          WHERE c.tenant_id = p_tenant AND c.entity = 'attachments' AND c.record_id = document
 	            AND c.user_id IS NOT DISTINCT FROM p_user AND c.sight_marks[2] LIKE 'parent:%'
+	            AND NOT 'before' = ANY (c.sight_marks)
 	          ORDER BY c.created_at DESC, c.id DESC
 	          LIMIT 1)) n
 	 ORDER BY n.created_at DESC, n.id DESC
@@ -316,7 +329,7 @@ BEGIN
 	IF 'out_of_sight' = ANY (new.sight_marks) THEN
 		named := public.unseen_record_marks(
 			new.tenant_id, new.user_id, new.entity, new.record_id,
-			CASE WHEN new.entity = 'attachment_versions' THEN public.named_record(new.wanted, 'attachmentId') END);
+			CASE WHEN new.entity = 'attachment_versions' THEN public.named_record(new.wanted, 'attachmentId') END, false);
 
 		IF named IS NOT NULL THEN
 			new.sight_marks := named || ARRAY['beside'];
@@ -340,7 +353,7 @@ BEGIN
 		       updated_at = CASE WHEN gone THEN now() ELSE c.updated_at END
 		 WHERE c.tenant_id = new.tenant_id AND c.entity = new.entity AND c.record_id = new.record_id
 		   AND c.user_id IS NOT DISTINCT FROM new.user_id
-		   AND c.sight_marks && ARRAY['out_of_sight', 'beside'] AND NOT 'before' = ANY (c.sight_marks);
+		   AND 'out_of_sight' = ANY (c.sight_marks) AND NOT 'before' = ANY (c.sight_marks);
 	END IF;
 
 	IF new.entity = 'attachments' AND new.sight_marks[2] LIKE 'parent:%' THEN
@@ -348,7 +361,8 @@ BEGIN
 		-- planner knows of the table; mostly there is none.
 		versions := ARRAY(SELECT DISTINCT v.record_id FROM public.sync_conflicts v
 		                   WHERE v.tenant_id = new.tenant_id AND v.named_document = new.record_id
-		                     AND v.user_id IS NOT DISTINCT FROM new.user_id);
+		                     AND v.user_id IS NOT DISTINCT FROM new.user_id
+		                     AND 'out_of_sight' = ANY (v.sight_marks) AND NOT 'before' = ANY (v.sight_marks));
 	END IF;
 
 	IF cardinality(versions) > 0 THEN
@@ -362,7 +376,7 @@ BEGIN
 		 WHERE c.tenant_id = new.tenant_id AND c.entity = 'attachment_versions'
 		   AND c.record_id = ANY (versions)
 		   AND c.user_id IS NOT DISTINCT FROM new.user_id
-		   AND c.sight_marks && ARRAY['out_of_sight', 'beside'] AND NOT 'before' = ANY (c.sight_marks);
+		   AND 'out_of_sight' = ANY (c.sight_marks) AND NOT 'before' = ANY (c.sight_marks);
 	END IF;
 
 	IF gone THEN
@@ -377,11 +391,11 @@ END;
 $$;--> statement-breakpoint
 -- Called by the application through its trigger, and by nobody else.
 REVOKE ALL ON FUNCTION "document_of_contract_or_firm"(uuid, uuid) FROM PUBLIC;--> statement-breakpoint
-REVOKE ALL ON FUNCTION "document_named_beside"(uuid, text, uuid) FROM PUBLIC;--> statement-breakpoint
-REVOKE ALL ON FUNCTION "unseen_record_marks"(uuid, text, text, uuid, uuid) FROM PUBLIC;--> statement-breakpoint
+REVOKE ALL ON FUNCTION "document_named_beside"(uuid, text, uuid, boolean) FROM PUBLIC;--> statement-breakpoint
+REVOKE ALL ON FUNCTION "unseen_record_marks"(uuid, text, text, uuid, uuid, boolean) FROM PUBLIC;--> statement-breakpoint
 GRANT EXECUTE ON FUNCTION "document_of_contract_or_firm"(uuid, uuid) TO "opengewerk_app";--> statement-breakpoint
-GRANT EXECUTE ON FUNCTION "document_named_beside"(uuid, text, uuid) TO "opengewerk_app";--> statement-breakpoint
-GRANT EXECUTE ON FUNCTION "unseen_record_marks"(uuid, text, text, uuid, uuid) TO "opengewerk_app";--> statement-breakpoint
+GRANT EXECUTE ON FUNCTION "document_named_beside"(uuid, text, uuid, boolean) TO "opengewerk_app";--> statement-breakpoint
+GRANT EXECUTE ON FUNCTION "unseen_record_marks"(uuid, text, text, uuid, uuid, boolean) TO "opengewerk_app";--> statement-breakpoint
 -- The conflicts there are. An installation migrates as the owner of the tables,
 -- under FORCE, where the update would meet no row: the tables it reads and
 -- writes go without FORCE for it and get it back right after, as in 0120.
@@ -417,7 +431,7 @@ UPDATE "sync_conflicts" c
 -- document, takes them, whichever of the two is from before 0120.
 UPDATE "sync_conflicts" c
    SET "sight_marks" = m."marks"
-  FROM (SELECT d."id", public.unseen_record_marks(d."tenant_id", d."user_id", d."entity", d."record_id", d."named_document") AS "marks"
+  FROM (SELECT d."id", public.unseen_record_marks(d."tenant_id", d."user_id", d."entity", d."record_id", d."named_document", true) AS "marks"
           FROM "sync_conflicts" d
          WHERE (d."sight_marks" IS NULL OR 'out_of_sight' = ANY (d."sight_marks"))
            AND public.emptied_after_retention_kind(d."entity")
@@ -431,7 +445,7 @@ UPDATE "sync_conflicts" c
    SET "fields" = '{}', "wanted" = '{}'::jsonb, "seen" = '{}'::jsonb, "found" = '{}'::jsonb, "updated_at" = now()
   FROM (SELECT d."id", d."tenant_id", d."user_id", d."sight_marks",
                CASE WHEN d."entity" = 'attachment_versions' THEN 'attachments' ELSE d."entity" END AS "entity",
-               CASE WHEN d."entity" = 'attachment_versions' THEN coalesce(d."named_document", public.document_named_beside(d."tenant_id", d."user_id", d."record_id"))
+               CASE WHEN d."entity" = 'attachment_versions' THEN coalesce(d."named_document", public.document_named_beside(d."tenant_id", d."user_id", d."record_id", true))
                     ELSE d."record_id" END AS "record_id"
           FROM "sync_conflicts" d
          WHERE (d."fields" <> '{}' OR d."wanted" <> '{}'::jsonb OR d."seen" <> '{}'::jsonb OR d."found" <> '{}'::jsonb)

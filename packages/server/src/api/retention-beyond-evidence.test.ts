@@ -1698,7 +1698,7 @@ describe('the conflicts of the sync of what goes after its retention', () => {
     expect(await shown(ofVersions)).toEqual(ofVersions.map(() => none))
   })
 
-  it('leave those from before this version as they are and have a new one follow what was named last', async () => {
+  it('leave those from before this version as they are and take nothing from them', async () => {
     const north = await closedInspection(place.assetNorth, '2019-05-01', 'Prüfung Norden davor')
     const north2 = await closedInspection(place.assetNorth, '2019-05-01', 'Prüfung Norden zuvor')
     const stays = await closedInspection(place.assetSouth, '2019-05-01', 'Prüfung Süden steht')
@@ -1752,7 +1752,7 @@ describe('the conflicts of the sync of what goes after its retention', () => {
 
     for (const { entity, names, of, marks } of cases) {
       const ofVersion = entity === 'attachment_versions'
-      const records = ofVersion ? [newId(), newId()] : [of]
+      const records = ofVersion ? [newId(), newId(), newId()] : [of]
       const old: string[] = []
       const fresh: string[] = []
 
@@ -1765,15 +1765,25 @@ describe('the conflicts of the sync of what goes after its retention', () => {
         marks,
       ])
       // One that names nothing, before and after the one that names the
-      // activity; of the second version only after.
-      fresh.push(await refused('u-south', entity, records[0] ?? '', later))
-      expect(await keptOf(fresh[0] ?? '')).toMatchObject({ wanted: later })
+      // activity.
+      const first = await refused('u-south', entity, records[0] ?? '', later)
+      // Of the third version one names the document before that.
+      const named = ofVersion ? [await refused('u-south', entity, records[2] ?? '', names)] : []
 
       await refused('u-south', ofVersion ? 'attachments' : entity, of, { activityId: went })
-      expect(await keptOf(fresh[0] ?? '')).toEqual(none)
+      fresh.push(first, await refused('u-south', entity, records[0] ?? '', later))
 
-      for (const record of records) {
-        fresh.push(await refused('u-south', entity, record, later))
+      if (ofVersion) {
+        // Only the old ones name the document so far, which counts for none.
+        for (const conflict of fresh) {
+          expect(await keptOf(conflict)).toMatchObject({ wanted: later })
+        }
+
+        // Of the first version one comes that names it, of the second none.
+        fresh.push(await refused('u-south', entity, records[0] ?? '', names), ...named)
+        expect(
+          await keptOf(await refused('u-south', entity, records[1] ?? '', later)),
+        ).toMatchObject({ wanted: later })
       }
 
       for (const conflict of old) {
@@ -1783,6 +1793,81 @@ describe('the conflicts of the sync of what goes after its retention', () => {
       for (const conflict of fresh) {
         expect(await keptOf(conflict)).toEqual(none)
       }
+    }
+
+    // What an old one goes with is not handed on either, of the same record or
+    // of the document of a version.
+    const led = newId()
+    const ledDocument = newId()
+    const handing = [
+      await refused('u-south', 'activity_answers', led, later),
+      await refused('u-south', 'attachments', ledDocument, later),
+    ]
+
+    await admin.query('update sync_conflicts set sight_marks = $2 where id = any($1)', [
+      handing,
+      ['held', `parent:activities:${stays}`, 'before'],
+    ])
+
+    const taking = async () => [
+      await refused('u-south', 'activity_answers', led, later),
+      await refused('u-south', 'attachment_versions', newId(), { attachmentId: ledDocument }),
+    ]
+    const taken = await taking()
+
+    expect((await emptyActivities('u-lead', [stays])).status).toBe(201)
+    taken.push(...(await taking()))
+
+    for (const conflict of handing) {
+      expect(await keptOf(conflict)).toEqual(none)
+    }
+
+    for (const conflict of taken) {
+      expect(await keptOf(conflict)).not.toEqual(none)
+    }
+  })
+
+  it('go with what was named first after them, and a later one with what was named last', async () => {
+    const first = await closedInspection(place.assetSouth, '2019-05-01', 'Prüfung zuerst genannt')
+    const went = await closedInspection(place.assetSouth, '2019-05-01', 'Prüfung danach genannt')
+    const answer = newId()
+    const document = newId()
+    const version = newId()
+    const later = { remark: 'Tür bei Frau Huber klemmt' }
+
+    expect((await emptyActivities('u-lead', [went])).status).toBe(201)
+
+    const sendBoth = async () => [
+      await refused('u-south', 'activity_answers', answer, later),
+      await refused('u-south', 'attachment_versions', version, { attachmentId: document }),
+    ]
+    const nameIt = async (activityId: string) => {
+      await refused('u-south', 'activity_answers', answer, { activityId })
+      await refused('u-south', 'attachments', document, { activityId })
+    }
+    const before = await sendBoth()
+
+    await nameIt(first)
+    await nameIt(went)
+
+    // None is written a second time: a device may send thousands about one
+    // record at once, and the writes of the tenant wait for them.
+    for (const conflict of before) {
+      expect(await keptOf(conflict)).not.toEqual(none)
+    }
+
+    for (const conflict of [...(await sendBoth()), ...(await sendBoth())]) {
+      expect(await keptOf(conflict)).toEqual(none)
+      // Nor does a mark grow with each conflict that takes it from another.
+      expect(await one('select sight_marks from sync_conflicts where id = $1', [conflict])).toEqual(
+        { sight_marks: ['held', `parent:activities:${went}`, 'beside'] },
+      )
+    }
+
+    expect((await emptyActivities('u-lead', [first])).status).toBe(201)
+
+    for (const conflict of before) {
+      expect(await keptOf(conflict)).toEqual(none)
     }
   })
 
