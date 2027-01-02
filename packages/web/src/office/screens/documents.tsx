@@ -129,17 +129,10 @@ export function DocumentsScreen() {
   const navigate = useNavigate()
   const client = useSync()
   const files = useRight('document.record')
-  const removes = useRight('document.remove')
-  const keepsFirms = useRight('contractor.write')
-  const keepsContracts = useRight('contract.write')
   const documents = useRecords('attachments')
   const versions = useVersions()
   const around = useDocumentSurroundings()
-  const [doing, setDoing] = useState<'file' | 'edit' | 'remove' | null>(null)
-  const [trouble, setTrouble] = useState<string | null>(null)
-  // A file chosen for a new version, waiting for the day it brings (#327).
-  const [nextFile, setNextFile] = useState<File | null>(null)
-  const next = useRef<HTMLInputElement>(null)
+  const [uploading, setUploading] = useState(false)
 
   const filter = documentFilterOf(search)
   const narrowed = filter.kind !== undefined || filter.home !== undefined
@@ -160,13 +153,6 @@ export function DocumentsScreen() {
   const asked = documentId === undefined ? null : documents.find((one) => one['id'] === documentId)
   const chosen = asked ?? (documentId === undefined ? (listed[0] ?? null) : null)
   const chosenId = chosen ? String(chosen['id']) : null
-  const itsVersions = chosenId === null ? [] : (versions.get(chosenId) ?? [])
-  // The papers of a contractor are kept by whoever keeps the firms (#328):
-  // a new version, a change and taking one out ask for it as well.
-  // Those of a contract by whoever keeps the contracts (#329).
-  const keepsChosen =
-    (keepsFirms || typeof chosen?.['contractorId'] !== 'string') &&
-    (keepsContracts || typeof chosen?.['contractId'] !== 'string')
 
   const show = (to: DocumentFilter) => {
     void navigate({
@@ -174,22 +160,6 @@ export function DocumentsScreen() {
       search: documentSearch(to),
       replace: true,
     })
-  }
-  const stopDoing = () => {
-    setDoing(null)
-  }
-
-  async function lay(chosenFiles: FileList | null) {
-    const file = chosenFiles?.[0]
-
-    // A dialog closed without a choice is no answer.
-    if (!file || chosenId === null) {
-      return
-    }
-
-    // The new version asks for its own day before it is laid (#327).
-    setTrouble(null)
-    setNextFile(file)
   }
 
   const rowOf = (document: RecordState) => {
@@ -225,7 +195,7 @@ export function DocumentsScreen() {
                 tone="primary"
                 icon={Upload}
                 onClick={() => {
-                  setDoing('file')
+                  setUploading(true)
                 }}
               >
                 Hochladen
@@ -388,177 +358,224 @@ export function DocumentsScreen() {
                 {documentId === undefined ? documentRegisterWords.none : documentRegisterWords.gone}
               </Empty>
             ) : (
-              <div className="flex flex-col gap-2.5">
-                <div className="leading-[1.35]">
-                  <h3 className="text-[14px] font-semibold [overflow-wrap:anywhere]">
-                    {text(chosen, 'title')}
-                  </h3>
-                  <ChosenPlace
-                    document={chosen}
-                    newest={itsVersions[0]}
-                    at={hangsOn(chosen, around)}
-                  />
-                </div>
-                {itsVersions.length === 0 ? (
-                  <p className="text-[13px] text-ink-muted">{documentWords.onItsWay}</p>
-                ) : (
-                  <TablePanel caption={`Fassungen von ${text(chosen, 'title')}`}>
-                    <thead>
-                      <tr>
-                        <Column className="w-[64px]">Fassung</Column>
-                        <Column>Datei</Column>
-                        <Column className="w-[88px]">
-                          {documentDateLabel(maybeText(chosen, 'kind') as DocumentKind | null)}
-                        </Column>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {itsVersions.map((version, index) => (
-                        <tr key={String(version['id'])}>
-                          <Cell className={index === 0 ? 'font-semibold' : undefined}>
-                            {String(itsVersions.length - index)}
-                          </Cell>
-                          <Cell>
-                            <div className="leading-[1.32]">
-                              <button
-                                type="button"
-                                className="cursor-pointer text-left text-inherit underline underline-offset-2 [overflow-wrap:anywhere]"
-                                aria-label={`Fassung ${String(itsVersions.length - index)} öffnen: ${text(version, 'fileName')}`}
-                                onClick={() => {
-                                  void openVersion(client, version)
-                                }}
-                              >
-                                {text(version, 'fileName')}
-                              </button>
-                              {/* The size, and the day it was filed: the day and never the time of day. */}
-                              <div className="text-[12px] text-ink-faint">
-                                {`${fileSize(count(version, 'sizeBytes'))}, ${filedOn(client, version)}`}
-                              </div>
-                            </div>
-                          </Cell>
-                          <Cell>
-                            {maybeText(version, 'validUntil') === null ? (
-                              <span className="text-ink-faint">{documentRegisterWords.noDay}</span>
-                            ) : (
-                              date(text(version, 'validUntil'))
-                            )}
-                          </Cell>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </TablePanel>
-                )}
-                {trouble ? (
-                  <p role="alert" className="text-[13px] font-semibold text-conflict">
-                    {trouble}
-                  </p>
-                ) : null}
-                <input
-                  ref={next}
-                  type="file"
-                  className="sr-only"
-                  aria-label="Neue Fassung wählen"
-                  tabIndex={-1}
-                  onChange={(event) => {
-                    void lay(event.target.files)
-                    event.target.value = ''
-                  }}
-                />
-                <UncheckedFiles />
-                <div className="flex flex-wrap gap-1.5">
-                  {files && keepsChosen ? (
-                    <Button
-                      size="small"
-                      icon={Upload}
-                      onClick={() => {
-                        setTrouble(null)
-                        next.current?.click()
-                      }}
-                    >
-                      Neue Fassung hochladen
-                    </Button>
-                  ) : null}
-                  {itsVersions[0] ? (
-                    <Button
-                      size="small"
-                      icon={Eye}
-                      onClick={() => {
-                        const newest = itsVersions[0]
-
-                        if (newest) {
-                          void openVersion(client, newest)
-                        }
-                      }}
-                    >
-                      Öffnen
-                    </Button>
-                  ) : null}
-                  {files && keepsChosen ? (
-                    <Button
-                      size="small"
-                      icon={Pencil}
-                      onClick={() => {
-                        setDoing('edit')
-                      }}
-                    >
-                      Bearbeiten
-                    </Button>
-                  ) : null}
-                  {removes && keepsChosen ? (
-                    <Button
-                      size="small"
-                      tone="danger"
-                      icon={Trash2}
-                      onClick={() => {
-                        setDoing('remove')
-                      }}
-                    >
-                      Entfernen
-                    </Button>
-                  ) : null}
-                </div>
-                <p className="text-[12px] leading-[1.4] text-ink-faint">
-                  {documentRegisterWords.whatAVersionIs}
-                </p>
-                <div className="flex">
-                  <ChangesButton table="attachments" id={chosenId} />
-                </div>
-              </div>
+              <ChosenDocument
+                key={chosenId}
+                document={chosen}
+                versions={versions.get(chosenId) ?? []}
+                at={hangsOn(chosen, around)}
+                onRemoved={() => {
+                  // Gone from the list: back to the list as it was narrowed.
+                  void navigate({
+                    to: documentRegisterPlace.to,
+                    search: documentSearch(filter),
+                    replace: true,
+                  })
+                }}
+              />
             )}
           </Panel>
         </div>
       </div>
-      {doing === 'file' ? <UploadDocumentDialog onClose={stopDoing} /> : null}
-      {nextFile !== null && chosen && chosenId !== null ? (
+      {uploading ? (
+        <UploadDocumentDialog
+          onClose={() => {
+            setUploading(false)
+          }}
+        />
+      ) : null}
+    </Screen>
+  )
+}
+
+/**
+ * The document chosen beside the list: its versions and what is done to it. Put
+ * up anew for another one, with its dialogs and the file for it, while the
+ * list stays and keeps the focus (#781).
+ */
+function ChosenDocument({
+  document,
+  versions,
+  at,
+  onRemoved,
+}: {
+  readonly document: RecordState
+  /** Its versions, the newest first. */
+  readonly versions: readonly RecordState[]
+  readonly at: HangsOn
+  readonly onRemoved: () => void
+}) {
+  const client = useSync()
+  const files = useRight('document.record')
+  const removes = useRight('document.remove')
+  const keepsFirms = useRight('contractor.write')
+  const keepsContracts = useRight('contract.write')
+  const [doing, setDoing] = useState<'edit' | 'remove' | null>(null)
+  // A file chosen for a new version, waiting for the day it brings (#327).
+  const [nextFile, setNextFile] = useState<File | null>(null)
+  const next = useRef<HTMLInputElement>(null)
+  const id = String(document['id'])
+  // The papers of a contractor are kept by whoever keeps the firms (#328):
+  // a new version, a change and taking one out ask for it as well.
+  // Those of a contract by whoever keeps the contracts (#329).
+  const keeps =
+    (keepsFirms || typeof document['contractorId'] !== 'string') &&
+    (keepsContracts || typeof document['contractId'] !== 'string')
+  const stopDoing = () => {
+    setDoing(null)
+  }
+
+  return (
+    <>
+      <div className="flex flex-col gap-2.5">
+        <div className="leading-[1.35]">
+          <h3 className="text-[14px] font-semibold [overflow-wrap:anywhere]">
+            {text(document, 'title')}
+          </h3>
+          <ChosenPlace document={document} newest={versions[0]} at={at} />
+        </div>
+        {versions.length === 0 ? (
+          <p className="text-[13px] text-ink-muted">{documentWords.onItsWay}</p>
+        ) : (
+          <TablePanel caption={`Fassungen von ${text(document, 'title')}`}>
+            <thead>
+              <tr>
+                <Column className="w-[64px]">Fassung</Column>
+                <Column>Datei</Column>
+                <Column className="w-[88px]">
+                  {documentDateLabel(maybeText(document, 'kind') as DocumentKind | null)}
+                </Column>
+              </tr>
+            </thead>
+            <tbody>
+              {versions.map((version, index) => (
+                <tr key={String(version['id'])}>
+                  <Cell className={index === 0 ? 'font-semibold' : undefined}>
+                    {String(versions.length - index)}
+                  </Cell>
+                  <Cell>
+                    <div className="leading-[1.32]">
+                      <button
+                        type="button"
+                        className="cursor-pointer text-left text-inherit underline underline-offset-2 [overflow-wrap:anywhere]"
+                        aria-label={`Fassung ${String(versions.length - index)} öffnen: ${text(version, 'fileName')}`}
+                        onClick={() => {
+                          void openVersion(client, version)
+                        }}
+                      >
+                        {text(version, 'fileName')}
+                      </button>
+                      {/* The size, and the day it was filed: the day and never the time of day. */}
+                      <div className="text-[12px] text-ink-faint">
+                        {`${fileSize(count(version, 'sizeBytes'))}, ${filedOn(client, version)}`}
+                      </div>
+                    </div>
+                  </Cell>
+                  <Cell>
+                    {maybeText(version, 'validUntil') === null ? (
+                      <span className="text-ink-faint">{documentRegisterWords.noDay}</span>
+                    ) : (
+                      date(text(version, 'validUntil'))
+                    )}
+                  </Cell>
+                </tr>
+              ))}
+            </tbody>
+          </TablePanel>
+        )}
+        <input
+          ref={next}
+          type="file"
+          className="sr-only"
+          aria-label="Neue Fassung wählen"
+          tabIndex={-1}
+          onChange={(event) => {
+            const file = event.target.files?.[0]
+
+            event.target.value = ''
+
+            // A dialog closed without a choice is no answer. The new version asks
+            // for its own day before it is laid (#327).
+            if (file) {
+              setNextFile(file)
+            }
+          }}
+        />
+        <UncheckedFiles />
+        <div className="flex flex-wrap gap-1.5">
+          {files && keeps ? (
+            <Button
+              size="small"
+              icon={Upload}
+              onClick={() => {
+                next.current?.click()
+              }}
+            >
+              Neue Fassung hochladen
+            </Button>
+          ) : null}
+          {versions[0] ? (
+            <Button
+              size="small"
+              icon={Eye}
+              onClick={() => {
+                const newest = versions[0]
+
+                if (newest) {
+                  void openVersion(client, newest)
+                }
+              }}
+            >
+              Öffnen
+            </Button>
+          ) : null}
+          {files && keeps ? (
+            <Button
+              size="small"
+              icon={Pencil}
+              onClick={() => {
+                setDoing('edit')
+              }}
+            >
+              Bearbeiten
+            </Button>
+          ) : null}
+          {removes && keeps ? (
+            <Button
+              size="small"
+              tone="danger"
+              icon={Trash2}
+              onClick={() => {
+                setDoing('remove')
+              }}
+            >
+              Entfernen
+            </Button>
+          ) : null}
+        </div>
+        <p className="text-[12px] leading-[1.4] text-ink-faint">
+          {documentRegisterWords.whatAVersionIs}
+        </p>
+        <div className="flex">
+          <ChangesButton table="attachments" id={id} />
+        </div>
+      </div>
+      {nextFile === null ? null : (
         <NewVersionDialog
-          key={`${chosenId}-${nextFile.name}`}
-          documentId={chosenId}
-          document={chosen}
-          newest={itsVersions[0]}
+          key={nextFile.name}
+          documentId={id}
+          document={document}
+          newest={versions[0]}
           file={nextFile}
           onClose={() => {
             setNextFile(null)
           }}
         />
+      )}
+      {doing === 'edit' ? <EditDocumentDialog document={document} onClose={stopDoing} /> : null}
+      {doing === 'remove' ? (
+        <RemoveDocumentConfirm document={document} onClose={stopDoing} onRemoved={onRemoved} />
       ) : null}
-      {doing === 'edit' && chosen ? (
-        <EditDocumentDialog key={chosenId} document={chosen} onClose={stopDoing} />
-      ) : null}
-      {doing === 'remove' && chosen ? (
-        <RemoveDocumentConfirm
-          document={chosen}
-          onClose={stopDoing}
-          onRemoved={() => {
-            // Gone from the list: back to the list as it was narrowed.
-            void navigate({
-              to: documentRegisterPlace.to,
-              search: documentSearch(filter),
-              replace: true,
-            })
-          }}
-        />
-      ) : null}
-    </Screen>
+    </>
   )
 }
 

@@ -70,10 +70,9 @@ describe('every area in one transaction', () => {
       /app\.all_areas|\b(?:in|open)EveryArea\b/.test(readFileSync(join(source, file), 'utf8')),
     )
 
-    // A floor: the way in itself names them, so a search that found
-    // nothing would not have looked.
-    expect(naming).toContain('database/every-area.ts')
-    expect(naming.filter((file) => !allowed.includes(file))).toEqual([])
+    // Each of them and no other: a run that lost its way in would see no row
+    // with a place, and say nothing of it.
+    expect(naming.toSorted()).toEqual(allowed.toSorted())
   })
 })
 

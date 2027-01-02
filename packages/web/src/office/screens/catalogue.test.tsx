@@ -1,7 +1,7 @@
 import type { CatalogueBundle } from '@opengewerk/haustechnik-domain'
 import { date, today } from '@opengewerk/platform-web/format'
 import { TestServer } from '@opengewerk/platform-web/testing'
-import { screen, within } from '@testing-library/react'
+import { fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { servingCatalogue, testCatalogue } from '../../app/test-catalogue.js'
@@ -70,6 +70,27 @@ describe('the packages of the catalogue', () => {
 })
 
 describe('the package shown', () => {
+  it('keeps the focus on the part chosen from it (#781)', async () => {
+    const { router } = await mount('/katalog/probe')
+    const part = () =>
+      within(screen.getByRole('navigation', { name: 'Teile des Pakets' })).getByRole('link', {
+        name: /^Anlagenarten/,
+      })
+    const chosen = part()
+
+    chosen.focus()
+    fireEvent.click(chosen)
+    await waitFor(() => {
+      expect(router.state.location.pathname).toBe('/katalog/probe/anlagenarten')
+    })
+
+    await waitFor(() => {
+      expect(part().getAttribute('aria-current')).toBe('page')
+    })
+    expect(part()).toBe(chosen)
+    expect(document.activeElement).toBe(chosen)
+  })
+
   it('is the first one where the address names none, with its duty kinds and the review of each', async () => {
     await mount()
 

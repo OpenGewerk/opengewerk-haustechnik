@@ -815,3 +815,38 @@ describe('the rights at the structure', () => {
     })
   })
 })
+
+describe('another circuit chosen from the list (#781)', () => {
+  const link = () =>
+    within(screen.getByRole('region', { name: 'Stromkreise' })).getByRole('link', { name: /^F4/ })
+
+  it('keeps the focus on what was chosen', async () => {
+    const { router } = await mount(circuitAt)
+    const chosen = link()
+
+    chosen.focus()
+    fireEvent.click(chosen)
+    await waitFor(() => {
+      expect(router.state.location.pathname).toBe(`${boardAt}/stromkreise/${f4.id}`)
+    })
+
+    expect(await screen.findByRole('button', { name: 'F4 bearbeiten' })).toBeTruthy()
+    expect(link()).toBe(chosen)
+    expect(document.activeElement).toBe(chosen)
+  })
+
+  it.each([
+    ['its own', 'F3 bearbeiten'],
+    ['that of its equipment', 'Betriebsmittel hinzufügen'],
+  ])('closes the dialog of the one before, %s', async (_, opener) => {
+    const { router } = await mount(circuitAt)
+
+    fireEvent.click(await screen.findByRole('button', { name: opener }))
+    expect(screen.getByRole('dialog')).toBeTruthy()
+
+    await router.navigate({ to: `${boardAt}/stromkreise/${f4.id}` })
+
+    expect(await screen.findByRole('button', { name: 'F4 bearbeiten' })).toBeTruthy()
+    expect(screen.queryByRole('dialog')).toBeNull()
+  })
+})

@@ -61,15 +61,19 @@ export const boardScreenWords = {
   circuitGone: 'Diesen Stromkreis hält dieses Gerät nicht, vielleicht wurde er gerade entfernt.',
 } as const
 
-/** What the dialog over the page is for, while one is open. */
+/** What the dialog over the board is for, while one is open. */
 type Opened =
   | { readonly kind: 'board' }
   | { readonly kind: 'section'; readonly section: RecordState | null }
   | {
-      readonly kind: 'circuit'
-      readonly circuit: RecordState | null
+      readonly kind: 'new circuit'
       readonly section: string | null
     }
+
+/** What the dialog over the circuit chosen is for, while one is open. */
+type OpenedOfCircuit =
+  // As it was when its dialog opened: another device may change it meanwhile.
+  | { readonly kind: 'circuit'; readonly circuit: RecordState }
   | { readonly kind: 'equipment'; readonly item: RecordState | null }
 
 /** The places above an asset the device holds, for the path over a page below it. */
@@ -155,11 +159,9 @@ export function BoardScreen() {
   const sections = useSections(boardId)
   const circuits = useCircuits(boardId)
   const circuit = circuits.find((each) => String(each['id']) === circuitId) ?? null
-  const equipment = useEquipment(circuit ? circuitId : undefined)
   const chart = useChart(assetId ?? '', boardId)
   const [opened, setOpened] = useState<Opened | null>(null)
   const list = useRef<HTMLDivElement>(null)
-  const items = useRef<HTMLUListElement>(null)
   const detailId = useId()
   const narrow = isNarrow(useBand())
   const groups = circuitGroups(sections, circuits)
@@ -181,12 +183,6 @@ export function BoardScreen() {
     groups: groups.map((group) => ({ key: group.key, items: group.circuits })),
     where: (key) => (key === '' ? 'ohne Feld' : `im Feld „${nameOf(key)}“`),
     container: list,
-  })
-  const equipmentMoves = useStructureMoves({
-    scope: 'equipment',
-    entity: 'equipment',
-    groups: [{ key: '', items: equipment }],
-    container: items,
   })
 
   // Below 1024 pixels the circuit stands under the list: one chosen there
@@ -288,7 +284,7 @@ export function BoardScreen() {
                   tone="primary"
                   icon={Plus}
                   onClick={() => {
-                    setOpened({ kind: 'circuit', circuit: null, section: null })
+                    setOpened({ kind: 'new circuit', section: null })
                   }}
                 >
                   Stromkreis hinzufügen
@@ -382,7 +378,7 @@ export function BoardScreen() {
                                     // screen finds the button by what it says.
                                     aria-label={`Stromkreis hinzufügen in ${name}`}
                                     onClick={() => {
-                                      setOpened({ kind: 'circuit', circuit: null, section: id })
+                                      setOpened({ kind: 'new circuit', section: id })
                                     }}
                                   >
                                     Stromkreis hinzufügen
@@ -405,115 +401,15 @@ export function BoardScreen() {
         </Panel>
         <div id={detailId} className="flex min-w-0 scroll-mt-4 flex-col gap-3.5">
           {circuit ? (
-            <>
-              <Panel
-                title="Stromkreis"
-                action={
-                  records ? (
-                    <Button
-                      size="small"
-                      icon={Pencil}
-                      aria-label={`${text(circuit, 'designation')} bearbeiten`}
-                      onClick={() => {
-                        setOpened({
-                          kind: 'circuit',
-                          circuit,
-                          section: maybeText(circuit, 'boardSectionId'),
-                        })
-                      }}
-                    >
-                      Bearbeiten
-                    </Button>
-                  ) : null
-                }
-              >
-                <div className="mb-2.5 flex flex-wrap items-baseline gap-x-2">
-                  <Designation large>{text(circuit, 'designation')}</Designation>
-                  <span className="text-[15px] font-semibold [overflow-wrap:anywhere]">
-                    {maybeText(circuit, 'consumer')}
-                  </span>
-                </div>
-                <FactList keyWidth={120} facts={factsOf(circuit, sections)} />
-              </Panel>
-              <Panel title="Betriebsmittel">
-                {equipmentMoves.trouble ? (
-                  <p role="alert" className="mb-2 text-[13px] font-semibold text-conflict">
-                    {equipmentMoves.trouble}
-                  </p>
-                ) : null}
-                <div className="flex flex-col gap-2.5">
-                  {equipment.length === 0 ? (
-                    <p className="text-[13px] leading-[1.4] text-ink-muted">
-                      {structureWords.noEquipment}
-                    </p>
-                  ) : (
-                    <ul ref={items} aria-label="Betriebsmittel" {...equipmentMoves.body('')}>
-                      {equipmentMoves.groups[0]
-                        ? withDropLine(
-                            equipmentMoves,
-                            equipmentMoves.groups[0],
-                            (item) => {
-                              const id = String(item['id'])
-                              const name = text(item, 'designation')
-
-                              return (
-                                <li
-                                  key={id}
-                                  {...equipmentMoves.row(
-                                    id,
-                                    'border-b border-row',
-                                    'flex items-center gap-1.5 py-1.5',
-                                  )}
-                                >
-                                  {records ? equipmentMoves.handle(id, name) : null}
-                                  <div className="min-w-0 grow leading-[1.3]">
-                                    <div className="text-[14px] font-medium [overflow-wrap:anywhere]">
-                                      {name}
-                                    </div>
-                                    <div className="text-[12px] text-ink-faint">
-                                      {equipmentLine(item, ' · ')}
-                                    </div>
-                                  </div>
-                                  {records ? (
-                                    <IconButton
-                                      label={`${name} bearbeiten`}
-                                      className="h-7! min-h-7! w-7! min-w-7! max-lg:h-10! max-lg:min-h-10! max-lg:w-10! max-lg:min-w-10!"
-                                      onClick={() => {
-                                        setOpened({ kind: 'equipment', item })
-                                      }}
-                                    >
-                                      <Pencil size={15} strokeWidth={2} aria-hidden="true" />
-                                    </IconButton>
-                                  ) : null}
-                                </li>
-                              )
-                            },
-                            (key) => (
-                              <li key={key} aria-hidden="true">
-                                <DropLine />
-                              </li>
-                            ),
-                          )
-                        : null}
-                    </ul>
-                  )}
-                  {equipmentMoves.said}
-                  {records ? (
-                    <div className="flex">
-                      <Button
-                        size="small"
-                        icon={Plus}
-                        onClick={() => {
-                          setOpened({ kind: 'equipment', item: null })
-                        }}
-                      >
-                        Betriebsmittel hinzufügen
-                      </Button>
-                    </div>
-                  ) : null}
-                </div>
-              </Panel>
-            </>
+            <ChosenCircuit
+              key={circuitId}
+              circuit={circuit}
+              board={board}
+              onBoard={onBoard}
+              sections={sections}
+              circuits={circuits}
+              onRemoved={() => navigate({ to: structurePlaces.board(assetId, boardId) })}
+            />
           ) : (
             <Panel title="Stromkreis">
               <p className="text-[13px] leading-[1.4] text-ink-muted">
@@ -545,30 +441,182 @@ export function BoardScreen() {
           onClose={close}
         />
       ) : null}
+      {opened?.kind === 'new circuit' ? (
+        <CircuitDialog
+          board={board}
+          sub={onBoard}
+          section={opened.section}
+          sections={sections}
+          circuits={circuits}
+          onClose={close}
+          onMade={(id) => navigate({ to: structurePlaces.circuit(assetId, boardId, id) })}
+        />
+      ) : null}
+    </Screen>
+  )
+}
+
+/**
+ * The circuit chosen beside the list, with its equipment. Put up anew for
+ * another one, with its dialogs and its trouble, while the list stays and keeps
+ * the focus (#781).
+ */
+function ChosenCircuit({
+  circuit,
+  board,
+  onBoard,
+  sections,
+  circuits,
+  onRemoved,
+}: {
+  readonly circuit: RecordState
+  readonly board: RecordState
+  /** The board and its asset, under the heading of a dialog. */
+  readonly onBoard: string
+  readonly sections: readonly RecordState[]
+  readonly circuits: readonly RecordState[]
+  readonly onRemoved: () => void | Promise<void>
+}) {
+  const records = useRight('asset.record')
+  const equipment = useEquipment(String(circuit['id']))
+  const [opened, setOpened] = useState<OpenedOfCircuit | null>(null)
+  const items = useRef<HTMLUListElement>(null)
+  const equipmentMoves = useStructureMoves({
+    scope: 'equipment',
+    entity: 'equipment',
+    groups: [{ key: '', items: equipment }],
+    container: items,
+  })
+  const close = () => {
+    setOpened(null)
+  }
+
+  return (
+    <>
+      <Panel
+        title="Stromkreis"
+        action={
+          records ? (
+            <Button
+              size="small"
+              icon={Pencil}
+              aria-label={`${text(circuit, 'designation')} bearbeiten`}
+              onClick={() => {
+                setOpened({ kind: 'circuit', circuit })
+              }}
+            >
+              Bearbeiten
+            </Button>
+          ) : null
+        }
+      >
+        <div className="mb-2.5 flex flex-wrap items-baseline gap-x-2">
+          <Designation large>{text(circuit, 'designation')}</Designation>
+          <span className="text-[15px] font-semibold [overflow-wrap:anywhere]">
+            {maybeText(circuit, 'consumer')}
+          </span>
+        </div>
+        <FactList keyWidth={120} facts={factsOf(circuit, sections)} />
+      </Panel>
+      <Panel title="Betriebsmittel">
+        {equipmentMoves.trouble ? (
+          <p role="alert" className="mb-2 text-[13px] font-semibold text-conflict">
+            {equipmentMoves.trouble}
+          </p>
+        ) : null}
+        <div className="flex flex-col gap-2.5">
+          {equipment.length === 0 ? (
+            <p className="text-[13px] leading-[1.4] text-ink-muted">{structureWords.noEquipment}</p>
+          ) : (
+            <ul ref={items} aria-label="Betriebsmittel" {...equipmentMoves.body('')}>
+              {equipmentMoves.groups[0]
+                ? withDropLine(
+                    equipmentMoves,
+                    equipmentMoves.groups[0],
+                    (item) => {
+                      const id = String(item['id'])
+                      const name = text(item, 'designation')
+
+                      return (
+                        <li
+                          key={id}
+                          {...equipmentMoves.row(
+                            id,
+                            'border-b border-row',
+                            'flex items-center gap-1.5 py-1.5',
+                          )}
+                        >
+                          {records ? equipmentMoves.handle(id, name) : null}
+                          <div className="min-w-0 grow leading-[1.3]">
+                            <div className="text-[14px] font-medium [overflow-wrap:anywhere]">
+                              {name}
+                            </div>
+                            <div className="text-[12px] text-ink-faint">
+                              {equipmentLine(item, ' · ')}
+                            </div>
+                          </div>
+                          {records ? (
+                            <IconButton
+                              label={`${name} bearbeiten`}
+                              className="h-7! min-h-7! w-7! min-w-7! max-lg:h-10! max-lg:min-h-10! max-lg:w-10! max-lg:min-w-10!"
+                              onClick={() => {
+                                setOpened({ kind: 'equipment', item })
+                              }}
+                            >
+                              <Pencil size={15} strokeWidth={2} aria-hidden="true" />
+                            </IconButton>
+                          ) : null}
+                        </li>
+                      )
+                    },
+                    (key) => (
+                      <li key={key} aria-hidden="true">
+                        <DropLine />
+                      </li>
+                    ),
+                  )
+                : null}
+            </ul>
+          )}
+          {equipmentMoves.said}
+          {records ? (
+            <div className="flex">
+              <Button
+                size="small"
+                icon={Plus}
+                onClick={() => {
+                  setOpened({ kind: 'equipment', item: null })
+                }}
+              >
+                Betriebsmittel hinzufügen
+              </Button>
+            </div>
+          ) : null}
+        </div>
+      </Panel>
       {opened?.kind === 'circuit' ? (
         <CircuitDialog
           board={board}
           sub={onBoard}
           circuit={opened.circuit}
-          section={opened.section}
+          section={maybeText(opened.circuit, 'boardSectionId')}
           sections={sections}
           circuits={circuits}
-          equipment={opened.circuit ? equipment.length : 0}
+          equipment={equipment.length}
           onClose={close}
-          onMade={(id) => navigate({ to: structurePlaces.circuit(assetId, boardId, id) })}
-          onRemoved={() => navigate({ to: structurePlaces.board(assetId, boardId) })}
+          onRemoved={onRemoved}
         />
       ) : null}
-      {opened?.kind === 'equipment' && circuit ? (
+      {opened?.kind === 'equipment' ? (
         <EquipmentDialog
           circuit={circuit}
-          sub={`${text(circuit, 'designation')}, ${designation}`}
+          sub={`${text(circuit, 'designation')}, ${text(board, 'designation')}`}
           item={opened.item}
           equipment={equipment}
           onClose={close}
         />
       ) : null}
-    </Screen>
+    </>
   )
 }
 

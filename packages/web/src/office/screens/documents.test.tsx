@@ -891,3 +891,38 @@ describe('the documents as a table (#236)', () => {
     })
   })
 })
+
+describe('another document chosen from the list (#781)', () => {
+  const link = (name: string) =>
+    within(screen.getByRole('table', { name: tableName })).getByRole('link', { name })
+
+  it.each([
+    ['from the first of the list', '/dokumente'],
+    ['from another one', '/dokumente/d-plan'],
+  ])('keeps the focus on what was chosen, %s', async (_, at) => {
+    const { router } = await mount('management', at)
+    const chosen = link(concept.title)
+
+    chosen.focus()
+    fireEvent.click(chosen)
+    await waitFor(() => {
+      expect(router.state.location.pathname).toBe('/dokumente/d-concept')
+    })
+
+    expect(await within(card()).findByRole('heading', { name: concept.title })).toBeTruthy()
+    expect(link(concept.title)).toBe(chosen)
+    expect(document.activeElement).toBe(chosen)
+  })
+
+  it('closes what was open for the one before', async () => {
+    const { router } = await mount('management', '/dokumente/d-plan')
+
+    fireEvent.click(screen.getByRole('button', { name: 'Entfernen' }))
+    expect(await screen.findByRole('alertdialog')).toBeTruthy()
+
+    await router.navigate({ to: '/dokumente/d-concept' })
+
+    expect(await within(card()).findByRole('heading', { name: concept.title })).toBeTruthy()
+    expect(screen.queryByRole('alertdialog')).toBeNull()
+  })
+})
