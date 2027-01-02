@@ -13,6 +13,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { servingCatalogue } from '../../app/test-catalogue.js'
 import {
+  answersGetLost,
   mountOffice,
   type NamedArea,
   onA,
@@ -491,6 +492,60 @@ describe('the plan of an activity', () => {
         },
       ])
     })
+  })
+
+  it('sends what is set back after an answer that got lost, and not once that is answered (#774)', async () => {
+    const { mounted, written } = mount(
+      '/pruefungen/ac-own',
+      { '/activities/ac-own': details(own), '/activities/ac-own/candidates': candidates },
+      'site_management',
+      () => ({ status: 200, body: details(own) }),
+    )
+
+    await mounted
+    await untilTheRightsAreKnown()
+    await screen.findByRole('option', { name: 'Murat Yilmaz' })
+
+    const fields = () =>
+      [
+        screen.getByRole('combobox', { name: 'Verantwortlich' }),
+        screen.getByRole('combobox', { name: 'Ausführend' }),
+        screen.getByLabelText('Fällig am'),
+      ] as HTMLInputElement[]
+    const stood = fields().map(({ value }) => value)
+    const save = async (values: readonly string[], times: number) => {
+      values.forEach((value, at) => {
+        fireEvent.change(fields()[at]!, { target: { value } })
+      })
+      fireEvent.click(screen.getByRole('button', { name: 'Speichern' }))
+      await waitFor(() => {
+        expect(written).toHaveLength(times)
+      })
+    }
+    const reached = globalThis.fetch
+
+    answersGetLost()
+    await save(['u-lindner', 'u-yilmaz', '2099-11-02'], 1)
+    await screen.findByRole('alert')
+    vi.stubGlobal('fetch', reached)
+    await save(stood, 2)
+    await screen.findByText('Gespeichert.')
+
+    const [responsible, performer, dueOn] = stood
+
+    expect(written[1]?.body).toEqual({
+      responsibleUserId: responsible === '' ? null : responsible,
+      performer: 'own_staff',
+      performerUserId: performer,
+      contractorNote: null,
+      contractorId: null,
+      // Asked of whoever the page names, as it was before.
+      handedOnFrom: 'u-wendt',
+      dueOn: dueOn === '' ? null : dueOn,
+    })
+
+    await save([responsible!, performer!, '2099-11-03'], 3)
+    expect(written[2]?.body).toEqual({ dueOn: '2099-11-03' })
   })
 
   it('names the contractor a begun one is handed on from (#731)', async () => {

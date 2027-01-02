@@ -489,11 +489,15 @@ function PlaceAccessDialog({
           autoComplete="new-password"
           value={value}
           maxLength={accessValueMaxLength}
-          hint={
-            access === undefined || access.valueSetAt === null
-              ? placeAccessWords.valueHint
-              : placeAccessWords.valueKept
-          }
+          // Which code is the stored one is open while a new one is in doubt (#774).
+          {...(valueInDoubt
+            ? {}
+            : {
+                hint:
+                  access === undefined || access.valueSetAt === null
+                    ? placeAccessWords.valueHint
+                    : placeAccessWords.valueKept,
+              })}
           onChange={(event) => {
             setValue(event.target.value)
           }}

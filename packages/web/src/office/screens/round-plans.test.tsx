@@ -847,16 +847,16 @@ describe('a plan that runs', () => {
       })
     })
 
-    it('sends the end that stands there after a save of another one got lost as well', async () => {
-      const client = await afterLosingTheEnd()
+    /** Saves without an answer, and the first end reaches this device on the way. */
+    async function losingASaveAsTheEndArrives(
+      client: Awaited<ReturnType<typeof afterLosingTheEnd>>,
+    ) {
       const reached = globalThis.fetch
 
-      fireEvent.change(until(), { target: { value: addDays(on, 8) } })
       answersGetLost()
 
       const losing = globalThis.fetch
 
-      // The first end reaches this device while the second is on its way.
       vi.stubGlobal('fetch', async (path: string, init?: RequestInit) => {
         if (init?.method === 'PATCH') {
           server.put('round_plans', { ...daily, version: 3, endsOn: end })
@@ -872,6 +872,28 @@ describe('a plan that runs', () => {
       })
       expect(client.get('round_plans', daily.id)?.['endsOn']).toBe(end)
       vi.stubGlobal('fetch', reached)
+    }
+
+    it('keeps the field empty where taking the end back got lost as well, and sends that again', async () => {
+      const client = await afterLosingTheEnd()
+
+      await losingASaveAsTheEndArrives(client)
+      expect(until().value).toBe('')
+      press('Speichern')
+      await waitFor(() => {
+        expect(written.map(({ body }) => body)).toEqual([
+          { endsOn: end },
+          { endsOn: null },
+          { endsOn: null },
+        ])
+      })
+    })
+
+    it('sends the end that stands there after a save of another one got lost as well', async () => {
+      const client = await afterLosingTheEnd()
+
+      fireEvent.change(until(), { target: { value: addDays(on, 8) } })
+      await losingASaveAsTheEndArrives(client)
       fireEvent.change(until(), { target: { value: end } })
       press('Speichern')
       await waitFor(() => {

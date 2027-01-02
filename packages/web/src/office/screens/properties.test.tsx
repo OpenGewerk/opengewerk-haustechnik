@@ -1830,6 +1830,8 @@ describe('the ways into a property (#654)', () => {
     await waitFor(() => {
       expect(dialog.getByRole('alert').textContent).toBe(placeAccessWords.valueInDoubt)
     })
+    // Nothing says that an empty field keeps the stored one: which that is, is open.
+    expect(dialog.queryByText(placeAccessWords.valueKept)).toBeNull()
     save('0815')
 
     await waitFor(() => {

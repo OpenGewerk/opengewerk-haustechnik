@@ -102,6 +102,7 @@ import {
 import { dutyPlaces, evidencePlaces, reportSearch } from '../duty-addresses.js'
 import { EvidenceNumber, ResultMark } from '../evidence-words.js'
 import { factLink } from '../links.js'
+import { useKnown } from '../known.js'
 import { QualificationNotes } from '../qualification-note.js'
 import { officePlaces } from '../place-addresses.js'
 import { RegisterFilter } from '../register-filter.js'
@@ -1340,6 +1341,10 @@ function PlanForm({
     ? (held.performer ?? 'own_staff')
     : (chosen.performer ?? held.performer ?? (person === held.person ? null : 'own_staff'))
 
+  // What a save whose answer got lost asked for, where the page cannot be read again
+  // after it, or reads it as it was: set back, it goes out again (#774).
+  const { known, doubt } = useKnown()
+
   function choose(choice: PlanChoice) {
     // Back to what the server holds is no choice of one's own, except while
     // something else is being saved, which it takes back.
@@ -1364,11 +1369,13 @@ function PlanForm({
   ]
 
   async function save() {
+    const stands = known(held)
+    const now = { responsible, performer, person, contractorId, dueOn }
     const handsOut =
-      (!begun && performer !== held.performer) ||
-      (performer === 'contractor' ? contractorId !== held.contractorId : person !== held.person)
+      (!begun && performer !== stands.performer) ||
+      (performer === 'contractor' ? contractorId !== stands.contractorId : person !== stands.person)
     const values = {
-      ...(responsible === held.responsible
+      ...(responsible === stands.responsible
         ? {}
         : { responsibleUserId: responsible === '' ? null : responsible }),
       ...(handsOut
@@ -1380,10 +1387,10 @@ function PlanForm({
             contractorId: performer === 'contractor' && contractorId !== '' ? contractorId : null,
             // Once begun, the server hands it on only from whom the page named
             // when somebody was chosen here, and not from who has it since.
-            handedOnFrom: chosen.from ?? null,
+            handedOnFrom: chosen.from === undefined ? carrierOf(held) : chosen.from,
           }
         : {}),
-      ...(dueOn === held.dueOn ? {} : { dueOn: dueOn === '' ? null : dueOn }),
+      ...(dueOn === stands.dueOn ? {} : { dueOn: dueOn === '' ? null : dueOn }),
     }
     const found = activityPlanChangeProblems(values)
 
@@ -1412,6 +1419,11 @@ function PlanForm({
 
       const refused = result.outcome === 'refused'
 
+      doubt(result, held, now, {
+        ...(responsible === stands.responsible ? {} : { responsible }),
+        ...(handsOut ? { performer, person, contractorId } : {}),
+        ...(dueOn === stands.dueOn ? {} : { dueOn }),
+      })
       setTrouble(refused ? refusalFor(result) : null)
 
       // The answer is the page as it was saved. It holds where the page cannot

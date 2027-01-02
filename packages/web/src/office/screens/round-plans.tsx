@@ -1012,7 +1012,11 @@ function PlanForm({
     const sent =
       Object.keys(changes).length === 0 ||
       (await send(changes, { was, now }, () => {
-        setEndInDoubt((before) => before || 'endsOn' in changes)
+        if ('endsOn' in changes) {
+          setEndInDoubt(true)
+          // Sent, it is meant as if somebody had typed it, also an empty one.
+          setEndTyped(true)
+        }
       }))
 
     if (sent) {

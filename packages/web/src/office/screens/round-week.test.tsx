@@ -12,6 +12,7 @@ import { fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import {
+  answersGetLost,
   mountOffice,
   type NamedArea,
   onA,
@@ -278,6 +279,57 @@ describe('the rounds of a week', () => {
         ],
       },
     })
+  })
+
+  it.each([
+    ['go back to everybody where the answer to handing them out got lost', null, 2],
+    ['are not sent again where the server refused to hand them out', 403, 1],
+  ])('%s (#774)', async (_, status, asked) => {
+    answerToWrite = () =>
+      status === null
+        ? { status: 200, body: { ids: ['r-3'] } }
+        : { status, body: { message: 'Dafür fehlt das Recht.' } }
+    await mountOffice('/rundgaenge', server, everything)
+    fireEvent.click(await screen.findByRole('button', { name: 'Zuteilen' }))
+
+    const dialog = within(
+      await screen.findByRole('dialog', { name: 'Zuteilen: Wache, täglicher Rundgang' }),
+    )
+
+    await waitFor(() => {
+      expect(dialog.getAllByRole('option', { name: 'Lena Vogt' })).toHaveLength(3)
+    })
+
+    const wednesday = dialog.getAllByRole('combobox')[1] as HTMLSelectElement
+    const handTo = (person: string) => {
+      fireEvent.change(wednesday, { target: { value: person } })
+      fireEvent.click(dialog.getByRole('button', { name: 'Zuteilen' }))
+    }
+
+    expect(wednesday.value).toBe('')
+
+    const reached = globalThis.fetch
+
+    if (status === null) {
+      answersGetLost()
+    }
+
+    handTo('u-lena')
+    await dialog.findByRole('alert')
+    await waitFor(() => {
+      expect(dialog.getByRole('button', { name: 'Zuteilen' })).toHaveProperty('disabled', false)
+    })
+    vi.stubGlobal('fetch', reached)
+    handTo('')
+    await waitFor(() => {
+      expect(screen.queryByRole('dialog')).toBeNull()
+    })
+    expect(written.map(({ body }) => body)).toEqual(
+      [
+        { rounds: [{ id: 'r-3', performerUserId: 'u-lena' }] },
+        { rounds: [{ id: 'r-3', performerUserId: null }] },
+      ].slice(0, asked),
+    )
   })
 
   it('are handed out like the week before, for the week that is shown', async () => {
