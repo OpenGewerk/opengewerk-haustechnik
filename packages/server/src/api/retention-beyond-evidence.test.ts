@@ -1285,6 +1285,20 @@ describe('the conflicts of the sync of what goes after its retention', () => {
 
     await refused('u-site', 'attachments', document, { activityId: emptied })
 
+    // From before the marks (0120), with what it hangs on coming only now.
+    const older = newId()
+    const fromBefore = [await refused('u-site', 'activity_answers', older, later)]
+    const olderDocument = newId()
+
+    fromBefore.push(
+      await refused('u-site', 'attachment_versions', newId(), { attachmentId: olderDocument }),
+    )
+    await admin.query('update sync_conflicts set sight_marks = null where id = any($1)', [
+      fromBefore,
+    ])
+    await refused('u-site', 'activity_answers', older, { activityId: emptied })
+    await refused('u-site', 'attachments', olderDocument, { activityId: emptied })
+
     // Of another person, who changed a record of the same id.
     const ofAnother = await refused('u-south', 'activity_answers', gone[0]?.record ?? '', later)
     const shared = newId()
@@ -1292,14 +1306,26 @@ describe('the conflicts of the sync of what goes after its retention', () => {
 
     await refused('u-site', 'activity_answers', shared, { activityId: emptied })
 
+    // Nor is the document taken that only another person names for a version.
+    const sharedVersion = newId()
+
+    await refused('u-south', 'attachment_versions', sharedVersion, { attachmentId: document })
+
+    const nameless = await refused('u-site', 'attachment_versions', sharedVersion, later)
+
     expect((await emptyActivities('u-lead', [emptied])).status).toBe(201)
     gone.push(...(await each(emptied)))
 
-    for (const conflict of [...gone.map((one) => one.change), ...ofVersion]) {
+    for (const conflict of [...gone.map((one) => one.change), ...ofVersion, ...fromBefore]) {
       expect(await keptOf(conflict)).toEqual(none)
     }
 
-    for (const conflict of [...kept.map((one) => one.change), ofAnother, ofAnotherFirst]) {
+    for (const conflict of [
+      ...kept.map((one) => one.change),
+      ofAnother,
+      ofAnotherFirst,
+      nameless,
+    ]) {
       expect(await keptOf(conflict)).toMatchObject({ wanted: later })
     }
   })
@@ -1463,13 +1489,15 @@ describe('the conflicts of the sync of what goes after its retention', () => {
       )
     }
 
-    // The marks of the sight differ, and stay in the database.
+    // Nor do the marks of the sight, which stay in the database, tell them apart.
     const marks = await admin.query<{ record_id: string; sight_marks: string[] }>(
       'select record_id, sight_marks from sync_conflicts where device_id = $1 order by record_id',
       ['tablet-south'],
     )
 
-    expect(new Set(marks.rows.map((row) => JSON.stringify(row.sight_marks))).size).toBe(2)
+    expect(marks.rows.map((row) => row.sight_marks)).toEqual(
+      Array(2).fill(['held', `parent:activities:${southInspection}`]),
+    )
 
     const listed = (
       await http()
@@ -1498,6 +1526,73 @@ describe('the conflicts of the sync of what goes after its retention', () => {
     expect(Object.keys(shownOf(invented)).some((key) => key.toLowerCase().includes('sight'))).toBe(
       false,
     )
+  })
+
+  it('tell nothing of an id that is given out of the sight of the person, whatever they name', async () => {
+    const north = await closedInspection(place.assetNorth, '2019-05-01', 'Prüfung Norden vergeben')
+    const northGone = await closedInspection(place.assetNorth, '2019-05-01', 'Prüfung Norden weg')
+    const goes = await closedInspection(place.assetSouth, '2019-05-01', 'Prüfung Süden geht')
+    const wentBefore = await answerIn(northGone)
+    const order = await one<{ id: string }>(
+      `insert into activities (tenant_id, property_id, area_id, asset_id, kind, title)
+       select tenant_id, property_id, area_id, id, 'work_order', 'Dichtung im Norden' from assets where id = $1
+       returning id`,
+      [place.assetNorth],
+    )
+    const material = await one<{ id: string }>(
+      `insert into work_order_materials (tenant_id, property_id, area_id, activity_id, activity_kind, store_id,
+                                         article_id, quantity_milli, taken_at, taken_by)
+       select a.tenant_id, a.property_id, a.area_id, a.id, 'work_order', s.id, r.id, 1000, '2023-02-01', 'u-site'
+         from activities a, stores s, articles r
+        where a.id = $1 and s.tenant_id = a.tenant_id and r.tenant_id = a.tenant_id
+       returning id`,
+      [order.id],
+    )
+
+    expect((await emptyActivities('u-lead', [northGone])).status).toBe(201)
+
+    // Given in the north and there, gone with its inspection, and given by nobody.
+    const answers = [await answerIn(north), wentBefore, newId()]
+    const materials = [material.id, newId()]
+    const later = { remark: 'Tür bei Frau Huber klemmt' }
+    /** What the list keeps of a record and of a change of it, both of one id, in either order. */
+    const send = async (entity: string, recordId: string, activityId: string) => [
+      await refused('u-south', entity, recordId, later),
+      await refused('u-south', entity, recordId, { activityId, ...later }),
+      await refused('u-south', entity, recordId, later),
+    ]
+    const sent: string[][] = []
+
+    for (const [entity, ids] of [
+      ['activity_answers', answers],
+      ['work_order_materials', materials],
+    ] as const) {
+      for (const id of ids) {
+        sent.push(await send(entity, id, goes))
+      }
+    }
+
+    const shown = async (conflicts: readonly string[]) =>
+      Promise.all(conflicts.map((conflict) => keptOf(conflict)))
+    const whole = [
+      expect.objectContaining({ wanted: later }),
+      expect.objectContaining({ wanted: { activityId: goes, ...later } }),
+      expect.objectContaining({ wanted: later }),
+    ]
+
+    // Nor does it tell when the record itself goes, or its person is forgotten.
+    expect((await emptyActivities('u-lead', [north])).status).toBe(201)
+    expect((await removeAfterRetention(database, tenant)).booking_person).toBe(1)
+
+    for (const each of sent) {
+      expect(await shown(each)).toEqual(whole)
+    }
+
+    expect((await emptyActivities('u-lead', [goes])).status).toBe(201)
+
+    for (const each of sent) {
+      expect(await shown(each)).toEqual([none, none, none])
+    }
   })
 
   it('say nothing about a record out of the sight of the person, emptied, kept or never there', async () => {

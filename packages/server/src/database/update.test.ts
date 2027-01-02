@@ -6147,6 +6147,17 @@ describe('the conflicts about a record never made, from before 0145', () => {
       followed: await answer({ activityId: untouched }, null, unseen),
       unseen: await answer({ activityId: emptied }, unseen, unseen),
     }
+    /** A second conflict about the version of a document, which names only its file. */
+    const nameless = async (ofDocument: readonly string[] | null) => {
+      const document = newId()
+      const version = newId()
+
+      await conflict('attachments', document, {}, ofDocument)
+      await conflict('attachment_versions', version, { attachmentId: document }, unseen)
+
+      return conflict('attachment_versions', version, { fileName: file.fileName }, unseen)
+    }
+    const namelessGone = { marked: await nameless(at(emptied)), emptiedThen: await nameless(null) }
     // A photo of an asset, which no emptying takes, filed and removed again:
     // the conflict about the removal was empty from the start.
     const removed = newId()
@@ -6182,7 +6193,7 @@ describe('the conflicts about a record never made, from before 0145', () => {
       expect({ ...(await now(id)), sight_marks: undefined }, name).toEqual(none)
     }
 
-    for (const [name, id] of Object.entries(remarksGone)) {
+    for (const [name, id] of Object.entries({ ...remarksGone, ...namelessGone })) {
       expect({ ...(await now(id)), sight_marks: undefined }, name).toEqual(none)
     }
 
