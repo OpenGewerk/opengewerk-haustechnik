@@ -6157,7 +6157,28 @@ describe('the conflicts about a record never made, from before 0145', () => {
 
       return conflict('attachment_versions', version, { fileName: file.fileName }, unseen)
     }
-    const namelessGone = { marked: await nameless(at(emptied)), emptiedThen: await nameless(null) }
+    // And one whose document is there, purged with what it hung on, from before the marks.
+    const purged = (
+      await admin.query<{ id: string }>(
+        `insert into attachments (tenant_id, property_id, area_id, title, deleted_at)
+         values ($1, $2, $3, 'Foto', now()) returning id`,
+        [tenant.id, property?.id, property?.area_id],
+      )
+    ).rows[0]?.id as string
+    const atPurged = newId()
+
+    await conflict('attachment_versions', atPurged, { attachmentId: purged }, null)
+
+    const namelessGone = {
+      besideMarked: await nameless(at(emptied)),
+      besideEmptied: await nameless(null),
+      besidePurged: await conflict(
+        'attachment_versions',
+        atPurged,
+        { fileName: file.fileName },
+        unseen,
+      ),
+    }
     // A photo of an asset, which no emptying takes, filed and removed again:
     // the conflict about the removal was empty from the start.
     const removed = newId()

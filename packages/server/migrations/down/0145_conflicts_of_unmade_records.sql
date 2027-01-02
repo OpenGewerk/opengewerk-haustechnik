@@ -203,6 +203,7 @@ BEGIN
 END;
 $$;--> statement-breakpoint
 DROP FUNCTION IF EXISTS "unseen_record_marks"(uuid, text, text, uuid, uuid);--> statement-breakpoint
+DROP FUNCTION IF EXISTS "document_in_no_area"(uuid, uuid);--> statement-breakpoint
 DROP FUNCTION IF EXISTS "document_named_beside"(uuid, text, uuid);--> statement-breakpoint
 DROP INDEX IF EXISTS "sync_conflicts_named_document_idx";--> statement-breakpoint
 ALTER TABLE "sync_conflicts" DROP COLUMN IF EXISTS "named_document";

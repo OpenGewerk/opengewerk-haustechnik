@@ -1549,6 +1549,67 @@ describe('the conflicts of the sync of what goes after its retention', () => {
       [order.id],
     )
 
+    // Material of their own, refused first and made afterwards under the same id.
+    const own = newId()
+    const ofOwn = await refused('u-site', 'work_order_materials', own, { activityId: order.id })
+
+    await admin.query(
+      `insert into work_order_materials (id, tenant_id, property_id, area_id, activity_id, activity_kind, store_id,
+                                         article_id, quantity_milli, taken_at, taken_by)
+       select $1, tenant_id, property_id, area_id, activity_id, activity_kind, store_id, article_id, 2000,
+              taken_at, 'u-site'
+         from work_order_materials where id = $2`,
+      [own, material.id],
+    )
+
+    // The documents of a firm and of a contract lie in no area, and the
+    // policies let everybody read them, whoever holds the right.
+    const firm = await one<{ id: string }>(
+      `insert into contractors (tenant_id, name) values ($1, 'Aufzugsdienst Verborgen') returning id`,
+      [tenant],
+    )
+    const contract = await one<{ id: string }>(
+      `insert into contracts (tenant_id, contractor_id, title, starts_on)
+       values ($1, $2, 'Wartung Aufzüge', '2020-01-01') returning id`,
+      [tenant, firm.id],
+    )
+    const documents: { document: string; version: string }[] = []
+    const sha256 = '5e'.repeat(32)
+
+    await admin.query(
+      `insert into files (tenant_id, sha256, size_bytes, media_type) values ($1, $2, 1000, 'application/pdf')`,
+      [tenant, sha256],
+    )
+
+    for (const [column, id, gone] of [
+      ['contractor_id', firm.id, false],
+      ['contract_id', contract.id, false],
+      ['contract_id', contract.id, true],
+    ] as const) {
+      const document = await one<{ id: string }>(
+        `insert into attachments (tenant_id, title, ${column}) values ($1, 'Verborgen', $2) returning id`,
+        [tenant, id],
+      )
+      const version = await one<{ id: string }>(
+        `insert into attachment_versions (tenant_id, attachment_id, sha256, file_name, media_type, size_bytes)
+         values ($1, $2, $3, 'verborgen.pdf', 'application/pdf', 1000) returning id`,
+        [tenant, document.id, sha256],
+      )
+
+      if (gone) {
+        await admin.query('begin')
+        await admin.query('set local session_replication_role = replica')
+        await admin.query('delete from attachment_versions where id = $1', [version.id])
+        await admin.query('commit')
+      }
+
+      documents.push({ document: document.id, version: version.id })
+      // And a new version at that document.
+      documents.push({ document: document.id, version: newId() })
+    }
+
+    documents.push({ document: newId(), version: newId() })
+
     expect((await emptyActivities('u-lead', [northGone])).status).toBe(201)
 
     // Given in the north and there, gone with its inspection, and given by nobody.
@@ -1572,6 +1633,23 @@ describe('the conflicts of the sync of what goes after its retention', () => {
       }
     }
 
+    for (const { document, version } of documents) {
+      sent.push([
+        await refused('u-south', 'attachments', document, later),
+        await refused('u-south', 'attachments', document, { activityId: goes, ...later }),
+        await refused('u-south', 'attachment_versions', version, later),
+      ])
+    }
+
+    /** What the list keeps of a version that names its document, in the order of the documents. */
+    const ofVersions: string[] = []
+
+    for (const { document, version } of documents) {
+      ofVersions.push(
+        await refused('u-south', 'attachment_versions', version, { attachmentId: document }),
+      )
+    }
+
     const shown = async (conflicts: readonly string[]) =>
       Promise.all(conflicts.map((conflict) => keptOf(conflict)))
     const whole = [
@@ -1582,10 +1660,17 @@ describe('the conflicts of the sync of what goes after its retention', () => {
 
     // Nor does it tell when the record itself goes, or its person is forgotten.
     expect((await emptyActivities('u-lead', [north])).status).toBe(201)
-    expect((await removeAfterRetention(database, tenant)).booking_person).toBe(1)
+    expect((await removeAfterRetention(database, tenant)).booking_person).toBe(2)
+
+    // What their own device sent goes with the person who is forgotten (0120).
+    expect(await keptOf(ofOwn)).toEqual(none)
 
     for (const each of sent) {
       expect(await shown(each)).toEqual(whole)
+    }
+
+    for (const conflict of ofVersions) {
+      expect(await keptOf(conflict)).toMatchObject({ fields: ['attachmentId'] })
     }
 
     expect((await emptyActivities('u-lead', [goes])).status).toBe(201)
@@ -1593,6 +1678,8 @@ describe('the conflicts of the sync of what goes after its retention', () => {
     for (const each of sent) {
       expect(await shown(each)).toEqual([none, none, none])
     }
+
+    expect(await shown(ofVersions)).toEqual(ofVersions.map(() => none))
   })
 
   it('say nothing about a record out of the sight of the person, emptied, kept or never there', async () => {

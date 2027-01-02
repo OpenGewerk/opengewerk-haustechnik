@@ -13,11 +13,10 @@
 --   comes first, the later one sees to it. Where the person did not see that
 --   record, no conflict has such a mark, and all keep what the device sent, as
 --   before.
--- - A record that is there, or went, out of the sight of the person is taken
---   for one never made. 0120 left its conflict out of sight, whatever it named,
+-- - A record that is there, or went, out of the areas of the person, and a
+--   document of a contract or a contractor, are taken for one never made. 0120 left its conflict out of sight, whatever it named,
 --   so that it kept its values where the conflict about an id nobody gave was
---   emptied, and the list told one from the other. Now only what the device
---   sent and what the person sees decides.
+--   emptied, and the list told one from the other.
 -- - The update does the same once for the conflicts there are, and empties
 --   those whose record went already. What a person saw as an older conflict was
 --   written nobody knows any more: one about a record that was made keeps the
@@ -79,6 +78,18 @@ BEGIN
 	RETURN marks;
 END;
 $$;--> statement-breakpoint
+-- Whether a document hangs on a contract or on a contractor. It lies in no area
+-- then, the policies let it through for everybody, and only a right holds it
+-- back, which the database does not know. No emptying removes one.
+CREATE FUNCTION "document_in_no_area"(p_tenant uuid, p_document uuid) RETURNS boolean
+	LANGUAGE sql
+	STABLE
+	SET search_path = pg_catalog, public, pg_temp
+AS $$
+	SELECT EXISTS (SELECT 1 FROM public.attachments t
+	                WHERE t.tenant_id = p_tenant AND t.id = p_document
+	                  AND (t.contract_id IS NOT NULL OR t.contractor_id IS NOT NULL))
+$$;--> statement-breakpoint
 -- As 0120 has them, but for a record the person does not see.
 CREATE OR REPLACE FUNCTION "conflict_marks_for"(p_tenant uuid, p_entity text, p_record uuid, p_values jsonb) RETURNS text[]
 	LANGUAGE plpgsql
@@ -100,7 +111,12 @@ BEGIN
 	EXECUTE format('SELECT EXISTS (SELECT 1 FROM public.%I WHERE tenant_id = $1 AND id = $2)', p_entity)
 	   INTO there USING p_tenant, p_record;
 
-	IF there THEN
+	-- A document in no area is taken for one out of sight, for whoever reads
+	-- the contracts or the contractors as well.
+	IF there AND NOT (p_entity = 'attachments' AND public.document_in_no_area(p_tenant, p_record))
+	   AND NOT (p_entity = 'attachment_versions'
+	            AND public.document_in_no_area(p_tenant, (SELECT v.attachment_id FROM public.attachment_versions v
+	                                                       WHERE v.tenant_id = p_tenant AND v.id = p_record))) THEN
 		RETURN ARRAY['held'];
 	END IF;
 
@@ -122,7 +138,8 @@ BEGIN
 			document := public.logged_value(p_tenant, p_entity, p_record, 'attachment_id');
 
 			IF document ~* uuid_shape
-			   AND EXISTS (SELECT 1 FROM public.attachments t WHERE t.tenant_id = p_tenant AND t.id = document::uuid) THEN
+			   AND EXISTS (SELECT 1 FROM public.attachments t WHERE t.tenant_id = p_tenant AND t.id = document::uuid)
+			   AND NOT public.document_in_no_area(p_tenant, document::uuid) THEN
 				RETURN ARRAY['held'];
 			END IF;
 		ELSE
@@ -156,7 +173,8 @@ BEGIN
 		RETURN ARRAY['held', 'parent:defects:' || public.named_record(p_values, 'defectId')];
 	ELSIF p_entity = 'attachment_versions'
 	      AND EXISTS (SELECT 1 FROM public.attachments t
-	                   WHERE t.tenant_id = p_tenant AND t.id = public.named_record(p_values, 'attachmentId')) THEN
+	                   WHERE t.tenant_id = p_tenant AND t.id = public.named_record(p_values, 'attachmentId')
+	                     AND t.contract_id IS NULL AND t.contractor_id IS NULL) THEN
 		RETURN ARRAY['held', 'parent:attachments:' || public.named_record(p_values, 'attachmentId')];
 	END IF;
 
@@ -255,7 +273,8 @@ BEGIN
 	RETURN emptied;
 END;
 $$;--> statement-breakpoint
--- And for a conflict held by another record than its own.
+-- And for a conflict held by another record than its own, but for one of the
+-- person who is forgotten: theirs goes with them.
 CREATE OR REPLACE FUNCTION "conflicts_emptied_with_their_record"() RETURNS trigger
 	LANGUAGE plpgsql
 	SET search_path = pg_catalog, public, pg_temp
@@ -267,7 +286,8 @@ BEGIN
 	   SET fields = '{}', wanted = '{}'::jsonb, seen = '{}'::jsonb, found = '{}'::jsonb, updated_at = now()
 	 WHERE c.tenant_id = old.tenant_id AND c.entity = tg_table_name AND c.record_id = old.id
 	   AND NOT ('out_of_sight' = ANY (coalesce(c.sight_marks, '{}')))
-	   AND coalesce(c.sight_marks[2], '') NOT LIKE 'parent:%';
+	   AND (coalesce(c.sight_marks[2], '') NOT LIKE 'parent:%'
+	        OR c.user_id = coalesce(to_jsonb(old) ->> 'taken_by', ''));
 
 	RETURN NULL;
 END;
@@ -344,8 +364,10 @@ BEGIN
 END;
 $$;--> statement-breakpoint
 -- Called by the application through its trigger, and by nobody else.
+REVOKE ALL ON FUNCTION "document_in_no_area"(uuid, uuid) FROM PUBLIC;--> statement-breakpoint
 REVOKE ALL ON FUNCTION "document_named_beside"(uuid, text, uuid) FROM PUBLIC;--> statement-breakpoint
 REVOKE ALL ON FUNCTION "unseen_record_marks"(uuid, text, text, uuid, uuid) FROM PUBLIC;--> statement-breakpoint
+GRANT EXECUTE ON FUNCTION "document_in_no_area"(uuid, uuid) TO "opengewerk_app";--> statement-breakpoint
 GRANT EXECUTE ON FUNCTION "document_named_beside"(uuid, text, uuid) TO "opengewerk_app";--> statement-breakpoint
 GRANT EXECUTE ON FUNCTION "unseen_record_marks"(uuid, text, text, uuid, uuid) TO "opengewerk_app";--> statement-breakpoint
 -- The conflicts there are. An installation migrates as the owner of the tables,
@@ -364,15 +386,19 @@ UPDATE "sync_conflicts" c
   FROM (SELECT d."id",
                CASE WHEN a."id" IS NOT NULL THEN 'parent:activities:' || a."id"
                     WHEN w."id" IS NOT NULL THEN 'parent:work_orders:' || w."id"
+                    WHEN t."id" IS NOT NULL THEN 'parent:attachments:' || t."id"
                     ELSE 'parent:defects:' || f."id" END AS "mark"
           FROM "sync_conflicts" d
           LEFT JOIN "activities" a ON a."tenant_id" = d."tenant_id" AND a."id" = public.named_record(d."wanted", 'activityId')
+                                 AND d."entity" <> 'attachment_versions'
           LEFT JOIN "work_orders" w ON w."tenant_id" = d."tenant_id" AND w."id" = public.named_record(d."wanted", 'workOrderId')
+                                  AND d."entity" <> 'attachment_versions'
           LEFT JOIN "defects" f ON f."tenant_id" = d."tenant_id" AND d."entity" = 'attachments'
                                AND f."id" = public.named_record(d."wanted", 'defectId')
+          LEFT JOIN "attachments" t ON t."tenant_id" = d."tenant_id" AND t."id" = d."named_document"
          WHERE d."sight_marks" IS NULL AND public.emptied_after_retention_kind(d."entity")
-           AND d."entity" NOT IN ('activities', 'defects', 'tasks', 'meter_readings', 'stock_movements', 'attachment_versions')
-           AND (a."id" IS NOT NULL OR w."id" IS NOT NULL OR f."id" IS NOT NULL)
+           AND d."entity" NOT IN ('activities', 'defects', 'tasks', 'meter_readings', 'stock_movements')
+           AND (a."id" IS NOT NULL OR w."id" IS NOT NULL OR f."id" IS NOT NULL OR t."id" IS NOT NULL)
            AND NOT public.logged_as_made(d."tenant_id", d."entity", d."record_id")) p
  WHERE c."id" = p."id";--> statement-breakpoint
 -- Every other conflict about such a record, and about a version of such a
