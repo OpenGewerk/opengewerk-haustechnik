@@ -83,7 +83,7 @@ Eine Rücknahme läuft als Superuser, wie die Sicherung, nicht als Eigentümer d
 Zurückgenommen wird einzeln, die neueste Migration zuerst, zum Beispiel:
 
 ```bash
-docker compose -f docker/compose.yaml exec -T postgres psql -U postgres -d haustechnik -v ON_ERROR_STOP=1 --single-transaction -f - -c "delete from drizzle.__drizzle_migrations where id = (select max(id) from drizzle.__drizzle_migrations)" < packages/server/migrations/down/0144_files_of_open_conflicts.sql
+docker compose -f docker/compose.yaml exec -T postgres psql -U postgres -d haustechnik -v ON_ERROR_STOP=1 --single-transaction -f - -c "delete from drizzle.__drizzle_migrations where id = (select max(id) from drizzle.__drizzle_migrations)" < packages/server/migrations/down/0145_conflicts_of_unmade_documents.sql
 ```
 
 Der Eintrag der Migration geht in derselben Transaktion. Bliebe er stehen, ließe das nächste Update sie aus, und das ältere Abbild lehnte die Datenbank ab, weil sie mehr Migrationen kennt, als es mitbringt. Hält eine Rücknahme an, bleibt auch ihr Eintrag, und der Rückbau endet dort. Nur `0000_foundation` läuft ohne das `-c "delete …"`, denn sie entfernt die Tabelle mit den Einträgen selbst. Die ältere Fassung startet erst, wenn alle Rücknahmen bis zu ihr durchgelaufen sind.

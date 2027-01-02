@@ -1164,6 +1164,74 @@ describe('the conflicts of the sync of what goes after its retention', () => {
     })
   })
 
+  it('keep nothing of a file at a document the server refused as well, in either order', async () => {
+    const emptied = await closedInspection(place.assetNorth, '2019-05-01', 'Prüfung mit Foto')
+    const other = await closedInspection(place.assetNorth, '2019-05-01', 'Prüfung mit anderem Foto')
+    const refused = (userId: string, entity: string, recordId: string, wanted: object) =>
+      database.forTenant({ tenantId: tenant, userId }, async (tx) => {
+        const nothing = JSON.stringify(
+          Object.fromEntries(Object.keys(wanted).map((field) => [field, null])),
+        )
+        const { rows } = await tx.execute<{ id: string }>(
+          sql`insert into sync_conflicts
+                (tenant_id, operation_id, entity, record_id, reason, fields, wanted, seen, found, device_id, user_id, recorded_at)
+              values (${tenant}, ${newId()}, ${entity}, ${recordId}, 'record_missing',
+                      array[${Object.keys(wanted)[0]}], ${JSON.stringify(wanted)}::jsonb, ${nothing}::jsonb,
+                      ${nothing}::jsonb, 'tablet-a', ${userId}, now())
+              returning id`,
+        )
+
+        return rows[0]?.id ?? ''
+      })
+    const file = (document: string) => ({
+      attachmentId: document,
+      fileName: 'frau-huber-tuer.jpg',
+      sizeBytes: 640_000,
+    })
+    /** A photo as a device files it: the document and its version, both refused. */
+    const photo = async (activityId: string, { userId = 'u-site', versionFirst = false } = {}) => {
+      const document = newId()
+      const wanted = { title: 'Foto bei Frau Huber', activityId }
+      const ofVersion = () => refused(userId, 'attachment_versions', newId(), file(document))
+      const before = versionFirst ? await ofVersion() : null
+      const ofDocument = await refused(userId, 'attachments', document, wanted)
+
+      return { document, wanted, ofDocument, ofVersion: before ?? (await ofVersion()) }
+    }
+    const gone = [await photo(emptied), await photo(emptied, { versionFirst: true })]
+    const kept = [
+      await photo(other),
+      await photo(other, { versionFirst: true }),
+      // Out of the sight of the person, who sees only the south.
+      await photo(emptied, { userId: 'u-south' }),
+      await photo(emptied, { userId: 'u-south', versionFirst: true }),
+    ]
+    // Another person who names the document of the first learns nothing by it.
+    const named = gone[0]?.document ?? ''
+    const ofAnother = await refused('u-south', 'attachment_versions', newId(), file(named))
+
+    for (const each of [...gone, ...kept]) {
+      expect(await keptOf(each.ofVersion)).toMatchObject({ wanted: file(each.document) })
+    }
+
+    expect((await emptyActivities('u-lead', [emptied])).status).toBe(201)
+
+    // Those that come once it is emptied keep nothing from the start.
+    gone.push(await photo(emptied), await photo(emptied, { versionFirst: true }))
+
+    for (const each of gone) {
+      expect(await keptOf(each.ofDocument)).toEqual(none)
+      expect(await keptOf(each.ofVersion)).toEqual(none)
+    }
+
+    for (const each of kept) {
+      expect(await keptOf(each.ofDocument)).toMatchObject({ wanted: each.wanted })
+      expect(await keptOf(each.ofVersion)).toMatchObject({ wanted: file(each.document) })
+    }
+
+    expect(await keptOf(ofAnother)).toMatchObject({ wanted: file(named) })
+  })
+
   it('keep what they hold when somebody who sees another area confirms an emptying', async () => {
     const north = await closedInspection(place.assetNorth, '2025-05-01', 'Prüfung Nord bleibt')
     const answerNorth = await answerIn(north)

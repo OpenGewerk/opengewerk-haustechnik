@@ -5976,3 +5976,143 @@ describe('the prints of an evidence emptied, from before 0140', () => {
     ).toEqual(Array(3).fill({ relrowsecurity: true, relforcerowsecurity: true }))
   })
 })
+
+/**
+ * The conflicts about a version of a document that was never made
+ * (GHSA-h2w9-q2gj-4hrj). Before 0145 they hung on nothing and kept the name of
+ * the file once the activity of the document was emptied; the update has them
+ * follow the conflict about the document, those from before 0120 as well, which
+ * have no marks.
+ */
+describe('the conflicts about a version of a document never made, from before 0145', () => {
+  /** The migrations an installation carried before 0145. */
+  const before = 145
+
+  it('follow the conflict about their document and go with it, and no other', async () => {
+    await runMigrations(ownerDatabaseUrl(), kept(migrationsFolderUpTo(before)))
+
+    const tenant = { id: newId<'tenant'>() }
+
+    await admin.query('insert into tenants (id, name) values ($1, $2)', [
+      tenant.id,
+      'Wohnbau Nord eG',
+    ])
+    await members(tenant, { 'user-lead': { roles: ['management'] } })
+
+    const { rows: properties } = await admin.query<{ id: string; area_id: string }>(
+      `insert into properties (tenant_id, area_id, name, street, postal_code, city, federal_state)
+       select $1, id, 'Schulzentrum', 'Musterweg 1', '00001', 'Beispielstadt', 'DE-BW'
+         from areas where tenant_id = $1
+       returning id, area_id`,
+      [tenant.id],
+    )
+    const property = properties[0]
+    const inspection = async () =>
+      (
+        await admin.query<{ id: string }>(
+          `insert into activities (tenant_id, property_id, area_id, kind, title, status,
+                                   closing_reason, responsible_user_id, ended_on)
+           values ($1, $2, $3, 'inspection', 'Sichtkontrolle', 'not_performed',
+                   'Anlage außer Betrieb.', 'user-lead', '2019-05-01')
+           returning id`,
+          [tenant.id, property?.id, property?.area_id],
+        )
+      ).rows[0]?.id as string
+    const emptied = await inspection()
+    const untouched = await inspection()
+
+    await admin.query(
+      `insert into activity_emptyings (tenant_id, property_id, area_id, activity_id, confirmed_by)
+       values ($1, $2, $3, $4, 'user-lead')`,
+      [tenant.id, property?.id, property?.area_id, emptied],
+    )
+
+    /** A conflict as it stood then, with the marks given instead of those of its trigger. */
+    const conflict = async (
+      entity: string,
+      recordId: string,
+      wanted: object,
+      marks: readonly string[] | null,
+      userId: string | null = 'user-lead',
+    ) => {
+      const { rows } = await admin.query<{ id: string }>(
+        `insert into sync_conflicts
+           (tenant_id, operation_id, entity, record_id, reason, fields, wanted, seen, found, device_id, user_id, recorded_at)
+         values ($1, $2, $3, $4, 'record_missing', $5, $6, '{}', '{}', 'tablet-a', $7, now()) returning id`,
+        [tenant.id, newId(), entity, recordId, Object.keys(wanted), JSON.stringify(wanted), userId],
+      )
+
+      await admin.query('update sync_conflicts set sight_marks = $2 where id = $1', [
+        rows[0]?.id,
+        marks,
+      ])
+
+      return rows[0]?.id as string
+    }
+    const unseen = ['out_of_sight']
+    /** A document and its version, both refused; what the one about the version keeps is asked. */
+    const photo = async (
+      activityId: string | null,
+      ofDocument: readonly string[] | null,
+      ofVersion: readonly string[] | null,
+      whose: { document?: string | null; version?: string | null } = {},
+    ) => {
+      const document = newId()
+
+      await conflict(
+        'attachments',
+        document,
+        activityId === null ? {} : { activityId },
+        ofDocument,
+        whose.document,
+      )
+
+      return conflict(
+        'attachment_versions',
+        newId(),
+        { attachmentId: document, fileName: 'frau-huber-tuer.jpg' },
+        ofVersion,
+        whose.version,
+      )
+    }
+    const at = (activityId: string) => ['held', `parent:activities:${activityId}`]
+    const gone = {
+      marked: await photo(null, at(emptied), unseen),
+      named: await photo(emptied, null, null),
+      // 0120 emptied the one about the document and left it no mark.
+      emptiedThen: await photo(null, null, null),
+      // From before a conflict named its person (0096).
+      nobody: await photo(emptied, null, null, { document: null, version: null }),
+    }
+    const followed = {
+      marked: await photo(null, at(untouched), unseen),
+      named: await photo(untouched, null, null),
+    }
+    const left = {
+      unseen: await photo(null, unseen, unseen),
+      ofAnother: await photo(null, at(emptied), unseen, { version: 'user-other' }),
+    }
+
+    await runMigrations(ownerDatabaseUrl())
+
+    const now = async (id: string) =>
+      (
+        await admin.query<{ keeps: boolean; sight_marks: string[] | null }>(
+          `select (wanted ->> 'fileName') is not null as keeps, sight_marks from sync_conflicts where id = $1`,
+          [id],
+        )
+      ).rows[0]
+
+    for (const [name, id] of Object.entries(gone)) {
+      expect(await now(id), name).toMatchObject({ keeps: false })
+    }
+
+    for (const [name, id] of Object.entries(followed)) {
+      expect(await now(id), name).toEqual({ keeps: true, sight_marks: at(untouched) })
+    }
+
+    for (const [name, id] of Object.entries(left)) {
+      expect(await now(id), name).toEqual({ keeps: true, sight_marks: unseen })
+    }
+  })
+})
