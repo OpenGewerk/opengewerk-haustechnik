@@ -14,7 +14,8 @@
 -- - The update does the same once for the conflicts there are, and empties
 --   those whose record went already.
 -- The marks of the newest conflict of a person about a document that was never
--- made, where they name the record it hangs on.
+-- made, where they name the record it hangs on. A conflict from before 0096 may
+-- have no person; those belong together.
 CREATE FUNCTION "unmade_document_marks"(p_tenant uuid, p_user text, p_document uuid) RETURNS text[]
 	LANGUAGE sql
 	STABLE
@@ -23,7 +24,7 @@ AS $$
 	SELECT c.sight_marks
 	  FROM public.sync_conflicts c
 	 WHERE c.tenant_id = p_tenant AND c.entity = 'attachments' AND c.record_id = p_document
-	   AND c.user_id = p_user
+	   AND c.user_id IS NOT DISTINCT FROM p_user
 	   AND EXISTS (SELECT 1 FROM unnest(c.sight_marks) AS m WHERE m LIKE 'parent:%')
 	   AND NOT public.logged_as_made(p_tenant, 'attachments', p_document)
 	 ORDER BY c.created_at DESC, c.id DESC
@@ -60,7 +61,8 @@ BEGIN
 		       seen = CASE WHEN gone THEN '{}'::jsonb ELSE c.seen END,
 		       found = CASE WHEN gone THEN '{}'::jsonb ELSE c.found END,
 		       updated_at = now()
-		 WHERE c.tenant_id = new.tenant_id AND c.entity = 'attachment_versions' AND c.user_id = new.user_id
+		 WHERE c.tenant_id = new.tenant_id AND c.entity = 'attachment_versions'
+		   AND c.user_id IS NOT DISTINCT FROM new.user_id
 		   AND 'out_of_sight' = ANY (c.sight_marks)
 		   AND public.named_record(c.wanted, 'attachmentId') = new.record_id
 		   AND NOT public.logged_as_made(c.tenant_id, c.entity, c.record_id);
@@ -88,41 +90,38 @@ ALTER TABLE "work_orders" NO FORCE ROW LEVEL SECURITY;--> statement-breakpoint
 ALTER TABLE "defects" NO FORCE ROW LEVEL SECURITY;--> statement-breakpoint
 ALTER TABLE "attachments" NO FORCE ROW LEVEL SECURITY;--> statement-breakpoint
 ALTER TABLE "attachment_versions" NO FORCE ROW LEVEL SECURITY;--> statement-breakpoint
--- Those written since 0120, beside a conflict about their document with marks.
+-- A conflict about a document from before 0120 has no marks. It names the
+-- record it hangs on in its values, as 0120 read them, and gets the mark of it.
+UPDATE "sync_conflicts" c
+   SET "sight_marks" = ARRAY['held', p."mark"], "updated_at" = now()
+  FROM (SELECT d."id",
+               CASE WHEN a."id" IS NOT NULL THEN 'parent:activities:' || a."id"
+                    ELSE 'parent:defects:' || f."id" END AS "mark"
+          FROM "sync_conflicts" d
+          LEFT JOIN "activities" a ON a."tenant_id" = d."tenant_id" AND a."id" = public.named_record(d."wanted", 'activityId')
+          LEFT JOIN "defects" f ON f."tenant_id" = d."tenant_id" AND f."id" = public.named_record(d."wanted", 'defectId')
+         WHERE d."entity" = 'attachments' AND d."sight_marks" IS NULL
+           AND (a."id" IS NOT NULL OR f."id" IS NOT NULL)
+           AND NOT public.logged_as_made(d."tenant_id", d."entity", d."record_id")) p
+ WHERE c."id" = p."id";--> statement-breakpoint
+-- Every conflict about a version of such a document takes the marks of the one
+-- about the document, whichever of the two is from before 0120.
 UPDATE "sync_conflicts" c
    SET "sight_marks" = public.unmade_document_marks(c."tenant_id", c."user_id", public.named_record(c."wanted", 'attachmentId')),
        "updated_at" = now()
- WHERE c."entity" = 'attachment_versions' AND 'out_of_sight' = ANY (c."sight_marks")
+ WHERE c."entity" = 'attachment_versions'
+   AND (c."sight_marks" IS NULL OR 'out_of_sight' = ANY (c."sight_marks"))
    AND NOT public.logged_as_made(c."tenant_id", c."entity", c."record_id")
    AND public.unmade_document_marks(c."tenant_id", c."user_id", public.named_record(c."wanted", 'attachmentId')) IS NOT NULL;--> statement-breakpoint
--- Those from before 0120, beside one without marks: it names the record it
--- hangs on in its values, as 0120 read them.
-UPDATE "sync_conflicts" c
-   SET "sight_marks" = ARRAY['held', d."parent"], "updated_at" = now()
-  FROM (SELECT DISTINCT ON (a."tenant_id", a."user_id", a."record_id") a."tenant_id", a."user_id", a."record_id",
-               CASE WHEN public.named_record(a."wanted", 'activityId') IS NOT NULL
-                    THEN 'parent:activities:' || public.named_record(a."wanted", 'activityId')
-                    ELSE 'parent:defects:' || public.named_record(a."wanted", 'defectId') END AS "parent"
-          FROM "sync_conflicts" a
-         WHERE a."entity" = 'attachments' AND a."sight_marks" IS NULL
-           AND (public.named_record(a."wanted", 'activityId') IS NOT NULL
-                OR public.named_record(a."wanted", 'defectId') IS NOT NULL)
-           AND NOT public.logged_as_made(a."tenant_id", a."entity", a."record_id")
-         ORDER BY a."tenant_id", a."user_id", a."record_id", a."created_at" DESC, a."id" DESC) d
- WHERE c."entity" = 'attachment_versions' AND c."sight_marks" IS NULL
-   AND c."tenant_id" = d."tenant_id" AND c."user_id" IS NOT DISTINCT FROM d."user_id"
-   AND public.named_record(c."wanted", 'attachmentId') = d."record_id"
-   AND NOT public.logged_as_made(c."tenant_id", c."entity", c."record_id");--> statement-breakpoint
 -- And what went already: by the mark, or, where 0120 emptied the conflict about
 -- the document without leaving one, with that conflict.
 UPDATE "sync_conflicts" c
    SET "fields" = '{}', "wanted" = '{}'::jsonb, "seen" = '{}'::jsonb, "found" = '{}'::jsonb, "updated_at" = now()
  WHERE c."entity" = 'attachment_versions'
    AND (c."fields" <> '{}' OR c."wanted" <> '{}'::jsonb OR c."seen" <> '{}'::jsonb OR c."found" <> '{}'::jsonb)
-   AND NOT ('out_of_sight' = ANY (coalesce(c."sight_marks", '{}')))
    AND NOT public.logged_as_made(c."tenant_id", c."entity", c."record_id")
    AND (public.marked_parent_emptied(c."tenant_id", c."sight_marks")
-        OR (c."sight_marks" IS NULL
+        OR ((c."sight_marks" IS NULL OR 'out_of_sight' = ANY (c."sight_marks"))
             AND NOT public.logged_as_made(c."tenant_id", 'attachments', public.named_record(c."wanted", 'attachmentId'))
             AND EXISTS (SELECT 1 FROM "sync_conflicts" a
                          WHERE a."tenant_id" = c."tenant_id" AND a."entity" = 'attachments'

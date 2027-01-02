@@ -6020,6 +6020,13 @@ describe('the conflicts about a version of a document never made, from before 01
       ).rows[0]?.id as string
     const emptied = await inspection()
     const untouched = await inspection()
+    const defect = (
+      await admin.query<{ id: string }>(
+        `insert into defects (tenant_id, property_id, area_id, description, found_on)
+         values ($1, $2, $3, 'Tür im Keller schleift.', '2026-10-01') returning id`,
+        [tenant.id, property?.id, property?.area_id],
+      )
+    ).rows[0]?.id as string
 
     await admin.query(
       `insert into activity_emptyings (tenant_id, property_id, area_id, activity_id, confirmed_by)
@@ -6052,7 +6059,7 @@ describe('the conflicts about a version of a document never made, from before 01
     const unseen = ['out_of_sight']
     /** A document and its version, both refused; what the one about the version keeps is asked. */
     const photo = async (
-      activityId: string | null,
+      place: string | null,
       ofDocument: readonly string[] | null,
       ofVersion: readonly string[] | null,
       whose: { document?: string | null; version?: string | null } = {},
@@ -6062,7 +6069,7 @@ describe('the conflicts about a version of a document never made, from before 01
       await conflict(
         'attachments',
         document,
-        activityId === null ? {} : { activityId },
+        place === null ? {} : place === defect ? { defectId: place } : { activityId: place },
         ofDocument,
         whose.document,
       )
@@ -6079,15 +6086,22 @@ describe('the conflicts about a version of a document never made, from before 01
     const gone = {
       marked: await photo(null, at(emptied), unseen),
       named: await photo(emptied, null, null),
+      // Only one of the two from before 0120.
+      olderDocument: await photo(emptied, null, unseen),
+      olderVersion: await photo(null, at(emptied), null),
       // 0120 emptied the one about the document and left it no mark.
       emptiedThen: await photo(null, null, null),
+      emptiedThenUnseen: await photo(null, null, unseen),
       // From before a conflict named its person (0096).
       nobody: await photo(emptied, null, null, { document: null, version: null }),
     }
     const followed = {
       marked: await photo(null, at(untouched), unseen),
       named: await photo(untouched, null, null),
+      olderDocument: await photo(untouched, null, unseen),
+      olderVersion: await photo(null, at(untouched), null),
     }
+    const atDefect = await photo(defect, null, null)
     const left = {
       unseen: await photo(null, unseen, unseen),
       ofAnother: await photo(null, at(emptied), unseen, { version: 'user-other' }),
@@ -6110,6 +6124,11 @@ describe('the conflicts about a version of a document never made, from before 01
     for (const [name, id] of Object.entries(followed)) {
       expect(await now(id), name).toEqual({ keeps: true, sight_marks: at(untouched) })
     }
+
+    expect(await now(atDefect)).toEqual({
+      keeps: true,
+      sight_marks: ['held', `parent:defects:${defect}`],
+    })
 
     for (const [name, id] of Object.entries(left)) {
       expect(await now(id), name).toEqual({ keeps: true, sight_marks: unseen })
