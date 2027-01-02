@@ -18,6 +18,7 @@ import {
   Outlet,
 } from '@tanstack/react-router'
 
+import { anewForEachRecord } from '../app/anew.js'
 import { dutyPlaces } from './duty-addresses.js'
 import { proposalPlace, proposalPlaces } from './proposal-addresses.js'
 import { importPlaces } from './import-addresses.js'
@@ -1041,4 +1042,5 @@ export const officeRouter = createRouter({
   // is asked once. There is nothing to wait for between routes, so there is
   // nothing to show while waiting.
   defaultPendingMs: 0,
+  defaultRemountDeps: anewForEachRecord,
 })

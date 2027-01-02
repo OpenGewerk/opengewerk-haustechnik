@@ -44,6 +44,7 @@ die Versionsnummern folgen der [Semantischen Versionierung](https://semver.org/l
 - Nach der Rücknahme einer Migration läuft das nächste Update wieder durch (#778). Bei sieben Migrationen brach es ab: Die Rücknahme überließ einen Datenbanktyp oder eine Funktion dem Superuser, oder ein neuer Wert stand noch im Typ. Betroffen war nur, wer von Hand auf eine ältere Fassung zurückging. Wer bis vor die Störungsmeldungen zurückgeht, verliert jetzt auch die Push-Nachrichten zu Störungen, Ausreißern und infizierten Dateien; bisher blieben sie liegen, obwohl die ältere Fassung sie nicht kennt. Der Befehl dazu in `docs/entwicklung.md` löscht jetzt auch den Eintrag der Migration; ohne das ließ das nächste Update sie aus. Ein Test spielt jede Migration ein, nimmt sie zurück und spielt sie wieder ein.
 - Ein Formular im Büro verliert nicht mehr, was jemand gerade tippt, wenn eine andere Person inzwischen dasselbe ändert (#767). Was niemand angefasst hat, zeigt den neuen Stand, und „Gespeichert.“ steht nur neben dem, was hier gespeichert wurde. Das betrifft die Einstellungen zu Aufbewahrung, Kosten, Zählern, Aufträgen, Störungen, Mängelklassen und Zugängen, das Verzeichnis der Verarbeitungstätigkeiten und im Lager Platz und Mindestbestand; dort bleibt auch nichts Getipptes stehen, wenn jemand zu einem anderen Artikel wechselt. Die Dialoge für Aufträge und ihre Gewährleistung, Pflichten, Messstellen, Schließanlagen, das Verlegen und den Versorgungsbereich einer Anlage und das Zuteilen in der Planung nehmen beim Speichern nicht mehr zurück, was jemand anderes geändert hat, während sie offen waren. Geht die Antwort auf ein Speichern verloren und stellt jemand den Wert danach zurück, geht er beim nächsten Speichern wieder hinaus, denn die Änderung kann trotzdem angekommen sein. Warum: Seit offene Seiten sich selbst aktualisieren, hätte eine fremde Änderung Getipptes jederzeit löschen können, nicht erst beim nächsten Speichern.
 - Wer nach einem Abbruch beim Speichern einen Wert zurückstellt, bekommt ihn auch zurück (#774, #779). Die Änderung kann trotz der verlorenen Antwort angekommen sein; der Dialog schickt den alten Wert deshalb noch einmal, statt sich zu schließen, als wäre nichts zu tun. Das gilt für Anlage, Mangel, Schlüssel, Vertrag, Fremdfirma, eigene Anlagenarten und Angaben, Zugänge einer Liegenschaft, Qualifikationen, Rollen, Bereiche, Rundgangspläne, das Zuteilen der Rundgänge einer Woche, den Plan eines Vorgangs, Lager, Artikel und Lieferanten. Am Mangel liest der Dialog vorher nach, welche Klasse und Frist wirklich gelten. Ein neuer Code an einem Zugang lässt sich so nicht zurückstellen, weil niemand den alten sieht; wer das Feld leert, erfährt jetzt, dass der neue Code schon gelten kann. Liegenschaft, Gebäude und Geschoss folgen mit dem Fundament (opengewerk/opengewerk#1522). Offen ist noch ein seltener Fall: Kommt die erste Anfrage erst nach der zweiten beim Server an, gilt am Ende doch die erste (#782). Warum: Bisher blieb auf dem Server unbemerkt der Wert stehen, den niemand mehr wollte.
+- Wechselst du direkt zum nächsten Datensatz derselben Art, öffnet sich dessen Seite frisch (#781). Warum: Ein offener Dialog blieb bisher stehen und gehörte danach zum neuen Datensatz.
 - Ein Foto in den Antworten einer Prüfung oder eines Rundgangs bleibt liegen, solange jemand den Konflikt dazu noch entscheiden kann, höchstens 180 Tage (#776, opengewerk/opengewerk#1524). Warum: Das Aufräumen nicht abgelegter Dateien fand nur ein Foto, das der Konflikt als eigenen Wert nennt. Antworten schickt das Gerät aber als Text, und nach 30 Tagen wäre das Bild weg gewesen. Außerdem sieht der Lauf jetzt alle Bereiche. Bisher hielt er jede alte Datei für nicht abgelegt und ließ sie erst beim Löschen doch stehen.
 - Scheitert das erneute Laden der Bereiche oder der Vertretungen, bleibt die Liste stehen, und mit ihr ein offener Dialog (#767). Bisher ersetzte die Fehlermeldung beides.
 - Ein Link zu einem PDF, einer Tabelle oder einer Datei gehört zu dem Betreiber, für den die Seite steht (#759, opengewerk/opengewerk#1350). Wechselte jemand in einem anderen Tab den Betreiber, konnte die noch offene Seite einen Bericht des anderen laden; jetzt weist der Server den Link ab.
@@ -335,8 +336,7 @@ Aktualisiert wird wie bei jeder Fassung, vorher gesichert. Drei Migrationen komm
   `cosign verify-blob` dazu. Warum: Das Paket legt fest, welche Abbilder der Start prüft und gegen welchen Workflow,
   und seine Skripte laufen mit den Rechten von Docker; die Prüfsumme daneben stammt von derselben Seite und sagt nur,
   dass beides zusammen hochgeladen wurde.
-- Das Fundament steht auf dem Stand von OpenGewerk 0.6.3 und bringt die Korrekturen aus dessen Sicherheitsprüfung vom
-  27. bis 29.10.2026 mit. Warum: Die Haustechnik baut auf demselben Fundament und hatte dieselben Lücken. **Das Update
+- Das Fundament steht auf dem Stand von OpenGewerk 0.6.3 und bringt die Korrekturen aus dessen Sicherheitsprüfung vom 27. bis 29.10.2026 mit. Warum: Die Haustechnik baut auf demselben Fundament und hatte dieselben Lücken. **Das Update
   meldet einmal jedes Gerät ab**, weil die Cookies der Anmeldung jetzt `__Host-better-auth.*` heißen; ein Cookie mit
   `__Secure-` durfte auch eine andere Subdomain derselben Domain setzen. Dazu kommen aus dem Fundament: Wer einen
   Passkey löscht oder neue Wiederherstellungscodes erzeugt, meldet alle anderen Geräte ab; die Sperre nach zehn
@@ -1802,7 +1802,7 @@ sh docker/start.sh
 
 - Eine Migration, die einen Fremdschlüssel an eine Tabelle mit Zeilen hängt, prüft ihn gegen alle
   Zeilen (#315). Eine Instanz migriert als Eigentümer der Tabellen, und unter `FORCE ROW LEVEL
-  SECURITY` sah die Prüfung nur, was die Policies ihm zeigen: an `0051_building_areas` hielt sie eine
+SECURITY` sah die Prüfung nur, was die Policies ihm zeigen: an `0051_building_areas` hielt sie eine
   Anlage in einem Gebäude für verwaist und brach das Update von 0.1.0 ab, und an Tabellen, die der
   Eigentümer gar nicht liest, prüfte sie gegen nichts. Ein Test hält jede Migration nach
   `0052_building_moves` dazu an, `FORCE` für die Anweisung auf beiden Tabellen aufzuheben und danach
@@ -2000,7 +2000,7 @@ kommt vor der Fassung mit der ersten Seite ohne Anmeldung, der Störmeldung übe
   Wörter der Handwerkersoftware für Betreiber, Leitung und den Einstieg vor Ort. Der Einstieg
   vor Ort öffnet auf einem Gerät, das schon angemeldet war, auch ohne Netz
 - Der Server startet (#13, zweiter Teil): `pnpm --filter @opengewerk/haustechnik-server run
-  start` setzt eine Instanz aus ihrer Konfiguration zusammen, liefert beide Einstiege der
+start` setzt eine Instanz aus ihrer Konfiguration zusammen, liefert beide Einstiege der
   Oberfläche aus, meldet unter `/health` seine Gesundheit mit der Fassung und zeigt auf einer
   leeren Instanz die Ersteinrichtung mit Einrichtungscode; mit `CLOSED` läuft er, ohne etwas
   herauszugeben. Dazu kommen die Routen des Abgleichs unter `/sync`, die die Leiste des
@@ -3293,7 +3293,6 @@ kommt vor der Fassung mit der ersten Seite ohne Anmeldung, der Störmeldung übe
   der Blitzschutz durch Sachkundige. Die Fristen und die fünf Jahre Aufbewahrung stehen als Regeln
   mit `scope: "DE-BW"`. Lüftung und CO-Warnanlagen kommen mit dem Paket Raumluft in Phase 2. Jede
   Fundstelle ist am 14.10.2026 an der Gesamtausgabe auf landesrecht-bw.de geprüft.
-
 
 ### Geändert
 

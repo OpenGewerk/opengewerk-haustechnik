@@ -11,6 +11,7 @@ import {
 } from '@tanstack/react-router'
 import { lazy, Suspense } from 'react'
 
+import { anewForEachRecord } from '../app/anew.js'
 import { SiteAssetScreen } from './screens/asset.js'
 import { SitePointScreen } from './screens/form.js'
 import {
@@ -335,4 +336,5 @@ export const siteRouter = createRouter({
   routeTree: siteRoutes(),
   basepath: '/m',
   defaultPendingMs: 0,
+  defaultRemountDeps: anewForEachRecord,
 })

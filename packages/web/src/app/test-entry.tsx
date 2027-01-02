@@ -12,6 +12,7 @@ import type { AnyRoute } from '@tanstack/react-router'
 import { render, screen } from '@testing-library/react'
 import { vi } from 'vitest'
 
+import { anewForEachRecord } from './anew.js'
 import { SyncClient } from '../sync/client.js'
 
 /**
@@ -132,6 +133,7 @@ export async function mountedWithItsDevice({
     routeTree,
     ...(basepath === undefined ? {} : { basepath }),
     history: createMemoryHistory({ initialEntries: [at] }),
+    defaultRemountDeps: anewForEachRecord,
   })
 
   render(
