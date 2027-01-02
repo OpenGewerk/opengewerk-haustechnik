@@ -914,6 +914,32 @@ describe('another document chosen from the list (#781)', () => {
     expect(document.activeElement).toBe(chosen)
   })
 
+  it('leaves the first of the list and its open dialog when a newer document arrives', async () => {
+    const { client } = await mount('management', '/dokumente')
+
+    fireEvent.click(screen.getByRole('button', { name: 'Bearbeiten' }))
+    const typed = within(
+      await screen.findByRole('dialog', { name: 'Dokument bearbeiten' }),
+    ).getByRole('textbox', { name: /Bezeichnung/ })
+
+    fireEvent.change(typed, { target: { value: 'Betriebsanleitung BA 630, Ausgabe 2' } })
+    server.put('attachments', { ...concept, id: 'd-new', title: 'Neues Konzept' })
+    server.put(
+      'attachment_versions',
+      version('00000000-0000-7000-9000-000000000001', 'd-new', 'neu.pdf', 1_000, '2026-12-30'),
+    )
+    await client.synchronise()
+
+    expect((await screen.findAllByRole('link', { name: 'Neues Konzept' })).length).toBe(1)
+    expect(document.contains(typed)).toBe(true)
+    expect(typed).toHaveProperty('value', 'Betriebsanleitung BA 630, Ausgabe 2')
+    expect(within(card()).getByRole('heading', { name: manual.title })).toBeTruthy()
+
+    // Once it is closed, the first of the list is the newest again.
+    fireEvent.click(screen.getByRole('button', { name: 'Abbrechen' }))
+    expect(await within(card()).findByRole('heading', { name: 'Neues Konzept' })).toBeTruthy()
+  })
+
   it('closes what was open for the one before', async () => {
     const { router } = await mount('management', '/dokumente/d-plan')
 

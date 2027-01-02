@@ -133,6 +133,13 @@ export function DocumentsScreen() {
   const versions = useVersions()
   const around = useDocumentSurroundings()
   const [uploading, setUploading] = useState(false)
+  // The first of the list while a dialog is open for it: a newer document that
+  // arrives meanwhile does not take its place, and what was typed with it (#781).
+  const [held, setHeld] = useState<string | null>(null)
+
+  if (held !== null && documentId !== undefined) {
+    setHeld(null)
+  }
 
   const filter = documentFilterOf(search)
   const narrowed = filter.kind !== undefined || filter.home !== undefined
@@ -151,7 +158,8 @@ export function DocumentsScreen() {
     [documents, versions, filter.kind, filter.home],
   )
   const asked = documentId === undefined ? null : documents.find((one) => one['id'] === documentId)
-  const chosen = asked ?? (documentId === undefined ? (listed[0] ?? null) : null)
+  const first = documents.find((one) => one['id'] === held) ?? listed[0] ?? null
+  const chosen = asked ?? (documentId === undefined ? first : null)
   const chosenId = chosen ? String(chosen['id']) : null
 
   const show = (to: DocumentFilter) => {
@@ -363,6 +371,9 @@ export function DocumentsScreen() {
                 document={chosen}
                 versions={versions.get(chosenId) ?? []}
                 at={hangsOn(chosen, around)}
+                onDialog={(open) => {
+                  setHeld(open && documentId === undefined ? chosenId : null)
+                }}
                 onRemoved={() => {
                   // Gone from the list: back to the list as it was narrowed.
                   void navigate({
@@ -396,12 +407,15 @@ function ChosenDocument({
   document,
   versions,
   at,
+  onDialog,
   onRemoved,
 }: {
   readonly document: RecordState
   /** Its versions, the newest first. */
   readonly versions: readonly RecordState[]
   readonly at: HangsOn
+  /** When a dialog opens for the document, and when it closes. */
+  readonly onDialog: (open: boolean) => void
   readonly onRemoved: () => void
 }) {
   const client = useSync()
@@ -420,7 +434,12 @@ function ChosenDocument({
   const keeps =
     (keepsFirms || typeof document['contractorId'] !== 'string') &&
     (keepsContracts || typeof document['contractId'] !== 'string')
+  const start = (what: 'edit' | 'remove') => {
+    onDialog(true)
+    setDoing(what)
+  }
   const stopDoing = () => {
+    onDialog(false)
     setDoing(null)
   }
 
@@ -496,6 +515,7 @@ function ChosenDocument({
             // A dialog closed without a choice is no answer. The new version asks
             // for its own day before it is laid (#327).
             if (file) {
+              onDialog(true)
               setNextFile(file)
             }
           }}
@@ -533,7 +553,7 @@ function ChosenDocument({
               size="small"
               icon={Pencil}
               onClick={() => {
-                setDoing('edit')
+                start('edit')
               }}
             >
               Bearbeiten
@@ -545,7 +565,7 @@ function ChosenDocument({
               tone="danger"
               icon={Trash2}
               onClick={() => {
-                setDoing('remove')
+                start('remove')
               }}
             >
               Entfernen
@@ -567,6 +587,7 @@ function ChosenDocument({
           newest={versions[0]}
           file={nextFile}
           onClose={() => {
+            onDialog(false)
             setNextFile(null)
           }}
         />
