@@ -108,6 +108,9 @@ describe('the foundation in this database', () => {
           // Whether the person of a conflict saw its record (GHSA-98cv-mr3p-h5p6,
           // migration 0120), beside the marks of the foundation and never handed out.
           'sync_conflicts.sight_marks',
+          // The document a conflict about its version names (GHSA-h2w9-q2gj-4hrj,
+          // migration 0145), never handed out either.
+          'sync_conflicts.named_document',
           'deadlines.duty_id',
           'deadlines.defect_id',
           'deadlines.round_plan_id',
@@ -244,6 +247,11 @@ describe('the foundation in this database', () => {
           'attachments.attachments_contract_idx',
           ...structure.map((table) => `${table}.${table}_asset_idx`),
           'distribution_boards.distribution_boards_building_idx',
+          // Migration 0145, with its column above.
+          'sync_conflicts.sync_conflicts_named_document_idx',
+          'sync_conflicts.sync_conflicts_naming_document_idx',
+          'sync_conflicts.sync_conflicts_marked_parent_idx',
+          'sync_conflicts.sync_conflicts_out_of_sight_idx',
         ],
         policies: [
           'deadlines.within_areas',
