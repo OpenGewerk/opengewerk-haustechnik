@@ -46,6 +46,7 @@ describe('what a form knows after answers that got lost', () => {
     expect(send('c', lost, 'b')).toBe(false)
     expect(send('d', no, 'b')).toBe(false)
     expect(send('d', no, 'c')).toBe(true)
+    expect(send('a', { outcome: 'queued', id: 'r-1' }, 'a')).toBe(true)
   })
 
   it('has one in doubt also where the last one set it back to what stood there', () => {

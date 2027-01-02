@@ -56,10 +56,13 @@ function knownOf<Was extends object>(
 export function useKnown() {
   const [asked, setAsked] = useState<Doubts>(new Map())
 
+  const without = (before: Doubts, sent: object): Doubts =>
+    new Map([...before].filter(([field]) => !(field in sent)))
+
   const sure = (sent: object) => {
     // Nothing in doubt is nothing to set: a form would be drawn again for it.
     if ([...asked.keys()].some((field) => field in sent)) {
-      setAsked((before) => new Map([...before].filter(([field]) => !(field in sent))))
+      setAsked((before) => without(before, sent))
     }
   }
 
@@ -104,15 +107,15 @@ export function useKnown() {
     known: <Was extends object>(was: Was) => knownOf(asked, was),
     /** Gives what is known after that answer, for a form that reads its page right behind it. */
     doubt: (answer: RouteAnswer, was: object, now: object, sent: object) => {
-      const unsure = answer.outcome === 'refused' && answer.unsure === true
+      let after = asked
 
       if (answer.outcome !== 'refused') {
         sure(sent)
-      } else if (unsure) {
+        after = without(asked, sent)
+      } else if (answer.unsure === true) {
         ask(was, now, sent)
+        after = asking(asked, was, now, sent)
       }
-
-      const after = unsure ? asking(asked, was, now, sent) : asked
 
       return <Read extends object>(read: Read) => knownOf(after, read)
     },

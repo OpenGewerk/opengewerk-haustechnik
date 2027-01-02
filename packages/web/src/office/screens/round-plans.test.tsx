@@ -967,6 +967,47 @@ describe('a plan that runs', () => {
       })
     })
 
+    it('has the last word over one typed before it, also where an older one arrives on the way', async () => {
+      answerToWrite = () => ({ status: 200, body: { id: daily.id } })
+
+      const { client } = await mountOffice(`/rundgaenge/plaene/${daily.id}`, server, everything)
+      const typed = addDays(on, 8)
+      const reached = globalThis.fetch
+
+      await screen.findByRole('button', { name: 'Speichern' })
+      fireEvent.change(until(), { target: { value: typed } })
+      answersGetLost()
+
+      const losing = globalThis.fetch
+
+      vi.stubGlobal('fetch', async (path: string, init?: RequestInit) => {
+        if (init?.method === 'PATCH') {
+          // From before this change, and the same day as the one typed.
+          server.put('round_plans', { ...daily, version: 2, endsOn: typed })
+          await client.synchronise()
+        }
+
+        return losing(path, init)
+      })
+      press('Beenden')
+
+      const dialog = within(await screen.findByRole('dialog', { name: 'Plan beenden' }))
+
+      fireEvent.change(dialog.getByLabelText('Letzter Durchgang am'), { target: { value: end } })
+      fireEvent.click(dialog.getByRole('button', { name: 'Beenden' }))
+      await dialog.findByRole('alert')
+      fireEvent.click(dialog.getByRole('button', { name: 'Abbrechen' }))
+      vi.stubGlobal('fetch', reached)
+      type('Vorlauf', '2')
+      press('Speichern')
+      await waitFor(() => {
+        expect(written).toHaveLength(2)
+      })
+      expect(written[1]?.body).not.toHaveProperty('endsOn')
+      await theEndArrives(client)
+      expect(until().value).toBe(end)
+    })
+
     it('leaves an end alone that arrived and was taken back by a colleague since', async () => {
       const client = await afterLosingTheEnd()
 

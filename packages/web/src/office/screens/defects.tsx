@@ -1169,6 +1169,8 @@ function KeepForm({
       setDueOn(held.dueOn ?? '')
       setOpened((before) => ({ ...before, ...held }))
       setAsked([])
+      // The lists have not heard of it either, whoever it is from.
+      void readListsAnew()
     }
   }
 

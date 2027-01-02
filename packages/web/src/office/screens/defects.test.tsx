@@ -1002,6 +1002,7 @@ describe('the page of a defect', () => {
     })
 
     it('shows a change that came through only after it was read what stands there', async () => {
+      const queries = new QueryClient({ defaultOptions: { queries: { retry: false } } })
       const held = { ...reading({ ...unclassed, dueOn: '2099-01-10' }) }
       let tries = 0
       const { written, mounted } = mount(
@@ -1020,6 +1021,7 @@ describe('the page of a defect', () => {
 
           return { status: 409, body: { message: 'Inzwischen anders entschieden.' } }
         },
+        queries,
       )
       const choose = (defectClass: string, dueOn: string) => {
         fireEvent.change(screen.getByLabelText('Klasse'), { target: { value: defectClass } })
@@ -1029,6 +1031,8 @@ describe('the page of a defect', () => {
         fireEvent.click(screen.getByRole('button', { name: 'Speichern' }))
       }
 
+      queries.setQueryData(['assets', 'a list'], [])
+      queries.setQueryData(['defects', 'register', 'a list'], [])
       await mounted
       fireEvent.click(await screen.findByRole('button', { name: 'Bearbeiten' }))
 
@@ -1045,6 +1049,11 @@ describe('the page of a defect', () => {
       expect(screen.getByLabelText<HTMLInputElement>('Frist zur Beseitigung').value).toBe(
         '2099-01-15',
       )
+      // The lists show the one from before, and nothing else tells them.
+      await waitFor(() => {
+        expect(queries.getQueryState(['assets', 'a list'])?.isInvalidated).toBe(true)
+        expect(queries.getQueryState(['defects', 'register', 'a list'])?.isInvalidated).toBe(true)
+      })
     })
   })
 

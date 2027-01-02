@@ -1315,6 +1315,36 @@ function differing(
 }
 
 /**
+ * What of a choice is not the same in what was read, without what the form does not show
+ * beside that: a person chosen before a contractor was would come up again once somebody
+ * else gives it to the own people, and go out over them.
+ */
+function leftAfter(choice: PlanChoice, read: Partial<ReturnType<typeof planOf>>): PlanChoice {
+  const left = differing(choice, read)
+
+  if (read.performer === undefined || left.performer !== undefined) {
+    return left
+  }
+
+  const { person, contractorId, contractorNote, ...rest } = left
+
+  return differing(
+    {
+      ...rest,
+      ...(read.performer === 'contractor'
+        ? {
+            ...(contractorId === undefined ? {} : { contractorId }),
+            ...(contractorNote === undefined ? {} : { contractorNote }),
+          }
+        : person === undefined
+          ? {}
+          : { person }),
+    },
+    {},
+  )
+}
+
+/**
  * The plan of an activity until it is signed, for whoever plans and hands out
  * work: whether the own people or a contractor perform it, who answers for it,
  * who performs it or which contractor, and the day it is due on. The people to
@@ -1368,7 +1398,7 @@ function PlanForm({
     const fromHere = handedTo.includes(has)
 
     setChosen((before) =>
-      differing(before.from !== undefined && fromHere ? { ...before, from: has } : before, there),
+      leftAfter(before.from !== undefined && fromHere ? { ...before, from: has } : before, there),
     )
 
     // Once it is read who has it, whoever gets it again later took it over from somebody.
@@ -1406,7 +1436,9 @@ function PlanForm({
     const now = { responsible, performer, person, contractorId, contractorNote, dueOn }
     const handsOut =
       (!begun && performer !== stands.performer) ||
-      (performer === 'contractor' ? contractorId !== stands.contractorId : person !== stands.person)
+      (performer === 'contractor'
+        ? contractorId !== stands.contractorId || contractorNote !== stands.contractorNote
+        : person !== stands.person)
     const values = {
       ...(responsible === stands.responsible
         ? {}
