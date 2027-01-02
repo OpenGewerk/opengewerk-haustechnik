@@ -261,7 +261,7 @@ describe('the rounds of a week', () => {
     // Chosen, she lacks what the duties of the rounds ask for: a note, not a refusal (#515).
     expect(
       await within(dialog).findByText(
-        'Gefordert ist „Elektrotechnisch unterwiesene Person“. Lena Vogt hat sie nicht. Sie können trotzdem speichern.',
+        'Gefordert ist „Elektrotechnisch unterwiesene Person“. Lena Vogt hat sie nicht. Du kannst trotzdem speichern.',
       ),
     ).toBeDefined()
     fireEvent.click(within(dialog).getByRole('button', { name: 'Zuteilen' }))
