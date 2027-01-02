@@ -283,11 +283,19 @@ jobs:
                   "Dieser Link bestätigt keine Adresse.",
                   "Dann bekommen Sie zuerst eine E-Mail mit einem Link.",
                   "Laden Sie sie neu und melden Sie noch einmal.",
+                  "Über dieses Etikett lässt sich ohne Anmeldung nichts melden.",
+                  "Die Kategorie fehlt.",
+                  "Das sieht nicht nach einer E-Mail-Adresse aus.",
               ),
           }
 
           EXTENSIONS = (".ts", ".tsx", ".js", ".mjs", ".json", ".md", ".html")
-          FORMAL = re.compile(r"\b(?:Sie|Ihnen|Ihr|Ihre|Ihrem|Ihren|Ihrer|Ihres)\b")
+          # An underscore beside it may be Markdown, as in "_Sie_".
+          FORMAL = re.compile(
+              r"(?<![^\W_])(?:Sie|Ihnen|Ihr|Ihre|Ihrem|Ihren|Ihrer|Ihres)(?![^\W_])"
+          )
+          # What Markdown sets a word apart with.
+          EMPHASIS = re.compile(r"[*_~]+")
           # Not "ihr", which may as well mean "her".
           FAMILIAR = re.compile(
               r"\b(?:du|dir|dich|dein(?:e|em|en|er|es|s)?|euch|euer|eure(?:m|n|r|s)?)\b", re.I
@@ -408,8 +416,10 @@ jobs:
                       refuse_familiar(begin, stop)
 
               for match in FORMAL.finditer(text):
-                  # A word set apart, as in "<strong>Sie</strong>", stands in the sentence around it.
+                  # A word set apart, as in "<strong>Sie</strong>" or "**Sie**", stands in
+                  # the sentence around it.
                   before = INLINE.sub("", text[max(0, match.start() - 400):match.start()])
+                  before = EMPHASIS.sub("", before)
                   if not INSIDE_A_SENTENCE.search(before):
                       continue
                   if any(start <= match.start() < end for start, end in allowed):
@@ -443,6 +453,10 @@ jobs:
               "'Hier können Sie speichern.'",
               "<p>Hier können <strong>Sie</strong> speichern.</p>",
               "<p>Hier können <span className='font-semibold'><em>Sie</em></span> speichern.</p>",
+              "Hier können Sie speichern.",
+              "Hier können **Sie** speichern.",
+              "Hier können _Sie_ speichern.",
+              "Hier **können** Sie speichern.",
           )
           LET_THROUGH = (
               "`Hier finden Sie im Anhang ${join(dir, path.dir)} den Beleg, den Sie brauchen.`",
@@ -452,6 +466,8 @@ jobs:
               "<p>Hier finden Sie im Anhang <em dir='auto'>alles</em>.</p>",
               "'Hier finden Sie im Anhang alles.', 'Hier kannst du speichern.'",
               "<p>Eine Anlage ist außer Betrieb.</p><p><strong>Sie</strong> bleibt es.</p>",
+              "Eine Anlage ist außer Betrieb. **Sie** bleibt es.",
+              "- **Ihre** Pflichten laufen weiter.",
           )
           for example in REFUSED + LET_THROUGH:
               # One that lacks the sentence is refused for that alone, so it goes without.

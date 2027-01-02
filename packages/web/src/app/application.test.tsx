@@ -141,7 +141,7 @@ describe('the gate of this application', () => {
     render(inApplication(<SecondFactorSetupScreen onDone={vi.fn()} />))
 
     expect(
-      screen.getByText(/^Für die Rolle Leitung ist ein zweiter Faktor Pflicht\. Richte/),
+      screen.getByText(/^Für die Rolle Leitung ist ein zweiter Faktor Pflicht\. Richte\b/),
     ).toBeTruthy()
   })
 
