@@ -548,6 +548,124 @@ describe('the plan of an activity', () => {
     expect(written[2]?.body).toEqual({ dueOn: '2099-11-03' })
   })
 
+  describe.each([
+    ['one answer', 1],
+    ['two answers', 2],
+  ])('sends what was set back after %s got lost, though the page reads first', (_, lost) => {
+    it.each([
+      ['Verantwortlich', 'u-lindner', 'open', { responsible: 'u-lindner' }],
+      ['Ausführend', 'u-yilmaz', 'open', { performerPerson: 'u-yilmaz' }],
+      ['Ausführend', 'u-yilmaz', 'started', { performerPerson: 'u-yilmaz' }],
+      ['Fällig am', '2099-11-02', 'open', { dueOn: '2099-11-02' }],
+    ] as const)('%s, %s, %s (#774)', async (label, value, status, came) => {
+      const shown: Record<string, unknown> = { ...details({ ...own, status }) }
+      const { mounted, written } = mount(
+        '/pruefungen/ac-own',
+        { '/activities/ac-own': shown, '/activities/ac-own/candidates': candidates },
+        'site_management',
+        () => ({ status: 200, body: shown }),
+      )
+      const field = () => screen.getByLabelText<HTMLInputElement>(label)
+      const save = async (times: number) => {
+        fireEvent.click(screen.getByRole('button', { name: 'Speichern' }))
+        await waitFor(() => {
+          expect(written).toHaveLength(times)
+        })
+      }
+
+      await mounted
+      await untilTheRightsAreKnown()
+      await screen.findByRole('option', { name: 'Murat Yilmaz' })
+
+      const stood = field().value
+      const reached = globalThis.fetch
+
+      answersGetLost()
+      fireEvent.change(field(), { target: { value } })
+      await save(1)
+      await screen.findByRole('alert')
+      fireEvent.change(field(), { target: { value: stood } })
+
+      if (lost === 2) {
+        await save(2)
+        await screen.findByRole('alert')
+      }
+
+      vi.stubGlobal('fetch', reached)
+      // The first one came through, and the page reads it only now.
+      Object.assign(
+        shown,
+        Object.fromEntries(
+          Object.entries(came).map(([name, to]) => [
+            name,
+            name === 'dueOn' ? to : { userId: to, name: 'Von hier' },
+          ]),
+        ),
+      )
+      focusManager.setFocused(false)
+      focusManager.setFocused(true)
+      await new Promise((resolve) => setTimeout(resolve, 20))
+      expect(field().value).toBe(stood)
+      await save(lost + 1)
+
+      const body = written.at(-1)?.body as Record<string, unknown>
+
+      expect(Object.values(body)).toContain(stood)
+
+      // Whoever a lost save handed it to is whom it is taken from, once begun.
+      if (label === 'Ausführend') {
+        expect(body).toMatchObject({ performerUserId: stood, handedOnFrom: value })
+      }
+    })
+  })
+
+  it('keeps who is chosen where a begun one is with whom a lost answer handed it to (#774)', async () => {
+    const shown: Record<string, unknown> = { ...details({ ...own, status: 'started' }) }
+    const { mounted, written } = mount(
+      '/pruefungen/ac-own',
+      { '/activities/ac-own': shown, '/activities/ac-own/candidates': candidates },
+      'site_management',
+      () =>
+        written.length === 2
+          ? { status: 409, body: { message: 'Diesen hat inzwischen jemand übernommen.' } }
+          : { status: 200, body: shown },
+    )
+    const performing = () => screen.getByLabelText<HTMLInputElement>('Ausführend')
+
+    await mounted
+    await untilTheRightsAreKnown()
+    await screen.findByRole('option', { name: 'Murat Yilmaz' })
+
+    const reached = globalThis.fetch
+
+    answersGetLost()
+    fireEvent.change(performing(), { target: { value: 'u-yilmaz' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Speichern' }))
+    await screen.findByRole('alert')
+    vi.stubGlobal('fetch', reached)
+    fireEvent.change(performing(), { target: { value: 'u-wendt' } })
+    // It came through, which this page learns only from the refusal.
+    Object.assign(shown, { performerPerson: { userId: 'u-yilmaz', name: 'Murat Yilmaz' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Speichern' }))
+    expect(await screen.findByText('Diesen hat inzwischen jemand übernommen.')).toBeTruthy()
+    await new Promise((resolve) => setTimeout(resolve, 20))
+    expect(performing().value).toBe('u-wendt')
+    fireEvent.click(screen.getByRole('button', { name: 'Speichern' }))
+    await waitFor(() => {
+      expect(
+        written.map(({ body }) => {
+          const { handedOnFrom, performerUserId } = body as Record<string, unknown>
+
+          return [handedOnFrom, performerUserId]
+        }),
+      ).toEqual([
+        ['u-wendt', 'u-yilmaz'],
+        ['u-wendt', 'u-wendt'],
+        ['u-yilmaz', 'u-wendt'],
+      ])
+    })
+  })
+
   it('names the contractor a begun one is handed on from (#731)', async () => {
     const begun = { ...own, status: 'started' as const, performer: 'contractor' as const }
     const shown = details(

@@ -1294,7 +1294,7 @@ function withoutCarrier({ responsible, dueOn }: PlanChoice): PlanChoice {
 /** What of a choice is not the same in what stands beside it. */
 function differing(
   { from, ...choice }: PlanChoice,
-  beside: Partial<Record<keyof PlanChoice, string | null>>,
+  beside: Partial<Record<keyof PlanChoice, unknown>>,
 ): PlanChoice {
   const left: PlanChoice = Object.fromEntries(
     Object.entries(choice).filter(([field, value]) => value !== beside[field as keyof PlanChoice]),
@@ -1344,14 +1344,18 @@ function PlanForm({
   // What a save whose answer got lost asked for, where the page cannot be read again
   // after it, or reads it as it was: set back, it goes out again (#774).
   const { known, doubt } = useKnown()
+  // Whom such saves handed it to, one or several in a row: where one of them has it by now,
+  // it was handed on from here, and nobody else took it over.
+  const [handedTo, setHandedTo] = useState<readonly (string | null)[]>([])
 
   function choose(choice: PlanChoice) {
     // Back to what the server holds is no choice of one's own, except while
-    // something else is being saved, which it takes back.
+    // something else is being saved, which it takes back, or after an answer that got
+    // lost: the page may read later what came through, and the choice is meant over it.
     setChosen((before) => {
       const now = { from: carrierOf(held), ...before, ...choice }
 
-      return working ? now : differing(now, held)
+      return working ? now : differing(now, known(held))
     })
   }
 
@@ -1387,7 +1391,10 @@ function PlanForm({
             contractorId: performer === 'contractor' && contractorId !== '' ? contractorId : null,
             // Once begun, the server hands it on only from whom the page named
             // when somebody was chosen here, and not from who has it since.
-            handedOnFrom: chosen.from === undefined ? carrierOf(held) : chosen.from,
+            handedOnFrom:
+              chosen.from === undefined || handedTo.includes(carrierOf(held))
+                ? carrierOf(held)
+                : chosen.from,
           }
         : {}),
       ...(dueOn === stands.dueOn ? {} : { dueOn: dueOn === '' ? null : dueOn }),
@@ -1419,11 +1426,21 @@ function PlanForm({
 
       const refused = result.outcome === 'refused'
 
-      doubt(result, held, now, {
+      const unsure = result.outcome === 'refused' && result.unsure === true
+      const sent = {
         ...(responsible === stands.responsible ? {} : { responsible }),
         ...(handsOut ? { performer, person, contractorId } : {}),
         ...(dueOn === stands.dueOn ? {} : { dueOn }),
-      })
+      }
+
+      doubt(result, held, now, sent)
+
+      if (handsOut && unsure) {
+        setHandedTo((before) => [...before, carrierOf({ performer, person, contractorId })])
+      } else if (handsOut && !refused) {
+        setHandedTo([])
+      }
+
       setTrouble(refused ? refusalFor(result) : null)
 
       // The answer is the page as it was saved. It holds where the page cannot
@@ -1442,11 +1459,24 @@ function PlanForm({
 
       if (refused) {
         // Where somebody else has it by now, the form names them, and who is
-        // to have it next is chosen anew.
+        // to have it next is chosen anew. Not where that is whom a save handed it to
+        // whose answer got lost: the choice after it is meant over that.
+        const has = carrierOf(read)
+        // Read as it was before a save whose answer got lost, a field says nothing yet
+        // about what came of it, and what was chosen for it stays.
+        const settled = Object.fromEntries(
+          Object.entries(read).filter(
+            ([field, value]) =>
+              !(unsure && field in sent && value === held[field as keyof typeof held]),
+          ),
+        )
+
         setChosen((now) =>
           differing(
-            now.from === undefined || now.from === carrierOf(read) ? now : withoutCarrier(now),
-            read,
+            now.from === undefined || now.from === has || handedTo.includes(has)
+              ? now
+              : withoutCarrier(now),
+            settled,
           ),
         )
 
