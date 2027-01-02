@@ -6189,7 +6189,8 @@ describe('the conflicts about a record never made, from before 0145', () => {
       ),
     }
     // A photo of an asset, which no emptying takes, filed and removed again:
-    // the conflict about the removal was empty from the start, and settled since.
+    // the conflict about the removal is empty. Even where it looks like one that
+    // was emptied, the other still names the place.
     const removed = newId()
 
     await conflict('attachments', removed, { assetId: newId(), title: 'Typenschild' }, null)
