@@ -823,6 +823,15 @@ describe('a plan that runs', () => {
         expect(written).toHaveLength(3)
       })
       expect(until().value).toBe('')
+      vi.stubGlobal('fetch', reached)
+      await waitFor(() => {
+        expect(screen.getByRole('button', { name: 'Abbrechen' })).toHaveProperty('disabled', false)
+      })
+      press('Abbrechen')
+      press('Speichern')
+      await waitFor(() => {
+        expect(written[3]?.body).toEqual({ endsOn: null })
+      })
       exchanged.mockRestore()
     })
 
