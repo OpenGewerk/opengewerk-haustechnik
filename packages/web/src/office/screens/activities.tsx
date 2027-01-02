@@ -1495,7 +1495,17 @@ function PlanForm({
         ...(dueOn === stands.dueOn ? {} : { dueOn }),
       }
 
-      const knownAfter = doubt(result, held, now, sent)
+      // As it went out: what the form does not show beside that was emptied with it.
+      const byContractor = performer === 'contractor'
+      const went = {
+        ...now,
+        performer: performer ?? 'own_staff',
+        person: byContractor ? '' : person,
+        contractorId: byContractor ? contractorId : '',
+        contractorNote: byContractor ? contractorNote : '',
+      }
+
+      const knownAfter = doubt(result, held, went, sent)
 
       if (handsOut && unsure) {
         setHandedTo((before) => [...before, carrierOf({ performer, person, contractorId })])

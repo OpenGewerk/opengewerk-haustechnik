@@ -1113,6 +1113,18 @@ interface Decided {
 const decidedOf = ({ defectClass, dueOn }: Decided): Decided => ({ defectClass, dueOn })
 
 /**
+ * Which of the changes asked for may still be on their way where one of them stands there:
+ * those sent after it, unless they say the same. None where somebody else decided, since the
+ * server turns them down after that.
+ */
+function onTheWayAfter(held: Decided, asked: readonly Decided[]): readonly Decided[] {
+  const there = asked.findIndex((each) => sameValue(held, each))
+  const after = there === -1 ? [] : asked.slice(there + 1)
+
+  return after.some((each) => !sameValue(held, each)) ? after : []
+}
+
+/**
  * What whoever keeps defects says of one (section 7: "führen"): its
  * description, its class, and the day it is to be set right by. Choosing a
  * class proposes the day its default gives; the day can be changed after.
@@ -1168,7 +1180,7 @@ function KeepForm({
       setDefectClass(held.defectClass ?? '')
       setDueOn(held.dueOn ?? '')
       setOpened((before) => ({ ...before, ...held }))
-      setAsked([])
+      setAsked((earlier) => onTheWayAfter(held, earlier))
       // The lists have not heard of it either, whoever it is from.
       void readListsAnew()
     }
@@ -1206,7 +1218,7 @@ function KeepForm({
       let before = opened
       let settled = true
       let cameThrough = false
-      // Whether an earlier one came through and the last may still be on its way.
+      // Whether an earlier one came through and one after it may still be on its way.
       let later = false
 
       // Whether a change came through whose answer got lost is asked first: the
@@ -1235,7 +1247,11 @@ function KeepForm({
           cameThrough = true
           before = { ...opened, ...held }
           setOpened(before)
-          setAsked([])
+
+          const after = onTheWayAfter(held, asked)
+
+          later = after.length > 0
+          setAsked(after)
         }
 
         // Anything else settles nothing: the change may still be on its way at the
@@ -1243,7 +1259,6 @@ function KeepForm({
         // out all the same. The server takes one change after the other, and says so
         // where it has been decided otherwise by then.
         settled = cameThrough
-        later = cameThrough && !sameValue(held, asked.at(-1))
       }
 
       // A class and its day go together: a class sent alone takes the default

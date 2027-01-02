@@ -1001,6 +1001,71 @@ describe('the page of a defect', () => {
       expect(written.slice(1).map(({ body }) => body)).toEqual([setBackTo, setBackTo])
     })
 
+    it.each([
+      ['refused for good', 403, 'Das darfst du gerade nicht.'],
+      ['held against the first', 409, 'Inzwischen anders entschieden.'],
+    ])(
+      'sends over the second of two lost ones that comes through after a third was %s',
+      async (_, status, message) => {
+        const held = { ...reading({ ...unclassed, dueOn: '2099-01-10' }) }
+        const first = { defectClass: 'probe.slight', dueOn: '2099-01-15' }
+        const second = { defectClass: 'probe.slight', dueOn: '2099-01-20' }
+        const { written, mounted } = mount(
+          '/maengel/df-new',
+          { '/defects/df-new': held },
+          'site_management',
+          () => {
+            if (written.length !== 3) {
+              return { status: 200, body: { id: 'df-new' } }
+            }
+
+            if (status === 409) {
+              Object.assign(held, first)
+            }
+
+            return { status, body: { message } }
+          },
+        )
+        const save = async (dueOn: string, times: number) => {
+          fireEvent.change(screen.getByLabelText('Klasse'), { target: { value: 'probe.slight' } })
+          fireEvent.change(screen.getByLabelText('Frist zur Beseitigung'), {
+            target: { value: dueOn },
+          })
+          fireEvent.click(screen.getByRole('button', { name: 'Speichern' }))
+          await waitFor(() => {
+            expect(written).toHaveLength(times)
+          })
+        }
+
+        await mounted
+        fireEvent.click(await screen.findByRole('button', { name: 'Bearbeiten' }))
+
+        const reached = globalThis.fetch
+
+        answersGetLost()
+        await save(first.dueOn, 1)
+        await screen.findByRole('alert')
+        await save(second.dueOn, 2)
+        await screen.findByRole('alert')
+        vi.stubGlobal('fetch', reached)
+
+        // With 403 it is read before the third goes out, with 409 only behind it.
+        if (status === 403) {
+          Object.assign(held, first)
+        }
+
+        await save(first.dueOn, 3)
+        await screen.findByText(message)
+        Object.assign(held, second)
+        await save(first.dueOn, 4)
+        expect(written[3]?.body).toEqual({
+          ...first,
+          classBefore: second.defectClass,
+          dueOnBefore: second.dueOn,
+        })
+      },
+    )
+
     it('shows a change that came through only after it was read what stands there', async () => {
       const queries = new QueryClient({ defaultOptions: { queries: { retry: false } } })
       const held = { ...reading({ ...unclassed, dueOn: '2099-01-10' }) }

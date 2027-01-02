@@ -788,6 +788,68 @@ describe('the plan of an activity', () => {
     },
   )
 
+  it('keeps a contractor chosen again after it was lost and taken back, though the page reads it first (#774)', async () => {
+    const wendt = {
+      ...details(own),
+      performer: 'own_staff',
+      performerPerson: { userId: 'u-wendt', name: 'Tobias Wendt' },
+      contractorId: null,
+      contractorNote: null,
+    }
+    const firm = {
+      ...wendt,
+      performer: 'contractor',
+      performerPerson: null,
+      contractorId: 'c-strom',
+    }
+    const { mounted, written } = mount(
+      '/pruefungen/ac-own',
+      {
+        '/activities/ac-own': wendt,
+        '/activities/ac-own/candidates': candidates,
+        '/contractors': [{ id: 'c-strom', name: 'Strom Beispiel GmbH', services: ['440'] }],
+      },
+      'site_management',
+      () => ({ status: 200, body: firm }),
+    )
+    const pick = (name: string) => {
+      fireEvent.click(screen.getByRole('radio', { name }))
+    }
+    const chooseTheFirm = async () => {
+      pick('Fremde Durchführung')
+      await screen.findByRole('option', { name: /Strom Beispiel/ })
+      fireEvent.change(screen.getByLabelText('Fremdfirma'), { target: { value: 'c-strom' } })
+    }
+    const save = async (times: number) => {
+      fireEvent.click(screen.getByRole('button', { name: 'Speichern' }))
+      await waitFor(() => {
+        expect(written).toHaveLength(times)
+      })
+    }
+
+    await mounted
+    await untilTheRightsAreKnown()
+    await screen.findByRole('button', { name: 'Speichern' })
+
+    const reached = globalThis.fetch
+
+    answersGetLost()
+    await chooseTheFirm()
+    await save(1)
+    await screen.findByRole('alert')
+    pick('Eigene Durchführung')
+    await save(2)
+    await screen.findByRole('alert')
+    expect(written[1]?.body).toMatchObject({ performer: 'own_staff', performerUserId: 'u-wendt' })
+    vi.stubGlobal('fetch', reached)
+    await chooseTheFirm()
+    await changedElsewhere({ '/activities/ac-own': firm })
+    await changedElsewhere({ '/activities/ac-own': { ...wendt } })
+    expect(screen.getByLabelText<HTMLSelectElement>('Fremdfirma').value).toBe('c-strom')
+    await save(3)
+    expect(written[2]?.body).toMatchObject({ performer: 'contractor', contractorId: 'c-strom' })
+  })
+
   it('keeps a field set back while the page reads only another one of the same lost save (#774)', async () => {
     const shown = details(own)
     const { mounted, written } = mount(
