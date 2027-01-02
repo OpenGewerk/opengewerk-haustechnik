@@ -11,7 +11,7 @@ import {
 } from '@tanstack/react-router'
 import { lazy, Suspense } from 'react'
 
-import { anewForEachRecord } from '../app/anew.js'
+import { anewForEachList, anewForEachRecord } from '../app/anew.js'
 import { SiteAssetScreen } from './screens/asset.js'
 import { SitePointScreen } from './screens/form.js'
 import {
@@ -259,10 +259,15 @@ export function siteRoutes() {
       getParentRoute: () => root,
       path: '/vorgaenge/$activityId/punkte/$pointKey',
       component: SitePointScreen,
-      remountDeps: ({ params }) => params.activityId,
+      remountDeps: anewForEachList('activityId'),
     }),
     // The block of a circuit with its points (#350).
-    at('/vorgaenge/$activityId/stromkreise/$circuitId', SiteCircuitBlockScreen),
+    createRoute({
+      getParentRoute: () => root,
+      path: '/vorgaenge/$activityId/stromkreise/$circuitId',
+      component: SiteCircuitBlockScreen,
+      remountDeps: anewForEachList('activityId'),
+    }),
     at('/vorgaenge/$activityId/ergebnis', SiteResultScreen),
     at('/vorgaenge/$activityId/mangel', ReportDefectScreen),
     at('/vorgaenge/$activityId/abgabe', RoundHandInScreen),

@@ -325,6 +325,23 @@ describe('the measurements per circuit in the protocol (#350)', () => {
     expect(screen.getByRole('button', { name: 'Weiter zu F1' })).toBeDefined()
   })
 
+  it('keeps the focus on the way on, from circuit to circuit (#781)', async () => {
+    const { router } = await mountSite(`/vorgaenge/${test.id}/stromkreise/${q1.id}`, {
+      server: installationServer(),
+      ...withTheForm,
+    })
+    const onward = await screen.findByRole('button', { name: /^Weiter/ })
+
+    onward.focus()
+    fireEvent.click(onward)
+    await waitFor(() => {
+      expect(router.state.location.pathname).toBe(`/vorgaenge/${test.id}/stromkreise/${f2.id}`)
+    })
+
+    expect(await screen.findByRole('button', { name: 'Weiter zu F1' })).toBe(onward)
+    expect(document.activeElement).toBe(onward)
+  })
+
   it('gives a value of a circuit on the screen of its point, with the circuit as the key of its block', async () => {
     const { client } = await mountSite(`/vorgaenge/${test.id}`, {
       server: installationServer(),
