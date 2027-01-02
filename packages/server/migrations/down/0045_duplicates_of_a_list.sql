@@ -8,6 +8,9 @@
 -- person importing sees.
 
 DROP FUNCTION "asset_duplicate_candidates"(text[], text[]);--> statement-breakpoint
+-- The function goes to the owner of the tables: the rollback runs as the
+-- superuser, whose rights it would have otherwise, and the next update drops
+-- it as that owner (#778).
 CREATE FUNCTION "asset_duplicate_candidates"("asked_serial" text, "asked_mark" text)
 	RETURNS TABLE ("id" uuid, "serial_number" text, "mark" text)
 	LANGUAGE sql
@@ -25,4 +28,11 @@ AS $$
 	         AND regexp_replace(a.mark, '[^0-9]', '', 'g') = regexp_replace(asked_mark, '[^0-9]', '', 'g')))
 $$;--> statement-breakpoint
 REVOKE EXECUTE ON FUNCTION "asset_duplicate_candidates"(text, text) FROM PUBLIC;--> statement-breakpoint
-GRANT EXECUTE ON FUNCTION "asset_duplicate_candidates"(text, text) TO "opengewerk_app";
+GRANT EXECUTE ON FUNCTION "asset_duplicate_candidates"(text, text) TO "opengewerk_app";--> statement-breakpoint
+DO $$
+DECLARE
+	owner name := (SELECT tableowner FROM pg_tables WHERE schemaname = 'public' AND tablename = 'tenants');
+BEGIN
+	EXECUTE format('ALTER FUNCTION "public"."asset_duplicate_candidates"(text, text) OWNER TO %I', owner);
+END
+$$;

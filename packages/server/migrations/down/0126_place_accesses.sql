@@ -52,6 +52,15 @@ ALTER TABLE "secrets" NO FORCE ROW LEVEL SECURITY;--> statement-breakpoint
 DELETE FROM "secrets" WHERE "purpose" = 'place_access';--> statement-breakpoint
 ALTER TABLE "secrets" FORCE ROW LEVEL SECURITY;--> statement-breakpoint
 ALTER TYPE "secret_purpose" RENAME TO "secret_purpose_with_place_access";--> statement-breakpoint
+-- The type goes to the owner of the tables: the rollback runs as the superuser, and
+-- the next update changes it as that owner (#778).
 CREATE TYPE "secret_purpose" AS ENUM('smtp_password');--> statement-breakpoint
 ALTER TABLE "secrets" ALTER COLUMN "purpose" TYPE "secret_purpose" USING "purpose"::text::"secret_purpose";--> statement-breakpoint
-DROP TYPE "secret_purpose_with_place_access";
+DROP TYPE "secret_purpose_with_place_access";--> statement-breakpoint
+DO $$
+DECLARE
+	owner name := (SELECT tableowner FROM pg_tables WHERE schemaname = 'public' AND tablename = 'tenants');
+BEGIN
+	EXECUTE format('ALTER TYPE "public"."secret_purpose" OWNER TO %I', owner);
+END
+$$;

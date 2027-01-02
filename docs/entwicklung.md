@@ -72,11 +72,23 @@ In der Entwicklung liefert `pnpm --filter @opengewerk/haustechnik-web run dev` b
 
 Die Migrationen liegen als SQL-Dateien unter `packages/server/migrations/`. Eine gemergte Migration wird nicht mehr geändert, auch nicht in einem Kommentar: sie ist auf einer Installation gelaufen, und der Migrationslauf lehnt eine Datei ab, die nicht mehr die ist, die er eingespielt hat. Eine Korrektur ist eine neue Migration. Jede Migration hat ihre Rücknahme unter `migrations/down/`.
 
-Eine Rücknahme läuft als Superuser, wie die Sicherung, nicht als Eigentümer der Tabellen: unter `FORCE` sähe dieser keine Zeile. Vorher wird gesichert (siehe [Betrieb](betrieb.md)), dann zum Beispiel:
+Eine Rücknahme läuft als Superuser, wie die Sicherung, nicht als Eigentümer der Tabellen: unter `FORCE` sähe dieser keine Zeile. Vorher steht die Instanz still, in dieser Reihenfolge:
+
+1. Den Updater anhalten: `docker compose -f docker/compose.yaml stop updater`.
+2. Warten, bis kein Update-Container der Installation mehr läuft: `docker ps --quiet --filter label=opengewerk.update.project=opengewerk-haustechnik` gibt nichts mehr aus. Wer seinem Projekt einen anderen Namen gegeben hat, setzt ihn dort ein.
+3. Anwendung und nächtliche Sicherung anhalten, und den Updater noch einmal: `docker compose -f docker/compose.yaml stop updater app backup-schedule`. Ein Update, das in Schritt 2 zu Ende lief, hat ihn wieder gestartet.
+4. Noch einmal nach Update-Containern sehen wie in Schritt 2. Läuft doch einer, hat der Updater ihn kurz vor dem Anhalten gestartet; dann geht es bei Schritt 2 weiter.
+5. Erst jetzt von Hand sichern (siehe [Betrieb](betrieb.md)). In einer früheren Sicherung fehlte, was bis zum Anhalten noch gespeichert wurde.
+
+Zurückgenommen wird einzeln, die neueste Migration zuerst, zum Beispiel:
 
 ```bash
-docker compose -f docker/compose.yaml exec -T postgres psql -U postgres -d haustechnik -v ON_ERROR_STOP=1 --single-transaction < packages/server/migrations/down/0034_prints.sql
+docker compose -f docker/compose.yaml exec -T postgres psql -U postgres -d haustechnik -v ON_ERROR_STOP=1 --single-transaction -f - -c "delete from drizzle.__drizzle_migrations where id = (select max(id) from drizzle.__drizzle_migrations)" < packages/server/migrations/down/0143_unfiled_files.sql
 ```
+
+Der Eintrag der Migration geht in derselben Transaktion. Bliebe er stehen, ließe das nächste Update sie aus, und das ältere Abbild lehnte die Datenbank ab, weil sie mehr Migrationen kennt, als es mitbringt. Hält eine Rücknahme an, bleibt auch ihr Eintrag, und der Rückbau endet dort. Nur `0000_foundation` läuft ohne das `-c "delete …"`, denn sie entfernt die Tabelle mit den Einträgen selbst. Die ältere Fassung startet erst, wenn alle Rücknahmen bis zu ihr durchgelaufen sind.
+
+Das nächste Update läuft als Eigentümer der Tabellen. Legt eine Rücknahme einen Typ oder eine Funktion neu an, gibt sie beides deshalb am Ende dieser Rolle zurück. Einen Wert, den die Migration mit `ADD VALUE` angehängt hat, nimmt sie heraus: Sie legt den Typ neu an. Zeilen, die ihn tragen, löscht sie vorher oder gibt ihnen einen Wert, den die ältere Fassung kennt; sind es Nachweise oder bestätigte Pflichten, hält sie an. Nur bei `ADD VALUE IF NOT EXISTS` darf der Wert samt seinen Zeilen stehen bleiben, bis eine ältere Rücknahme den Typ neu anlegt oder entfernt. `rollback-cycle.test.ts` spielt jede Migration mit den Rollen einer Installation ein, nimmt sie zurück und spielt sie wieder ein; eine neue ist von selbst dabei.
 
 Alle ausstehenden Migrationen laufen in einer Transaktion. Schlägt eine fehl, steht die Datenbank auf dem Stand davor. Der Preis: nichts in einer Migration darf außerhalb einer Transaktion laufen müssen, `CREATE INDEX CONCURRENTLY` an erster Stelle.
 
