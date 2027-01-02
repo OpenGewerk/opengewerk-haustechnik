@@ -101,7 +101,7 @@ describe('the gate of this application', () => {
       'OpenGewerk' +
         'Haustechnik' +
         'Liegenschaft, Anlage, Pflicht, Nachweis. Was fällig ist, und womit es belegt ist.' +
-        'Diese Instanz läuft auf einem Server deines Hauses. Die Daten verlassen ihn nicht, und niemand außer dir kann sie abschalten.' +
+        'Diese Instanz läuft auf einem eigenen Server. Die Daten verlassen ihn nicht, und niemand von außen kann sie abschalten.' +
         'AGPL-3.0' +
         // The help on the website, for whoever cannot sign in (#631).
         'Hilfe',

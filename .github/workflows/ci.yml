@@ -287,6 +287,11 @@ jobs:
                   "Die Kategorie fehlt.",
                   "Das sieht nicht nach einer E-Mail-Adresse aus.",
               ),
+              # The brand beside the page of a label at a desk.
+              "packages/web/src/app/application.tsx": (
+                  "Liegenschaft, Anlage, Pflicht, Nachweis.",
+                  "Diese Instanz läuft auf einem eigenen Server.",
+              ),
           }
 
           EXTENSIONS = (".ts", ".tsx", ".js", ".mjs", ".json", ".md", ".html")

@@ -47,8 +47,9 @@ export const application: InterfaceApplication = {
   // As the boards of the gate draw it: the family beside the mark, the line under it.
   brand: { family: 'OpenGewerk', line: 'Haustechnik' },
   claim: 'Liegenschaft, Anlage, Pflicht, Nachweis. Was fällig ist, und womit es belegt ist.',
+  // Addresses nobody: whoever reports a fault by a label reads it as well (#771).
   hosting:
-    'Diese Instanz läuft auf einem Server deines Hauses. Die Daten verlassen ihn nicht, und niemand außer dir kann sie abschalten.',
+    'Diese Instanz läuft auf einem eigenen Server. Die Daten verlassen ihn nicht, und niemand von außen kann sie abschalten.',
   licence: 'AGPL-3.0',
   // The help on the website, at the foot of the gate (#631): the quick guides
   // and the manual from the same texts, for whoever cannot sign in.
