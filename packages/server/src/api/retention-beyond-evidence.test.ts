@@ -895,6 +895,25 @@ describe('the conflicts of the sync of what goes after its retention', () => {
     })
   }
 
+  /** A conflict about a record the server refused, as the sync writes it for a person. */
+  async function refused(userId: string, entity: string, recordId: string, wanted: object) {
+    return database.forTenant({ tenantId: tenant, userId }, async (tx) => {
+      const nothing = JSON.stringify(
+        Object.fromEntries(Object.keys(wanted).map((field) => [field, null])),
+      )
+      const { rows } = await tx.execute<{ id: string }>(
+        sql`insert into sync_conflicts
+              (tenant_id, operation_id, entity, record_id, reason, fields, wanted, seen, found, device_id, user_id, recorded_at)
+            values (${tenant}, ${newId()}, ${entity}, ${recordId}, 'record_missing',
+                    array[${Object.keys(wanted)[0]}], ${JSON.stringify(wanted)}::jsonb, ${nothing}::jsonb,
+                    ${nothing}::jsonb, 'tablet-a', ${userId}, now())
+            returning id`,
+      )
+
+      return rows[0]?.id ?? ''
+    })
+  }
+
   async function keptOf(conflictId: string) {
     return one('select fields, wanted, seen, found from sync_conflicts where id = $1', [conflictId])
   }
@@ -1167,22 +1186,6 @@ describe('the conflicts of the sync of what goes after its retention', () => {
   it('keep nothing of a file at a document the server refused as well, in either order', async () => {
     const emptied = await closedInspection(place.assetNorth, '2019-05-01', 'Prüfung mit Foto')
     const other = await closedInspection(place.assetNorth, '2019-05-01', 'Prüfung mit anderem Foto')
-    const refused = (userId: string, entity: string, recordId: string, wanted: object) =>
-      database.forTenant({ tenantId: tenant, userId }, async (tx) => {
-        const nothing = JSON.stringify(
-          Object.fromEntries(Object.keys(wanted).map((field) => [field, null])),
-        )
-        const { rows } = await tx.execute<{ id: string }>(
-          sql`insert into sync_conflicts
-                (tenant_id, operation_id, entity, record_id, reason, fields, wanted, seen, found, device_id, user_id, recorded_at)
-              values (${tenant}, ${newId()}, ${entity}, ${recordId}, 'record_missing',
-                      array[${Object.keys(wanted)[0]}], ${JSON.stringify(wanted)}::jsonb, ${nothing}::jsonb,
-                      ${nothing}::jsonb, 'tablet-a', ${userId}, now())
-              returning id`,
-        )
-
-        return rows[0]?.id ?? ''
-      })
     const file = (document: string) => ({
       attachmentId: document,
       fileName: 'frau-huber-tuer.jpg',
@@ -1239,6 +1242,66 @@ describe('the conflicts of the sync of what goes after its retention', () => {
 
     expect(await keptOf(ofAnother)).toMatchObject({ wanted: file(named) })
     expect(await keptOf(ofAnotherFirst)).toMatchObject({ wanted: file(later) })
+  })
+
+  it('keep nothing of what a device did later to a record the server refused, in either order', async () => {
+    const emptied = await closedInspection(place.assetNorth, '2019-05-01', 'Prüfung mit Nachtrag')
+    const other = await closedInspection(place.assetNorth, '2019-05-01', 'Prüfung bleibt stehen')
+    const later = { remark: 'Tür bei Frau Huber klemmt', title: 'Tür Huber', durationMinutes: 35 }
+    /** What a device makes at an activity, and what it changes of it afterwards, both refused. */
+    const both = async (
+      entity: string,
+      activityId: string,
+      { userId = 'u-site', changeFirst = false } = {},
+    ) => {
+      const record = newId()
+      const change = () => refused(userId, entity, record, later)
+      const before = changeFirst ? await change() : null
+
+      await refused(userId, entity, record, { activityId, kind: 'fault' })
+
+      return { record, change: before ?? (await change()) }
+    }
+    const kinds = ['activity_answers', 'attachments', 'work_orders'] as const
+    const each = async (activityId: string, userId = 'u-site') => {
+      const made = []
+
+      for (const entity of kinds) {
+        made.push(await both(entity, activityId, { userId }))
+        made.push(await both(entity, activityId, { userId, changeFirst: true }))
+      }
+
+      return made
+    }
+    const gone = await each(emptied)
+    const kept = [...(await each(other)), ...(await each(emptied, 'u-south'))]
+    // A version and what came later of it, both before their document.
+    const document = newId()
+    const version = newId()
+    const ofVersion = [
+      await refused('u-site', 'attachment_versions', version, { fileName: 'huber.jpg' }),
+      await refused('u-site', 'attachment_versions', version, { attachmentId: document }),
+    ]
+
+    await refused('u-site', 'attachments', document, { activityId: emptied })
+
+    // Of another person, who changed a record of the same id.
+    const ofAnother = await refused('u-south', 'activity_answers', gone[0]?.record ?? '', later)
+    const shared = newId()
+    const ofAnotherFirst = await refused('u-south', 'activity_answers', shared, later)
+
+    await refused('u-site', 'activity_answers', shared, { activityId: emptied })
+
+    expect((await emptyActivities('u-lead', [emptied])).status).toBe(201)
+    gone.push(...(await each(emptied)))
+
+    for (const conflict of [...gone.map((one) => one.change), ...ofVersion]) {
+      expect(await keptOf(conflict)).toEqual(none)
+    }
+
+    for (const conflict of [...kept.map((one) => one.change), ofAnother, ofAnotherFirst]) {
+      expect(await keptOf(conflict)).toMatchObject({ wanted: later })
+    }
   })
 
   it('keep what they hold when somebody who sees another area confirms an emptying', async () => {

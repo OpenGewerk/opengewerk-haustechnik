@@ -1,6 +1,6 @@
 -- Takes back 0145. Run as the superuser, like every rollback. The values the
 -- update and the trigger took from the conflicts do not come back; they were
--- those of files at records that went after their retention. The marks stay,
+-- values of records at what went after its retention. The marks stay,
 -- and 0120 reads them as its own.
 CREATE OR REPLACE FUNCTION "conflict_of_emptied_record_kept_empty"() RETURNS trigger
 	LANGUAGE plpgsql
@@ -22,4 +22,6 @@ BEGIN
 	RETURN new;
 END;
 $$;--> statement-breakpoint
-DROP FUNCTION IF EXISTS "unmade_document_marks"(uuid, text, uuid);
+DROP FUNCTION IF EXISTS "unmade_record_marks"(uuid, text, text, uuid, uuid);--> statement-breakpoint
+DROP INDEX IF EXISTS "sync_conflicts_named_document_idx";--> statement-breakpoint
+ALTER TABLE "sync_conflicts" DROP COLUMN IF EXISTS "named_document";

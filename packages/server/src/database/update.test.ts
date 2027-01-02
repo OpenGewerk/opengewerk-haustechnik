@@ -5978,17 +5978,17 @@ describe('the prints of an evidence emptied, from before 0140', () => {
 })
 
 /**
- * The conflicts about a version of a document that was never made
- * (GHSA-h2w9-q2gj-4hrj). Before 0145 they hung on nothing and kept the name of
- * the file once the activity of the document was emptied; the update has them
- * follow the conflict about the document, those from before 0120 as well, which
- * have no marks.
+ * The conflicts about a record that was never made (GHSA-h2w9-q2gj-4hrj,
+ * GHSA-qhf3-jc57-2xvq). Before 0145 one about the version of a document, or
+ * about what a device changed later, hung on nothing and kept its values once
+ * the activity was emptied; the update has them follow the conflict that names
+ * the activity, those from before 0120 as well, which have no marks.
  */
-describe('the conflicts about a version of a document never made, from before 0145', () => {
+describe('the conflicts about a record never made, from before 0145', () => {
   /** The migrations an installation carried before 0145. */
   const before = 145
 
-  it('follow the conflict about their document and go with it, and no other', async () => {
+  it('follow the one that names what it hangs on and go with it, and no other', async () => {
     await runMigrations(ownerDatabaseUrl(), kept(migrationsFolderUpTo(before)))
 
     const tenant = { id: newId<'tenant'>() }
@@ -6007,19 +6007,20 @@ describe('the conflicts about a version of a document never made, from before 01
       [tenant.id],
     )
     const property = properties[0]
-    const inspection = async () =>
+    const activity = async (kind: string) =>
       (
         await admin.query<{ id: string }>(
           `insert into activities (tenant_id, property_id, area_id, kind, title, status,
                                    closing_reason, responsible_user_id, ended_on)
-           values ($1, $2, $3, 'inspection', 'Sichtkontrolle', 'not_performed',
+           values ($1, $2, $3, $4, 'Sichtkontrolle', 'not_performed',
                    'Anlage außer Betrieb.', 'user-lead', '2019-05-01')
            returning id`,
-          [tenant.id, property?.id, property?.area_id],
+          [tenant.id, property?.id, property?.area_id, kind],
         )
       ).rows[0]?.id as string
-    const emptied = await inspection()
-    const untouched = await inspection()
+    const emptied = await activity('inspection')
+    const untouched = await activity('inspection')
+    const ordered = await activity('work_order')
     const defect = (
       await admin.query<{ id: string }>(
         `insert into defects (tenant_id, property_id, area_id, description, found_on)
@@ -6028,11 +6029,21 @@ describe('the conflicts about a version of a document never made, from before 01
       )
     ).rows[0]?.id as string
 
-    await admin.query(
-      `insert into activity_emptyings (tenant_id, property_id, area_id, activity_id, confirmed_by)
-       values ($1, $2, $3, $4, 'user-lead')`,
-      [tenant.id, property?.id, property?.area_id, emptied],
-    )
+    const order = (
+      await admin.query<{ id: string }>(
+        `insert into work_orders (tenant_id, property_id, area_id, activity_id, number, kind)
+         values ($1, $2, $3, $4, 'AU-2019-0001', 'fault') returning id`,
+        [tenant.id, property?.id, property?.area_id, ordered],
+      )
+    ).rows[0]?.id as string
+
+    for (const each of [emptied, ordered]) {
+      await admin.query(
+        `insert into activity_emptyings (tenant_id, property_id, area_id, activity_id, confirmed_by)
+         values ($1, $2, $3, $4, 'user-lead')`,
+        [tenant.id, property?.id, property?.area_id, each],
+      )
+    }
 
     /** A conflict as it stood then, with the marks given instead of those of its trigger. */
     const conflict = async (
@@ -6112,6 +6123,43 @@ describe('the conflicts about a version of a document never made, from before 01
       olderVersion: await photo(null, at(untouched), null),
     }
     const atDefect = await photo(defect, null, null)
+    /** An answer made and then given a remark, both refused; the one about the remark is asked. */
+    const remark = { remark: 'Tür bei Frau Huber klemmt' }
+    const answer = async (
+      made: object,
+      ofMade: readonly string[] | null,
+      ofRemark: readonly string[] | null,
+    ) => {
+      const record = newId()
+
+      await conflict('activity_answers', record, made, ofMade)
+
+      return conflict('activity_answers', record, remark, ofRemark)
+    }
+    const remarksGone = {
+      marked: await answer({ activityId: emptied }, at(emptied), unseen),
+      named: await answer({ activityId: emptied }, null, null),
+      atItsOrder: await answer({ workOrderId: order }, null, null),
+      emptiedThen: await answer({}, null, null),
+      emptiedThenUnseen: await answer({}, null, unseen),
+    }
+    const remarksLeft = {
+      followed: await answer({ activityId: untouched }, null, unseen),
+      unseen: await answer({ activityId: emptied }, unseen, unseen),
+    }
+    // A photo of an asset, which no emptying takes, filed and removed again:
+    // the conflict about the removal was empty from the start.
+    const removed = newId()
+
+    await conflict('attachments', removed, { assetId: newId(), title: 'Typenschild' }, null)
+    await conflict('attachments', removed, {}, null)
+
+    const ofRemoved = await conflict(
+      'attachment_versions',
+      newId(),
+      { attachmentId: removed, ...file },
+      null,
+    )
     const left = {
       unseen: await photo(null, unseen, unseen),
       ofAnother: await photo(null, at(emptied), unseen, { version: 'user-other' }),
@@ -6133,6 +6181,19 @@ describe('the conflicts about a version of a document never made, from before 01
     for (const [name, id] of Object.entries(gone)) {
       expect({ ...(await now(id)), sight_marks: undefined }, name).toEqual(none)
     }
+
+    for (const [name, id] of Object.entries(remarksGone)) {
+      expect({ ...(await now(id)), sight_marks: undefined }, name).toEqual(none)
+    }
+
+    for (const [name, id] of Object.entries(remarksLeft)) {
+      expect(await now(id), name).toMatchObject({
+        wanted: remark,
+        sight_marks: name === 'followed' ? at(untouched) : unseen,
+      })
+    }
+
+    expect(await now(ofRemoved)).toMatchObject({ ...whole, sight_marks: null })
 
     for (const [name, id] of Object.entries(followed)) {
       expect(await now(id), name).toMatchObject({ ...whole, sight_marks: at(untouched) })
