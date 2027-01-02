@@ -998,6 +998,29 @@ describe('the form of an asset that is there', () => {
     })
   })
 
+  it('asks about a serial number set back after a lost answer, which another one may have by now (#774)', async () => {
+    const other = duplicatesOf('serialNumber=SN-5&mark=A-1&except=a-lift')
+
+    await mount(at, {
+      '/assets/a-lift': file(),
+      [itself]: theseDuplicates([twin]),
+      [other]: theseDuplicates(),
+    })
+    await untilTheKindsAreThere()
+    answerToWrite = answering({ id: 'a-lift' })
+    answersGetLost()
+    type('Seriennummer', 'SN-5')
+    press('Speichern')
+    await waitFor(() => {
+      expect(written).toHaveLength(1)
+    })
+    await screen.findByRole('alert')
+    type('Seriennummer', 'SN-4711')
+    press('Speichern')
+    expect(await screen.findByText(assetFormWords.decide)).toBeTruthy()
+    expect(written.map(({ body }) => body)).toEqual([{ serialNumber: 'SN-5' }])
+  })
+
   it('cleans the values again after a lost answer from the file as it stands then (#774)', async () => {
     const withRetired = (stops: number, name = 'Aufzug Altbau') =>
       file({ name, values: { firefighters_lift: true, stops, retired_field: 7 } })

@@ -683,7 +683,10 @@ describe('a plan that runs', () => {
     const until = () => screen.getByLabelText<HTMLInputElement>(/^Bis/)
 
     /** The page of the plan after that, with the dialog closed again. */
-    async function afterLosingTheEnd(ofAColleague?: IsoDate, before?: () => void) {
+    async function afterLosingTheEnd(
+      ofAColleague?: IsoDate,
+      before?: (client: Awaited<ReturnType<typeof mountOffice>>['client']) => void | Promise<void>,
+    ) {
       answerToWrite = () => ({ status: 200, body: { id: daily.id } })
       const { client } = await mountOffice(`/rundgaenge/plaene/${daily.id}`, server, everything)
       await screen.findByRole('button', { name: 'Speichern' })
@@ -695,7 +698,9 @@ describe('a plan that runs', () => {
         expect(until().value).toBe('')
       }
 
-      before?.()
+      await before?.(client)
+
+      const already = written.length
 
       const reached = globalThis.fetch
 
@@ -707,7 +712,7 @@ describe('a plan that runs', () => {
       fireEvent.change(dialog.getByLabelText('Letzter Durchgang am'), { target: { value: end } })
       fireEvent.click(dialog.getByRole('button', { name: 'Beenden' }))
       await waitFor(() => {
-        expect(written).toHaveLength(1)
+        expect(written).toHaveLength(already + 1)
         expect(dialog.getByRole('button', { name: 'Abbrechen' })).toHaveProperty('disabled', false)
       })
       vi.stubGlobal('fetch', reached)
@@ -762,6 +767,44 @@ describe('a plan that runs', () => {
       // One of a colleague is not taken for it.
       await theEndArrives(client, addDays(on, 9))
       expect(until().value).toBe('')
+      // And stays with the next save.
+      type('Vorlauf', '2')
+      press('Speichern')
+      await waitFor(() => {
+        expect(written).toHaveLength(2)
+      })
+      expect(written[1]?.body).not.toHaveProperty('endsOn')
+    })
+
+    it('goes by the end that arrives with a later version, also where this device held it before', async () => {
+      const held = addDays(on, 3)
+
+      server.put('round_plans', { ...daily, version: 2, endsOn: held })
+
+      // The form saved another end, and nothing reached this device after that.
+      const client = await afterLosingTheEnd(undefined, async (device) => {
+        const synchronise = vi.spyOn(device, 'synchronise').mockResolvedValue()
+
+        fireEvent.change(until(), { target: { value: addDays(on, 8) } })
+        press('Speichern')
+        await waitFor(() => {
+          expect(written).toHaveLength(1)
+          expect(screen.getByRole('button', { name: 'Beenden' })).toHaveProperty('disabled', false)
+        })
+        synchronise.mockRestore()
+      })
+
+      expect(until().value).toBe(addDays(on, 8))
+      // A colleague set it back since, which comes with another version.
+      server.put('round_plans', { ...daily, version: 5, endsOn: held })
+      await act(() => client.synchronise())
+      expect(until().value).toBe(held)
+      type('Vorlauf', '2')
+      press('Speichern')
+      await waitFor(() => {
+        expect(written).toHaveLength(3)
+      })
+      expect(written[2]?.body).not.toHaveProperty('endsOn')
     })
 
     it.each([

@@ -1258,6 +1258,8 @@ interface PlanChoice {
   readonly responsible?: string
   readonly person?: string
   readonly contractorId?: string
+  /** A contractor that stands as text and not in the list (#328), empty for none. */
+  readonly contractorNote?: string
   readonly dueOn?: string
   /** Who carried it out when somebody else was chosen for it, null for nobody. */
   readonly from?: string | null
@@ -1270,6 +1272,7 @@ function planOf(activity: ActivityDetails) {
     responsible: activity.responsible?.userId ?? '',
     person: activity.performerPerson?.userId ?? '',
     contractorId: activity.contractorId ?? '',
+    contractorNote: activity.contractorNote ?? '',
     dueOn: activity.dueOn ?? '',
   }
 }
@@ -1300,7 +1303,10 @@ function differing(
     Object.entries(choice).filter(([field, value]) => value !== beside[field as keyof PlanChoice]),
   )
   const handsOn =
-    left.performer !== undefined || left.person !== undefined || left.contractorId !== undefined
+    left.performer !== undefined ||
+    left.person !== undefined ||
+    left.contractorId !== undefined ||
+    left.contractorNote !== undefined
 
   return handsOn && from !== undefined ? { ...left, from } : left
 }
@@ -1334,7 +1340,7 @@ function PlanForm({
   // Whether the own people or a contractor perform it is settled once begun (#731).
   const begun = activity.status !== 'open'
   const held = planOf(activity)
-  const { responsible, person, contractorId, dueOn } = { ...held, ...chosen }
+  const { responsible, person, contractorId, contractorNote, dueOn } = { ...held, ...chosen }
   // Neither is picked where the duty names none, so that the form shows as
   // chosen only what it saves; who names a person names the own people with it.
   const performer = begun
@@ -1374,7 +1380,7 @@ function PlanForm({
 
   async function save() {
     const stands = known(held)
-    const now = { responsible, performer, person, contractorId, dueOn }
+    const now = { responsible, performer, person, contractorId, contractorNote, dueOn }
     const handsOut =
       (!begun && performer !== stands.performer) ||
       (performer === 'contractor' ? contractorId !== stands.contractorId : person !== stands.person)
@@ -1387,7 +1393,8 @@ function PlanForm({
             performer: performer ?? 'own_staff',
             performerUserId: performer !== 'contractor' && person !== '' ? person : null,
             // What stood as text stays; the firm comes out of the list (#328).
-            contractorNote: performer === 'contractor' ? activity.contractorNote : null,
+            contractorNote:
+              performer === 'contractor' && contractorNote !== '' ? contractorNote : null,
             contractorId: performer === 'contractor' && contractorId !== '' ? contractorId : null,
             // Once begun, the server hands it on only from whom the page named
             // when somebody was chosen here, and not from who has it since.
@@ -1429,7 +1436,7 @@ function PlanForm({
       const unsure = result.outcome === 'refused' && result.unsure === true
       const sent = {
         ...(responsible === stands.responsible ? {} : { responsible }),
-        ...(handsOut ? { performer, person, contractorId } : {}),
+        ...(handsOut ? { performer, person, contractorId, contractorNote } : {}),
         ...(dueOn === stands.dueOn ? {} : { dueOn }),
       }
 
@@ -1462,6 +1469,7 @@ function PlanForm({
         // to have it next is chosen anew. Not where that is whom a save handed it to
         // whose answer got lost: the choice after it is meant over that.
         const has = carrierOf(read)
+        const lately = handsOut && unsure ? carrierOf(now) : undefined
         // Read as it was before a save whose answer got lost, a field says nothing yet
         // about what came of it, and what was chosen for it stays.
         const settled = Object.fromEntries(
@@ -1471,11 +1479,14 @@ function PlanForm({
           ),
         )
 
-        setChosen((now) =>
+        setChosen((chosenNow) =>
           differing(
-            now.from === undefined || now.from === has || handedTo.includes(has)
-              ? now
-              : withoutCarrier(now),
+            chosenNow.from === undefined ||
+              chosenNow.from === has ||
+              has === lately ||
+              handedTo.includes(has)
+              ? chosenNow
+              : withoutCarrier(chosenNow),
             settled,
           ),
         )
@@ -1513,7 +1524,9 @@ function PlanForm({
           label="Durchführung"
           value={performer}
           onChange={(value) => {
-            choose({ performer: value })
+            // With whom the form shows for it: after an answer that got lost the page
+            // may read somebody else before this is saved.
+            choose({ performer: value, person, contractorId, contractorNote })
           }}
           disabled={working || begun}
           options={[
@@ -1566,7 +1579,7 @@ function PlanForm({
           ) : (
             <ContractorField
               value={contractorId}
-              note={activity.contractorNote}
+              note={contractorNote === '' ? null : contractorNote}
               noneLabel={contractorFieldWords.none}
               problem={problems['contractorId'] ?? problems['contractorNote']}
               onChange={(value) => {

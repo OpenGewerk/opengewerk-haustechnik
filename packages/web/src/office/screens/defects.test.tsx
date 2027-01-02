@@ -870,6 +870,96 @@ describe('the page of a defect', () => {
       })
     })
 
+    it.each([
+      ['the first', { defectClass: 'probe.slight', dueOn: '2099-01-15' }],
+      ['the second', { defectClass: 'probe.slight', dueOn: '2099-01-20' }],
+    ])('takes %s of two lost changes for its own, and sends over it', async (_, came) => {
+      const held = { ...reading({ ...unclassed, dueOn: '2099-01-10' }) }
+      const { written, mounted } = mount(
+        '/maengel/df-new',
+        { '/defects/df-new': held },
+        'site_management',
+        () => ({ status: 200, body: { id: 'df-new' } }),
+      )
+      const choose = async (defectClass: string, dueOn: string, times: number) => {
+        fireEvent.change(screen.getByLabelText('Klasse'), { target: { value: defectClass } })
+        fireEvent.change(screen.getByLabelText('Frist zur Beseitigung'), {
+          target: { value: dueOn },
+        })
+        fireEvent.click(screen.getByRole('button', { name: 'Speichern' }))
+        await waitFor(() => {
+          expect(written).toHaveLength(times)
+        })
+      }
+
+      await mounted
+      fireEvent.click(await screen.findByRole('button', { name: 'Bearbeiten' }))
+
+      const reached = globalThis.fetch
+      const enabled = () =>
+        waitFor(() => {
+          expect(screen.getByRole('button', { name: 'Speichern' })).toHaveProperty(
+            'disabled',
+            false,
+          )
+        })
+
+      answersGetLost()
+      await choose('probe.slight', '2099-01-15', 1)
+      await enabled()
+      await choose('probe.slight', '2099-01-20', 2)
+      await enabled()
+      vi.stubGlobal('fetch', reached)
+      Object.assign(held, came)
+      await choose('', '2099-01-10', 3)
+      expect(written[2]?.body).toEqual({
+        ...back,
+        classBefore: came.defectClass,
+        dueOnBefore: came.dueOn,
+      })
+    })
+
+    it('sends what stands there already while a later lost change may still be on its way', async () => {
+      const held = { ...reading({ ...unclassed, dueOn: '2099-01-10' }) }
+      const { written, mounted } = mount(
+        '/maengel/df-new',
+        { '/defects/df-new': held },
+        'site_management',
+        () => ({ status: 200, body: { id: 'df-new' } }),
+      )
+      const due = async (dueOn: string, times: number) => {
+        fireEvent.change(screen.getByLabelText('Klasse'), { target: { value: 'probe.slight' } })
+        fireEvent.change(screen.getByLabelText('Frist zur Beseitigung'), {
+          target: { value: dueOn },
+        })
+        fireEvent.click(screen.getByRole('button', { name: 'Speichern' }))
+        await waitFor(() => {
+          expect(written).toHaveLength(times)
+        })
+      }
+
+      await mounted
+      fireEvent.click(await screen.findByRole('button', { name: 'Bearbeiten' }))
+
+      const reached = globalThis.fetch
+
+      answersGetLost()
+      await due('2099-01-15', 1)
+      await screen.findByRole('alert')
+      await due('2099-01-20', 2)
+      await screen.findByRole('alert')
+      vi.stubGlobal('fetch', reached)
+      // Only the first came through yet, and it is what somebody goes back to.
+      Object.assign(held, { defectClass: 'probe.slight', dueOn: '2099-01-15' })
+      await due('2099-01-15', 3)
+      expect(written[2]?.body).toEqual({
+        defectClass: 'probe.slight',
+        dueOn: '2099-01-15',
+        classBefore: 'probe.slight',
+        dueOnBefore: '2099-01-15',
+      })
+    })
+
     it('shows a change that came through only after it was read what stands there', async () => {
       const held = { ...reading({ ...unclassed, dueOn: '2099-01-10' }) }
       let tries = 0

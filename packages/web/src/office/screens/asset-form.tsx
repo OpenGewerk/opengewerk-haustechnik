@@ -553,13 +553,18 @@ function AssetForm({
 
     try {
       const question = { serialNumber: typed.serialNumber, mark: typed.mark }
+      const again = editing ? typedHere(values) : {}
       // An asset that is changed asks again only about what was changed: one
       // that shares its serial number with another did so before, and
       // somebody decided it then.
       const changed =
         !editing ||
         duplicateFields.some(
-          (field) => duplicateKey(question[field]) !== duplicateKey(opened[field]),
+          (field) =>
+            duplicateKey(question[field]) !== duplicateKey(opened[field]) ||
+            // Set back after an answer that got lost it is written once more, and
+            // another asset may have got it meanwhile (#774).
+            (field in again && canonical(again[field]) === canonical(wanted(opened)[field])),
         )
 
       if (!decided && changed && asks(question)) {

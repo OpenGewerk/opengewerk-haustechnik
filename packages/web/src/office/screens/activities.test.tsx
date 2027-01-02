@@ -14,6 +14,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { servingCatalogue } from '../../app/test-catalogue.js'
 import {
   answersGetLost,
+  changedElsewhere,
   mountOffice,
   type NamedArea,
   onA,
@@ -602,9 +603,7 @@ describe('the plan of an activity', () => {
           ]),
         ),
       )
-      focusManager.setFocused(false)
-      focusManager.setFocused(true)
-      await new Promise((resolve) => setTimeout(resolve, 20))
+      await changedElsewhere({ '/activities/ac-own': shown })
       expect(field().value).toBe(stood)
       await save(lost + 1)
 
@@ -617,6 +616,107 @@ describe('the plan of an activity', () => {
         expect(body).toMatchObject({ performerUserId: stood, handedOnFrom: value })
       }
     })
+  })
+
+  it.each([
+    [
+      'the own people',
+      { performer: 'own_staff', performerPerson: { userId: 'u-wendt', name: 'Tobias Wendt' } },
+      { performer: 'own_staff', performerUserId: 'u-wendt', contractorId: null },
+    ],
+    [
+      'a contractor of the list',
+      { performer: 'contractor', performerPerson: null, contractorId: 'c-licht' },
+      { performer: 'contractor', performerUserId: null, contractorId: 'c-licht' },
+    ],
+    [
+      'a contractor that stands as text',
+      { performer: 'contractor', performerPerson: null, contractorNote: 'Elektro Muster' },
+      { performer: 'contractor', contractorId: null, contractorNote: 'Elektro Muster' },
+    ],
+  ])(
+    'goes back to %s with who it was, though the page reads first (#774)',
+    async (_, was, back) => {
+      const stands = { ...details(own), contractorId: null, contractorNote: null, ...was }
+      const { mounted, written } = mount(
+        '/pruefungen/ac-own',
+        {
+          '/activities/ac-own': stands,
+          '/activities/ac-own/candidates': candidates,
+          '/contractors': [
+            { id: 'c-licht', name: 'Licht Beispiel GmbH', services: ['440'] },
+            { id: 'c-strom', name: 'Strom Beispiel GmbH', services: ['440'] },
+          ],
+        },
+        'site_management',
+        () => ({ status: 200, body: stands }),
+      )
+      const toOwn = was.performer === 'contractor'
+      const pick = (name: string) => {
+        fireEvent.click(screen.getByRole('radio', { name }))
+      }
+      const reached = globalThis.fetch
+
+      await mounted
+      await untilTheRightsAreKnown()
+      await screen.findByRole('button', { name: 'Speichern' })
+      answersGetLost()
+      pick(toOwn ? 'Eigene Durchführung' : 'Fremde Durchführung')
+      await screen.findByRole('option', { name: toOwn ? 'Murat Yilmaz' : 'Strom Beispiel GmbH' })
+      fireEvent.change(screen.getByLabelText(toOwn ? 'Ausführend' : 'Fremdfirma'), {
+        target: { value: toOwn ? 'u-yilmaz' : 'c-strom' },
+      })
+      fireEvent.click(screen.getByRole('button', { name: 'Speichern' }))
+      await waitFor(() => {
+        expect(written).toHaveLength(1)
+      })
+      await screen.findByRole('alert')
+      pick(toOwn ? 'Fremde Durchführung' : 'Eigene Durchführung')
+      vi.stubGlobal('fetch', reached)
+      // It came through, and the page reads it only now.
+      await changedElsewhere({
+        '/activities/ac-own': {
+          ...stands,
+          contractorNote: null,
+          performer: toOwn ? 'own_staff' : 'contractor',
+          performerPerson: toOwn ? { userId: 'u-yilmaz', name: 'Murat Yilmaz' } : null,
+          contractorId: toOwn ? null : 'c-strom',
+        },
+      })
+      fireEvent.click(screen.getByRole('button', { name: 'Speichern' }))
+      await waitFor(() => {
+        expect(written).toHaveLength(2)
+      })
+      expect(written[1]?.body).toMatchObject(back)
+    },
+  )
+
+  it('keeps somebody chosen while a save is on its way whose answer gets lost (#774)', async () => {
+    const shown: Record<string, unknown> = { ...details({ ...own, status: 'started' }) }
+    const { mounted, written } = mount(
+      '/pruefungen/ac-own',
+      { '/activities/ac-own': shown, '/activities/ac-own/candidates': candidates },
+      'site_management',
+      () => {
+        if (written.length === 1) {
+          fireEvent.change(performing(), { target: { value: 'u-roth' } })
+          Object.assign(shown, { performerPerson: { userId: 'u-yilmaz', name: 'Murat Yilmaz' } })
+        }
+
+        return { status: 200, body: shown }
+      },
+    )
+    const performing = () => screen.getByLabelText<HTMLInputElement>('Ausführend')
+
+    await mounted
+    await untilTheRightsAreKnown()
+    await screen.findByRole('option', { name: 'Murat Yilmaz' })
+    answersGetLost()
+    fireEvent.change(performing(), { target: { value: 'u-yilmaz' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Speichern' }))
+    await screen.findByRole('alert')
+    await changedElsewhere({})
+    expect(performing().value).toBe('u-roth')
   })
 
   it('keeps who is chosen where a begun one is with whom a lost answer handed it to (#774)', async () => {

@@ -1137,8 +1137,9 @@ function KeepForm({
     dueOn: defect.dueOn ?? null,
   }))
   const { known, doubt } = useKnown()
-  // The class and the term of a change whose answer got lost (#774).
-  const [asked, setAsked] = useState<Decided | null>(null)
+  // The class and the term of each change whose answer got lost, one or several in a
+  // row (#774): any of them may be what stands there.
+  const [asked, setAsked] = useState<readonly Decided[]>([])
   const [problems, setProblems] = useState<Readonly<Record<string, string>>>({})
   const [trouble, setTrouble] = useState<string | null>(null)
   const [working, setWorking] = useState(false)
@@ -1167,7 +1168,7 @@ function KeepForm({
       setDefectClass(held.defectClass ?? '')
       setDueOn(held.dueOn ?? '')
       setOpened((before) => ({ ...before, ...held }))
-      setAsked(null)
+      setAsked([])
     }
   }
 
@@ -1203,11 +1204,13 @@ function KeepForm({
       let before = opened
       let settled = true
       let cameThrough = false
+      // Whether an earlier one came through and the last may still be on its way.
+      let later = false
 
       // Whether a change came through whose answer got lost is asked first: the
       // server holds the next one against what stands there, and a class set
       // back here would look like no change, or like somebody else's (#774).
-      if (asked !== null) {
+      if (asked.length > 0) {
         let held: Decided
 
         try {
@@ -1223,11 +1226,11 @@ function KeepForm({
           return
         }
 
-        if (sameValue(held, asked)) {
+        if (asked.some((each) => sameValue(held, each))) {
           cameThrough = true
           before = { ...opened, ...held }
           setOpened(before)
-          setAsked(null)
+          setAsked([])
         }
 
         // Anything else settles nothing: the change may still be on its way at the
@@ -1235,15 +1238,19 @@ function KeepForm({
         // out all the same. The server takes one change after the other, and says so
         // where it has been decided otherwise by then.
         settled = cameThrough
+        later = cameThrough && !sameValue(held, asked.at(-1))
       }
 
       // A class and its day go together: a class sent alone takes the default
       // day of its class on the server, and the day the dialog shows is kept.
-      const changes = changedFields(
-        values,
-        settled ? { ...before, description: known(before).description } : known(before),
-        [['defectClass', 'dueOn']],
-      )
+      const changes = {
+        ...changedFields(
+          values,
+          settled ? { ...before, description: known(before).description } : known(before),
+          [['defectClass', 'dueOn']],
+        ),
+        ...(later ? decidedOf(values) : {}),
+      }
 
       if (Object.keys(changes).length === 0) {
         // The lists have not heard of what came through without an answer.
@@ -1268,7 +1275,7 @@ function KeepForm({
 
       if (result.outcome === 'refused') {
         if (result.unsure === true && 'defectClass' in changes) {
-          setAsked(decidedOf(values))
+          setAsked((earlier) => [...earlier, decidedOf(values)])
         }
 
         if (result.conflict === true) {

@@ -575,6 +575,11 @@ function calendarValues(draft: PlanDraft): Record<string, unknown> {
   }
 }
 
+/** The end of a plan as this device holds it, with the version of the plan it came with. */
+function endAsHeld(plan: RecordState | null): string {
+  return plan === null ? '' : `${String(plan['version'])} ${maybeText(plan, 'endsOn') ?? ''}`
+}
+
 /** The days of the week a daily plan holds on, each a button that is pressed or not. */
 function WeekdayToggles({
   chosen,
@@ -685,9 +690,11 @@ function PlanForm({
   // "Beenden" asked for an end, and its answer got lost.
   const [endUnsure, setEndUnsure] = useState(false)
   const endHeld = plan === null ? '' : (maybeText(plan, 'endsOn') ?? '')
-  // The end this device held when the form last went by it. The form may know a later
-  // one: a save counts once it is answered, also where the exchange after it fails.
-  const [endSeen, setEndSeen] = useState(endHeld)
+  const endAt = endAsHeld(plan)
+  // The end this device held when the form last went by it, and the version it came with:
+  // also the same day is news with a later one. The form may know a later end: a save
+  // counts once it is answered, also where the exchange after it fails.
+  const [endSeen, setEndSeen] = useState(endAt)
   // Whether somebody typed an end since that answer got lost: also one emptied again
   // is meant, though it looks like what the form kept.
   const [endTyped, setEndTyped] = useState(false)
@@ -697,11 +704,11 @@ function PlanForm({
 
   /** Shows the end this device holds, where it changed since the form last went by it. */
   function goByTheEndHeld(): string {
-    if (endHeld === endSeen) {
+    if (endAt === endSeen) {
       return kept.endsOn
     }
 
-    setEndSeen(endHeld)
+    setEndSeen(endAt)
     setKept((before) => ({ ...before, endsOn: endHeld }))
     // Read from the server, it is known, also where it is the one from before by now.
     sure({ endsOn: endHeld })
@@ -887,7 +894,7 @@ function PlanForm({
               if ('endsOn' in values) {
                 setEndUnsure(false)
                 setEndInDoubt(false)
-                setEndSeen(text(client.get('round_plans', planId) ?? {}, 'endsOn'))
+                setEndSeen(endAsHeld(client.get('round_plans', planId)))
               }
             })
 
