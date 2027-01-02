@@ -403,6 +403,22 @@ function KeyDialog({
       return
     }
 
+    const named = { number: rest.number, name: rest.name }
+    // Only what this dialog changed: a number put right, a name, and
+    // the rooms where they were touched, so that what somebody else
+    // changed meanwhile stays as it is.
+    const changes = {
+      ...changedFields(named, known(opened)),
+      ...(touched ? { locksEveryRoom: rest.locksEveryRoom, roomIds } : {}),
+    }
+
+    // Nothing changed is nothing to ask the server for.
+    if (page !== undefined && Object.keys(changes).length === 0) {
+      onClose()
+
+      return
+    }
+
     void ask(async () => {
       if (page === undefined) {
         return makeAt(client, `/locking-systems/${encodeURIComponent(systemId)}/keys`, {
@@ -411,14 +427,6 @@ function KeyDialog({
         })
       }
 
-      const named = { number: rest.number, name: rest.name }
-      // Only what this dialog changed: a number put right, a name, and
-      // the rooms where they were touched, so that what somebody else
-      // changed meanwhile stays as it is.
-      const changes = {
-        ...changedFields(named, known(opened)),
-        ...(touched ? { locksEveryRoom: rest.locksEveryRoom, roomIds } : {}),
-      }
       const answer = await askAt(
         client,
         'PATCH',

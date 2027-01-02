@@ -24,8 +24,8 @@ const inDoubt = { inDoubt: true } as const
  * that stays open and asks the server itself. One that stays open while its page is
  * read again says with `seen` what stands there as it is drawn: what was read as
  * something else is not in doubt again where the old value comes back later. Fields that
- * go out `together` came through together, also those that read the same. It gives whether
- * that ended a doubt.
+ * go out `together` came through together, also those that read the same. It gives the
+ * fields that are in doubt no more.
  */
 export function useKnown() {
   const [asked, setAsked] = useState<ReadonlyMap<string, unknown>>(new Map())
@@ -37,7 +37,7 @@ export function useKnown() {
     }
   }
 
-  const seen = (now: object, together: readonly string[] = []): boolean => {
+  const seen = (now: object, together: readonly string[] = []): readonly string[] => {
     const read = Object.entries(now)
       .filter(([field, value]) => asked.has(field) && !sameValue(asked.get(field), value))
       .map(([field]) => field)
@@ -47,7 +47,7 @@ export function useKnown() {
       setAsked((before) => new Map([...before].filter(([field]) => !other.includes(field))))
     }
 
-    return other.length > 0
+    return other
   }
 
   const ask = (was: object, now: object, sent: object) => {

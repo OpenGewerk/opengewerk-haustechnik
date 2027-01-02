@@ -735,6 +735,84 @@ describe('the plan of an activity', () => {
     expect(written[1]?.body).not.toHaveProperty('dueOn')
   })
 
+  it('keeps a field set back while the page reads only another one of the same lost save (#774)', async () => {
+    const shown = details(own)
+    const { mounted, written } = mount(
+      '/pruefungen/ac-own',
+      { '/activities/ac-own': shown, '/activities/ac-own/candidates': candidates },
+      'site_management',
+      () => ({ status: 200, body: shown }),
+    )
+    const due = () => screen.getByLabelText<HTMLInputElement>('Fällig am')
+    const before = { responsible: { userId: 'u-lindner', name: 'Petra Lindner' } }
+
+    await mounted
+    await untilTheRightsAreKnown()
+    await screen.findByRole('option', { name: 'Petra Lindner' })
+
+    const reached = globalThis.fetch
+    const stood = due().value
+
+    answersGetLost()
+    fireEvent.change(screen.getByLabelText('Verantwortlich'), { target: { value: 'u-lindner' } })
+    fireEvent.change(due(), { target: { value: '2099-11-20' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Speichern' }))
+    await screen.findByRole('alert')
+    vi.stubGlobal('fetch', reached)
+    fireEvent.change(due(), { target: { value: stood } })
+    // A colleague chose the same one, and only then the lost save comes through.
+    await changedElsewhere({ '/activities/ac-own': { ...shown, ...before } })
+    await changedElsewhere({ '/activities/ac-own': { ...shown, ...before, dueOn: '2099-11-20' } })
+    expect(due().value).toBe(stood)
+    fireEvent.click(screen.getByRole('button', { name: 'Speichern' }))
+    await waitFor(() => {
+      expect(written).toHaveLength(2)
+    })
+    expect(written[1]?.body).toEqual({ dueOn: stood })
+  })
+
+  it('keeps a field set back also where the server refuses the save with it (#774)', async () => {
+    const shown = details(own)
+    const { mounted, written } = mount(
+      '/pruefungen/ac-own',
+      { '/activities/ac-own': shown, '/activities/ac-own/candidates': candidates },
+      'site_management',
+      () =>
+        written.length === 2
+          ? { status: 409, body: { message: 'Das geht gerade nicht.' } }
+          : { status: 200, body: shown },
+    )
+    const due = () => screen.getByLabelText<HTMLInputElement>('Fällig am')
+    const save = () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Speichern' }))
+    }
+
+    await mounted
+    await untilTheRightsAreKnown()
+    await screen.findByRole('option', { name: 'Murat Yilmaz' })
+
+    const reached = globalThis.fetch
+    const stood = due().value
+
+    answersGetLost()
+    fireEvent.change(due(), { target: { value: '2099-11-20' } })
+    save()
+    await screen.findByRole('alert')
+    vi.stubGlobal('fetch', reached)
+    fireEvent.change(due(), { target: { value: stood } })
+    fireEvent.change(screen.getByLabelText('Ausführend'), { target: { value: 'u-yilmaz' } })
+    save()
+    expect(await screen.findByText('Das geht gerade nicht.')).toBeDefined()
+    // Only now the first one comes through.
+    await changedElsewhere({ '/activities/ac-own': { ...shown, dueOn: '2099-11-20' } })
+    expect(due().value).toBe(stood)
+    save()
+    await waitFor(() => {
+      expect(written).toHaveLength(3)
+    })
+    expect(written[2]?.body).toMatchObject({ dueOn: stood })
+  })
+
   it('hands nobody the work again with another field, once the page read who has it (#774)', async () => {
     const shown = details(own)
     const { mounted, written } = mount(

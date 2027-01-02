@@ -498,6 +498,22 @@ describe('a key with its copies (#655)', () => {
     })
   })
 
+  it('asks the server for nothing where nothing was changed', async () => {
+    const { written, done } = mounted('site_management', '/schluessel/k-t03')
+
+    await done
+    await untilTheRightsAreKnown()
+    await userEvent.click(await screen.findByRole('button', { name: 'Bearbeiten' }))
+
+    const dialog = within(await screen.findByRole('dialog', { name: 'T-03 ändern' }))
+
+    await userEvent.click(dialog.getByRole('button', { name: 'Speichern' }))
+    await waitFor(() => {
+      expect(screen.queryByRole('dialog')).toBeNull()
+    })
+    expect(written).toEqual([])
+  })
+
   it('changes only the name and leaves the rooms as the server holds them', async () => {
     const { written, done } = mounted('site_management', '/schluessel/k-t03')
 

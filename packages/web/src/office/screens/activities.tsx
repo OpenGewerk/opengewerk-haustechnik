@@ -1355,8 +1355,13 @@ function PlanForm({
   const { known, doubt, seen } = useKnown()
 
   // What came through after all is no choice any more, and somebody else may change it again.
-  if (!working && seen(held, carried)) {
-    setChosen((before) => differing(before, held))
+  // Only of the fields that were read: another one is still in doubt, and was set back for that.
+  const read = working ? [] : seen(held, carried)
+
+  if (read.length > 0) {
+    const there = Object.fromEntries(Object.entries(held).filter(([field]) => read.includes(field)))
+
+    setChosen((before) => differing(before, there))
   }
 
   // Whom such saves handed it to, one or several in a row: where one of them has it by now,
@@ -1480,11 +1485,16 @@ function PlanForm({
         const has = carrierOf(read)
         const lately = handsOut && unsure ? carrierOf(now) : undefined
         // Read as it was before a save whose answer got lost, a field says nothing yet
-        // about what came of it, and what was chosen for it stays.
+        // about what came of it, and what was chosen for it stays. So does what was in doubt
+        // from a save before this one, which a refusal now says nothing about.
         const settled = Object.fromEntries(
           Object.entries(read).filter(
             ([field, value]) =>
-              !(unsure && field in sent && value === held[field as keyof typeof held]),
+              !(
+                ((unsure && field in sent) ||
+                  stands[field as keyof typeof held] !== held[field as keyof typeof held]) &&
+                value === held[field as keyof typeof held]
+              ),
           ),
         )
 
