@@ -691,6 +691,9 @@ function PlanForm({
   // Whether somebody typed an end since that answer got lost: also one emptied again
   // is meant, though it looks like what the form kept.
   const [endTyped, setEndTyped] = useState(false)
+  // Whether the form itself sent an end whose answer got lost. An end that arrives after
+  // that may be one from before it, and settles nothing: the next save sends what stands here.
+  const [endInDoubt, setEndInDoubt] = useState(false)
 
   /** Shows the end this device holds, where it changed since the form last went by it. */
   function goByTheEndHeld(): string {
@@ -881,6 +884,7 @@ function PlanForm({
               // came while it was on its way: the form goes by what it sent.
               if ('endsOn' in values) {
                 setEndUnsure(false)
+                setEndInDoubt(false)
                 setEndSeen(text(client.get('round_plans', planId) ?? {}, 'endsOn'))
               }
             })
@@ -955,23 +959,26 @@ function PlanForm({
             propertyId: property,
             buildingId: draft.place.startsWith('b:') ? draft.place.slice(2) : null,
           }
-        : changedFields(
-            now,
-            known(was),
-            // The rhythm and what it names are one (#671); start and end go
-            // only where they changed, so that an end somebody set stays.
-            [
+        : {
+            ...(endInDoubt ? { endsOn: draft.endsOn === '' ? null : draft.endsOn } : {}),
+            ...changedFields(
+              now,
+              known(was),
+              // The rhythm and what it names are one (#671); start and end go
+              // only where they changed, so that an end somebody set stays.
               [
-                'rhythm',
-                'weekdays',
-                'dayOfMonth',
-                'month',
-                'leadDays',
-                'showsFromDay',
-                'showsFromMonth',
+                [
+                  'rhythm',
+                  'weekdays',
+                  'dayOfMonth',
+                  'month',
+                  'leadDays',
+                  'showsFromDay',
+                  'showsFromMonth',
+                ],
               ],
-            ],
-          )
+            ),
+          }
     // A day held from before it had a whole year (#748) keeps nobody from
     // changing the rest, on the server as here.
     const found: Record<string, string> = {
@@ -1002,7 +1009,11 @@ function PlanForm({
       setTrouble(null)
     }
 
-    const sent = Object.keys(changes).length === 0 || (await send(changes, { was, now }))
+    const sent =
+      Object.keys(changes).length === 0 ||
+      (await send(changes, { was, now }, () => {
+        setEndInDoubt((before) => before || 'endsOn' in changes)
+      }))
 
     if (sent) {
       // What was not offered was not sent, and stays as it was kept (#671). So does an

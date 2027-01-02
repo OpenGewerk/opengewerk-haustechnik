@@ -847,6 +847,51 @@ describe('a plan that runs', () => {
       })
     })
 
+    it('sends the end that stands there after a save of another one got lost as well', async () => {
+      const client = await afterLosingTheEnd()
+      const reached = globalThis.fetch
+
+      fireEvent.change(until(), { target: { value: addDays(on, 8) } })
+      answersGetLost()
+
+      const losing = globalThis.fetch
+
+      // The first end reaches this device while the second is on its way.
+      vi.stubGlobal('fetch', async (path: string, init?: RequestInit) => {
+        if (init?.method === 'PATCH') {
+          server.put('round_plans', { ...daily, version: 3, endsOn: end })
+          await client.synchronise()
+        }
+
+        return losing(path, init)
+      })
+      press('Speichern')
+      await waitFor(() => {
+        expect(written).toHaveLength(2)
+        expect(screen.getByRole('button', { name: 'Beenden' })).toHaveProperty('disabled', false)
+      })
+      expect(client.get('round_plans', daily.id)?.['endsOn']).toBe(end)
+      vi.stubGlobal('fetch', reached)
+      fireEvent.change(until(), { target: { value: end } })
+      press('Speichern')
+      await waitFor(() => {
+        expect(written.map(({ body }) => body)).toEqual([
+          { endsOn: end },
+          { endsOn: addDays(on, 8) },
+          { endsOn: end },
+        ])
+        expect(screen.getByRole('button', { name: 'Beenden' })).toHaveProperty('disabled', false)
+      })
+
+      // Answered, it is known again, and stays out of the next save.
+      type('Vorlauf', '2')
+      press('Speichern')
+      await waitFor(() => {
+        expect(written).toHaveLength(4)
+      })
+      expect(written[3]?.body).not.toHaveProperty('endsOn')
+    })
+
     it('leaves the field empty where somebody typed an end meanwhile and took it out again', async () => {
       const client = await afterLosingTheEnd()
 
