@@ -15,6 +15,7 @@ import { acceptedReview, servingCatalogue, testCatalogue } from '../../app/test-
 import { memberIn } from '../../app/test-entry.js'
 import { exchangeWords } from '../asset-exchange.js'
 import {
+  answeringNow,
   answersGetLost,
   changedElsewhere,
   mountOffice,
@@ -977,6 +978,109 @@ describe('the form of an asset that is there', () => {
     expect(written).toEqual([
       { method: 'PATCH', path: '/assets/a-lift', body: { name: 'Aufzug Schulhaus Nord' } },
     ])
+  })
+
+  it('sends the facts of its kind set back where the answer got lost (#774)', async () => {
+    await mount(at, { '/assets/a-lift': file(), [itself]: theseDuplicates() })
+    await untilTheKindsAreThere()
+    answerToWrite = answering({ id: 'a-lift' })
+    answersGetLost()
+    type('Haltestellen', '5')
+    press('Speichern')
+    await screen.findByRole('alert')
+    type('Haltestellen', '4')
+    press('Speichern')
+
+    await waitFor(() => {
+      expect(written.map(({ body }) => body)).toEqual([
+        { values: { firefighters_lift: true, stops: 5 } },
+        { values: { firefighters_lift: true, stops: 4 } },
+      ])
+    })
+  })
+
+  it('asks about a serial number set back after a lost answer, which another one may have by now (#774)', async () => {
+    const other = duplicatesOf('serialNumber=SN-5&mark=A-1&except=a-lift')
+
+    await mount(at, {
+      '/assets/a-lift': file(),
+      [itself]: theseDuplicates(),
+      [other]: theseDuplicates(),
+    })
+    await untilTheKindsAreThere()
+    answerToWrite = answering({ id: 'a-lift' })
+    answersGetLost()
+    type('Seriennummer', 'SN-5')
+    press('Speichern')
+    await waitFor(() => {
+      expect(written).toHaveLength(1)
+    })
+    await screen.findByRole('alert')
+    // Another asset gets the number only now.
+    answeringNow({ [itself]: theseDuplicates([twin]) })
+    type('Seriennummer', 'SN-4711')
+    press('Speichern')
+    expect(await screen.findByText(assetFormWords.decide)).toBeTruthy()
+    expect(written.map(({ body }) => body)).toEqual([{ serialNumber: 'SN-5' }])
+  })
+
+  it('cleans the values again after a lost answer from the file as it stands then (#774)', async () => {
+    const withRetired = (stops: number, name = 'Aufzug Altbau') =>
+      file({ name, values: { firefighters_lift: true, stops, retired_field: 7 } })
+
+    await mount(at, { '/assets/a-lift': withRetired(4, 'Aufzug'), [itself]: theseDuplicates() })
+    await untilTheKindsAreThere()
+    answerToWrite = answering({ id: 'a-lift' })
+
+    // A device changes the stops, and the file is read again under the open form.
+    const answer = globalThis.fetch
+
+    vi.stubGlobal('fetch', (path: string, init?: RequestInit) =>
+      (init?.method ?? 'GET') === 'GET' && path === '/assets/a-lift'
+        ? Promise.resolve(
+            new Response(JSON.stringify(withRetired(5)), {
+              status: 200,
+              headers: { 'content-type': 'application/json' },
+            }),
+          )
+        : answer(path, init),
+    )
+    focusManager.setFocused(false)
+    focusManager.setFocused(true)
+    await screen.findByRole('heading', { level: 1, name: 'Aufzug Altbau bearbeiten' })
+    answersGetLost()
+    type('Bezeichnung', 'Aufzug Schulhaus Nord')
+    press('Speichern')
+    await screen.findByRole('alert')
+    press('Speichern')
+
+    const sent = {
+      name: 'Aufzug Schulhaus Nord',
+      values: { firefighters_lift: true, stops: 5 },
+    }
+
+    await waitFor(() => {
+      expect(written.map(({ body }) => body)).toEqual([sent, sent])
+    })
+  })
+
+  it('sends a name set back where the answer got lost (#774)', async () => {
+    await mount(at, { '/assets/a-lift': file(), [itself]: theseDuplicates() })
+    await untilTheKindsAreThere()
+    answerToWrite = answering({ id: 'a-lift' })
+    answersGetLost()
+
+    const name = (screen.getByLabelText(/^Bezeichnung/) as HTMLInputElement).value
+
+    type('Bezeichnung', 'Aufzug Schulhaus Nord')
+    press('Speichern')
+    await screen.findByRole('alert')
+    type('Bezeichnung', name)
+    press('Speichern')
+
+    await waitFor(() => {
+      expect(written.map(({ body }) => body)).toEqual([{ name: 'Aufzug Schulhaus Nord' }, { name }])
+    })
   })
 
   /** The elevators of the test catalogue, with a day among their values. */

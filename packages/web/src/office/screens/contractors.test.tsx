@@ -7,6 +7,7 @@ import userEvent from '@testing-library/user-event'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import {
+  answersGetLost,
   mountOffice,
   type NamedArea,
   rowsOf,
@@ -915,6 +916,34 @@ describe('the dialog of a firm (#683)', () => {
           path: '/contractors/c-fire',
           body: { street: 'Industriestraße 12', postalCode: '68169', city: 'Ludwigshafen' },
         },
+      ])
+    })
+  })
+
+  it('sends an address set back where the answer got lost (#774)', async () => {
+    const { written, done } = mounted('technical_management', '/fremdfirmen/c-fire')
+
+    await done
+    await untilTheRightsAreKnown()
+    await userEvent.click(await screen.findByRole('button', { name: 'Bearbeiten' }))
+
+    const dialog = within(
+      await screen.findByRole('dialog', { name: 'Brandschutz Beispiel GmbH ändern' }),
+    )
+    const city = (dialog.getByLabelText(/^Ort/) as HTMLInputElement).value
+    const address = { street: 'Industriestraße 12', postalCode: '68169' }
+
+    answersGetLost()
+    fireEvent.change(dialog.getByLabelText(/^Ort/), { target: { value: 'Ludwigshafen' } })
+    fireEvent.click(dialog.getByRole('button', { name: 'Speichern' }))
+    await dialog.findByRole('alert')
+    fireEvent.change(dialog.getByLabelText(/^Ort/), { target: { value: city } })
+    fireEvent.click(dialog.getByRole('button', { name: 'Speichern' }))
+
+    await waitFor(() => {
+      expect(written.map(({ body }) => body)).toEqual([
+        { ...address, city: 'Ludwigshafen' },
+        { ...address, city },
       ])
     })
   })

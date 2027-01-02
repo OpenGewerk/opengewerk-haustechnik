@@ -29,6 +29,7 @@ import { type ReactNode, useMemo, useState } from 'react'
 
 import { useCatalogue } from '../sync/catalogue.js'
 import { changedFields } from '../app/changed-fields.js'
+import { useKnown } from './known.js'
 import { askAt, makeAt } from '../sync/made-at.js'
 import { contractorKey, contractorListQuery, contractorNamesQuery } from './contractor-addresses.js'
 import { dutyPlaces } from './duty-addresses.js'
@@ -327,6 +328,7 @@ export function ContractorDialog({
   const client = useSync()
   const words = useServiceWords()
   const { working, trouble, ask } = useAsking(onClose)
+  const { known, doubt } = useKnown()
   const [name, setName] = useState(contractor?.name ?? '')
   const [street, setStreet] = useState(contractor?.street ?? '')
   const [postalCode, setPostalCode] = useState(contractor?.postalCode ?? '')
@@ -387,7 +389,7 @@ export function ContractorDialog({
     }
 
     // The address is street, postal code and city; one goes out with the others.
-    const changes = changedFields(values, opened, [['street', 'postalCode', 'city']])
+    const changes = changedFields(values, known(opened), [['street', 'postalCode', 'city']])
 
     // Nothing changed is nothing to ask the server for.
     if (contractor !== undefined && Object.keys(changes).length === 0) {
@@ -396,20 +398,26 @@ export function ContractorDialog({
       return
     }
 
-    void ask(() =>
-      contractor === undefined
-        ? makeAt(client, '/contractors', {
-            ...values,
-            ...(said.length === 0 ? {} : { contacts: said.map(contactOf) }),
-          })
-        : askAt(
-            client,
-            'PATCH',
-            `/contractors/${encodeURIComponent(contractor.id)}`,
-            contractor.id,
-            changes,
-          ),
-    )
+    void ask(async () => {
+      if (contractor === undefined) {
+        return makeAt(client, '/contractors', {
+          ...values,
+          ...(said.length === 0 ? {} : { contacts: said.map(contactOf) }),
+        })
+      }
+
+      const answer = await askAt(
+        client,
+        'PATCH',
+        `/contractors/${encodeURIComponent(contractor.id)}`,
+        contractor.id,
+        changes,
+      )
+
+      doubt(answer, opened, values, changes)
+
+      return answer
+    })
   }
 
   return (

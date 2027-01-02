@@ -469,6 +469,51 @@ describe('a key with its copies (#655)', () => {
     })
   })
 
+  it('is sent its number and its name set back where the answer got lost (#774)', async () => {
+    const { written, done } = mounted('site_management', '/schluessel/k-t03')
+
+    await done
+    await untilTheRightsAreKnown()
+    await userEvent.click(await screen.findByRole('button', { name: 'Bearbeiten' }))
+
+    const dialog = within(await screen.findByRole('dialog', { name: 'T-03 ändern' }))
+    const number = dialog.getByLabelText(/^Nummer/)
+    const name = dialog.getByLabelText<HTMLInputElement>(/^(Bezeichnung|Name)/)
+    const before = name.value
+
+    answersGetLost()
+    fireEvent.change(number, { target: { value: 'T-09' } })
+    fireEvent.change(name, { target: { value: 'Anders' } })
+    fireEvent.click(dialog.getByRole('button', { name: 'Speichern' }))
+    await dialog.findByRole('alert')
+    fireEvent.change(number, { target: { value: 'T-03' } })
+    fireEvent.change(name, { target: { value: before } })
+    fireEvent.click(dialog.getByRole('button', { name: 'Speichern' }))
+
+    await waitFor(() => {
+      expect(written.map(({ body }) => body)).toEqual([
+        { number: 'T-09', name: 'Anders' },
+        { number: 'T-03', name: before },
+      ])
+    })
+  })
+
+  it('asks the server for nothing where nothing was changed', async () => {
+    const { written, done } = mounted('site_management', '/schluessel/k-t03')
+
+    await done
+    await untilTheRightsAreKnown()
+    await userEvent.click(await screen.findByRole('button', { name: 'Bearbeiten' }))
+
+    const dialog = within(await screen.findByRole('dialog', { name: 'T-03 ändern' }))
+
+    await userEvent.click(dialog.getByRole('button', { name: 'Speichern' }))
+    await waitFor(() => {
+      expect(screen.queryByRole('dialog')).toBeNull()
+    })
+    expect(written).toEqual([])
+  })
+
   it('changes only the name and leaves the rooms as the server holds them', async () => {
     const { written, done } = mounted('site_management', '/schluessel/k-t03')
 

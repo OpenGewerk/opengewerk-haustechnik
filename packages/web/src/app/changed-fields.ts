@@ -14,7 +14,7 @@ export function changedFields(
   together: readonly (readonly string[])[] = [],
 ): Record<string, unknown> {
   const changed = new Set(
-    Object.keys(values).filter((field) => canonical(values[field]) !== canonical(before[field])),
+    Object.keys(values).filter((field) => !sameValue(values[field], before[field])),
   )
 
   for (const group of together) {
@@ -28,6 +28,11 @@ export function changedFields(
   }
 
   return Object.fromEntries(Object.entries(values).filter(([field]) => changed.has(field)))
+}
+
+/** Whether two values are the same to a dialog, objects and lists by what they hold. */
+export function sameValue(one: unknown, other: unknown): boolean {
+  return canonical(one) === canonical(other)
 }
 
 /** A value as it compares: objects by their keys in order, undefined like null. */

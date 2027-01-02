@@ -39,6 +39,7 @@ import {
 import { Segmented } from './segmented.js'
 import { saysWhy } from '../app/says-why.js'
 import { changedFields } from '../app/changed-fields.js'
+import { useKnown } from './known.js'
 
 /**
  * The dialogs of the asset kinds and fields of the operator's own (#62, the
@@ -63,7 +64,8 @@ export const ownKindWords = {
 /**
  * Asks a route, with a connection, and then the catalogue again: a kind or a
  * field of the operator's own is part of it, and the next screen should show
- * it. A refusal says its sentence.
+ * it. A refusal says its sentence, and `failed` hears of whatever came instead
+ * of an answer.
  */
 export function useOwnKindRoute(onDone: () => void) {
   const queries = useQueryClient()
@@ -74,6 +76,7 @@ export function useOwnKindRoute(onDone: () => void) {
     method: 'POST' | 'PATCH' | 'DELETE',
     path: string,
     body?: unknown,
+    failed?: (error: unknown) => void,
   ): Promise<Answer | undefined> {
     setWorking(true)
     setTrouble(null)
@@ -92,6 +95,7 @@ export function useOwnKindRoute(onDone: () => void) {
 
       return answer
     } catch (error) {
+      failed?.(error)
       setTrouble(saysWhy(error) ? error.message : ownKindWords.noConnection)
 
       return undefined
@@ -160,6 +164,7 @@ export function OwnKindDialog({
   const [costGroup, setCostGroup] = useState(kind?.costGroup ?? '')
   const [problems, setProblems] = useState<Readonly<Record<string, string>>>({})
   const { working, trouble, run } = useOwnKindRoute(onClose)
+  const { known, doubtAfter } = useKnown()
   // The kind as the dialog opened with it: what it sends is what differs (#683).
   const [opened] = useState(() =>
     kind === undefined ? {} : { label: kind.label.trim(), costGroup: kind.costGroup },
@@ -178,7 +183,7 @@ export function OwnKindDialog({
       return
     }
 
-    const changes = changedFields(values, opened)
+    const changes = changedFields(values, known(opened))
 
     // Nothing changed is nothing to ask the server for.
     if (kind?.id != null && Object.keys(changes).length === 0) {
@@ -191,7 +196,9 @@ export function OwnKindDialog({
       const answer =
         kind?.id === undefined || kind.id === null
           ? await run<{ key: string }>('POST', ownKindRoutes.list, values)
-          : await run<{ key: string }>('PATCH', ownKindRoutes.kind(kind.id), changes)
+          : await run<{ key: string }>('PATCH', ownKindRoutes.kind(kind.id), changes, (error) => {
+              doubtAfter(error, opened, values, changes)
+            })
 
       if (answer !== undefined && kind === undefined) {
         onMade?.(answer.key)
@@ -281,6 +288,7 @@ export function OwnFieldDialog({
   const { working, trouble, run } = useOwnKindRoute(onClose)
   // A new field, or one no asset holds a value of: its sort is still open.
   const sortOpen = field === undefined || field.values === 0
+  const { known, doubtAfter } = useKnown()
   // The field as the dialog opened with it: what it sends is what differs (#683).
   const [opened] = useState(() =>
     field === undefined
@@ -319,9 +327,8 @@ export function OwnFieldDialog({
     }
 
     // A sort goes with its unit or its choices: one goes out with the others.
-    const changes = changedFields({ ...values, ...(sortOpen ? { sort } : {}) }, opened, [
-      ['sort', 'unit', 'options'],
-    ])
+    const wanted = { ...values, ...(sortOpen ? { sort } : {}) }
+    const changes = changedFields(wanted, known(opened), [['sort', 'unit', 'options']])
 
     // Nothing changed is nothing to ask the server for.
     if (field?.id != null && Object.keys(changes).length === 0) {
@@ -332,7 +339,9 @@ export function OwnFieldDialog({
 
     void (field?.id === undefined || field.id === null
       ? run('POST', ownKindRoutes.fields, { ...values, assetKind: kind, sort })
-      : run('PATCH', ownKindRoutes.field(field.id), changes))
+      : run('PATCH', ownKindRoutes.field(field.id), changes, (error) => {
+          doubtAfter(error, opened, wanted, changes)
+        }))
   }
 
   return (

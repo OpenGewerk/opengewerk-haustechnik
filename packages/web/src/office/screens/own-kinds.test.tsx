@@ -5,7 +5,14 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { servingCatalogue, testCatalogue } from '../../app/test-catalogue.js'
 import { ownKindWords } from '../own-kind-dialogs.js'
-import { mountOffice, onA, rowsOf, signedInOffice, type Written } from '../test-office.js'
+import {
+  answersGetLost,
+  mountOffice,
+  onA,
+  rowsOf,
+  signedInOffice,
+  type Written,
+} from '../test-office.js'
 import { ownKindScreenWords } from './own-kinds.js'
 
 /**
@@ -445,6 +452,39 @@ describe('the dialogs of a kind of the operator (#683)', () => {
     await vi.waitFor(() => {
       expect(written).toEqual([
         { method: 'PATCH', path: '/own-kinds/fields/f-2', body: { label: 'Pumpenzahl' } },
+      ])
+    })
+  })
+
+  it.each([
+    [0, 'Hebeanlage', '/own-kinds/k-1'],
+    [2, 'Pumpen', '/own-kinds/fields/f-2'],
+  ])('send a name set back where the answer got lost: button %i (#774)', async (at, name, path) => {
+    const written = signedInOffice(
+      'management',
+      [],
+      { ...servingCatalogue(withOwn), '/own-kinds': reading },
+      () => ({ status: 200, body: {} }),
+    )
+
+    await mountOffice('/katalog/eigen/arten/hebeanlage', new TestServer(), [])
+    fireEvent.click(
+      (await screen.findAllByRole('button', { name: 'Bearbeiten' }))[at] as HTMLElement,
+    )
+
+    const dialog = within(await screen.findByRole('dialog', { name: `${name} ändern` }))
+
+    answersGetLost()
+    fireEvent.change(dialog.getByLabelText(/^Bezeichnung/), { target: { value: 'Anders' } })
+    fireEvent.click(dialog.getByRole('button', { name: 'Speichern' }))
+    await dialog.findByRole('alert')
+    fireEvent.change(dialog.getByLabelText(/^Bezeichnung/), { target: { value: name } })
+    fireEvent.click(dialog.getByRole('button', { name: 'Speichern' }))
+
+    await vi.waitFor(() => {
+      expect(written).toEqual([
+        { method: 'PATCH', path, body: { label: 'Anders' } },
+        { method: 'PATCH', path, body: { label: name } },
       ])
     })
   })

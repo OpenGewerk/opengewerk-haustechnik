@@ -49,6 +49,7 @@ import { type ReactNode, useMemo, useState } from 'react'
 
 import { areaName, useAreas } from '../../session/areas.js'
 import { CountTiles } from '../count-tiles.js'
+import { useKnown } from '../known.js'
 import { QualificationNotes } from '../qualification-note.js'
 import {
   planListPlace,
@@ -656,12 +657,17 @@ function HandOutDialog({
   const [trouble, setTrouble] = useState<string | null>(null)
   const [working, setWorking] = useState(false)
   const everybody = everybodyIn(area)
+  // Handed out with the answer lost, a round may be with that person by now (#774).
+  const { known, doubtAfter } = useKnown()
 
   async function save() {
+    const was: Readonly<Record<string, string>> = Object.fromEntries(
+      row.rounds.map((round) => [round.id, round.performerUserId ?? '']),
+    )
+    const stands = known(was)
     const changed = row.rounds.filter(
       (round) =>
-        handedOnWhile.includes(round.state) &&
-        (chosen[round.id] ?? '') !== (round.performerUserId ?? ''),
+        handedOnWhile.includes(round.state) && (chosen[round.id] ?? '') !== stands[round.id],
     )
 
     if (changed.length === 0) {
@@ -685,6 +691,12 @@ function HandOutDialog({
       })
       await onDone()
     } catch (error) {
+      doubtAfter(
+        error,
+        was,
+        chosen,
+        Object.fromEntries(changed.map((round) => [round.id, chosen[round.id]])),
+      )
       setTrouble(saysWhy(error) ? error.message : weekWords.failed)
     } finally {
       setWorking(false)
