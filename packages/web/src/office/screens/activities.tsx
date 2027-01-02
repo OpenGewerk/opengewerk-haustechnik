@@ -1454,7 +1454,7 @@ function PlanForm({
         ...(dueOn === stands.dueOn ? {} : { dueOn }),
       }
 
-      doubt(result, held, now, sent)
+      const knownAfter = doubt(result, held, now, sent)
 
       if (handsOut && unsure) {
         setHandedTo((before) => [...before, carrierOf({ performer, person, contractorId })])
@@ -1484,17 +1484,13 @@ function PlanForm({
         // whose answer got lost: the choice after it is meant over that.
         const has = carrierOf(read)
         const lately = handsOut && unsure ? carrierOf(now) : undefined
-        // Read as it was before a save whose answer got lost, a field says nothing yet
-        // about what came of it, and what was chosen for it stays. So does what was in doubt
-        // from a save before this one, which a refusal now says nothing about.
+        // Read as it was before a save whose answer got lost, or as one before the last of
+        // them left it, a field says nothing yet about what came of it, and what was chosen
+        // for it stays. A refusal now says nothing about a save before this one.
+        const after = knownAfter(read)
         const settled = Object.fromEntries(
           Object.entries(read).filter(
-            ([field, value]) =>
-              !(
-                ((unsure && field in sent) ||
-                  stands[field as keyof typeof held] !== held[field as keyof typeof held]) &&
-                value === held[field as keyof typeof held]
-              ),
+            ([field, value]) => after[field as keyof typeof read] === value,
           ),
         )
 

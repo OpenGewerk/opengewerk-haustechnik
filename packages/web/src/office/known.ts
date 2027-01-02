@@ -7,6 +7,31 @@ import type { RouteAnswer } from '../sync/made-at.js'
 /** Stands for what nobody knows: no value of a form is the same. */
 const inDoubt = { inDoubt: true } as const
 
+/** A field whose answer got lost, by what may still stand there on the way to what was sent last. */
+interface Asked {
+  /** What stood there, and what was sent for it before the last time. */
+  readonly earlier: readonly unknown[]
+  /** What was sent last, nothing where the form no longer says the field. */
+  readonly last: readonly unknown[]
+}
+
+type Doubts = ReadonlyMap<string, Asked>
+
+/** What stands there, with what is in doubt in place of a value that settles nothing. */
+function knownOf<Was extends object>(
+  asked: Doubts,
+  was: Was,
+): Readonly<Record<keyof Was, unknown>> {
+  return Object.fromEntries(
+    Object.entries(was).map(([field, value]) => [
+      field,
+      asked.get(field)?.earlier.some((each) => sameValue(each, value)) === true
+        ? inDoubt
+        : (value as unknown),
+    ]),
+  ) as Record<keyof Was, unknown>
+}
+
 /**
  * What a form that sends only what was changed in it knows of what stands at
  * the server (#767, #774).
@@ -19,7 +44,8 @@ const inDoubt = { inDoubt: true } as const
  * `doubt` takes the answer to a change, what stood there, what the form said and
  * what of it was sent; `doubtAfter` takes what was thrown instead, where a form
  * asks the server itself. `known` gives what stood there, with what is in doubt
- * in place of such a field, until something else is read of it. A change that
+ * in place of such a field, until something else is read of it. What was sent before
+ * the last time is nothing else: the last one may still be on its way. A change that
  * was answered ends the doubt about what it sent, which `sure` says for a form
  * that stays open and asks the server itself. One that stays open while its page is
  * read again says with `seen` what stands there as it is drawn: what was read as
@@ -28,7 +54,7 @@ const inDoubt = { inDoubt: true } as const
  * fields that are in doubt no more.
  */
 export function useKnown() {
-  const [asked, setAsked] = useState<ReadonlyMap<string, unknown>>(new Map())
+  const [asked, setAsked] = useState<Doubts>(new Map())
 
   const sure = (sent: object) => {
     // Nothing in doubt is nothing to set: a form would be drawn again for it.
@@ -38,8 +64,8 @@ export function useKnown() {
   }
 
   const seen = (now: object, together: readonly string[] = []): readonly string[] => {
-    const read = Object.entries(now)
-      .filter(([field, value]) => asked.has(field) && !sameValue(asked.get(field), value))
+    const read = Object.entries(knownOf(asked, now))
+      .filter(([field, value]) => asked.has(field) && value !== inDoubt)
       .map(([field]) => field)
     const other = read.some((field) => together.includes(field)) ? [...read, ...together] : read
 
@@ -50,32 +76,45 @@ export function useKnown() {
     return other
   }
 
+  const asking = (before: Doubts, was: object, now: object, sent: object): Doubts =>
+    new Map([
+      ...before,
+      // One the form no longer says went with what was sent in its place, as the
+      // interval in months does where it is sent in days.
+      ...Object.entries(was)
+        .filter(([field]) => field in sent || !(field in now))
+        .map(([field, stood]): [string, Asked] => {
+          const already = before.get(field)
+
+          return [
+            field,
+            {
+              earlier: [...(already?.earlier ?? []), ...(already?.last ?? []), stood],
+              last: field in now ? [now[field as keyof typeof now]] : [],
+            },
+          ]
+        }),
+    ])
+
   const ask = (was: object, now: object, sent: object) => {
-    setAsked(
-      (before) =>
-        new Map([
-          ...before,
-          // One the form no longer says went with what was sent in its place, as the
-          // interval in months does where it is sent in days.
-          ...Object.entries(was).filter(([field]) => field in sent || !(field in now)),
-        ]),
-    )
+    setAsked((before) => asking(before, was, now, sent))
   }
 
   return {
-    known: <Was extends object>(was: Was): Readonly<Record<keyof Was, unknown>> =>
-      Object.fromEntries(
-        Object.entries(was).map(([field, value]) => [
-          field,
-          asked.has(field) && sameValue(asked.get(field), value) ? inDoubt : (value as unknown),
-        ]),
-      ) as Record<keyof Was, unknown>,
+    known: <Was extends object>(was: Was) => knownOf(asked, was),
+    /** Gives what is known after that answer, for a form that reads its page right behind it. */
     doubt: (answer: RouteAnswer, was: object, now: object, sent: object) => {
+      const unsure = answer.outcome === 'refused' && answer.unsure === true
+
       if (answer.outcome !== 'refused') {
         sure(sent)
-      } else if (answer.unsure === true) {
+      } else if (unsure) {
         ask(was, now, sent)
       }
+
+      const after = unsure ? asking(asked, was, now, sent) : asked
+
+      return <Read extends object>(read: Read) => knownOf(after, read)
     },
     doubtAfter: (error: unknown, was: object, now: object, sent: object) => {
       if (!isRefusedForGood(error)) {

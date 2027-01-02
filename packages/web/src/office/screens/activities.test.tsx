@@ -554,11 +554,11 @@ describe('the plan of an activity', () => {
     ['two answers', 2],
   ])('sends what was set back after %s got lost, though the page reads first', (_, lost) => {
     it.each([
-      ['Verantwortlich', 'u-lindner', 'open', { responsible: 'u-lindner' }],
-      ['Ausführend', 'u-yilmaz', 'open', { performerPerson: 'u-yilmaz' }],
-      ['Ausführend', 'u-yilmaz', 'started', { performerPerson: 'u-yilmaz' }],
-      ['Fällig am', '2099-11-02', 'open', { dueOn: '2099-11-02' }],
-    ] as const)('%s, %s, %s (#774)', async (label, value, status, came) => {
+      ['who answers for it', 'open', 'Verantwortlich', 'u-lindner', { responsible: 'u-lindner' }],
+      ['who performs it', 'open', 'Ausführend', 'u-yilmaz', { performerPerson: 'u-yilmaz' }],
+      ['who performs it', 'started', 'Ausführend', 'u-yilmaz', { performerPerson: 'u-yilmaz' }],
+      ['the day it is due', 'open', 'Fällig am', '2099-11-02', { dueOn: '2099-11-02' }],
+    ] as const)('%s, %s (#774)', async (_, status, label, value, came) => {
       const shown: Record<string, unknown> = { ...details({ ...own, status }) }
       const { mounted, written } = mount(
         '/pruefungen/ac-own',
@@ -734,6 +734,58 @@ describe('the plan of an activity', () => {
     })
     expect(written[1]?.body).not.toHaveProperty('dueOn')
   })
+
+  it.each([
+    ['who answers for it', 'Verantwortlich', ['u-lindner', ''], 'responsible', 'responsibleUserId'],
+    ['who performs it', 'Ausführend', ['u-yilmaz', 'u-roth'], 'performerPerson', 'performerUserId'],
+    ['the day it is due', 'Fällig am', ['2099-11-02', '2099-11-20'], 'dueOn', 'dueOn'],
+  ] as const)(
+    'keeps %s set back to the first of two lost ones, though the page reads that one first (#774)',
+    async (_, label, [first, second], read, sent) => {
+      const shown = details(own)
+      const { mounted, written } = mount(
+        '/pruefungen/ac-own',
+        { '/activities/ac-own': shown, '/activities/ac-own/candidates': candidates },
+        'site_management',
+        () => ({ status: 200, body: shown }),
+      )
+      const field = () => screen.getByLabelText<HTMLInputElement>(label)
+      const save = async (value: string, times: number) => {
+        fireEvent.change(field(), { target: { value } })
+        fireEvent.click(screen.getByRole('button', { name: 'Speichern' }))
+        await waitFor(() => {
+          expect(written).toHaveLength(times)
+        })
+      }
+      const comes = (value: string) =>
+        changedElsewhere({
+          '/activities/ac-own': {
+            ...shown,
+            [read]:
+              read === 'dueOn' ? value : value === '' ? null : { userId: value, name: 'Von hier' },
+          },
+        })
+
+      await mounted
+      await untilTheRightsAreKnown()
+      await screen.findByRole('option', { name: 'Murat Yilmaz' })
+
+      const reached = globalThis.fetch
+
+      answersGetLost()
+      await save(first, 1)
+      await screen.findByRole('alert')
+      await save(second, 2)
+      await screen.findByRole('alert')
+      vi.stubGlobal('fetch', reached)
+      fireEvent.change(field(), { target: { value: first } })
+      await comes(first)
+      await comes(second)
+      expect(field().value).toBe(first)
+      await save(first, 3)
+      expect(written[2]?.body).toMatchObject({ [sent]: first })
+    },
+  )
 
   it('keeps a field set back while the page reads only another one of the same lost save (#774)', async () => {
     const shown = details(own)
