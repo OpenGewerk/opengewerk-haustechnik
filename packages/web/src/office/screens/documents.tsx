@@ -515,8 +515,9 @@ function ChosenDocument({
             // A dialog closed without a choice is no answer. The new version asks
             // for its own day before it is laid (#327).
             if (file) {
-              onDialog(true)
               setNextFile(file)
+            } else {
+              onDialog(false)
             }
           }}
         />
@@ -527,7 +528,17 @@ function ChosenDocument({
               size="small"
               icon={Upload}
               onClick={() => {
-                next.current?.click()
+                const input = next.current
+
+                if (input) {
+                  // The choice of a file is a dialog as well, the one of the browser.
+                  // React hands on no `cancel` of an input.
+                  input.oncancel = () => {
+                    onDialog(false)
+                  }
+                  onDialog(true)
+                  input.click()
+                }
               }}
             >
               Neue Fassung hochladen

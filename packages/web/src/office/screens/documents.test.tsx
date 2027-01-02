@@ -940,6 +940,47 @@ describe('another document chosen from the list (#781)', () => {
     expect(await within(card()).findByRole('heading', { name: 'Neues Konzept' })).toBeTruthy()
   })
 
+  it('lays a new version over the document it was chosen for, whatever arrives meanwhile', async () => {
+    const { client } = await mount('management', '/dokumente')
+    const arrives = async (id: string, versionId: string, title: string) => {
+      server.put('attachments', { ...concept, id, title })
+      server.put('attachment_versions', version(versionId, id, 'neu.pdf', 1_000, '2026-12-30'))
+      await client.synchronise()
+      expect(await screen.findByRole('link', { name: title })).toBeTruthy()
+    }
+
+    fireEvent.click(screen.getByRole('button', { name: 'Neue Fassung hochladen' }))
+    await arrives('d-new', '00000000-0000-7000-9000-000000000001', 'Neues Konzept')
+    fireEvent.change(screen.getByLabelText('Neue Fassung wählen'), { target: { files: [scan()] } })
+    fireEvent.click(
+      within(await screen.findByRole('dialog', { name: 'Neue Fassung' })).getByRole('button', {
+        name: 'Hochladen',
+      }),
+    )
+    await waitFor(() => {
+      expect(screen.queryByRole('dialog')).toBeNull()
+    })
+    await client.synchronise()
+    expect(sent()).toEqual([expect.objectContaining({ attachmentId: manual.id })])
+  })
+
+  it('goes on to the newest once the choice of a file is called off', async () => {
+    const { client } = await mount('management', '/dokumente')
+
+    fireEvent.click(screen.getByRole('button', { name: 'Neue Fassung hochladen' }))
+    server.put('attachments', { ...concept, id: 'd-new', title: 'Neues Konzept' })
+    server.put(
+      'attachment_versions',
+      version('00000000-0000-7000-9000-000000000001', 'd-new', 'neu.pdf', 1_000, '2026-12-30'),
+    )
+    await client.synchronise()
+    expect(await screen.findByRole('link', { name: 'Neues Konzept' })).toBeTruthy()
+    expect(within(card()).getByRole('heading', { name: manual.title })).toBeTruthy()
+
+    fireEvent(screen.getByLabelText('Neue Fassung wählen'), new Event('cancel', { bubbles: true }))
+    expect(await within(card()).findByRole('heading', { name: 'Neues Konzept' })).toBeTruthy()
+  })
+
   it('closes what was open for the one before', async () => {
     const { router } = await mount('management', '/dokumente/d-plan')
 
