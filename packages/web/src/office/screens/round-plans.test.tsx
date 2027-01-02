@@ -889,6 +889,58 @@ describe('a plan that runs', () => {
       })
     })
 
+    it('leaves an end alone that arrived and was taken back by a colleague since', async () => {
+      const client = await afterLosingTheEnd()
+
+      await theEndArrives(client)
+      expect(until().value).toBe(end)
+      server.put('round_plans', { ...daily, version: 4, endsOn: null })
+      await act(() => client.synchronise())
+      expect(until().value).toBe('')
+      type('Vorlauf', '2')
+      press('Speichern')
+      await waitFor(() => {
+        expect(written).toHaveLength(2)
+      })
+      expect(written[1]?.body).not.toHaveProperty('endsOn')
+    })
+
+    it('leaves the end alone that arrived after it was ended once more, whatever a save asked for before', async () => {
+      const client = await afterLosingTheEnd()
+      const reached = globalThis.fetch
+      const enabled = () => {
+        expect(screen.getByRole('button', { name: 'Beenden' })).toHaveProperty('disabled', false)
+      }
+
+      // The save takes the end back, and its answer gets lost as well.
+      answersGetLost()
+      press('Speichern')
+      await waitFor(() => {
+        expect(written).toHaveLength(2)
+        enabled()
+      })
+      press('Beenden')
+
+      const dialog = within(await screen.findByRole('dialog', { name: 'Plan beenden' }))
+
+      fireEvent.change(dialog.getByLabelText('Letzter Durchgang am'), { target: { value: end } })
+      fireEvent.click(dialog.getByRole('button', { name: 'Beenden' }))
+      await waitFor(() => {
+        expect(written).toHaveLength(3)
+        expect(dialog.getByRole('button', { name: 'Abbrechen' })).toHaveProperty('disabled', false)
+      })
+      vi.stubGlobal('fetch', reached)
+      fireEvent.click(dialog.getByRole('button', { name: 'Abbrechen' }))
+      await theEndArrives(client)
+      expect(until().value).toBe(end)
+      type('Vorlauf', '2')
+      press('Speichern')
+      await waitFor(() => {
+        expect(written).toHaveLength(4)
+      })
+      expect(written[3]?.body).not.toHaveProperty('endsOn')
+    })
+
     it('sends the end that stands there after a save of another one got lost as well', async () => {
       const client = await afterLosingTheEnd()
 

@@ -677,7 +677,7 @@ function PlanForm({
   const [draft, setDraft] = useState<PlanDraft>(() => draftOf(plan, on))
   // What the form began with, or what it sent last and the server took.
   const [kept, setKept] = useState(draft)
-  const { known, doubt } = useKnown()
+  const { known, doubt, sure } = useKnown()
   const [problems, setProblems] = useState<Readonly<Record<string, string>>>({})
   const [trouble, setTrouble] = useState<string | null>(null)
   const [working, setWorking] = useState(false)
@@ -703,6 +703,8 @@ function PlanForm({
 
     setEndSeen(endHeld)
     setKept((before) => ({ ...before, endsOn: endHeld }))
+    // Read from the server, it is known, also where it is the one from before by now.
+    sure({ endsOn: endHeld })
 
     // What somebody typed meanwhile stays, and goes out over it.
     if (!(endUnsure && endTyped) && draft.endsOn === kept.endsOn) {
@@ -1478,6 +1480,8 @@ function PlanForm({
               () => {
                 setEndUnsure(true)
                 setEndTyped(false)
+                // What a save before it asked for is past: this one is the last word.
+                setEndInDoubt(false)
               },
             )
 
