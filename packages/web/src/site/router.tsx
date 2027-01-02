@@ -253,7 +253,14 @@ export function siteRoutes() {
     // signature (#114), and a work order with its notes (#118), also without
     // a network.
     at('/vorgaenge/$activityId', SiteActivityScreen),
-    at('/vorgaenge/$activityId/punkte/$pointKey', SitePointScreen),
+    // Put up anew for another activity only, not for the next point: what went
+    // wrong with an answer is known after "Weiter" at times, and is said there (#781).
+    createRoute({
+      getParentRoute: () => root,
+      path: '/vorgaenge/$activityId/punkte/$pointKey',
+      component: SitePointScreen,
+      remountDeps: ({ params }) => params.activityId,
+    }),
     // The block of a circuit with its points (#350).
     at('/vorgaenge/$activityId/stromkreise/$circuitId', SiteCircuitBlockScreen),
     at('/vorgaenge/$activityId/ergebnis', SiteResultScreen),

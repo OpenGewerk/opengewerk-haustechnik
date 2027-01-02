@@ -303,7 +303,8 @@ jobs:
           # a backslash, or the apostrophe inside a name.
           ENDS = re.compile(r"[\n<>]|(?<!\\)[\"`]|(?<![\\\w])'|(?<!\\)'(?!\w)")
           # "Sie" after a full stop, a colon or at the start of a text may as well
-          # mean "she" or "they". Only inside a sentence the capital tells.
+          # mean "she" or "they", and "Ihre" something of hers: "Ihre Pflichten laufen
+          # weiter" is said of an asset. Only inside a sentence the capital tells.
           INSIDE_A_SENTENCE = re.compile(r"[\wäöüßÄÖÜ,;)“] $")
 
 

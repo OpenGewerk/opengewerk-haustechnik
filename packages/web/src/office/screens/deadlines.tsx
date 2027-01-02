@@ -16,6 +16,7 @@ import {
   DeadlineSettingsScreen as FoundationDeadlineSettingsScreen,
   type DeadlineView,
 } from '@opengewerk/platform-web/office'
+import { accountQuery } from '@opengewerk/platform-web/session'
 import { maybeText, useRecords } from '@opengewerk/platform-web/sync'
 import { useQuery } from '@tanstack/react-query'
 import { Link } from '@tanstack/react-router'
@@ -57,13 +58,14 @@ export const deadlineWords = {
 
 /**
  * Whoever a deadline can be given to, from the choice of the register of
- * duties: the same two roles look after both. Nobody is called "du" here,
- * the office of this application says "du".
+ * duties: the same two roles look after both. Whoever is looking is called
+ * "(du)" among them.
  */
 function usePeople(): DeadlinePeople {
+  const account = useQuery(accountQuery)
   const colleagues = useQuery(dutyColleaguesQuery)
 
-  return { me: null, people: colleagues.data ?? [] }
+  return { me: account.data?.userId ?? null, people: colleagues.data ?? [] }
 }
 
 /** Who answers for a deadline of a kind when nobody has said otherwise. */

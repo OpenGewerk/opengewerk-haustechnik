@@ -436,7 +436,7 @@ describe('the delegations under "Konto"', () => {
     await done
     await screen.findByRole('heading', { level: 1, name: 'Konto' })
 
-    expect(screen.queryByRole('table', { name: /Ihre Pflichtenübertragungen/ })).toBeNull()
+    expect(screen.queryByRole('table', { name: /Deine Pflichtenübertragungen/ })).toBeNull()
   })
 })
 

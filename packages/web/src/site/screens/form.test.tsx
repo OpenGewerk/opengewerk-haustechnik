@@ -1,7 +1,8 @@
 import { type FieldKind, fieldKinds } from '@opengewerk/haustechnik-domain'
 import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react'
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, onTestFinished, vi } from 'vitest'
 
+import * as documents from '../../app/documents.js'
 import { servingCatalogue } from '../../app/test-catalogue.js'
 import { memberIn } from '../../app/test-entry.js'
 import { formCatalogue, kindsInTheForm, round, technicalRoom } from '../test-form.js'
@@ -281,6 +282,38 @@ describe('the form of an activity on site', () => {
     await waitFor(() => {
       expect(photosOf()).toEqual([second, third])
     })
+  })
+
+  it('still says that a photo was not filed once the next point is open (#781)', async () => {
+    const { router } = await mountSite(point('door_closes'), {
+      server: serverWith({ id: 'an-door', fieldKey: 'door_closes', result: 'ok' }),
+      ...withTheForm,
+    })
+    let fail = (_: { problem: string }) => undefined as void
+    const filing = vi.spyOn(documents, 'fileDocumentAs').mockReturnValue(
+      new Promise((resolve) => {
+        fail = resolve
+      }),
+    )
+    onTestFinished(() => {
+      filing.mockRestore()
+    })
+
+    fireEvent.change(await screen.findByLabelText('Foto zu Tür schließt selbsttätig'), {
+      target: { files: [new File(['foto'], 'foto.jpg', { type: 'image/jpeg' })] },
+    })
+    fireEvent.click(screen.getByRole('button', { name: /^Weiter/ }))
+    await waitFor(() => {
+      expect(router.state.location.pathname).not.toBe(point('door_closes'))
+    })
+    await waitFor(() => {
+      expect(screen.queryByLabelText('Foto zu Tür schließt selbsttätig')).toBeNull()
+    })
+
+    fail({ problem: 'Kein Platz.' })
+
+    expect(await screen.findByText('Das Foto ließ sich nicht ablegen.')).toBeDefined()
+    expect(filing).toHaveBeenCalledOnce()
   })
 
   it('gives the photos taken before the answer to it, all of them (#451)', async () => {

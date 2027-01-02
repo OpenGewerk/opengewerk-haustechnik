@@ -720,7 +720,7 @@ describe('a possible duplicate', () => {
     )
     expect(found.queryByRole('link')).toBeNull()
     expect(found.queryByRole('button', { name: 'Zur vorhandenen Anlage' })).toBeNull()
-    expect(found.queryByText(/öffnest du diese/)).toBeNull()
+    expect(found.queryByText(/öffne diese/)).toBeNull()
     expect(
       screen.getByText('Diese Seriennummer trägt schon eine Anlage außerhalb deiner Bereiche.'),
     ).toBeTruthy()
