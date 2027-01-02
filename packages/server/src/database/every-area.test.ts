@@ -74,6 +74,22 @@ describe('every area in one transaction', () => {
     // with a place, and say nothing of it.
     expect(naming.toSorted()).toEqual(allowed.toSorted())
   })
+
+  it('is used by each of them, and not only imported', () => {
+    const using = allowed.filter((file) => {
+      const code = readFileSync(join(source, file), 'utf8')
+        .replaceAll(/^import\s[^']*'[^']+'$/gm, '')
+        .replaceAll(/^\s*(?:\/\/|\/?\*).*$/gm, '')
+
+      return /app\.all_areas|\b(?:in|open)EveryArea\b/.test(code)
+    })
+
+    expect(using).toEqual(allowed)
+    // The way in is the last of what the sweep takes, and it may go without one.
+    expect(readFileSync(join(source, 'main.ts'), 'utf8')).toMatch(
+      /startFileSweep\([^()]*,\s*openEveryArea,?\s*\)/,
+    )
+  })
 })
 
 describe('the area of a label in one transaction', () => {
