@@ -1097,17 +1097,9 @@ function PropertyFormScreen({ propertyId }: { readonly propertyId: string | unde
   async function save(
     values: Record<string, string>,
     opened: Record<string, string>,
-    form: object,
   ): Promise<EditResult> {
     const result = editing
-      ? await client.update(
-          'properties',
-          propertyId,
-          wanted(values),
-          wanted(opened),
-          undefined,
-          form,
-        )
+      ? await client.update('properties', propertyId, wanted(values), wanted(opened))
       : await makeAt(client, '/properties', wanted(values))
 
     if (result.outcome === 'queued') {

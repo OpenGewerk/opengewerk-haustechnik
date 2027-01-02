@@ -307,17 +307,9 @@ function BuildingForm({
   async function save(
     values: Record<string, string>,
     opened: Record<string, string>,
-    form: object,
   ): Promise<EditResult> {
     const result = editing
-      ? await client.update(
-          'buildings',
-          buildingId,
-          wanted(values),
-          wanted(opened, openedKinds),
-          undefined,
-          form,
-        )
+      ? await client.update('buildings', buildingId, wanted(values), wanted(opened, openedKinds))
       : await makeAt(client, `/properties/${propertyId}/buildings`, wanted(values))
 
     if (result.outcome === 'queued') {
