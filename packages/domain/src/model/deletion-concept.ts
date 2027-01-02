@@ -1,4 +1,4 @@
-import { plainInMarkdown, unfiledFileDays } from '@opengewerk/platform-domain'
+import { conflictFileDays, plainInMarkdown, unfiledFileDays } from '@opengewerk/platform-domain'
 
 import { membershipRemovalDays } from './membership-end.js'
 import { type DeletionRuleKey, holdsForInWords } from './processing-record.js'
@@ -232,7 +232,7 @@ export function deletionRules(facts: DeletionFacts): readonly DeletionRule[] {
     {
       key: 'unfiled-file',
       data: 'Eine Datei, die nirgends abgelegt wurde oder die nichts mehr nennt, und wer sie hochgeladen hat',
-      when: `${count(unfiledFileDays, 'Tag', 'Tage')}, nachdem sie jemand zuletzt hochgeladen hat; ist niemand festgehalten, etwa beim Foto einer Meldung von außen, nachdem sie kam. Für die Dateien von vor dem Update, das diese Regel brachte, beginnen sie mit ihm, wo festgehalten ist, wer sie hochgeladen hat. Ein offener Konflikt des Abgleichs hält diesen Lauf von seinem Foto ab, bis er entschieden ist, höchstens 180 Tage, nachdem er entstanden ist`,
+      when: `${count(unfiledFileDays, 'Tag', 'Tage')}, nachdem sie jemand zuletzt hochgeladen hat; ist niemand festgehalten, etwa beim Foto einer Meldung von außen, nachdem sie kam. Für die Dateien von vor dem Update, das diese Regel brachte, beginnen sie mit ihm, wo festgehalten ist, wer sie hochgeladen hat. Ein offener Konflikt des Abgleichs hält diesen Lauf von seinem Foto ab, bis er entschieden ist, höchstens ${count(conflictFileDays, 'Tag', 'Tage')}, nachdem er entstanden ist`,
       setting: 'nein',
       proofs: ['B558', 'B559'],
     },
