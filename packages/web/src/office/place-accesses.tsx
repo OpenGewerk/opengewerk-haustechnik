@@ -17,13 +17,15 @@ import {
 } from '@opengewerk/platform-web'
 import { NoteBox } from '@opengewerk/platform-web/office'
 import { useRight } from '@opengewerk/platform-web/session'
-import { request, text, useRelated } from '@opengewerk/platform-web/sync'
+import { isRefusedForGood, request, text, useRelated } from '@opengewerk/platform-web/sync'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { Check, Eye, KeyRound, Plus, Trash2 } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 
+import { changedFields } from '../app/changed-fields.js'
 import { saysWhy } from '../app/says-why.js'
 import { useHoldsArea } from '../session/areas.js'
+import { useKnown } from './known.js'
 
 /** A way in as the server lists it (#654): what it opens, a hint, and whether it has a code. */
 export interface ListedPlaceAccess {
@@ -60,6 +62,8 @@ export const placeAccessWords = {
   value: 'Code oder Kombination',
   valueHint: 'Wird versiegelt gespeichert. Leer, wenn es nur einen Hinweis gibt.',
   valueKept: 'Leer lassen, um den gespeicherten Code zu behalten.',
+  valueInDoubt:
+    'Der neue Code kann trotz des Abbruchs schon gelten. Tragen Sie noch einmal ein, welcher gelten soll. Sie können auch abbrechen und den Code aufdecken, dann sehen Sie, welcher gilt.',
   onSite:
     'Vor Ort steht der Code auf einem Gerät nur, solange seine Person dort einen offenen Rundgang, Auftrag oder Vorgang hat. Jedes Aufdecken steht ein Jahr lang im Protokoll, mit Person und Zeit.',
   remove: 'Entfernen',
@@ -325,10 +329,20 @@ function PlaceAccessDialog({
 }) {
   const queries = useQueryClient()
   const rooms = useRelated('rooms', 'propertyId', propertyId)
+  const { known, doubtAfter } = useKnown()
+  // The way in as the dialog opened with it: what it sends is what differs (#671).
+  const [opened] = useState(() => ({
+    designation: access?.designation,
+    hint: access?.hint ?? null,
+    roomId: access?.roomId ?? null,
+  }))
   const [designation, setDesignation] = useState(access?.designation ?? '')
   const [roomId, setRoomId] = useState(access?.roomId ?? '')
   const [hint, setHint] = useState(access?.hint ?? '')
   const [value, setValue] = useState('')
+  // A new code whose answer got lost may stand there already, and the old one is
+  // not known here: an empty field would leave it without a word (#774).
+  const [valueInDoubt, setValueInDoubt] = useState(false)
   const [problem, setProblem] = useState<string | null>(null)
   const [working, setWorking] = useState(false)
   const [asking, setAsking] = useState(false)
@@ -344,7 +358,12 @@ function PlaceAccessDialog({
       .sort((left, right) => byNameIn(left.label, right.label)),
   ]
 
-  async function sent(method: 'POST' | 'PATCH' | 'DELETE', at: string, body?: object) {
+  async function sent(
+    method: 'POST' | 'PATCH' | 'DELETE',
+    at: string,
+    body?: object,
+    failed?: (error: unknown) => void,
+  ) {
     setWorking(true)
     setProblem(null)
 
@@ -360,6 +379,18 @@ function PlaceAccessDialog({
       await queries.invalidateQueries({ queryKey: ['place-accesses', propertyId] })
       onClose()
     } catch (error) {
+      failed?.(error)
+
+      // It may have come through all the same: a code shown on the card may be
+      // the one from before, and whether there is one is read anew (#774).
+      if (!isRefusedForGood(error)) {
+        if (access !== undefined) {
+          onChanged(access.id)
+        }
+
+        void queries.invalidateQueries({ queryKey: ['place-accesses', propertyId] })
+      }
+
       setProblem(saysWhy(error) ? error.message : placeAccessWords.offline)
     } finally {
       setWorking(false)
@@ -403,12 +434,14 @@ function PlaceAccessDialog({
             return
           }
 
+          if (value === '' && valueInDoubt) {
+            setProblem(placeAccessWords.valueInDoubt)
+
+            return
+          }
+
           // Only what changed here goes out (#671).
-          const changed = Object.fromEntries(
-            Object.entries(values).filter(
-              ([field, to]) => to !== (access as unknown as Record<string, unknown>)[field],
-            ),
-          )
+          const changed = changedFields(values, known(opened))
           const body = { ...changed, ...(value === '' ? {} : { value }) }
 
           if (Object.keys(body).length === 0) {
@@ -417,7 +450,10 @@ function PlaceAccessDialog({
             return
           }
 
-          void sent('PATCH', `${path}/${encodeURIComponent(access.id)}`, body)
+          void sent('PATCH', `${path}/${encodeURIComponent(access.id)}`, body, (error) => {
+            doubtAfter(error, opened, values, body)
+            setValueInDoubt((before) => before || (value !== '' && !isRefusedForGood(error)))
+          })
         }}
       >
         <div className="grid gap-3 sm:grid-cols-2">
@@ -453,11 +489,15 @@ function PlaceAccessDialog({
           autoComplete="new-password"
           value={value}
           maxLength={accessValueMaxLength}
-          hint={
-            access === undefined || access.valueSetAt === null
-              ? placeAccessWords.valueHint
-              : placeAccessWords.valueKept
-          }
+          // Which code is the stored one is open while a new one is in doubt (#774).
+          {...(valueInDoubt
+            ? {}
+            : {
+                hint:
+                  access === undefined || access.valueSetAt === null
+                    ? placeAccessWords.valueHint
+                    : placeAccessWords.valueKept,
+              })}
           onChange={(event) => {
             setValue(event.target.value)
           }}

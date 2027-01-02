@@ -83,6 +83,7 @@ import { PlanTableDialog } from '../plan-table.js'
 import { planListPlace, planPlaces, roundsPlace } from '../round-template-addresses.js'
 import { useTemplateVersions } from './round-templates.js'
 import { changedFields } from '../../app/changed-fields.js'
+import { useKnown } from '../known.js'
 
 /**
  * The plans of the rounds (#113, section 4.5 of the concept), as `plaene()`,
@@ -574,6 +575,11 @@ function calendarValues(draft: PlanDraft): Record<string, unknown> {
   }
 }
 
+/** The end of a plan as this device holds it, with the version of the plan it came with. */
+function endAsHeld(plan: RecordState | null): string {
+  return plan === null ? '' : `${String(plan['version'])} ${maybeText(plan, 'endsOn') ?? ''}`
+}
+
 /** The days of the week a daily plan holds on, each a button that is pressed or not. */
 function WeekdayToggles({
   chosen,
@@ -676,10 +682,53 @@ function PlanForm({
   const [draft, setDraft] = useState<PlanDraft>(() => draftOf(plan, on))
   // What the form began with, or what it sent last and the server took.
   const [kept, setKept] = useState(draft)
+  const { known, doubt, sure } = useKnown()
   const [problems, setProblems] = useState<Readonly<Record<string, string>>>({})
   const [trouble, setTrouble] = useState<string | null>(null)
   const [working, setWorking] = useState(false)
   const [ending, setEnding] = useState(false)
+  // "Beenden" asked for an end, and its answer got lost.
+  const [endUnsure, setEndUnsure] = useState(false)
+  const endHeld = plan === null ? '' : (maybeText(plan, 'endsOn') ?? '')
+  const endAt = endAsHeld(plan)
+  // The end this device held when the form last went by it, and the version it came with:
+  // also the same day is news with a later one. The form may know a later end: a save
+  // counts once it is answered, also where the exchange after it fails.
+  const [endSeen, setEndSeen] = useState(endAt)
+  // Whether somebody typed an end since that answer got lost, or one to a save with an end: also one emptied again
+  // is meant, though it looks like what the form kept.
+  const [endTyped, setEndTyped] = useState(false)
+  // Whether the form itself sent an end whose answer got lost. An end that arrives after
+  // that may be one from before it, and settles nothing: the next save sends what stands here.
+  const [endInDoubt, setEndInDoubt] = useState(false)
+
+  /** Shows the end this device holds, where it changed since the form last went by it. */
+  function goByTheEndHeld(): string {
+    if (endAt === endSeen) {
+      return kept.endsOn
+    }
+
+    setEndSeen(endAt)
+    setKept((before) => ({ ...before, endsOn: endHeld }))
+    // Read from the server, it is known, also where it is the one from before by now.
+    sure({ endsOn: endHeld })
+
+    // What somebody typed meanwhile stays, and goes out over it.
+    if (!((endUnsure || endInDoubt) && endTyped) && draft.endsOn === kept.endsOn) {
+      setDraft((before) => ({ ...before, endsOn: endHeld }))
+    }
+
+    return endHeld
+  }
+
+  // Its answer got lost, and the plan has an end all the same (#774), this one or
+  // one a colleague set: the form shows it like the head of the page, or the next
+  // save would take it back unasked. Not while something is on its way: one that is
+  // just being taken back would stay in the form.
+  if (endUnsure && !working) {
+    goByTheEndHeld()
+  }
+
   // The rounds of the plan over a period as a table (#344).
   const [tabling, setTabling] = useState(false)
   const [removing, setRemoving] = useState(false)
@@ -827,7 +876,11 @@ function PlanForm({
           nameOf(people.data, draft.performerUserId))
   }
 
-  async function send(values: Record<string, unknown>): Promise<boolean> {
+  async function send(
+    values: Record<string, unknown>,
+    compared?: { readonly was: object; readonly now: object },
+    onLost?: () => void,
+  ): Promise<boolean> {
     setTrouble(null)
     setWorking(true)
 
@@ -835,9 +888,25 @@ function PlanForm({
       const result =
         planId === null
           ? await makeAt(client, '/round-plans', values)
-          : await askAt(client, 'PATCH', `/round-plans/${planId}`, planId, values)
+          : await askAt(client, 'PATCH', `/round-plans/${planId}`, planId, values, () => {
+              // What this device holds by now is from before the answer, also an end that
+              // came while it was on its way: the form goes by what it sent.
+              if ('endsOn' in values) {
+                setEndUnsure(false)
+                setEndInDoubt(false)
+                setEndSeen(endAsHeld(client.get('round_plans', planId)))
+              }
+            })
+
+      if (planId !== null && compared !== undefined) {
+        doubt(result, compared.was, compared.now, values)
+      }
 
       if (result.outcome === 'refused') {
+        if ('unsure' in result && result.unsure === true) {
+          onLost?.()
+        }
+
         setTrouble(refusalFor(result))
 
         return false
@@ -884,6 +953,13 @@ function PlanForm({
       performerUserId: draft.everybody ? null : draft.performerUserId,
       ...(holidayState === null ? {} : { skipHolidays: draft.skipHolidays }),
     }
+    const now = { ...values, templateId: draft.templateId }
+    const was = {
+      ...calendarValues(kept),
+      performerUserId: kept.everybody ? null : kept.performerUserId,
+      ...(holidayState === null ? {} : { skipHolidays: kept.skipHolidays }),
+      templateId: kept.templateId,
+    }
     const changes =
       planId === null
         ? {
@@ -892,28 +968,26 @@ function PlanForm({
             propertyId: property,
             buildingId: draft.place.startsWith('b:') ? draft.place.slice(2) : null,
           }
-        : changedFields(
-            { ...values, templateId: draft.templateId },
-            {
-              ...calendarValues(kept),
-              performerUserId: kept.everybody ? null : kept.performerUserId,
-              ...(holidayState === null ? {} : { skipHolidays: kept.skipHolidays }),
-              templateId: kept.templateId,
-            },
-            // The rhythm and what it names are one (#671); start and end go
-            // only where they changed, so that an end somebody set stays.
-            [
+        : {
+            ...(endInDoubt ? { endsOn: draft.endsOn === '' ? null : draft.endsOn } : {}),
+            ...changedFields(
+              now,
+              known(was),
+              // The rhythm and what it names are one (#671); start and end go
+              // only where they changed, so that an end somebody set stays.
               [
-                'rhythm',
-                'weekdays',
-                'dayOfMonth',
-                'month',
-                'leadDays',
-                'showsFromDay',
-                'showsFromMonth',
+                [
+                  'rhythm',
+                  'weekdays',
+                  'dayOfMonth',
+                  'month',
+                  'leadDays',
+                  'showsFromDay',
+                  'showsFromMonth',
+                ],
               ],
-            ],
-          )
+            ),
+          }
     // A day held from before it had a whole year (#748) keeps nobody from
     // changing the rest, on the server as here.
     const found: Record<string, string> = {
@@ -944,11 +1018,32 @@ function PlanForm({
       setTrouble(null)
     }
 
-    const sent = Object.keys(changes).length === 0 || (await send(changes))
+    // Saved, an end is typed no more, also where nothing had to be sent for it, and one
+    // that arrives later shows again. What is typed while this is on its way counts anew.
+    const typed = endTyped
+
+    setEndTyped(false)
+
+    const sent =
+      Object.keys(changes).length === 0 ||
+      (await send(changes, { was, now }, () => {
+        if ('endsOn' in changes) {
+          setEndInDoubt(true)
+          // Sent, it is meant as if somebody had typed it, also an empty one.
+          setEndTyped(true)
+        }
+      }))
 
     if (sent) {
-      // What was not offered was not sent, and stays as it was kept (#671).
-      setKept(holidayState === null ? { ...draft, skipHolidays: kept.skipHolidays } : draft)
+      // What was not offered was not sent, and stays as it was kept (#671). So does an
+      // end that was not sent: the exchange may have brought another one meanwhile.
+      setKept((before) => ({
+        ...draft,
+        ...(holidayState === null ? { skipHolidays: kept.skipHolidays } : {}),
+        ...('endsOn' in changes ? {} : { endsOn: before.endsOn }),
+      }))
+    } else if (typed) {
+      setEndTyped(true)
     }
   }
 
@@ -1276,6 +1371,7 @@ function PlanForm({
                   {...problem('endsOn')}
                   onChange={(event) => {
                     set({ endsOn: event.target.value })
+                    setEndTyped(true)
                   }}
                 />
               </div>
@@ -1388,7 +1484,21 @@ function PlanForm({
             setEnding(false)
           }}
           onEnd={async (endsOn) => {
-            const done = await send({ endsOn })
+            // One a colleague set since the form was opened stands there by now.
+            const stood = goByTheEndHeld()
+
+            // Compared as well: an end that came through without an answer would stand
+            // at the server while the form goes on showing the one before.
+            const done = await send(
+              { endsOn },
+              { was: { endsOn: stood === '' ? null : stood }, now: { endsOn } },
+              () => {
+                setEndUnsure(true)
+                setEndTyped(false)
+                // What a save before it asked for is past: this one is the last word.
+                setEndInDoubt(false)
+              },
+            )
 
             if (done) {
               // The form shows the end from now on, and counts it as kept.

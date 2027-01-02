@@ -63,6 +63,7 @@ import {
   useRecord,
   useRecords,
   useSync,
+  isUnauthenticated,
 } from '@opengewerk/platform-web/sync'
 import { keepPreviousData, useInfiniteQuery, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Link, useNavigate, useParams, useSearch } from '@tanstack/react-router'
@@ -81,6 +82,7 @@ import { type ReactNode, useId, useMemo, useRef, useState } from 'react'
 import { fileDocument } from '../../app/documents.js'
 import { circuitTitle, structurePlaces } from '../../app/structure-places.js'
 import { titleOfRoom } from '../../app/place-records.js'
+import { saysWhy } from '../../app/says-why.js'
 import { askAt, makeAt } from '../../sync/made-at.js'
 import { useAreas, useHeldArea } from '../../session/areas.js'
 import { useCatalogue } from '../../sync/catalogue.js'
@@ -106,7 +108,8 @@ import { NarrowedToBuilding } from '../narrowed-to-building.js'
 import { RegisterFilter } from '../register-filter.js'
 import { asTableAddress } from '../table-address.js'
 import { workOrderPlaces, workOrderStartSearch } from '../work-order-addresses.js'
-import { changedFields } from '../../app/changed-fields.js'
+import { changedFields, sameValue } from '../../app/changed-fields.js'
+import { useKnown } from '../known.js'
 import { UncheckedFiles } from '../../app/unchecked-files.js'
 
 export const defectWords = {
@@ -1101,6 +1104,26 @@ export function DefectScreen() {
   )
 }
 
+/** What is decided of a defect: its class and its term, which go together. */
+interface Decided {
+  readonly defectClass: string | null
+  readonly dueOn: string | null
+}
+
+const decidedOf = ({ defectClass, dueOn }: Decided): Decided => ({ defectClass, dueOn })
+
+/**
+ * Which of the changes asked for may still be on their way where one of them stands there:
+ * those sent after it, unless they say the same. None where somebody else decided, since the
+ * server turns them down after that.
+ */
+function onTheWayAfter(held: Decided, asked: readonly Decided[]): readonly Decided[] {
+  const there = asked.findIndex((each) => sameValue(held, each))
+  const after = there === -1 ? [] : asked.slice(there + 1)
+
+  return after.some((each) => !sameValue(held, each)) ? after : []
+}
+
 /**
  * What whoever keeps defects says of one (section 7: "führen"): its
  * description, its class, and the day it is to be set right by. Choosing a
@@ -1125,10 +1148,24 @@ function KeepForm({
     defectClass: defect.defectClass ?? null,
     dueOn: defect.dueOn ?? null,
   }))
+  const { known, doubt } = useKnown()
+  // The class and the term of each change whose answer got lost, one or several in a
+  // row (#774): any of them may be what stands there.
+  const [asked, setAsked] = useState<readonly Decided[]>([])
   const [problems, setProblems] = useState<Readonly<Record<string, string>>>({})
   const [trouble, setTrouble] = useState<string | null>(null)
   const [working, setWorking] = useState(false)
   const choice = defect.classChoices.find((each) => each.key === defectClass)
+
+  /** The class and the term as they stand at the server. */
+  async function decidedNow(): Promise<Decided> {
+    const { queryKey, queryFn } = defectQuery(defect.id)
+    const now = await queryFn()
+
+    queries.setQueryData(queryKey, now)
+
+    return decidedOf(now)
+  }
 
   /**
    * Shows the class and the term as somebody else has left them since the
@@ -1136,21 +1173,22 @@ function KeepForm({
    * itself and not through the query of the page, which without a connection
    * waits for one, and the dialog with it.
    */
-  async function showDecidedSince() {
-    const { queryKey, queryFn } = defectQuery(defect.id)
-    const now = await queryFn().catch(() => null)
+  async function showDecidedSince(before: Decided) {
+    const held = await decidedNow().catch(() => null)
 
-    if (now !== null) {
-      queries.setQueryData(queryKey, now)
-    }
-
-    const held = now === null ? null : { defectClass: now.defectClass, dueOn: now.dueOn }
-
-    if (held !== null && (held.defectClass !== opened.defectClass || held.dueOn !== opened.dueOn)) {
+    if (held !== null && !sameValue(held, decidedOf(before))) {
       setDefectClass(held.defectClass ?? '')
       setDueOn(held.dueOn ?? '')
       setOpened((before) => ({ ...before, ...held }))
+      setAsked((earlier) => onTheWayAfter(held, earlier))
+      // The lists have not heard of it either, whoever it is from.
+      void readListsAnew()
     }
+  }
+
+  async function readListsAnew(): Promise<void> {
+    await queries.invalidateQueries({ queryKey: ['defects'] })
+    await queries.invalidateQueries({ queryKey: ['assets'] })
   }
 
   async function save() {
@@ -1174,39 +1212,107 @@ function KeepForm({
       return
     }
 
-    // A class and its day go together: a class sent alone takes the default
-    // day of its class on the server, and the day the dialog shows is kept.
-    const changes = changedFields(values, opened, [['defectClass', 'dueOn']])
-
-    if (Object.keys(changes).length === 0) {
-      onDone()
-
-      return
-    }
-
     setWorking(true)
 
     try {
-      const result = await askAt(client, 'PATCH', `/defects/${defect.id}`, defect.id, {
-        ...changes,
-        // What it opened with, so that nothing decided since is written over.
-        ...('defectClass' in changes
-          ? { classBefore: opened.defectClass, dueOnBefore: opened.dueOn }
-          : {}),
-      })
+      let before = opened
+      let settled = true
+      let cameThrough = false
+      // Whether an earlier one came through and one after it may still be on its way.
+      let later = false
 
-      if (result.outcome === 'refused') {
-        if (result.conflict === true) {
-          await showDecidedSince()
+      // Whether a change came through whose answer got lost is asked first: the
+      // server holds the next one against what stands there, and a class set
+      // back here would look like no change, or like somebody else's (#774).
+      if (asked.length > 0) {
+        let held: Decided
+
+        try {
+          held = await decidedNow()
+        } catch (error) {
+          if (isUnauthenticated(error)) {
+            // As with a change: the exchange asks for the sign in again.
+            void client.synchronise()
+          }
+
+          setTrouble(saysWhy(error) ? error.message : refusalFor({ reason: 'online_only' }))
+
+          return
         }
 
-        setTrouble(refusalFor(result))
+        // What it opened with says nothing, also where the last one set it back to that:
+        // an earlier one may still be on its way, and the server turns that last one down
+        // after it.
+        if (!sameValue(held, decidedOf(opened)) && asked.some((each) => sameValue(held, each))) {
+          cameThrough = true
+          before = { ...opened, ...held }
+          setOpened(before)
+
+          const after = onTheWayAfter(held, asked)
+
+          later = after.length > 0
+          setAsked(after)
+        }
+
+        // Anything else settles nothing: the change may still be on its way at the
+        // server, also where the old class stands there yet. What the form says goes
+        // out all the same. The server takes one change after the other, and says so
+        // where it has been decided otherwise by then.
+        settled = cameThrough
+      }
+
+      // A class and its day go together: a class sent alone takes the default
+      // day of its class on the server, and the day the dialog shows is kept.
+      const changes = {
+        ...changedFields(
+          values,
+          settled ? { ...before, description: known(before).description } : known(before),
+          [['defectClass', 'dueOn']],
+        ),
+        ...(later ? decidedOf(values) : {}),
+      }
+
+      if (Object.keys(changes).length === 0) {
+        // The lists have not heard of what came through without an answer.
+        if (cameThrough) {
+          await readListsAnew()
+        }
+
+        onDone()
 
         return
       }
 
-      await queries.invalidateQueries({ queryKey: ['defects'] })
-      await queries.invalidateQueries({ queryKey: ['assets'] })
+      const result = await askAt(client, 'PATCH', `/defects/${defect.id}`, defect.id, {
+        ...changes,
+        // What it opened with, so that nothing decided since is written over.
+        ...('defectClass' in changes
+          ? { classBefore: before.defectClass, dueOnBefore: before.dueOn }
+          : {}),
+      })
+
+      doubt(result, before, values, changes)
+
+      if (result.outcome === 'refused') {
+        if (result.unsure === true && 'defectClass' in changes) {
+          setAsked((earlier) => [...earlier, decidedOf(values)])
+        }
+
+        if (result.conflict === true) {
+          await showDecidedSince(before)
+        }
+
+        setTrouble(refusalFor(result))
+
+        // What came through before is theirs to show, whatever became of this one.
+        if (cameThrough) {
+          void readListsAnew()
+        }
+
+        return
+      }
+
+      await readListsAnew()
       onDone()
     } finally {
       setWorking(false)

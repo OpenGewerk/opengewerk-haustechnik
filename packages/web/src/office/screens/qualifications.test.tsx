@@ -8,6 +8,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { uncheckedFiles } from '../../app/unchecked-files.js'
 import { qualificationNote } from '../qualification-note.js'
 import {
+  answersGetLost,
   mountOffice,
   type NamedArea,
   rowsOf,
@@ -323,6 +324,70 @@ describe('the dialog of a qualification (#683)', () => {
     await waitFor(() => {
       expect(written).toEqual([
         { method: 'PATCH', path: '/qualifications/yilmaz', body: { note: 'Schulung im Haus' } },
+      ])
+    })
+  })
+
+  it('sends a note taken back where the answer got lost (#774)', async () => {
+    const { written, done } = mounted('management', '/qualifikationen')
+
+    await done
+    fireEvent.click(
+      await screen.findByRole('button', { name: 'Elektrofachkraft von Murat Yilmaz bearbeiten' }),
+    )
+
+    const dialog = within(await screen.findByRole('dialog', { name: 'Qualifikation bearbeiten' }))
+
+    answersGetLost()
+    fireEvent.change(dialog.getByLabelText(/^Notiz/), { target: { value: 'Schulung im Haus' } })
+    fireEvent.click(dialog.getByRole('button', { name: 'Speichern' }))
+    await dialog.findByRole('alert')
+    fireEvent.change(dialog.getByLabelText(/^Notiz/), { target: { value: '' } })
+    fireEvent.click(dialog.getByRole('button', { name: 'Speichern' }))
+
+    await waitFor(() => {
+      expect(written.map(({ body }) => body)).toEqual([
+        { note: 'Schulung im Haus' },
+        { note: null },
+      ])
+    })
+  })
+})
+
+describe('a certificate that did not go up (#774)', () => {
+  it('asks for no note set back after it', async () => {
+    const { written, done } = mounted('management', '/qualifikationen')
+
+    await done
+    fireEvent.click(
+      await screen.findByRole('button', { name: 'Elektrofachkraft von Murat Yilmaz bearbeiten' }),
+    )
+
+    const element = await screen.findByRole('dialog', { name: 'Qualifikation bearbeiten' })
+    const dialog = within(element)
+    const reached = globalThis.fetch
+    const note = (value: string) => {
+      fireEvent.change(dialog.getByLabelText(/^Notiz/), { target: { value } })
+    }
+
+    fireEvent.change(element.querySelector('input[type="file"]') as HTMLInputElement, {
+      target: { files: [new File(['%PDF'], 'nachweis.pdf', { type: 'application/pdf' })] },
+    })
+    note('Schulung im Haus')
+    vi.stubGlobal('fetch', (path: string, init?: RequestInit) =>
+      init?.method === 'PUT'
+        ? Promise.reject(new TypeError('Failed to fetch'))
+        : reached(path, init),
+    )
+    fireEvent.click(dialog.getByRole('button', { name: 'Speichern' }))
+    await dialog.findByRole('alert')
+    vi.stubGlobal('fetch', reached)
+    note('')
+    fireEvent.click(dialog.getByRole('button', { name: 'Speichern' }))
+
+    await waitFor(() => {
+      expect(written.filter(({ method }) => method === 'PATCH').map(({ body }) => body)).toEqual([
+        { certificateSha256: expect.any(String) as string },
       ])
     })
   })

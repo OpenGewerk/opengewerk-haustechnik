@@ -67,6 +67,7 @@ import {
 import { cataloguePlaces } from '../catalogue-addresses.js'
 import { useCostsEnabled } from '../costs.js'
 import { factLink } from '../links.js'
+import { useKnown } from '../known.js'
 import { officePlaces } from '../place-addresses.js'
 import { RemovePlace } from '../place-forms.js'
 import { assetFileQuery, AssetFileUnread } from './asset.js'
@@ -329,6 +330,7 @@ function AssetForm({
   // changed here and leaves what somebody else changed meanwhile (#633,
   // opengewerk/opengewerk#1057).
   const [opened] = useState<Typed>(typed)
+  const { known, doubt } = useKnown()
   const [problems, setProblems] = useState<Readonly<Record<string, string>>>({})
   const [trouble, setTrouble] = useState<string | null>(null)
   const [working, setWorking] = useState(false)
@@ -473,6 +475,17 @@ function AssetForm({
     }
   }
 
+  /** What somebody changed in this form, and what of it a lost answer left in doubt (#774). */
+  const typedHere = (values: ReturnType<typeof wanted>): Record<string, unknown> => {
+    const before: Readonly<Record<string, unknown>> = known(wanted(opened))
+
+    return Object.fromEntries(
+      Object.entries(values).filter(
+        ([field, value]) => canonical(value) !== canonical(before[field]),
+      ),
+    )
+  }
+
   /**
    * Of what the form says, what differs from what it said when it was opened.
    * The values of the kind are one field, as in the exchange. A change that
@@ -487,12 +500,7 @@ function AssetForm({
    * would write them a little otherwise, without the spaces around a text.
    */
   const changedHere = (values: ReturnType<typeof wanted>) => {
-    const before: Readonly<Record<string, unknown>> = wanted(opened)
-    const changes: Record<string, unknown> = Object.fromEntries(
-      Object.entries(values).filter(
-        ([field, value]) => canonical(value) !== canonical(before[field]),
-      ),
-    )
+    const changes: Record<string, unknown> = typedHere(values)
 
     if (Object.keys(changes).length > 0 && asset !== undefined && kind !== null) {
       if (
@@ -545,13 +553,18 @@ function AssetForm({
 
     try {
       const question = { serialNumber: typed.serialNumber, mark: typed.mark }
+      const again = editing ? typedHere(values) : {}
       // An asset that is changed asks again only about what was changed: one
       // that shares its serial number with another did so before, and
       // somebody decided it then.
       const changed =
         !editing ||
         duplicateFields.some(
-          (field) => duplicateKey(question[field]) !== duplicateKey(opened[field]),
+          (field) =>
+            duplicateKey(question[field]) !== duplicateKey(opened[field]) ||
+            // Set back after an answer that got lost it is written once more, and
+            // another asset may have got it meanwhile (#774).
+            (field in again && canonical(again[field]) === canonical(wanted(opened)[field])),
         )
 
       if (!decided && changed && asks(question)) {
@@ -596,11 +609,22 @@ function AssetForm({
         return
       }
 
-      const result: EditResult = editing
-        ? await askAt(client, 'PATCH', `/assets/${asset.id}`, asset.id, changes)
-        : parent
-          ? await makeAt(client, `/assets/${parent.id}/components`, made)
-          : await makeAt(client, `/buildings/${typed.buildingId}/assets`, made)
+      const ask = async (): Promise<EditResult> => {
+        if (!editing) {
+          return parent
+            ? makeAt(client, `/assets/${parent.id}/components`, made)
+            : makeAt(client, `/buildings/${typed.buildingId}/assets`, made)
+        }
+
+        const answer = await askAt(client, 'PATCH', `/assets/${asset.id}`, asset.id, changes)
+
+        // What goes along only to be cleaned was not asked for here: in doubt, the
+        // next save would send it as the form shows it, over what stands there.
+        doubt(answer, wanted(opened), values, typedHere(values))
+
+        return answer
+      }
+      const result = await ask()
 
       if (result.outcome === 'refused') {
         setTrouble(refusalFor(result))

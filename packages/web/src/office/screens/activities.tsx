@@ -102,6 +102,7 @@ import {
 import { dutyPlaces, evidencePlaces, reportSearch } from '../duty-addresses.js'
 import { EvidenceNumber, ResultMark } from '../evidence-words.js'
 import { factLink } from '../links.js'
+import { useKnown } from '../known.js'
 import { QualificationNotes } from '../qualification-note.js'
 import { officePlaces } from '../place-addresses.js'
 import { RegisterFilter } from '../register-filter.js'
@@ -1257,6 +1258,8 @@ interface PlanChoice {
   readonly responsible?: string
   readonly person?: string
   readonly contractorId?: string
+  /** A contractor that stands as text and not in the list (#328), empty for none. */
+  readonly contractorNote?: string
   readonly dueOn?: string
   /** Who carried it out when somebody else was chosen for it, null for nobody. */
   readonly from?: string | null
@@ -1269,9 +1272,13 @@ function planOf(activity: ActivityDetails) {
     responsible: activity.responsible?.userId ?? '',
     person: activity.performerPerson?.userId ?? '',
     contractorId: activity.contractorId ?? '',
+    contractorNote: activity.contractorNote ?? '',
     dueOn: activity.dueOn ?? '',
   }
 }
+
+/** The fields of who carries it out, which go out as one. */
+const carried = ['performer', 'person', 'contractorId', 'contractorNote']
 
 /** Who carries it out in a plan: the contractor out of the list, or the person. */
 function carrierOf({
@@ -1293,15 +1300,48 @@ function withoutCarrier({ responsible, dueOn }: PlanChoice): PlanChoice {
 /** What of a choice is not the same in what stands beside it. */
 function differing(
   { from, ...choice }: PlanChoice,
-  beside: Partial<Record<keyof PlanChoice, string | null>>,
+  beside: Partial<Record<keyof PlanChoice, unknown>>,
 ): PlanChoice {
   const left: PlanChoice = Object.fromEntries(
     Object.entries(choice).filter(([field, value]) => value !== beside[field as keyof PlanChoice]),
   )
   const handsOn =
-    left.performer !== undefined || left.person !== undefined || left.contractorId !== undefined
+    left.performer !== undefined ||
+    left.person !== undefined ||
+    left.contractorId !== undefined ||
+    left.contractorNote !== undefined
 
   return handsOn && from !== undefined ? { ...left, from } : left
+}
+
+/**
+ * What of a choice is not the same in what was read, without what the form does not show
+ * beside that: a person chosen before a contractor was would come up again once somebody
+ * else gives it to the own people, and go out over them.
+ */
+function leftAfter(choice: PlanChoice, read: Partial<ReturnType<typeof planOf>>): PlanChoice {
+  const left = differing(choice, read)
+
+  if (read.performer === undefined || left.performer !== undefined) {
+    return left
+  }
+
+  const { person, contractorId, contractorNote, ...rest } = left
+
+  return differing(
+    {
+      ...rest,
+      ...(read.performer === 'contractor'
+        ? {
+            ...(contractorId === undefined ? {} : { contractorId }),
+            ...(contractorNote === undefined ? {} : { contractorNote }),
+          }
+        : person === undefined
+          ? {}
+          : { person }),
+    },
+    {},
+  )
 }
 
 /**
@@ -1333,20 +1373,48 @@ function PlanForm({
   // Whether the own people or a contractor perform it is settled once begun (#731).
   const begun = activity.status !== 'open'
   const held = planOf(activity)
-  const { responsible, person, contractorId, dueOn } = { ...held, ...chosen }
+  const { responsible, person, contractorId, contractorNote, dueOn } = { ...held, ...chosen }
   // Neither is picked where the duty names none, so that the form shows as
   // chosen only what it saves; who names a person names the own people with it.
   const performer = begun
     ? (held.performer ?? 'own_staff')
     : (chosen.performer ?? held.performer ?? (person === held.person ? null : 'own_staff'))
 
+  // What a save whose answer got lost asked for, where the page cannot be read again
+  // after it, or reads it as it was: set back, it goes out again (#774).
+  const { known, doubt, seen } = useKnown()
+
+  // Whom such saves handed it to, one or several in a row: where one of them has it by now,
+  // it was handed on from here, and nobody else took it over.
+  const [handedTo, setHandedTo] = useState<readonly (string | null)[]>([])
+
+  // What came through after all is no choice any more, and somebody else may change it again.
+  // Only of the fields that were read: another one is still in doubt, and was set back for that.
+  const read = working ? [] : seen(held, carried)
+
+  if (read.length > 0) {
+    const there = Object.fromEntries(Object.entries(held).filter(([field]) => read.includes(field)))
+    const has = carrierOf(held)
+    const fromHere = handedTo.includes(has)
+
+    setChosen((before) =>
+      leftAfter(before.from !== undefined && fromHere ? { ...before, from: has } : before, there),
+    )
+
+    // Once it is read who has it, whoever gets it again later took it over from somebody.
+    if (handedTo.length > 0 && carried.some((field) => read.includes(field))) {
+      setHandedTo([])
+    }
+  }
+
   function choose(choice: PlanChoice) {
     // Back to what the server holds is no choice of one's own, except while
-    // something else is being saved, which it takes back.
+    // something else is being saved, which it takes back, or after an answer that got
+    // lost: the page may read later what came through, and the choice is meant over it.
     setChosen((before) => {
       const now = { from: carrierOf(held), ...before, ...choice }
 
-      return working ? now : differing(now, held)
+      return working ? now : differing(now, known(held))
     })
   }
 
@@ -1364,11 +1432,15 @@ function PlanForm({
   ]
 
   async function save() {
+    const stands = known(held)
+    const now = { responsible, performer, person, contractorId, contractorNote, dueOn }
     const handsOut =
-      (!begun && performer !== held.performer) ||
-      (performer === 'contractor' ? contractorId !== held.contractorId : person !== held.person)
+      (!begun && performer !== stands.performer) ||
+      (performer === 'contractor'
+        ? contractorId !== stands.contractorId || contractorNote !== stands.contractorNote
+        : person !== stands.person)
     const values = {
-      ...(responsible === held.responsible
+      ...(responsible === stands.responsible
         ? {}
         : { responsibleUserId: responsible === '' ? null : responsible }),
       ...(handsOut
@@ -1376,14 +1448,18 @@ function PlanForm({
             performer: performer ?? 'own_staff',
             performerUserId: performer !== 'contractor' && person !== '' ? person : null,
             // What stood as text stays; the firm comes out of the list (#328).
-            contractorNote: performer === 'contractor' ? activity.contractorNote : null,
+            contractorNote:
+              performer === 'contractor' && contractorNote !== '' ? contractorNote : null,
             contractorId: performer === 'contractor' && contractorId !== '' ? contractorId : null,
             // Once begun, the server hands it on only from whom the page named
             // when somebody was chosen here, and not from who has it since.
-            handedOnFrom: chosen.from ?? null,
+            handedOnFrom:
+              chosen.from === undefined || handedTo.includes(carrierOf(held))
+                ? carrierOf(held)
+                : chosen.from,
           }
         : {}),
-      ...(dueOn === held.dueOn ? {} : { dueOn: dueOn === '' ? null : dueOn }),
+      ...(dueOn === stands.dueOn ? {} : { dueOn: dueOn === '' ? null : dueOn }),
     }
     const found = activityPlanChangeProblems(values)
 
@@ -1412,6 +1488,31 @@ function PlanForm({
 
       const refused = result.outcome === 'refused'
 
+      const unsure = result.outcome === 'refused' && result.unsure === true
+      const sent = {
+        ...(responsible === stands.responsible ? {} : { responsible }),
+        ...(handsOut ? { performer, person, contractorId, contractorNote } : {}),
+        ...(dueOn === stands.dueOn ? {} : { dueOn }),
+      }
+
+      // As it went out: what the form does not show beside that was emptied with it.
+      const byContractor = performer === 'contractor'
+      const went = {
+        ...now,
+        performer: performer ?? 'own_staff',
+        person: byContractor ? '' : person,
+        contractorId: byContractor ? contractorId : '',
+        contractorNote: byContractor ? contractorNote : '',
+      }
+
+      const knownAfter = doubt(result, held, went, sent)
+
+      if (handsOut && unsure) {
+        setHandedTo((before) => [...before, carrierOf({ performer, person, contractorId })])
+      } else if (handsOut && !refused) {
+        setHandedTo([])
+      }
+
       setTrouble(refused ? refusalFor(result) : null)
 
       // The answer is the page as it was saved. It holds where the page cannot
@@ -1430,11 +1531,29 @@ function PlanForm({
 
       if (refused) {
         // Where somebody else has it by now, the form names them, and who is
-        // to have it next is chosen anew.
-        setChosen((now) =>
+        // to have it next is chosen anew. Not where that is whom a save handed it to
+        // whose answer got lost: the choice after it is meant over that.
+        const has = carrierOf(read)
+        const lately = handsOut && unsure ? carrierOf(now) : undefined
+        // Read as it was before a save whose answer got lost, or as one before the last of
+        // them left it, a field says nothing yet about what came of it, and what was chosen
+        // for it stays. A refusal now says nothing about a save before this one.
+        const after = knownAfter(read)
+        const settled = Object.fromEntries(
+          Object.entries(read).filter(
+            ([field, value]) => after[field as keyof typeof read] === value,
+          ),
+        )
+
+        setChosen((chosenNow) =>
           differing(
-            now.from === undefined || now.from === carrierOf(read) ? now : withoutCarrier(now),
-            read,
+            chosenNow.from === undefined ||
+              chosenNow.from === has ||
+              has === lately ||
+              handedTo.includes(has)
+              ? chosenNow
+              : withoutCarrier(chosenNow),
+            settled,
           ),
         )
 
@@ -1471,7 +1590,9 @@ function PlanForm({
           label="Durchführung"
           value={performer}
           onChange={(value) => {
-            choose({ performer: value })
+            // With whom the form shows for it: after an answer that got lost the page
+            // may read somebody else before this is saved.
+            choose({ performer: value, person, contractorId, contractorNote })
           }}
           disabled={working || begun}
           options={[
@@ -1524,7 +1645,7 @@ function PlanForm({
           ) : (
             <ContractorField
               value={contractorId}
-              note={activity.contractorNote}
+              note={contractorNote === '' ? null : contractorNote}
               noneLabel={contractorFieldWords.none}
               problem={problems['contractorId'] ?? problems['contractorNote']}
               onChange={(value) => {

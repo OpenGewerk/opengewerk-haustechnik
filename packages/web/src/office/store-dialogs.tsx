@@ -49,6 +49,7 @@ import {
   supplierListQuery,
 } from './store-addresses.js'
 import { changedFields } from '../app/changed-fields.js'
+import { useKnown } from './known.js'
 
 /**
  * What the stores are kept with in the office (#325, 4.12 of the concept),
@@ -732,6 +733,7 @@ export function StoreDialog({
   const [vehicle, setVehicle] = useState(store?.vehicle ?? false)
   const [name, setName] = useState(store?.name ?? '')
   const [location, setLocation] = useState(store?.location ?? '')
+  const { known, doubt } = useKnown()
   const [plate, setPlate] = useState(store?.plate ?? '')
   const [userId, setUserId] = useState(store?.userId ?? '')
   const people = useQuery({ ...storePeopleQuery, enabled: vehicle })
@@ -779,29 +781,22 @@ export function StoreDialog({
           // A store that turns into another kind sends its plate and its
           // person with it, so that no person given meanwhile stays at a
           // store that is no vehicle.
+          const was = {
+            name: store?.name,
+            location: store?.location,
+            vehicle: store?.vehicle,
+            plate: store?.plate,
+            userId: store?.userId,
+          }
           const changes =
             store === undefined
               ? values
-              : store.vehicle !== vehicle
-                ? {
-                    ...changedFields(values, {
-                      name: store.name,
-                      location: store.location,
-                      vehicle: store.vehicle,
-                      plate: store.plate,
-                      userId: store.userId,
-                    }),
-                    vehicle: values.vehicle,
-                    plate: values.plate,
-                    userId: values.userId,
-                  }
-                : changedFields(values, {
-                    name: store.name,
-                    location: store.location,
-                    vehicle: store.vehicle,
-                    plate: store.plate,
-                    userId: store.userId,
-                  })
+              : {
+                  ...changedFields(values, known(was)),
+                  ...(store.vehicle === vehicle
+                    ? {}
+                    : { vehicle: values.vehicle, plate: values.plate, userId: values.userId }),
+                }
 
           if (store !== undefined && Object.keys(changes).length === 0) {
             onClose()
@@ -811,13 +806,17 @@ export function StoreDialog({
 
           void ask(async () => {
             if (store !== undefined) {
-              return askAt(
+              const answer = await askAt(
                 client,
                 'PATCH',
                 `/stores/${encodeURIComponent(store.id)}`,
                 store.id,
                 changes,
               )
+
+              doubt(answer, was, values, changes)
+
+              return answer
             }
 
             const result = await makeAt(client, '/stores', values)
@@ -1147,6 +1146,7 @@ export function ArticleDialog({
   )
   const [description, setDescription] = useState(article?.description ?? '')
   const [problems, setProblems] = useState<Readonly<Record<string, string>>>({})
+  const { known, doubt } = useKnown()
   // The article as the dialog opened with it: what it sends is what differs (#671).
   const [opened] = useState(() =>
     article === undefined
@@ -1183,7 +1183,7 @@ export function ArticleDialog({
       return
     }
 
-    const changes = changedFields(values, opened)
+    const changes = changedFields(values, known(opened))
 
     // Nothing changed is nothing to ask the server for (#671).
     if (article !== undefined && Object.keys(changes).length === 0) {
@@ -1192,17 +1192,23 @@ export function ArticleDialog({
       return
     }
 
-    void ask(() =>
-      article === undefined
-        ? makeAt(client, '/articles', values)
-        : askAt(
-            client,
-            'PATCH',
-            `/articles/${encodeURIComponent(article.id)}`,
-            article.id,
-            changes,
-          ),
-    )
+    void ask(async () => {
+      if (article === undefined) {
+        return makeAt(client, '/articles', values)
+      }
+
+      const answer = await askAt(
+        client,
+        'PATCH',
+        `/articles/${encodeURIComponent(article.id)}`,
+        article.id,
+        changes,
+      )
+
+      doubt(answer, opened, values, changes)
+
+      return answer
+    })
   }
 
   if (removing && article !== undefined) {
@@ -1334,6 +1340,7 @@ export function SupplierDialog({
   const [notes, setNotes] = useState(supplier?.notes ?? '')
   const [problems, setProblems] = useState<Readonly<Record<string, string>>>({})
   const orNull = (value: string) => (value.trim() === '' ? null : value.trim())
+  const { known, doubt } = useKnown()
   // The supplier as the dialog opened with it: what it sends is what differs (#671).
   const [opened] = useState(() =>
     supplier === undefined
@@ -1363,7 +1370,7 @@ export function SupplierDialog({
       return
     }
 
-    const changes = changedFields(values, opened)
+    const changes = changedFields(values, known(opened))
 
     // Nothing changed is nothing to ask the server for (#671).
     if (supplier !== undefined && Object.keys(changes).length === 0) {
@@ -1372,17 +1379,23 @@ export function SupplierDialog({
       return
     }
 
-    void ask(() =>
-      supplier === undefined
-        ? makeAt(client, '/suppliers', values)
-        : askAt(
-            client,
-            'PATCH',
-            `/suppliers/${encodeURIComponent(supplier.id)}`,
-            supplier.id,
-            changes,
-          ),
-    )
+    void ask(async () => {
+      if (supplier === undefined) {
+        return makeAt(client, '/suppliers', values)
+      }
+
+      const answer = await askAt(
+        client,
+        'PATCH',
+        `/suppliers/${encodeURIComponent(supplier.id)}`,
+        supplier.id,
+        changes,
+      )
+
+      doubt(answer, opened, values, changes)
+
+      return answer
+    })
   }
 
   if (removing && supplier !== undefined) {

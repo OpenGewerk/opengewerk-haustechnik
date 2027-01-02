@@ -6,6 +6,7 @@ import userEvent from '@testing-library/user-event'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import {
+  answersGetLost,
   mountOffice,
   type NamedArea,
   rowsOf,
@@ -398,5 +399,86 @@ describe('the dialog of a contract (#683)', () => {
       expect(screen.queryByRole('dialog', { name: 'Wartung der Aufzüge bearbeiten' })).toBeNull()
     })
     expect(written).toEqual([])
+  })
+
+  /**
+   * The flat rate is there only once the view of costs is known to be on. Taken
+   * for in doubt while nobody saw it, it took back what a colleague set.
+   */
+  it('leaves out a flat rate that was not there yet when the answer got lost (#774)', async () => {
+    const held = answers['/contracts/k-lifts'] as { readonly contract: object }
+    const { written, done } = mounted('technical_management', '/vertraege/k-lifts', {
+      '/contracts/k-lifts': {
+        ...held,
+        contract: { ...held.contract, annualFlatCents: 10_000 },
+      },
+      '/costs': { enabled: true },
+    })
+    const answering = globalThis.fetch
+    let knowCosts: () => void = () => undefined
+    const known = new Promise<void>((resolve) => {
+      knowCosts = resolve
+    })
+
+    vi.stubGlobal('fetch', async (path: string, init?: RequestInit) => {
+      if (path.endsWith('/costs')) {
+        await known
+      }
+
+      return answering(path, init)
+    })
+
+    await done
+    await untilTheRightsAreKnown()
+    await userEvent.click(await screen.findByRole('button', { name: 'Bearbeiten' }))
+
+    const dialog = within(
+      await screen.findByRole('dialog', { name: 'Wartung der Aufzüge bearbeiten' }),
+    )
+    const named = (title: string) => {
+      fireEvent.change(dialog.getByLabelText(/^Bezeichnung/), { target: { value: title } })
+      fireEvent.click(dialog.getByRole('button', { name: 'Speichern' }))
+    }
+
+    answersGetLost()
+    expect(dialog.queryByLabelText(/^Pauschale je Jahr/)).toBeNull()
+    named('Aufzüge')
+    await dialog.findByRole('alert')
+    knowCosts()
+    expect(await dialog.findByLabelText(/^Pauschale je Jahr/)).toHaveProperty('value', '100,00')
+    named('Alle Aufzüge')
+
+    await waitFor(() => {
+      expect(written.map(({ body }) => body)).toEqual([
+        { title: 'Aufzüge' },
+        { title: 'Alle Aufzüge' },
+      ])
+    })
+  })
+
+  it('sends a notice set back, with its unit, where the answer got lost (#774)', async () => {
+    const { written, done } = mounted('technical_management', '/vertraege/k-lifts')
+
+    await done
+    await untilTheRightsAreKnown()
+    await userEvent.click(await screen.findByRole('button', { name: 'Bearbeiten' }))
+
+    const dialog = within(
+      await screen.findByRole('dialog', { name: 'Wartung der Aufzüge bearbeiten' }),
+    )
+
+    answersGetLost()
+    fireEvent.change(dialog.getByLabelText(/^Einheit/), { target: { value: 'weeks' } })
+    fireEvent.click(dialog.getByRole('button', { name: 'Speichern' }))
+    await dialog.findByRole('alert')
+    fireEvent.change(dialog.getByLabelText(/^Einheit/), { target: { value: 'months' } })
+    fireEvent.click(dialog.getByRole('button', { name: 'Speichern' }))
+
+    await waitFor(() => {
+      expect(written.map(({ body }) => body)).toEqual([
+        { noticeAmount: 3, noticeUnit: 'weeks' },
+        { noticeAmount: 3, noticeUnit: 'months' },
+      ])
+    })
   })
 })

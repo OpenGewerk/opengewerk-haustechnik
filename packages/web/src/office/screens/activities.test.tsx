@@ -13,6 +13,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { servingCatalogue } from '../../app/test-catalogue.js'
 import {
+  answeringNow,
+  answersGetLost,
+  changedElsewhere,
   mountOffice,
   type NamedArea,
   onA,
@@ -489,6 +492,784 @@ describe('the plan of an activity', () => {
           contractorId: null,
           handedOnFrom: 'u-wendt',
         },
+      ])
+    })
+  })
+
+  it('sends what is set back after an answer that got lost, and not once that is answered (#774)', async () => {
+    const { mounted, written } = mount(
+      '/pruefungen/ac-own',
+      { '/activities/ac-own': details(own), '/activities/ac-own/candidates': candidates },
+      'site_management',
+      () => ({ status: 200, body: details(own) }),
+    )
+
+    await mounted
+    await untilTheRightsAreKnown()
+    await screen.findByRole('option', { name: 'Murat Yilmaz' })
+
+    const fields = () =>
+      [
+        screen.getByRole('combobox', { name: 'Verantwortlich' }),
+        screen.getByRole('combobox', { name: 'Ausführend' }),
+        screen.getByLabelText('Fällig am'),
+      ] as HTMLInputElement[]
+    const stood = fields().map(({ value }) => value)
+    const save = async (values: readonly string[], times: number) => {
+      values.forEach((value, at) => {
+        fireEvent.change(fields()[at]!, { target: { value } })
+      })
+      fireEvent.click(screen.getByRole('button', { name: 'Speichern' }))
+      await waitFor(() => {
+        expect(written).toHaveLength(times)
+      })
+    }
+    const reached = globalThis.fetch
+
+    answersGetLost()
+    await save(['u-lindner', 'u-yilmaz', '2099-11-02'], 1)
+    await screen.findByRole('alert')
+    vi.stubGlobal('fetch', reached)
+    await save(stood, 2)
+    await screen.findByText('Gespeichert.')
+
+    const [responsible, performer, dueOn] = stood
+
+    expect(written[1]?.body).toEqual({
+      responsibleUserId: responsible === '' ? null : responsible,
+      performer: 'own_staff',
+      performerUserId: performer,
+      contractorNote: null,
+      contractorId: null,
+      // Asked of whoever the page names, as it was before.
+      handedOnFrom: 'u-wendt',
+      dueOn: dueOn === '' ? null : dueOn,
+    })
+
+    await save([responsible!, performer!, '2099-11-03'], 3)
+    expect(written[2]?.body).toEqual({ dueOn: '2099-11-03' })
+  })
+
+  describe.each([
+    ['one answer', 1],
+    ['two answers', 2],
+  ])('sends what was set back after %s got lost, though the page reads first', (_, lost) => {
+    it.each([
+      ['who answers for it', 'open', 'Verantwortlich', 'u-lindner', { responsible: 'u-lindner' }],
+      ['who performs it', 'open', 'Ausführend', 'u-yilmaz', { performerPerson: 'u-yilmaz' }],
+      ['who performs it', 'started', 'Ausführend', 'u-yilmaz', { performerPerson: 'u-yilmaz' }],
+      ['the day it is due', 'open', 'Fällig am', '2099-11-02', { dueOn: '2099-11-02' }],
+    ] as const)('%s, %s (#774)', async (_, status, label, value, came) => {
+      const shown: Record<string, unknown> = { ...details({ ...own, status }) }
+      const { mounted, written } = mount(
+        '/pruefungen/ac-own',
+        { '/activities/ac-own': shown, '/activities/ac-own/candidates': candidates },
+        'site_management',
+        () => ({ status: 200, body: shown }),
+      )
+      const field = () => screen.getByLabelText<HTMLInputElement>(label)
+      const save = async (times: number) => {
+        fireEvent.click(screen.getByRole('button', { name: 'Speichern' }))
+        await waitFor(() => {
+          expect(written).toHaveLength(times)
+        })
+      }
+
+      await mounted
+      await untilTheRightsAreKnown()
+      await screen.findByRole('option', { name: 'Murat Yilmaz' })
+
+      const stood = field().value
+      const reached = globalThis.fetch
+
+      answersGetLost()
+      fireEvent.change(field(), { target: { value } })
+      await save(1)
+      await screen.findByRole('alert')
+      fireEvent.change(field(), { target: { value: stood } })
+
+      if (lost === 2) {
+        await save(2)
+        await screen.findByRole('alert')
+      }
+
+      vi.stubGlobal('fetch', reached)
+      // The first one came through, and the page reads it only now.
+      Object.assign(
+        shown,
+        Object.fromEntries(
+          Object.entries(came).map(([name, to]) => [
+            name,
+            name === 'dueOn' ? to : { userId: to, name: 'Von hier' },
+          ]),
+        ),
+      )
+      await changedElsewhere({ '/activities/ac-own': shown })
+      expect(field().value).toBe(stood)
+      await save(lost + 1)
+
+      const body = written.at(-1)?.body as Record<string, unknown>
+
+      expect(Object.values(body)).toContain(stood)
+
+      // Whoever a lost save handed it to is whom it is taken from, once begun.
+      if (label === 'Ausführend') {
+        expect(body).toMatchObject({ performerUserId: stood, handedOnFrom: value })
+      }
+    })
+  })
+
+  it.each([
+    [
+      'the own people',
+      { performer: 'own_staff', performerPerson: { userId: 'u-wendt', name: 'Tobias Wendt' } },
+      { performer: 'own_staff', performerUserId: 'u-wendt', contractorId: null },
+    ],
+    [
+      'a contractor of the list',
+      { performer: 'contractor', performerPerson: null, contractorId: 'c-licht' },
+      { performer: 'contractor', performerUserId: null, contractorId: 'c-licht' },
+    ],
+    [
+      'a contractor that stands as text',
+      { performer: 'contractor', performerPerson: null, contractorNote: 'Elektro Muster' },
+      {
+        performer: 'contractor',
+        performerUserId: null,
+        contractorId: null,
+        contractorNote: 'Elektro Muster',
+      },
+    ],
+  ])(
+    'goes back to %s with who it was, though the page reads first (#774)',
+    async (_, was, back) => {
+      const stands = { ...details(own), contractorId: null, contractorNote: null, ...was }
+      const { mounted, written } = mount(
+        '/pruefungen/ac-own',
+        {
+          '/activities/ac-own': stands,
+          '/activities/ac-own/candidates': candidates,
+          '/contractors': [
+            { id: 'c-licht', name: 'Licht Beispiel GmbH', services: ['440'] },
+            { id: 'c-strom', name: 'Strom Beispiel GmbH', services: ['440'] },
+          ],
+        },
+        'site_management',
+        () => ({ status: 200, body: stands }),
+      )
+      const toOwn = was.performer === 'contractor'
+      const pick = (name: string) => {
+        fireEvent.click(screen.getByRole('radio', { name }))
+      }
+      const reached = globalThis.fetch
+
+      await mounted
+      await untilTheRightsAreKnown()
+      await screen.findByRole('button', { name: 'Speichern' })
+      answersGetLost()
+      pick(toOwn ? 'Eigene Durchführung' : 'Fremde Durchführung')
+      await screen.findByRole('option', { name: toOwn ? 'Murat Yilmaz' : 'Strom Beispiel GmbH' })
+      fireEvent.change(screen.getByLabelText(toOwn ? 'Ausführend' : 'Fremdfirma'), {
+        target: { value: toOwn ? 'u-yilmaz' : 'c-strom' },
+      })
+      fireEvent.click(screen.getByRole('button', { name: 'Speichern' }))
+      await waitFor(() => {
+        expect(written).toHaveLength(1)
+      })
+      await screen.findByRole('alert')
+      pick(toOwn ? 'Fremde Durchführung' : 'Eigene Durchführung')
+      vi.stubGlobal('fetch', reached)
+      // It came through, and the page reads it only now.
+      await changedElsewhere({
+        '/activities/ac-own': {
+          ...stands,
+          contractorNote: null,
+          performer: toOwn ? 'own_staff' : 'contractor',
+          performerPerson: toOwn ? { userId: 'u-yilmaz', name: 'Murat Yilmaz' } : null,
+          contractorId: toOwn ? null : 'c-strom',
+        },
+      })
+      fireEvent.click(screen.getByRole('button', { name: 'Speichern' }))
+      await waitFor(() => {
+        expect(written).toHaveLength(2)
+      })
+      expect(written[1]?.body).toMatchObject(back)
+    },
+  )
+
+  it('sends a field no more once something else was read of it, also where the old value is back (#774)', async () => {
+    const shown = details(own)
+    const { mounted, written } = mount(
+      '/pruefungen/ac-own',
+      { '/activities/ac-own': shown, '/activities/ac-own/candidates': candidates },
+      'site_management',
+      () => ({ status: 200, body: shown }),
+    )
+    const due = () => screen.getByLabelText<HTMLInputElement>('Fällig am')
+    const reads = async (dueOn: string) => {
+      await changedElsewhere({ '/activities/ac-own': { ...shown, dueOn } })
+      await waitFor(() => {
+        expect(due().value).toBe(dueOn)
+      })
+    }
+
+    await mounted
+    await untilTheRightsAreKnown()
+    await screen.findByRole('option', { name: 'Murat Yilmaz' })
+
+    const reached = globalThis.fetch
+    const before = due().value
+
+    answersGetLost()
+    fireEvent.change(due(), { target: { value: '2099-11-20' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Speichern' }))
+    await screen.findByRole('alert')
+    vi.stubGlobal('fetch', reached)
+    // It came through, and a colleague set it back after that.
+    await reads('2099-11-20')
+    await reads(before)
+    fireEvent.change(screen.getByLabelText('Ausführend'), { target: { value: 'u-yilmaz' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Speichern' }))
+    await waitFor(() => {
+      expect(written).toHaveLength(2)
+    })
+    expect(written[1]?.body).not.toHaveProperty('dueOn')
+  })
+
+  it.each([
+    ['who answers for it', 'Verantwortlich', ['u-lindner', ''], 'responsible', 'responsibleUserId'],
+    ['who performs it', 'Ausführend', ['u-yilmaz', 'u-roth'], 'performerPerson', 'performerUserId'],
+    ['the day it is due', 'Fällig am', ['2099-11-02', '2099-11-20'], 'dueOn', 'dueOn'],
+  ] as const)(
+    'keeps %s set back to the first of two lost ones, though the page reads that one first (#774)',
+    async (_, label, [first, second], read, sent) => {
+      const shown = details(own)
+      const { mounted, written } = mount(
+        '/pruefungen/ac-own',
+        { '/activities/ac-own': shown, '/activities/ac-own/candidates': candidates },
+        'site_management',
+        () => ({ status: 200, body: shown }),
+      )
+      const field = () => screen.getByLabelText<HTMLInputElement>(label)
+      const save = async (value: string, times: number) => {
+        fireEvent.change(field(), { target: { value } })
+        fireEvent.click(screen.getByRole('button', { name: 'Speichern' }))
+        await waitFor(() => {
+          expect(written).toHaveLength(times)
+        })
+      }
+      const comes = (value: string) =>
+        changedElsewhere({
+          '/activities/ac-own': {
+            ...shown,
+            [read]:
+              read === 'dueOn' ? value : value === '' ? null : { userId: value, name: 'Von hier' },
+          },
+        })
+
+      await mounted
+      await untilTheRightsAreKnown()
+      await screen.findByRole('option', { name: 'Murat Yilmaz' })
+
+      const reached = globalThis.fetch
+
+      answersGetLost()
+      await save(first, 1)
+      await screen.findByRole('alert')
+      await save(second, 2)
+      await screen.findByRole('alert')
+      vi.stubGlobal('fetch', reached)
+      fireEvent.change(field(), { target: { value: first } })
+      await comes(first)
+      await comes(second)
+      expect(field().value).toBe(first)
+      await save(first, 3)
+      expect(written[2]?.body).toMatchObject({ [sent]: first })
+    },
+  )
+
+  it('keeps a contractor chosen again after it was lost and taken back, though the page reads it first (#774)', async () => {
+    const wendt = {
+      ...details(own),
+      performer: 'own_staff',
+      performerPerson: { userId: 'u-wendt', name: 'Tobias Wendt' },
+      contractorId: null,
+      contractorNote: null,
+    }
+    const firm = {
+      ...wendt,
+      performer: 'contractor',
+      performerPerson: null,
+      contractorId: 'c-strom',
+    }
+    const { mounted, written } = mount(
+      '/pruefungen/ac-own',
+      {
+        '/activities/ac-own': wendt,
+        '/activities/ac-own/candidates': candidates,
+        '/contractors': [{ id: 'c-strom', name: 'Strom Beispiel GmbH', services: ['440'] }],
+      },
+      'site_management',
+      () => ({ status: 200, body: firm }),
+    )
+    const pick = (name: string) => {
+      fireEvent.click(screen.getByRole('radio', { name }))
+    }
+    const chooseTheFirm = async () => {
+      pick('Fremde Durchführung')
+      await screen.findByRole('option', { name: /Strom Beispiel/ })
+      fireEvent.change(screen.getByLabelText('Fremdfirma'), { target: { value: 'c-strom' } })
+    }
+    const save = async (times: number) => {
+      fireEvent.click(screen.getByRole('button', { name: 'Speichern' }))
+      await waitFor(() => {
+        expect(written).toHaveLength(times)
+      })
+    }
+
+    await mounted
+    await untilTheRightsAreKnown()
+    await screen.findByRole('button', { name: 'Speichern' })
+
+    const reached = globalThis.fetch
+
+    answersGetLost()
+    await chooseTheFirm()
+    await save(1)
+    await screen.findByRole('alert')
+    pick('Eigene Durchführung')
+    await save(2)
+    await screen.findByRole('alert')
+    expect(written[1]?.body).toMatchObject({ performer: 'own_staff', performerUserId: 'u-wendt' })
+    vi.stubGlobal('fetch', reached)
+    await chooseTheFirm()
+    await changedElsewhere({ '/activities/ac-own': firm })
+    await changedElsewhere({ '/activities/ac-own': { ...wendt } })
+    expect(screen.getByLabelText<HTMLSelectElement>('Fremdfirma').value).toBe('c-strom')
+    await save(3)
+    expect(written[2]?.body).toMatchObject({ performer: 'contractor', contractorId: 'c-strom' })
+  })
+
+  it('keeps a field set back while the page reads only another one of the same lost save (#774)', async () => {
+    const shown = details(own)
+    const { mounted, written } = mount(
+      '/pruefungen/ac-own',
+      { '/activities/ac-own': shown, '/activities/ac-own/candidates': candidates },
+      'site_management',
+      () => ({ status: 200, body: shown }),
+    )
+    const due = () => screen.getByLabelText<HTMLInputElement>('Fällig am')
+    const before = { responsible: { userId: 'u-lindner', name: 'Petra Lindner' } }
+
+    await mounted
+    await untilTheRightsAreKnown()
+    await screen.findByRole('option', { name: 'Petra Lindner' })
+
+    const reached = globalThis.fetch
+    const stood = due().value
+
+    answersGetLost()
+    fireEvent.change(screen.getByLabelText('Verantwortlich'), { target: { value: 'u-lindner' } })
+    fireEvent.change(due(), { target: { value: '2099-11-20' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Speichern' }))
+    await screen.findByRole('alert')
+    vi.stubGlobal('fetch', reached)
+    fireEvent.change(due(), { target: { value: stood } })
+    // A colleague chose the same one, and only then the lost save comes through.
+    await changedElsewhere({ '/activities/ac-own': { ...shown, ...before } })
+    await changedElsewhere({ '/activities/ac-own': { ...shown, ...before, dueOn: '2099-11-20' } })
+    expect(due().value).toBe(stood)
+    fireEvent.click(screen.getByRole('button', { name: 'Speichern' }))
+    await waitFor(() => {
+      expect(written).toHaveLength(2)
+    })
+    expect(written[1]?.body).toEqual({ dueOn: stood })
+  })
+
+  it('keeps a field set back also where the server refuses the save with it (#774)', async () => {
+    const shown = details(own)
+    const { mounted, written } = mount(
+      '/pruefungen/ac-own',
+      { '/activities/ac-own': shown, '/activities/ac-own/candidates': candidates },
+      'site_management',
+      () =>
+        written.length === 2
+          ? { status: 409, body: { message: 'Das geht gerade nicht.' } }
+          : { status: 200, body: shown },
+    )
+    const due = () => screen.getByLabelText<HTMLInputElement>('Fällig am')
+    const save = () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Speichern' }))
+    }
+
+    await mounted
+    await untilTheRightsAreKnown()
+    await screen.findByRole('option', { name: 'Murat Yilmaz' })
+
+    const reached = globalThis.fetch
+    const stood = due().value
+
+    answersGetLost()
+    fireEvent.change(due(), { target: { value: '2099-11-20' } })
+    save()
+    await screen.findByRole('alert')
+    vi.stubGlobal('fetch', reached)
+    fireEvent.change(due(), { target: { value: stood } })
+    fireEvent.change(screen.getByLabelText('Ausführend'), { target: { value: 'u-yilmaz' } })
+    save()
+    expect(await screen.findByText('Das geht gerade nicht.')).toBeDefined()
+    // Only now the first one comes through.
+    await changedElsewhere({ '/activities/ac-own': { ...shown, dueOn: '2099-11-20' } })
+    expect(due().value).toBe(stood)
+    save()
+    await waitFor(() => {
+      expect(written).toHaveLength(3)
+    })
+    expect(written[2]?.body).toMatchObject({ dueOn: stood })
+  })
+
+  it('takes a begun one from nobody who took it over again, once a lost handover was read (#774)', async () => {
+    const shown = details({ ...own, status: 'started' })
+    const { mounted, written } = mount(
+      '/pruefungen/ac-own',
+      { '/activities/ac-own': shown, '/activities/ac-own/candidates': candidates },
+      'site_management',
+      () => ({ status: 200, body: shown }),
+    )
+    const performing = () => screen.getByLabelText<HTMLInputElement>('Ausführend')
+    const has = (userId: string, name: string) =>
+      changedElsewhere({ '/activities/ac-own': { ...shown, performerPerson: { userId, name } } })
+    const save = async (times: number) => {
+      fireEvent.click(screen.getByRole('button', { name: 'Speichern' }))
+      await waitFor(() => {
+        expect(written).toHaveLength(times)
+      })
+    }
+
+    await mounted
+    await untilTheRightsAreKnown()
+    await screen.findByRole('option', { name: 'Murat Yilmaz' })
+
+    const reached = globalThis.fetch
+
+    answersGetLost()
+    fireEvent.change(performing(), { target: { value: 'u-yilmaz' } })
+    await save(1)
+    await screen.findByRole('alert')
+    vi.stubGlobal('fetch', reached)
+    await has('u-yilmaz', 'Murat Yilmaz')
+    await has('u-roth', 'Dennis Roth')
+    fireEvent.change(performing(), { target: { value: 'u-wendt' } })
+    // The one it was handed to first takes it over again before this is saved.
+    await has('u-yilmaz', 'Murat Yilmaz')
+    await save(2)
+    expect(written[1]?.body).toMatchObject({
+      performerUserId: 'u-wendt',
+      handedOnFrom: 'u-roth',
+    })
+  })
+
+  it('hands on a begun one from whom a lost handover gave it to, chosen before that was read (#774)', async () => {
+    const shown = details({ ...own, status: 'started' })
+    const { mounted, written } = mount(
+      '/pruefungen/ac-own',
+      { '/activities/ac-own': shown, '/activities/ac-own/candidates': candidates },
+      'site_management',
+      () => ({ status: 200, body: shown }),
+    )
+    const performing = () => screen.getByLabelText<HTMLInputElement>('Ausführend')
+    const save = async (times: number) => {
+      fireEvent.click(screen.getByRole('button', { name: 'Speichern' }))
+      await waitFor(() => {
+        expect(written).toHaveLength(times)
+      })
+    }
+
+    await mounted
+    await untilTheRightsAreKnown()
+    await screen.findByRole('option', { name: 'Murat Yilmaz' })
+
+    const reached = globalThis.fetch
+
+    answersGetLost()
+    fireEvent.change(performing(), { target: { value: 'u-yilmaz' } })
+    await save(1)
+    await screen.findByRole('alert')
+    vi.stubGlobal('fetch', reached)
+    fireEvent.change(performing(), { target: { value: 'u-roth' } })
+    await changedElsewhere({
+      '/activities/ac-own': {
+        ...shown,
+        performerPerson: { userId: 'u-yilmaz', name: 'Murat Yilmaz' },
+      },
+    })
+    await save(2)
+    expect(written[1]?.body).toMatchObject({
+      performerUserId: 'u-roth',
+      handedOnFrom: 'u-yilmaz',
+    })
+  })
+
+  it('sends the contractor that stands as text and was gone back to, also over another one (#774)', async () => {
+    const stands = (contractorNote: string) => ({
+      ...details(own),
+      performer: 'contractor',
+      performerPerson: null,
+      contractorId: null,
+      contractorNote,
+    })
+    const { mounted, written } = mount(
+      '/pruefungen/ac-own',
+      {
+        '/activities/ac-own': stands('Elektro Muster'),
+        '/activities/ac-own/candidates': candidates,
+        '/contractors': [],
+      },
+      'site_management',
+      () => ({ status: 200, body: stands('Elektro Muster') }),
+    )
+    const pick = (name: string) => {
+      fireEvent.click(screen.getByRole('radio', { name }))
+    }
+    const save = async (times: number) => {
+      fireEvent.click(screen.getByRole('button', { name: 'Speichern' }))
+      await waitFor(() => {
+        expect(written).toHaveLength(times)
+      })
+    }
+
+    await mounted
+    await untilTheRightsAreKnown()
+    await screen.findByRole('button', { name: 'Speichern' })
+
+    const reached = globalThis.fetch
+
+    answersGetLost()
+    pick('Eigene Durchführung')
+    await screen.findByRole('option', { name: 'Murat Yilmaz' })
+    fireEvent.change(screen.getByLabelText('Ausführend'), { target: { value: 'u-yilmaz' } })
+    await save(1)
+    await screen.findByRole('alert')
+    vi.stubGlobal('fetch', reached)
+    pick('Fremde Durchführung')
+    // It came through, and then a colleague gave it to another one that stands as text.
+    await changedElsewhere({
+      '/activities/ac-own': {
+        ...details(own),
+        performerPerson: { userId: 'u-yilmaz', name: 'Murat Yilmaz' },
+      },
+    })
+    await changedElsewhere({ '/activities/ac-own': stands('Licht Muster') })
+    await save(2)
+    expect(written[1]?.body).toMatchObject({
+      performer: 'contractor',
+      contractorNote: 'Elektro Muster',
+    })
+  })
+
+  describe.each([
+    ['right behind the save', true],
+    ['only later', false],
+  ])('where the page reads %s what came through', (_when, atOnce) => {
+    it.each([
+      [
+        'a person',
+        { performer: 'own_staff', performerPerson: { userId: 'u-wendt', name: 'Tobias Wendt' } },
+        ['Ausführend', 'u-yilmaz', 'Fremdfirma', 'c-strom'],
+        { performer: 'contractor', performerPerson: null, contractorId: 'c-strom' },
+      ],
+      [
+        'a contractor',
+        { performer: 'contractor', performerPerson: null, contractorId: 'c-licht' },
+        ['Fremdfirma', 'c-strom', 'Ausführend', 'u-yilmaz'],
+        {
+          performer: 'own_staff',
+          performerPerson: { userId: 'u-yilmaz', name: 'Murat Yilmaz' },
+          contractorId: null,
+        },
+      ],
+    ] as const)(
+      'forgets %s chosen before the other one that came through, and sends neither over a colleague (#774)',
+      async (_, was, [first, one, second, other], came) => {
+        const stands = { ...details(own), contractorId: null, contractorNote: null, ...was }
+        const { mounted, written } = mount(
+          '/pruefungen/ac-own',
+          {
+            '/activities/ac-own': stands,
+            '/activities/ac-own/candidates': candidates,
+            '/contractors': ['licht', 'strom', 'netz'].map((name) => ({
+              id: `c-${name}`,
+              name: `${name} Beispiel GmbH`,
+              services: ['440'],
+            })),
+          },
+          'site_management',
+          () => ({ status: 200, body: stands }),
+        )
+        const choose = async (label: string, value: string) => {
+          await waitFor(() => {
+            expect(
+              screen.getByLabelText(label).querySelector(`option[value="${value}"]`),
+            ).not.toBeNull()
+          })
+          fireEvent.change(screen.getByLabelText(label), { target: { value } })
+        }
+        const save = async (times: number) => {
+          fireEvent.click(screen.getByRole('button', { name: 'Speichern' }))
+          await waitFor(() => {
+            expect(written).toHaveLength(times)
+          })
+        }
+
+        await mounted
+        await untilTheRightsAreKnown()
+        await screen.findByRole('button', { name: 'Speichern' })
+
+        const reached = globalThis.fetch
+
+        answersGetLost()
+        await choose(first, one)
+        fireEvent.click(
+          screen.getByRole('radio', {
+            name: second === 'Fremdfirma' ? 'Fremde Durchführung' : 'Eigene Durchführung',
+          }),
+        )
+        await choose(second, other)
+        if (atOnce) {
+          answeringNow({ '/activities/ac-own': { ...stands, ...came } })
+        }
+
+        await save(1)
+        await screen.findByRole('alert')
+        vi.stubGlobal('fetch', reached)
+        await changedElsewhere({ '/activities/ac-own': { ...stands, ...came } })
+        // A colleague gives it to somebody else, as it was performed before.
+        await changedElsewhere({
+          '/activities/ac-own': {
+            ...stands,
+            ...(first === 'Ausführend'
+              ? { performerPerson: { userId: 'u-roth', name: 'Dennis Roth' } }
+              : { contractorId: 'c-netz' }),
+          },
+        })
+        expect(screen.getByLabelText<HTMLSelectElement>(first).value).toBe(
+          first === 'Ausführend' ? 'u-roth' : 'c-netz',
+        )
+        fireEvent.change(screen.getByLabelText('Fällig am'), { target: { value: '2099-11-20' } })
+        await save(2)
+        expect(written[1]?.body).toEqual({ dueOn: '2099-11-20' })
+      },
+    )
+  })
+
+  it('hands nobody the work again with another field, once the page read who has it (#774)', async () => {
+    const shown = details(own)
+    const { mounted, written } = mount(
+      '/pruefungen/ac-own',
+      { '/activities/ac-own': shown, '/activities/ac-own/candidates': candidates },
+      'site_management',
+      () => ({ status: 200, body: shown }),
+    )
+    const performing = () => screen.getByLabelText<HTMLInputElement>('Ausführend')
+
+    await mounted
+    await untilTheRightsAreKnown()
+    await screen.findByRole('option', { name: 'Murat Yilmaz' })
+
+    const reached = globalThis.fetch
+
+    answersGetLost()
+    fireEvent.change(performing(), { target: { value: 'u-yilmaz' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Speichern' }))
+    await screen.findByRole('alert')
+    vi.stubGlobal('fetch', reached)
+    await changedElsewhere({
+      '/activities/ac-own': {
+        ...shown,
+        performerPerson: { userId: 'u-yilmaz', name: 'Murat Yilmaz' },
+      },
+    })
+    expect(performing().value).toBe('u-yilmaz')
+    fireEvent.change(screen.getByLabelText('Fällig am'), { target: { value: '2099-11-20' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Speichern' }))
+    await waitFor(() => {
+      expect(written).toHaveLength(2)
+    })
+    // The own people perform it before and after, and still nothing of it is in doubt.
+    expect(written[1]?.body).toEqual({ dueOn: '2099-11-20' })
+  })
+
+  it('keeps somebody chosen while a save is on its way whose answer gets lost (#774)', async () => {
+    const shown: Record<string, unknown> = { ...details({ ...own, status: 'started' }) }
+    const { mounted, written } = mount(
+      '/pruefungen/ac-own',
+      { '/activities/ac-own': shown, '/activities/ac-own/candidates': candidates },
+      'site_management',
+      () => {
+        if (written.length === 1) {
+          fireEvent.change(performing(), { target: { value: 'u-roth' } })
+          Object.assign(shown, { performerPerson: { userId: 'u-yilmaz', name: 'Murat Yilmaz' } })
+        }
+
+        return { status: 200, body: shown }
+      },
+    )
+    const performing = () => screen.getByLabelText<HTMLInputElement>('Ausführend')
+
+    await mounted
+    await untilTheRightsAreKnown()
+    await screen.findByRole('option', { name: 'Murat Yilmaz' })
+    answersGetLost()
+    fireEvent.change(performing(), { target: { value: 'u-yilmaz' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Speichern' }))
+    await screen.findByRole('alert')
+    await changedElsewhere({})
+    expect(performing().value).toBe('u-roth')
+  })
+
+  it('keeps who is chosen where a begun one is with whom a lost answer handed it to (#774)', async () => {
+    const shown: Record<string, unknown> = { ...details({ ...own, status: 'started' }) }
+    const { mounted, written } = mount(
+      '/pruefungen/ac-own',
+      { '/activities/ac-own': shown, '/activities/ac-own/candidates': candidates },
+      'site_management',
+      () =>
+        written.length === 2
+          ? { status: 409, body: { message: 'Diesen hat inzwischen jemand übernommen.' } }
+          : { status: 200, body: shown },
+    )
+    const performing = () => screen.getByLabelText<HTMLInputElement>('Ausführend')
+
+    await mounted
+    await untilTheRightsAreKnown()
+    await screen.findByRole('option', { name: 'Murat Yilmaz' })
+
+    const reached = globalThis.fetch
+
+    answersGetLost()
+    fireEvent.change(performing(), { target: { value: 'u-yilmaz' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Speichern' }))
+    await screen.findByRole('alert')
+    vi.stubGlobal('fetch', reached)
+    fireEvent.change(performing(), { target: { value: 'u-wendt' } })
+    // It came through, which this page learns only from the refusal.
+    Object.assign(shown, { performerPerson: { userId: 'u-yilmaz', name: 'Murat Yilmaz' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Speichern' }))
+    expect(await screen.findByText('Diesen hat inzwischen jemand übernommen.')).toBeTruthy()
+    await new Promise((resolve) => setTimeout(resolve, 20))
+    expect(performing().value).toBe('u-wendt')
+    fireEvent.click(screen.getByRole('button', { name: 'Speichern' }))
+    await waitFor(() => {
+      expect(
+        written.map(({ body }) => {
+          const { handedOnFrom, performerUserId } = body as Record<string, unknown>
+
+          return [handedOnFrom, performerUserId]
+        }),
+      ).toEqual([
+        ['u-wendt', 'u-yilmaz'],
+        ['u-wendt', 'u-wendt'],
+        ['u-yilmaz', 'u-wendt'],
       ])
     })
   })

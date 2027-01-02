@@ -14,6 +14,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { servingCatalogue, testCatalogue, unacceptedReview } from '../../app/test-catalogue.js'
 import {
+  answersGetLost,
   mountOffice,
   type NamedArea,
   rowsOf,
@@ -607,6 +608,681 @@ describe('a plan that runs', () => {
       { method: 'PATCH', path: `/round-plans/${daily.id}`, body: { resting: true } },
       { method: 'PATCH', path: `/round-plans/${daily.id}`, body: { endsOn: addDays(on, 3) } },
     ])
+  })
+
+  it('sends a lead set back where the answer got lost, and no more once it was answered (#774)', async () => {
+    answerToWrite = () => ({ status: 200, body: { id: daily.id } })
+    await mountOffice(`/rundgaenge/plaene/${daily.id}`, server, everything)
+    await screen.findByRole('button', { name: 'Speichern' })
+
+    const lead = (screen.getByLabelText('Vorlauf') as HTMLInputElement).value
+    const reached = globalThis.fetch
+    const save = async (times: number) => {
+      press('Speichern')
+      await waitFor(() => {
+        expect(written).toHaveLength(times)
+        expect(screen.getByRole('button', { name: 'Speichern' })).toHaveProperty('disabled', false)
+      })
+    }
+
+    answersGetLost()
+    type('Vorlauf', '5')
+    await save(1)
+    vi.stubGlobal('fetch', reached)
+    type('Vorlauf', lead)
+    await save(2)
+    expect(written.map(({ body }) => (body as { leadDays: number }).leadDays)).toEqual([
+      5,
+      Number(lead),
+    ])
+    await save(2)
+  })
+
+  it('knows the end again once the plan was ended on it, after the answer got lost (#774)', async () => {
+    const end = addDays(on, 5)
+
+    answerToWrite = () => ({ status: 200, body: { id: daily.id } })
+    server.put('round_plans', { ...daily, version: 2, endsOn: end })
+    await mountOffice(`/rundgaenge/plaene/${daily.id}`, server, everything)
+    await screen.findByRole('button', { name: 'Speichern' })
+
+    const reached = globalThis.fetch
+
+    answersGetLost()
+    fireEvent.change(screen.getByLabelText(/^Bis/), { target: { value: addDays(on, 8) } })
+    press('Speichern')
+    await waitFor(() => {
+      expect(written).toHaveLength(1)
+      expect(screen.getByRole('button', { name: 'Beenden' })).toHaveProperty('disabled', false)
+    })
+    vi.stubGlobal('fetch', reached)
+    press('Beenden')
+
+    const dialog = await screen.findByRole('dialog', { name: 'Plan beenden' })
+
+    fireEvent.change(within(dialog).getByLabelText('Letzter Durchgang am'), {
+      target: { value: end },
+    })
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Beenden' }))
+    await waitFor(() => {
+      expect(screen.queryByRole('dialog')).toBeNull()
+      expect(written).toHaveLength(2)
+    })
+    expect(written[1]?.body).toEqual({ endsOn: end })
+    type('Vorlauf', '2')
+    press('Speichern')
+    await waitFor(() => {
+      expect(written).toHaveLength(3)
+    })
+    expect(written[2]?.body).toMatchObject({ leadDays: 2 })
+    expect(written[2]?.body).not.toHaveProperty('endsOn')
+  })
+
+  describe('an end set over "Beenden" whose answer got lost (#774)', () => {
+    const end = addDays(on, 5)
+    const until = () => screen.getByLabelText<HTMLInputElement>(/^Bis/)
+
+    /** The page of the plan after that, with the dialog closed again. */
+    async function afterLosingTheEnd(
+      ofAColleague?: IsoDate,
+      before?: (client: Awaited<ReturnType<typeof mountOffice>>['client']) => void | Promise<void>,
+    ) {
+      answerToWrite = () => ({ status: 200, body: { id: daily.id } })
+      const { client } = await mountOffice(`/rundgaenge/plaene/${daily.id}`, server, everything)
+      await screen.findByRole('button', { name: 'Speichern' })
+
+      if (ofAColleague !== undefined) {
+        server.put('round_plans', { ...daily, version: 2, endsOn: ofAColleague })
+        await act(() => client.synchronise())
+        // The form was opened before, and nobody has asked for an end yet.
+        expect(until().value).toBe('')
+      }
+
+      await before?.(client)
+
+      const already = written.length
+
+      const reached = globalThis.fetch
+
+      answersGetLost()
+      press('Beenden')
+
+      const dialog = within(await screen.findByRole('dialog', { name: 'Plan beenden' }))
+
+      fireEvent.change(dialog.getByLabelText('Letzter Durchgang am'), { target: { value: end } })
+      fireEvent.click(dialog.getByRole('button', { name: 'Beenden' }))
+      await waitFor(() => {
+        expect(written).toHaveLength(already + 1)
+        expect(dialog.getByRole('button', { name: 'Abbrechen' })).toHaveProperty('disabled', false)
+      })
+      vi.stubGlobal('fetch', reached)
+      fireEvent.click(dialog.getByRole('button', { name: 'Abbrechen' }))
+      await waitFor(() => {
+        expect(screen.queryByRole('dialog')).toBeNull()
+      })
+
+      return client
+    }
+
+    /** The plan as another exchange brings it, with the end that came through. */
+    async function theEndArrives(
+      client: Awaited<ReturnType<typeof afterLosingTheEnd>>,
+      arrived: IsoDate = end,
+    ) {
+      server.put('round_plans', { ...daily, version: 3, endsOn: arrived })
+      await act(() => client.synchronise())
+      expect(client.get('round_plans', daily.id)?.['endsOn']).toBe(arrived)
+    }
+
+    it('shows a later one of a colleague again, once one typed back and forth was saved', async () => {
+      const client = await afterLosingTheEnd()
+
+      await theEndArrives(client)
+      fireEvent.change(until(), { target: { value: addDays(on, 7) } })
+      fireEvent.change(until(), { target: { value: end } })
+      press('Speichern')
+      // Nothing had to be sent for it.
+      expect(written).toHaveLength(1)
+      server.put('round_plans', { ...daily, version: 4, endsOn: addDays(on, 9) })
+      await act(() => client.synchronise())
+      expect(until().value).toBe(addDays(on, 9))
+      type('Vorlauf', '2')
+      press('Speichern')
+      await waitFor(() => {
+        expect(written).toHaveLength(2)
+      })
+      expect(written[1]?.body).not.toHaveProperty('endsOn')
+    })
+
+    it('keeps one typed where a save of it was refused, also when a colleague sets another', async () => {
+      const client = await afterLosingTheEnd()
+
+      await theEndArrives(client)
+      fireEvent.change(until(), { target: { value: addDays(on, 7) } })
+      fireEvent.change(until(), { target: { value: end } })
+      type('Vorlauf', '2')
+      answerToWrite = () => ({ status: 403, body: { message: 'Dafür fehlt das Recht.' } })
+      press('Speichern')
+      expect(await screen.findByText('Dafür fehlt das Recht.')).toBeDefined()
+      server.put('round_plans', { ...daily, version: 4, endsOn: addDays(on, 9) })
+      await act(() => client.synchronise())
+      expect(until().value).toBe(end)
+    })
+
+    it('is taken back with the next save, as the form shows none, and nothing is in doubt then', async () => {
+      const client = await afterLosingTheEnd()
+
+      expect(until().value).toBe('')
+      press('Speichern')
+      await waitFor(() => {
+        expect(written.map(({ body }) => body)).toEqual([{ endsOn: end }, { endsOn: null }])
+      })
+      await waitFor(() => {
+        expect(screen.getByRole('button', { name: 'Beenden' })).toHaveProperty('disabled', false)
+      })
+      // One of a colleague after that is not taken for it.
+      await theEndArrives(client, addDays(on, 9))
+      expect(until().value).toBe('')
+    })
+
+    it('leaves nothing in doubt where the server said no to it', async () => {
+      answerToWrite = () => ({ status: 403, body: { message: 'Dafür fehlt das Recht.' } })
+
+      const { client } = await mountOffice(`/rundgaenge/plaene/${daily.id}`, server, everything)
+
+      await screen.findByRole('button', { name: 'Speichern' })
+      press('Beenden')
+
+      const dialog = within(await screen.findByRole('dialog', { name: 'Plan beenden' }))
+
+      fireEvent.change(dialog.getByLabelText('Letzter Durchgang am'), { target: { value: end } })
+      fireEvent.click(dialog.getByRole('button', { name: 'Beenden' }))
+      expect(await dialog.findByText('Dafür fehlt das Recht.')).toBeDefined()
+      fireEvent.click(dialog.getByRole('button', { name: 'Abbrechen' }))
+      // One of a colleague is not taken for it.
+      await theEndArrives(client, addDays(on, 9))
+      expect(until().value).toBe('')
+      // And stays with the next save.
+      type('Vorlauf', '2')
+      press('Speichern')
+      await waitFor(() => {
+        expect(written).toHaveLength(2)
+      })
+      expect(written[1]?.body).not.toHaveProperty('endsOn')
+    })
+
+    it('goes by the end that arrives with a later version, also where this device held it before', async () => {
+      const held = addDays(on, 3)
+
+      server.put('round_plans', { ...daily, version: 2, endsOn: held })
+
+      // The form saved another end, and nothing reached this device after that.
+      const client = await afterLosingTheEnd(undefined, async (device) => {
+        const synchronise = vi.spyOn(device, 'synchronise').mockResolvedValue()
+
+        fireEvent.change(until(), { target: { value: addDays(on, 8) } })
+        press('Speichern')
+        await waitFor(() => {
+          expect(written).toHaveLength(1)
+          expect(screen.getByRole('button', { name: 'Beenden' })).toHaveProperty('disabled', false)
+        })
+        synchronise.mockRestore()
+      })
+
+      expect(until().value).toBe(addDays(on, 8))
+      // A colleague set it back since, which comes with another version.
+      server.put('round_plans', { ...daily, version: 5, endsOn: held })
+      await act(() => client.synchronise())
+      expect(until().value).toBe(held)
+      type('Vorlauf', '2')
+      press('Speichern')
+      await waitFor(() => {
+        expect(written).toHaveLength(3)
+      })
+      expect(written[2]?.body).not.toHaveProperty('endsOn')
+    })
+
+    it.each([
+      ['it', end],
+      // Of a colleague, or of an earlier try at it.
+      ['another one', addDays(on, 7)],
+    ])(
+      'shows in the form once the plan has %s, and stays with the next save',
+      async (_, arrived) => {
+        await theEndArrives(await afterLosingTheEnd(), arrived)
+        expect(until().value).toBe(arrived)
+        type('Vorlauf', '2')
+        press('Speichern')
+        await waitFor(() => {
+          expect(written).toHaveLength(2)
+        })
+        expect(written[1]?.body).toMatchObject({ leadDays: 2 })
+        expect(written[1]?.body).not.toHaveProperty('endsOn')
+      },
+    )
+
+    it('stays taken back where it arrives while that is on its way, and the exchange after it fails', async () => {
+      const client = await afterLosingTheEnd()
+      const reached = globalThis.fetch
+
+      let answer: (() => void) | undefined
+      const answering = new Promise<void>((resolve) => {
+        answer = resolve
+      })
+
+      vi.stubGlobal('fetch', async (path: string, init?: RequestInit) => {
+        if (init?.method === 'PATCH') {
+          await answering
+        }
+
+        return reached(path, init)
+      })
+      press('Speichern')
+      await theEndArrives(client)
+
+      const exchanged = vi.spyOn(client, 'synchronise').mockResolvedValue()
+
+      answer?.()
+      await waitFor(() => {
+        expect(written.map(({ body }) => body)).toEqual([{ endsOn: end }, { endsOn: null }])
+        expect(screen.getByRole('button', { name: 'Beenden' })).toHaveProperty('disabled', false)
+      })
+      expect(until().value).toBe('')
+
+      // Ended once more, and lost again: the end of before does not come back.
+      answersGetLost()
+      press('Beenden')
+      fireEvent.click(
+        within(await screen.findByRole('dialog', { name: 'Plan beenden' })).getByRole('button', {
+          name: 'Beenden',
+        }),
+      )
+      await waitFor(() => {
+        expect(written).toHaveLength(3)
+      })
+      expect(until().value).toBe('')
+      vi.stubGlobal('fetch', reached)
+      await waitFor(() => {
+        expect(screen.getByRole('button', { name: 'Abbrechen' })).toHaveProperty('disabled', false)
+      })
+      press('Abbrechen')
+      press('Speichern')
+      await waitFor(() => {
+        expect(written[3]?.body).toEqual({ endsOn: null })
+      })
+      exchanged.mockRestore()
+    })
+
+    it('leaves what was typed meanwhile, which goes out over it', async () => {
+      const client = await afterLosingTheEnd()
+
+      fireEvent.change(until(), { target: { value: addDays(on, 8) } })
+      await theEndArrives(client)
+      expect(until().value).toBe(addDays(on, 8))
+      press('Speichern')
+      await waitFor(() => {
+        expect(written[1]?.body).toEqual({ endsOn: addDays(on, 8) })
+      })
+    })
+
+    /** Saves without an answer, and the first end reaches this device on the way. */
+    async function losingASaveAsTheEndArrives(
+      client: Awaited<ReturnType<typeof afterLosingTheEnd>>,
+    ) {
+      const reached = globalThis.fetch
+
+      answersGetLost()
+
+      const losing = globalThis.fetch
+
+      vi.stubGlobal('fetch', async (path: string, init?: RequestInit) => {
+        if (init?.method === 'PATCH') {
+          server.put('round_plans', { ...daily, version: 3, endsOn: end })
+          await client.synchronise()
+        }
+
+        return losing(path, init)
+      })
+      press('Speichern')
+      await waitFor(() => {
+        expect(written).toHaveLength(2)
+        expect(screen.getByRole('button', { name: 'Beenden' })).toHaveProperty('disabled', false)
+      })
+      expect(client.get('round_plans', daily.id)?.['endsOn']).toBe(end)
+      vi.stubGlobal('fetch', reached)
+    }
+
+    it('keeps the field empty where taking the end back got lost as well, and sends that again', async () => {
+      const client = await afterLosingTheEnd()
+
+      await losingASaveAsTheEndArrives(client)
+      expect(until().value).toBe('')
+      press('Speichern')
+      await waitFor(() => {
+        expect(written.map(({ body }) => body)).toEqual([
+          { endsOn: end },
+          { endsOn: null },
+          { endsOn: null },
+        ])
+      })
+    })
+
+    it('has the last word over one typed before it, also where an older one arrives on the way', async () => {
+      answerToWrite = () => ({ status: 200, body: { id: daily.id } })
+
+      const { client } = await mountOffice(`/rundgaenge/plaene/${daily.id}`, server, everything)
+      const typed = addDays(on, 8)
+      const reached = globalThis.fetch
+
+      await screen.findByRole('button', { name: 'Speichern' })
+      fireEvent.change(until(), { target: { value: typed } })
+      answersGetLost()
+
+      const losing = globalThis.fetch
+
+      vi.stubGlobal('fetch', async (path: string, init?: RequestInit) => {
+        if (init?.method === 'PATCH') {
+          // From before this change, and the same day as the one typed.
+          server.put('round_plans', { ...daily, version: 2, endsOn: typed })
+          await client.synchronise()
+        }
+
+        return losing(path, init)
+      })
+      press('Beenden')
+
+      const dialog = within(await screen.findByRole('dialog', { name: 'Plan beenden' }))
+
+      fireEvent.change(dialog.getByLabelText('Letzter Durchgang am'), { target: { value: end } })
+      fireEvent.click(dialog.getByRole('button', { name: 'Beenden' }))
+      await dialog.findByRole('alert')
+      fireEvent.click(dialog.getByRole('button', { name: 'Abbrechen' }))
+      vi.stubGlobal('fetch', reached)
+      type('Vorlauf', '2')
+      press('Speichern')
+      await waitFor(() => {
+        expect(written).toHaveLength(2)
+      })
+      expect(written[1]?.body).not.toHaveProperty('endsOn')
+      await theEndArrives(client)
+      expect(until().value).toBe(end)
+    })
+
+    it('leaves an end alone that arrived and was taken back by a colleague since', async () => {
+      const client = await afterLosingTheEnd()
+
+      await theEndArrives(client)
+      expect(until().value).toBe(end)
+      server.put('round_plans', { ...daily, version: 4, endsOn: null })
+      await act(() => client.synchronise())
+      expect(until().value).toBe('')
+      type('Vorlauf', '2')
+      press('Speichern')
+      await waitFor(() => {
+        expect(written).toHaveLength(2)
+      })
+      expect(written[1]?.body).not.toHaveProperty('endsOn')
+    })
+
+    it('leaves the end alone that arrived after it was ended once more, whatever a save asked for before', async () => {
+      const client = await afterLosingTheEnd()
+      const reached = globalThis.fetch
+      const enabled = () => {
+        expect(screen.getByRole('button', { name: 'Beenden' })).toHaveProperty('disabled', false)
+      }
+
+      // The save takes the end back, and its answer gets lost as well.
+      answersGetLost()
+      press('Speichern')
+      await waitFor(() => {
+        expect(written).toHaveLength(2)
+        enabled()
+      })
+      press('Beenden')
+
+      const dialog = within(await screen.findByRole('dialog', { name: 'Plan beenden' }))
+
+      fireEvent.change(dialog.getByLabelText('Letzter Durchgang am'), { target: { value: end } })
+      fireEvent.click(dialog.getByRole('button', { name: 'Beenden' }))
+      await waitFor(() => {
+        expect(written).toHaveLength(3)
+        expect(dialog.getByRole('button', { name: 'Abbrechen' })).toHaveProperty('disabled', false)
+      })
+      vi.stubGlobal('fetch', reached)
+      fireEvent.click(dialog.getByRole('button', { name: 'Abbrechen' }))
+      await theEndArrives(client)
+      expect(until().value).toBe(end)
+      type('Vorlauf', '2')
+      press('Speichern')
+      await waitFor(() => {
+        expect(written).toHaveLength(4)
+      })
+      expect(written[3]?.body).not.toHaveProperty('endsOn')
+    })
+
+    it('sends the end that stands there after a save of another one got lost as well', async () => {
+      const client = await afterLosingTheEnd()
+
+      fireEvent.change(until(), { target: { value: addDays(on, 8) } })
+      await losingASaveAsTheEndArrives(client)
+      fireEvent.change(until(), { target: { value: end } })
+      press('Speichern')
+      await waitFor(() => {
+        expect(written.map(({ body }) => body)).toEqual([
+          { endsOn: end },
+          { endsOn: addDays(on, 8) },
+          { endsOn: end },
+        ])
+        expect(screen.getByRole('button', { name: 'Beenden' })).toHaveProperty('disabled', false)
+      })
+
+      // Answered, it is known again, and stays out of the next save.
+      type('Vorlauf', '2')
+      press('Speichern')
+      await waitFor(() => {
+        expect(written).toHaveLength(4)
+      })
+      expect(written[3]?.body).not.toHaveProperty('endsOn')
+    })
+
+    it('keeps the end set back after a lost save, where "Beenden" is refused after that', async () => {
+      const stood = addDays(on, 3)
+
+      server.put('round_plans', { ...daily, version: 2, endsOn: stood })
+      answerToWrite = () => ({ status: 200, body: { id: daily.id } })
+
+      const { client } = await mountOffice(`/rundgaenge/plaene/${daily.id}`, server, everything)
+      const reached = globalThis.fetch
+
+      await screen.findByRole('button', { name: 'Speichern' })
+      answersGetLost()
+      fireEvent.change(until(), { target: { value: addDays(on, 8) } })
+      press('Speichern')
+      await waitFor(() => {
+        expect(written).toHaveLength(1)
+        expect(screen.getByRole('button', { name: 'Beenden' })).toHaveProperty('disabled', false)
+      })
+      vi.stubGlobal('fetch', reached)
+      fireEvent.change(until(), { target: { value: stood } })
+      // A colleague sets another one, and ending the plan is refused.
+      server.put('round_plans', { ...daily, version: 5, endsOn: addDays(on, 9) })
+      await act(() => client.synchronise())
+      answerToWrite = () => ({ status: 403, body: { message: 'Dafür fehlt das Recht.' } })
+      press('Beenden')
+
+      const dialog = within(await screen.findByRole('dialog', { name: 'Plan beenden' }))
+
+      fireEvent.change(dialog.getByLabelText('Letzter Durchgang am'), { target: { value: end } })
+      fireEvent.click(dialog.getByRole('button', { name: 'Beenden' }))
+      expect(await dialog.findByText('Dafür fehlt das Recht.')).toBeDefined()
+      fireEvent.click(dialog.getByRole('button', { name: 'Abbrechen' }))
+      expect(until().value).toBe(stood)
+    })
+
+    it('leaves the field empty where somebody typed an end meanwhile and took it out again', async () => {
+      const client = await afterLosingTheEnd()
+
+      fireEvent.change(until(), { target: { value: addDays(on, 8) } })
+      fireEvent.change(until(), { target: { value: '' } })
+      await theEndArrives(client)
+      expect(until().value).toBe('')
+      press('Speichern')
+      await waitFor(() => {
+        expect(written[1]?.body).toEqual({ endsOn: null })
+      })
+    })
+
+    it('shows the end where the field was typed in only before it was asked for', async () => {
+      const client = await afterLosingTheEnd(undefined, () => {
+        fireEvent.change(until(), { target: { value: addDays(on, 8) } })
+        fireEvent.change(until(), { target: { value: '' } })
+      })
+
+      await theEndArrives(client)
+      expect(until().value).toBe(end)
+    })
+
+    it('leaves an end saved after it where the exchange behind that fails', async () => {
+      const client = await afterLosingTheEnd()
+      const exchanged = vi.spyOn(client, 'synchronise').mockResolvedValue(undefined as never)
+
+      fireEvent.change(until(), { target: { value: addDays(on, 8) } })
+      press('Speichern')
+      await waitFor(() => {
+        expect(written).toHaveLength(2)
+        expect(screen.getByRole('button', { name: 'Beenden' })).toHaveProperty('disabled', false)
+      })
+      expect(client.get('round_plans', daily.id)?.['endsOn'] ?? null).toBeNull()
+      expect(until().value).toBe(addDays(on, 8))
+
+      // Ended once more, and lost again: what was saved still stands in the form.
+      const reached = globalThis.fetch
+
+      answersGetLost()
+      press('Beenden')
+      fireEvent.click(
+        within(await screen.findByRole('dialog', { name: 'Plan beenden' })).getByRole('button', {
+          name: 'Beenden',
+        }),
+      )
+      await waitFor(() => {
+        expect(written).toHaveLength(3)
+      })
+      vi.stubGlobal('fetch', reached)
+      expect(until().value).toBe(addDays(on, 8))
+      exchanged.mockRestore()
+      await theEndArrives(client, addDays(on, 9))
+      expect(until().value).toBe(addDays(on, 9))
+    })
+
+    it('leaves the later of two ends saved before it, which this device does not hold yet', async () => {
+      const save = async (day: IsoDate, times: number) => {
+        fireEvent.change(until(), { target: { value: day } })
+        press('Speichern')
+        await waitFor(() => {
+          expect(written).toHaveLength(times)
+          expect(screen.getByRole('button', { name: 'Beenden' })).toHaveProperty('disabled', false)
+        })
+      }
+
+      answerToWrite = () => {
+        server.put('round_plans', { ...daily, version: 2, endsOn: addDays(on, 8) })
+
+        return { status: 200, body: { id: daily.id } }
+      }
+      const { client } = await mountOffice(`/rundgaenge/plaene/${daily.id}`, server, everything)
+
+      await screen.findByRole('button', { name: 'Speichern' })
+      await save(addDays(on, 8), 1)
+      await waitFor(() => {
+        expect(client.get('round_plans', daily.id)?.['endsOn']).toBe(addDays(on, 8))
+      })
+      vi.spyOn(client, 'synchronise').mockResolvedValue(undefined as never)
+      await save(addDays(on, 10), 2)
+      answersGetLost()
+      press('Beenden')
+      fireEvent.click(
+        within(await screen.findByRole('dialog', { name: 'Plan beenden' })).getByRole('button', {
+          name: 'Beenden',
+        }),
+      )
+      await waitFor(() => {
+        expect(written).toHaveLength(3)
+      })
+      expect(until().value).toBe(addDays(on, 10))
+    })
+
+    it.each([
+      ['shows over the one of a colleague once it arrives', true],
+      ['leaves the one of a colleague with the next save where it never arrives', false],
+    ])('%s', async (_, arrives) => {
+      const client = await afterLosingTheEnd(addDays(on, 20))
+
+      expect(until().value).toBe(addDays(on, 20))
+
+      if (arrives) {
+        await theEndArrives(client)
+        expect(until().value).toBe(end)
+      } else {
+        press('Speichern')
+        await waitFor(() => {
+          expect(written.map(({ body }) => body)).toEqual([
+            { endsOn: end },
+            { endsOn: addDays(on, 20) },
+          ])
+        })
+      }
+    })
+
+    it('stays taken back where it arrives while the next save is on its way', async () => {
+      const client = await afterLosingTheEnd()
+      const reached = globalThis.fetch
+
+      vi.stubGlobal('fetch', async (path: string, init?: RequestInit) => {
+        if (init?.method === 'PATCH') {
+          server.put('round_plans', { ...daily, version: 3, endsOn: end })
+          await client.synchronise()
+          // What the save did does not come back any more.
+          vi.spyOn(client, 'synchronise').mockResolvedValue(undefined as never)
+        }
+
+        return reached(path, init)
+      })
+      press('Speichern')
+      await waitFor(() => {
+        expect(written.map(({ body }) => body)).toEqual([{ endsOn: end }, { endsOn: null }])
+        expect(screen.getByRole('button', { name: 'Beenden' })).toHaveProperty('disabled', false)
+      })
+      expect(client.get('round_plans', daily.id)?.['endsOn']).toBe(end)
+      expect(until().value).toBe('')
+    })
+
+    it('goes by each end the plan gets after it, also while another field is saved', async () => {
+      const client = await afterLosingTheEnd()
+
+      await theEndArrives(client, addDays(on, 7))
+      expect(until().value).toBe(addDays(on, 7))
+      // The exchange after this save brings the one of a colleague.
+      answerToWrite = () => {
+        server.put('round_plans', { ...daily, version: 4, endsOn: addDays(on, 9) })
+
+        return { status: 200, body: { id: daily.id } }
+      }
+      type('Vorlauf', '2')
+      press('Speichern')
+      await waitFor(() => {
+        expect(until().value).toBe(addDays(on, 9))
+      })
+      type('Vorlauf', '3')
+      await waitFor(() => {
+        expect(screen.getByRole('button', { name: 'Speichern' })).toHaveProperty('disabled', false)
+      })
+      press('Speichern')
+      await waitFor(() => {
+        expect(written).toHaveLength(3)
+      })
+      expect(written[2]?.body).not.toHaveProperty('endsOn')
+    })
   })
 
   it('keeps an end once set when the calendar changes after it (#671)', async () => {
