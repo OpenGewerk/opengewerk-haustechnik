@@ -408,7 +408,9 @@ jobs:
                       refuse_familiar(begin, stop)
 
               for match in FORMAL.finditer(text):
-                  if not INSIDE_A_SENTENCE.search(text, 0, match.start()):
+                  # A word set apart, as in "<strong>Sie</strong>", stands in the sentence around it.
+                  before = INLINE.sub("", text[max(0, match.start() - 400):match.start()])
+                  if not INSIDE_A_SENTENCE.search(before):
                       continue
                   if any(start <= match.start() < end for start, end in allowed):
                       continue
@@ -439,6 +441,8 @@ jobs:
               "`Hier finden Sie im Anhang ${'{'} den Beleg.`, 'Hier können Sie speichern.'",
               "<p>Hier finden Sie im Anhang alles.</p><p>Hier können Sie speichern.</p>",
               "'Hier können Sie speichern.'",
+              "<p>Hier können <strong>Sie</strong> speichern.</p>",
+              "<p>Hier können <span className='font-semibold'><em>Sie</em></span> speichern.</p>",
           )
           LET_THROUGH = (
               "`Hier finden Sie im Anhang ${join(dir, path.dir)} den Beleg, den Sie brauchen.`",
@@ -447,6 +451,7 @@ jobs:
               "<p>Hier finden Sie im Anhang, was <em>Sie</em> brauchen.</p><p>Das gehört dir.</p>",
               "<p>Hier finden Sie im Anhang <em dir='auto'>alles</em>.</p>",
               "'Hier finden Sie im Anhang alles.', 'Hier kannst du speichern.'",
+              "<p>Eine Anlage ist außer Betrieb.</p><p><strong>Sie</strong> bleibt es.</p>",
           )
           for example in REFUSED + LET_THROUGH:
               # One that lacks the sentence is refused for that alone, so it goes without.
