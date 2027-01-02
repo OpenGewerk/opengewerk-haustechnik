@@ -9,10 +9,10 @@
 -- remark, the title, or the name of the file with its hash and its size.
 --
 -- - Such a conflict now takes the marks of the one that names the record it
---   hangs on, of the same person: held, and by that record. Whichever of them
---   comes first, the later one sees to it. Where the person did not see that
---   record, no conflict has such a mark, and all keep what the device sent, as
---   before.
+--   hangs on, of the same person: held, and by that record (`beside`). Where
+--   several name one, the newest does, and whichever of them comes first, the
+--   later one sees to it. Where the person did not see that record, no conflict
+--   has such a mark, and all keep what the device sent, as before.
 -- - A record that is there, or went, out of the areas of the person, and a
 --   document of a contract or a contractor, are taken for one never made. 0120
 --   left its conflict out of sight, whatever it named, so that it kept its
@@ -21,9 +21,9 @@
 -- - The update does the same once for the conflicts there are, and empties
 --   those whose record went already. What a person saw as an older conflict was
 --   written nobody knows any more: one about a record that was made keeps the
---   marks it has. One without any goes with its own record, as before, and
---   keeps doing so beside the mark a later conflict gives it (`own`), which it
---   gets whether that record was ever made or not.
+--   marks it has, and goes with what it went with before. No later conflict
+--   changes one from before this version (`before`, or no marks at all), since
+--   what became of it would tell whether its record is there.
 -- - Where only the marks of a conflict change, `updated_at` stays: the list
 --   hands it out, and it would tell what the marks are kept back for.
 -- The document a conflict about a version names, in a column of its own: the
@@ -60,25 +60,27 @@ DECLARE
 	marks text[];
 	document uuid := p_document;
 BEGIN
-	SELECT c.sight_marks INTO marks
-	  FROM public.sync_conflicts c
-	 WHERE c.tenant_id = p_tenant AND c.entity = p_entity AND c.record_id = p_record
-	   AND c.user_id IS NOT DISTINCT FROM p_user AND c.sight_marks[2] LIKE 'parent:%'
-	 ORDER BY c.created_at DESC, c.id DESC
-	 LIMIT 1;
-
-	IF marks IS NULL AND document IS NULL AND p_entity = 'attachment_versions' THEN
+	IF document IS NULL AND p_entity = 'attachment_versions' THEN
 		document := public.document_named_beside(p_tenant, p_user, p_record);
 	END IF;
 
-	IF marks IS NULL AND document IS NOT NULL THEN
-		SELECT c.sight_marks INTO marks
-		  FROM public.sync_conflicts c
-		 WHERE c.tenant_id = p_tenant AND c.entity = 'attachments' AND c.record_id = document
-		   AND c.user_id IS NOT DISTINCT FROM p_user AND c.sight_marks[2] LIKE 'parent:%'
-		 ORDER BY c.created_at DESC, c.id DESC
-		 LIMIT 1;
-	END IF;
+	-- Two lookups of their own, so that each takes the index.
+	SELECT n.sight_marks[1:2] INTO marks
+	  FROM ((SELECT c.sight_marks, c.created_at, c.id
+	           FROM public.sync_conflicts c
+	          WHERE c.tenant_id = p_tenant AND c.entity = p_entity AND c.record_id = p_record
+	            AND c.user_id IS NOT DISTINCT FROM p_user AND c.sight_marks[2] LIKE 'parent:%'
+	          ORDER BY c.created_at DESC, c.id DESC
+	          LIMIT 1)
+	        UNION ALL
+	        (SELECT c.sight_marks, c.created_at, c.id
+	           FROM public.sync_conflicts c
+	          WHERE c.tenant_id = p_tenant AND c.entity = 'attachments' AND c.record_id = document
+	            AND c.user_id IS NOT DISTINCT FROM p_user AND c.sight_marks[2] LIKE 'parent:%'
+	          ORDER BY c.created_at DESC, c.id DESC
+	          LIMIT 1)) n
+	 ORDER BY n.created_at DESC, n.id DESC
+	 LIMIT 1;
 
 	RETURN marks;
 END;
@@ -204,8 +206,7 @@ BEGIN
 	END IF;
 
 	-- Held by the record it was noted to hang on: that one alone is asked, and
-	-- nothing of its own record, which the person does not see, but for one from
-	-- before the marks.
+	-- nothing of its own record, which the person does not see.
 	IF p_marks[2] LIKE 'parent:%' THEN
 		PERFORM set_config('app.all_areas', 'on', true);
 		PERFORM set_config('app.all_limits', 'on', true);
@@ -213,9 +214,7 @@ BEGIN
 		PERFORM set_config('app.all_areas', coalesce(areas, ''), true);
 		PERFORM set_config('app.all_limits', coalesce(limits, ''), true);
 
-		IF emptied OR NOT 'own' = ANY (p_marks) THEN
-			RETURN emptied;
-		END IF;
+		RETURN emptied;
 	END IF;
 
 	PERFORM set_config('app.all_areas', 'on', true);
@@ -294,7 +293,7 @@ BEGIN
 	   SET fields = '{}', wanted = '{}'::jsonb, seen = '{}'::jsonb, found = '{}'::jsonb, updated_at = now()
 	 WHERE c.tenant_id = old.tenant_id AND c.entity = tg_table_name AND c.record_id = old.id
 	   AND NOT ('out_of_sight' = ANY (coalesce(c.sight_marks, '{}')))
-	   AND (coalesce(c.sight_marks[2], '') NOT LIKE 'parent:%' OR 'own' = ANY (c.sight_marks)
+	   AND (coalesce(c.sight_marks[2], '') NOT LIKE 'parent:%'
 	        OR c.user_id = coalesce(to_jsonb(old) ->> 'taken_by', ''));
 
 	RETURN NULL;
@@ -306,6 +305,7 @@ CREATE OR REPLACE FUNCTION "conflict_of_emptied_record_kept_empty"() RETURNS tri
 AS $$
 DECLARE
 	gone boolean;
+	named text[];
 	versions uuid[];
 BEGIN
 	PERFORM public.hold_writes_of_the_tenant(new.tenant_id);
@@ -314,21 +314,25 @@ BEGIN
 
 	-- A record the person does not see hangs where its other conflicts say.
 	IF 'out_of_sight' = ANY (new.sight_marks) THEN
-		new.sight_marks := coalesce(
-			public.unseen_record_marks(
-				new.tenant_id, new.user_id, new.entity, new.record_id,
-				CASE WHEN new.entity = 'attachment_versions' THEN public.named_record(new.wanted, 'attachmentId') END),
-			new.sight_marks);
+		named := public.unseen_record_marks(
+			new.tenant_id, new.user_id, new.entity, new.record_id,
+			CASE WHEN new.entity = 'attachment_versions' THEN public.named_record(new.wanted, 'attachmentId') END);
+
+		IF named IS NOT NULL THEN
+			new.sight_marks := named || ARRAY['beside'];
+		END IF;
 	END IF;
 
 	gone := 'held' = ANY (new.sight_marks)
 	        AND public.record_emptied_after_retention(new.tenant_id, new.entity, new.record_id, new.wanted, new.sight_marks);
 
-	-- And the other way round, where one of them came first. Only a record the
-	-- person does not see has such a mark.
+	-- And the other way round, for those that name nothing themselves and came
+	-- first, but for the ones from before this version; also from one that only
+	-- led there, as a version that names its document. Only a record the person
+	-- does not see has such a mark.
 	IF new.sight_marks[2] LIKE 'parent:%' THEN
 		UPDATE public.sync_conflicts c
-		   SET sight_marks = CASE WHEN c.sight_marks IS NULL THEN new.sight_marks || ARRAY['own'] ELSE new.sight_marks END,
+		   SET sight_marks = new.sight_marks[1:2] || ARRAY['beside'],
 		       fields = CASE WHEN gone THEN '{}' ELSE c.fields END,
 		       wanted = CASE WHEN gone THEN '{}'::jsonb ELSE c.wanted END,
 		       seen = CASE WHEN gone THEN '{}'::jsonb ELSE c.seen END,
@@ -336,7 +340,7 @@ BEGIN
 		       updated_at = CASE WHEN gone THEN now() ELSE c.updated_at END
 		 WHERE c.tenant_id = new.tenant_id AND c.entity = new.entity AND c.record_id = new.record_id
 		   AND c.user_id IS NOT DISTINCT FROM new.user_id
-		   AND (c.sight_marks IS NULL OR 'out_of_sight' = ANY (c.sight_marks));
+		   AND c.sight_marks && ARRAY['out_of_sight', 'beside'] AND NOT 'before' = ANY (c.sight_marks);
 	END IF;
 
 	IF new.entity = 'attachments' AND new.sight_marks[2] LIKE 'parent:%' THEN
@@ -349,7 +353,7 @@ BEGIN
 
 	IF cardinality(versions) > 0 THEN
 		UPDATE public.sync_conflicts c
-		   SET sight_marks = CASE WHEN c.sight_marks IS NULL THEN new.sight_marks || ARRAY['own'] ELSE new.sight_marks END,
+		   SET sight_marks = new.sight_marks[1:2] || ARRAY['beside'],
 		       fields = CASE WHEN gone THEN '{}' ELSE c.fields END,
 		       wanted = CASE WHEN gone THEN '{}'::jsonb ELSE c.wanted END,
 		       seen = CASE WHEN gone THEN '{}'::jsonb ELSE c.seen END,
@@ -358,7 +362,7 @@ BEGIN
 		 WHERE c.tenant_id = new.tenant_id AND c.entity = 'attachment_versions'
 		   AND c.record_id = ANY (versions)
 		   AND c.user_id IS NOT DISTINCT FROM new.user_id
-		   AND (c.sight_marks IS NULL OR 'out_of_sight' = ANY (c.sight_marks));
+		   AND c.sight_marks && ARRAY['out_of_sight', 'beside'] AND NOT 'before' = ANY (c.sight_marks);
 	END IF;
 
 	IF gone THEN
@@ -448,6 +452,8 @@ UPDATE "sync_conflicts" c
                                AND a."user_id" IS NOT DISTINCT FROM p."user_id"
                                AND a."wanted" ?| ARRAY['activityId', 'workOrderId', 'defectId', 'propertyId', 'buildingId',
                                                        'roomId', 'assetId', 'contractId', 'contractorId'])));--> statement-breakpoint
+-- What there is now no later conflict changes.
+UPDATE "sync_conflicts" SET "sight_marks" = "sight_marks" || ARRAY['before'] WHERE "sight_marks" IS NOT NULL;--> statement-breakpoint
 ALTER TABLE "attachment_versions" FORCE ROW LEVEL SECURITY;--> statement-breakpoint
 ALTER TABLE "attachments" FORCE ROW LEVEL SECURITY;--> statement-breakpoint
 ALTER TABLE "defects" FORCE ROW LEVEL SECURITY;--> statement-breakpoint

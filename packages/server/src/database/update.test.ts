@@ -6228,23 +6228,26 @@ describe('the conflicts about a record never made, from before 0145', () => {
     for (const [name, id] of Object.entries(remarksLeft)) {
       expect(await now(id), name).toMatchObject({
         wanted: remark,
-        sight_marks: name === 'followed' ? at(untouched) : unseen,
+        sight_marks: [...(name === 'followed' ? at(untouched) : unseen), 'before'],
       })
     }
 
     expect(await now(ofRemoved)).toMatchObject({ ...whole, sight_marks: null })
 
     for (const [name, id] of Object.entries(followed)) {
-      expect(await now(id), name).toMatchObject({ ...whole, sight_marks: at(untouched) })
+      expect(await now(id), name).toMatchObject({
+        ...whole,
+        sight_marks: [...at(untouched), 'before'],
+      })
     }
 
     expect(await now(atDefect)).toMatchObject({
       ...whole,
-      sight_marks: ['held', `parent:defects:${defect}`],
+      sight_marks: ['held', `parent:defects:${defect}`, 'before'],
     })
 
     for (const [name, id] of Object.entries(left)) {
-      expect(await now(id), name).toMatchObject({ ...whole, sight_marks: unseen })
+      expect(await now(id), name).toMatchObject({ ...whole, sight_marks: [...unseen, 'before'] })
     }
   })
 })
