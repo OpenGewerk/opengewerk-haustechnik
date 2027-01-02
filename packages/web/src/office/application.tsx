@@ -312,7 +312,7 @@ function ScannedLabelNote() {
         aria-hidden="true"
         className="mt-px shrink-0 text-ink-muted"
       />
-      <span>Sie haben ein Etikett gescannt. Nach der Anmeldung öffnet sich, wozu es gehört.</span>
+      <span>Du hast ein Etikett gescannt. Nach der Anmeldung öffnet sich, wozu es gehört.</span>
     </div>
   )
 }

@@ -194,7 +194,7 @@ describe('checking a defect again', () => {
 
     expect(defectCheckProblems(check, '2026-10-01', today)).toEqual({})
     expect(defectCheckProblems({ ...check, outcome: 'maybe' }, '2026-10-01', today)).toEqual({
-      outcome: 'Sagen Sie, ob der Mangel behoben ist.',
+      outcome: 'Sag, ob der Mangel behoben ist.',
     })
     expect(defectCheckProblems({ ...check, checkedOn: '2026-10-09' }, '2026-10-01', today)).toEqual(
       { checkedOn: 'Der Tag der Nachprüfung liegt nicht in der Zukunft.' },
@@ -211,7 +211,7 @@ describe('checking a defect again', () => {
     const check = { outcome: 'not_remedied', checkedOn: today }
 
     expect(defectCheckProblems({ ...check, note: ' ' }, '2026-10-01', today)).toEqual({
-      note: 'Sagen Sie, was Sie vorgefunden haben.',
+      note: 'Sag, was du vorgefunden hast.',
     })
     expect(
       defectCheckProblems({ ...check, note: 'Tür klemmt weiter' }, '2026-10-01', today),

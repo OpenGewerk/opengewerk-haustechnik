@@ -356,7 +356,7 @@ describe('what the catalogue says differently about a confirmed duty', () => {
       becomes: null,
       becomesDue: null,
       obstacle:
-        'Die neue Fassung verlangt eine Begründung der Frist. Tragen Sie sie an der Pflicht unter „Frist festlegen“ ein und übernehmen Sie danach.',
+        'Die neue Fassung verlangt eine Begründung der Frist. Trage sie an der Pflicht unter „Frist festlegen“ ein und übernimm danach.',
       keepable: true,
     })
   })
@@ -882,7 +882,7 @@ describe('taking the newest version over', () => {
 
     expect(adoption(needsReason, confirmed(), state, today)).toEqual({
       problem:
-        'Die neue Fassung verlangt eine Begründung der Frist. Tragen Sie sie an der Pflicht unter „Frist festlegen“ ein und übernehmen Sie danach.',
+        'Die neue Fassung verlangt eine Begründung der Frist. Trage sie an der Pflicht unter „Frist festlegen“ ein und übernimm danach.',
     })
     expect(
       adoption(

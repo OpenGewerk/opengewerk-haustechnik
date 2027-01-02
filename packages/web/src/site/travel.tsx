@@ -39,7 +39,7 @@ export const siteTravelWords = {
   quota: (size: string) => `von etwa ${size}`,
   quotaNote:
     'So viel gibt der Browser dieser Seite. Er hält die Dateien, solange OpenGewerk auf diesem Gerät angemeldet ist.',
-  note: 'Neue Fassungen kommen beim nächsten Abgleich. Ein entferntes Dokument und eins außerhalb Ihrer Bereiche verschwindet dann vom Gerät, beim Abmelden alles.',
+  note: 'Neue Fassungen kommen beim nächsten Abgleich. Ein entferntes Dokument und eins außerhalb deiner Bereiche verschwindet dann vom Gerät, beim Abmelden alles.',
   onDevice: ' · auf dem Gerät',
 } as const
 

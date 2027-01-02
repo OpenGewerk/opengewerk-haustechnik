@@ -344,7 +344,7 @@ export interface KeyPage {
 
 /** Why "every room" stays as it is for a person who does not see all rooms of the property (#705). */
 export const everyRoomHeld =
-  'Ob der Schlüssel alle Räume schließt, ändert nur, wer alle Räume der Liegenschaft sieht. Ein Teil davon liegt in einem Bereich, den Sie nicht sehen.'
+  'Ob der Schlüssel alle Räume schließt, ändert nur, wer alle Räume der Liegenschaft sieht. Ein Teil davon liegt in einem Bereich, den du nicht siehst.'
 
 /** "alle Räume", "U.03 Elektroraum, E.14 Heizraum", with the rooms not shown counted. */
 export function keyLocksWords(key: {

@@ -11,6 +11,7 @@ import {
 } from '@tanstack/react-router'
 import { lazy, Suspense } from 'react'
 
+import { anewForEachList, anewForEachRecord } from '../app/anew.js'
 import { SiteAssetScreen } from './screens/asset.js'
 import { SitePointScreen } from './screens/form.js'
 import {
@@ -252,9 +253,21 @@ export function siteRoutes() {
     // signature (#114), and a work order with its notes (#118), also without
     // a network.
     at('/vorgaenge/$activityId', SiteActivityScreen),
-    at('/vorgaenge/$activityId/punkte/$pointKey', SitePointScreen),
+    // Put up anew for another activity only, not for the next point: what went
+    // wrong with an answer is known after "Weiter" at times, and is said there (#781).
+    createRoute({
+      getParentRoute: () => root,
+      path: '/vorgaenge/$activityId/punkte/$pointKey',
+      component: SitePointScreen,
+      remountDeps: anewForEachList('activityId'),
+    }),
     // The block of a circuit with its points (#350).
-    at('/vorgaenge/$activityId/stromkreise/$circuitId', SiteCircuitBlockScreen),
+    createRoute({
+      getParentRoute: () => root,
+      path: '/vorgaenge/$activityId/stromkreise/$circuitId',
+      component: SiteCircuitBlockScreen,
+      remountDeps: anewForEachList('activityId'),
+    }),
     at('/vorgaenge/$activityId/ergebnis', SiteResultScreen),
     at('/vorgaenge/$activityId/mangel', ReportDefectScreen),
     at('/vorgaenge/$activityId/abgabe', RoundHandInScreen),
@@ -335,4 +348,5 @@ export const siteRouter = createRouter({
   routeTree: siteRoutes(),
   basepath: '/m',
   defaultPendingMs: 0,
+  defaultRemountDeps: anewForEachRecord,
 })

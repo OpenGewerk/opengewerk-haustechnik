@@ -24,14 +24,14 @@ function SignatureCases({ template }: { readonly template: string | null }) {
   const account = useQuery(accountQuery)
   const tenants = useQuery(tenantsQuery)
   const operator =
-    tenants.data?.find((tenant) => tenant.id === account.data?.tenantId)?.name ?? 'Ihr Betreiber'
+    tenants.data?.find((tenant) => tenant.id === account.data?.tenantId)?.name ?? 'Dein Betreiber'
 
   return (
     <SignaturePreviews
       cases={[
         {
           title: 'Von einer Person verschickt',
-          text: renderSignature(template, { operator, sender: account.data?.name || 'Ihr Name' }),
+          text: renderSignature(template, { operator, sender: account.data?.name || 'Dein Name' }),
         },
         {
           title: 'Automatisch verschickt',

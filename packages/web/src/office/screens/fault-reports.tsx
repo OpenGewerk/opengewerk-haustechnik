@@ -60,7 +60,7 @@ import { RegisterFilter } from '../register-filter.js'
 import { workOrderPlaces, workOrderStartSearch } from '../work-order-addresses.js'
 
 export const faultWords = {
-  sub: 'Was in Ihren Bereichen gemeldet wurde. Annehmen macht daraus einen Auftrag, Zusammenführen legt Meldungen derselben Störung zusammen.',
+  sub: 'Was in deinen Bereichen gemeldet wurde. Annehmen macht daraus einen Auftrag, Zusammenführen legt Meldungen derselben Störung zusammen.',
   received: (n: number) => (n === 1 ? '1 eingegangen' : `${String(n)} eingegangen`),
   note: 'Erledigt ist eine Meldung mit der Unterschrift unter ihrem Auftrag. Eine Meldung nennt niemanden; wer gemeldet hat, steht im Änderungsprotokoll.',
   noOrder: 'keiner',
@@ -69,7 +69,7 @@ export const faultWords = {
   noConnection: 'Ohne Verbindung zeigt das Büro keine Störungen. Sie kommen vom Server.',
   none: 'Im Eingang steht keine Meldung.',
   nothingPasses: 'Keine Meldung passt zu dieser Auswahl.',
-  notThere: 'Diese Störmeldung gibt es nicht oder nicht in Ihren Bereichen.',
+  notThere: 'Diese Störmeldung gibt es nicht oder nicht in deinen Bereichen.',
   pageLoading: 'Die Meldung wird geladen.',
   pageFailed: 'Die Meldung ließ sich nicht laden. Sie kommt vom Server, mit Verbindung.',
   whatFollows:
@@ -83,9 +83,9 @@ export const faultWords = {
   outside: 'über das Etikett, ohne Anmeldung',
   byMail: 'per E-Mail bei Annahme und Erledigung',
   defect:
-    'Ist die Störung ein Mangel an einer Anlage oder einem Ort, melden Sie ihn von hier. Der Mangel nennt die Meldung als Herkunft.',
+    'Ist die Störung ein Mangel an einer Anlage oder einem Ort, meldest du ihn von hier. Der Mangel nennt die Meldung als Herkunft.',
   similar:
-    'Am selben Ort oder im selben Gebäude und noch nicht erledigt. Ist es dieselbe Störung, führen Sie die Meldungen zusammen.',
+    'Am selben Ort oder im selben Gebäude und noch nicht erledigt. Ist es dieselbe Störung, führst du die Meldungen zusammen.',
   merged: 'Zusammengeführt mit dieser Meldung. Wer sie gemeldet hat, bekommt dieselbe Rückmeldung.',
   mergedInto: 'Diese Meldung steht unter einer anderen, deren Stand für sie gilt.',
   orderDone: 'Mit der Unterschrift unter dem Auftrag ist die Meldung erledigt.',

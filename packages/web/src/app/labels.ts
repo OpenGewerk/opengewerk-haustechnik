@@ -298,8 +298,8 @@ export const labelMessages = {
     text: 'Dieses Etikett gehört nicht zu diesem Betreiber. Es öffnet hier nichts.',
   },
   outside: {
-    title: 'Außerhalb Ihrer Bereiche',
-    text: 'Was dieses Etikett öffnet, liegt nicht in Ihren Bereichen. Wer dort zuständig ist, sieht es.',
+    title: 'Außerhalb deiner Bereiche',
+    text: 'Was dieses Etikett öffnet, liegt nicht in deinen Bereichen. Wer dort zuständig ist, sieht es.',
   },
   unassigned: {
     title: 'Noch keiner Anlage zugeordnet',

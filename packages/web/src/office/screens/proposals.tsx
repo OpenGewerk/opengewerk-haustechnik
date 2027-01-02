@@ -95,13 +95,13 @@ import { DutyUpdatesNote } from './duty-updates.js'
 
 export const proposalWords = {
   title: 'Vorschläge aus dem Katalog',
-  none: 'Für die Anlagen in Ihren Bereichen schlägt der Katalog gerade nichts vor.',
+  none: 'Für die Anlagen in deinen Bereichen schlägt der Katalog gerade nichts vor.',
   noneNarrowed: 'Hier schlägt der Katalog gerade nichts vor.',
   unread: 'Die Vorschläge kommen vom Server, mit Verbindung.',
   loading: 'Die Vorschläge werden geladen.',
   mayNot: 'Bestätigen und verwerfen kann, wer das Pflichtenverzeichnis führt.',
   choose:
-    'Öffnen Sie eine Pflichtart. Was Sie dort auswählen, bestätigen oder verwerfen Sie hier in einem Schritt.',
+    'Öffne eine Pflichtart. Was du dort auswählst, bestätigst oder verwirfst du hier in einem Schritt.',
   dismissalHint:
     'Pflicht beim Verwerfen. Ein verworfener Vorschlag kommt nicht wieder, bis jemand die Verwerfung zurücknimmt.',
   dismissalPlaceholder: 'Warum die Pflicht für diese Anlagen nicht gilt',
@@ -113,7 +113,7 @@ export const proposalWords = {
   noIntervalReason: 'Die Begründung der Frist fehlt; ohne Vorgabe braucht jede Frist eine.',
   noConnection: 'Bestätigt und verworfen wird mit Verbindung. Gerade ist keine da.',
   unguided:
-    'Die Pflichtart gibt keine Frist vor. Sie legen sie für alle ausgewählten Anlagen fest und begründen sie.',
+    'Die Pflichtart gibt keine Frist vor. Du legst sie für alle ausgewählten Anlagen fest und begründest sie.',
   // The duties of the operator's own the proposals take the place of (#514).
   replaces: 'Löst ab',
   replacesNone: 'Keine',
@@ -948,8 +948,8 @@ function Batch({
             {its === null
               ? 'Die Frist ist die der Pflichtart, im Land jeder Liegenschaft.'
               : intervalKind === 'maximum'
-                ? `Frist: ${its}, die Höchstfrist der Pflichtart. Eine kürzere legen Sie danach je Pflicht fest.`
-                : `Frist: ${its}, der Richtwert der Pflichtart. Eine andere legen Sie danach je Pflicht fest, mit Begründung.`}
+                ? `Frist: ${its}, die Höchstfrist der Pflichtart. Eine kürzere legst du danach je Pflicht fest.`
+                : `Frist: ${its}, der Richtwert der Pflichtart. Eine andere legst du danach je Pflicht fest, mit Begründung.`}
           </p>
         )}
         {withOwn.length === 0 ? null : (

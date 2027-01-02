@@ -1137,8 +1137,8 @@ function PropertyFormScreen({ propertyId }: { readonly propertyId: string | unde
           after={
             editing ? null : (
               <NoteBox>
-                Gebäude, Geschosse und Räume legen Sie danach in der Liegenschaft an, oder Sie
-                übernehmen sie mit dem Import.
+                Gebäude, Geschosse und Räume legst du danach in der Liegenschaft an, oder du
+                übernimmst sie mit dem Import.
               </NoteBox>
             )
           }

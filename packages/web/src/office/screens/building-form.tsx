@@ -72,7 +72,7 @@ export const buildingMoveWords = {
     'Aufgaben, Dokumente, Zähler und Etiketten ziehen mit. Das Gebäude bekommt den Bereich der ' +
     'neuen Liegenschaft, außer es hat einen eigenen.',
   nowhere:
-    'Es gibt keine andere Liegenschaft in Ihren Bereichen, in die das Gebäude ziehen könnte.',
+    'Es gibt keine andere Liegenschaft in deinen Bereichen, in die das Gebäude ziehen könnte.',
 } as const
 
 export function NewBuildingScreen() {
@@ -349,8 +349,8 @@ function BuildingForm({
               ) : null}
               {editing ? null : (
                 <NoteBox>
-                  Geschosse und Räume legen Sie danach im Gebäude an, oder Sie übernehmen sie mit
-                  dem Import.
+                  Geschosse und Räume legst du danach im Gebäude an, oder du übernimmst sie mit dem
+                  Import.
                 </NoteBox>
               )}
             </>

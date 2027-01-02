@@ -445,7 +445,7 @@ describe('a key with its copies (#655)', () => {
 
     const dialog = within(await screen.findByRole('dialog', { name: 'T-03 ändern' }))
 
-    expect(dialog.getByText(/1 Raum in einem Bereich, den Sie nicht sehen/)).toBeTruthy()
+    expect(dialog.getByText(/1 Raum in einem Bereich, den du nicht siehst/)).toBeTruthy()
     // A room of the property out of sight: "every room" stays as it is (#705).
     expect(
       (dialog.getByRole('checkbox', { name: 'Alle Räume der Liegenschaft' }) as HTMLInputElement)

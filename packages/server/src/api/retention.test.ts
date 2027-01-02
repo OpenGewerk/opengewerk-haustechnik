@@ -26,6 +26,7 @@ import type { Pool } from 'pg'
 import request from 'supertest'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 
+import { openEveryArea } from '../database/every-area.js'
 import {
   applicationDatabaseUrl,
   connect,
@@ -955,6 +956,7 @@ describe('the retention of an evidence (#340)', () => {
       previewOfConflict: 'ab'.repeat(32),
       ofForgotten: 'ae'.repeat(32),
       ofDecided: 'ac'.repeat(32),
+      ofConflictAnswer: 'af'.repeat(32),
       storedAgain: 'ad'.repeat(32),
     }
 
@@ -1014,13 +1016,47 @@ describe('the retention of an evidence (#340)', () => {
       )
     }
 
+    // The answers of an inspection travel as a text of JSON, and the photo of one
+    // stands in there and nowhere else (#776).
+    await admin.query(
+      `insert into sync_conflicts
+         (tenant_id, operation_id, entity, record_id, reason, fields, wanted, seen, found, device_id, recorded_at)
+       values ($1, $2, 'activities', $3, 'changed_elsewhere', array['answers'], $4, '{}', '{}',
+               'tablet-a', now())`,
+      [
+        tenant,
+        newId(),
+        newId(),
+        JSON.stringify({
+          answers: JSON.stringify([{ photo: { sha256: hashes.ofConflictAnswer } }]),
+        }),
+      ],
+    )
+
     // First stored long ago, and by somebody again the day before yesterday.
     await admin.query(
       `insert into file_uploads (tenant_id, sha256, user_id, created_at, updated_at)
        values ($1, $2, 'u-duties', now() - interval '31 days', now() - interval '2 days')`,
       [tenant, hashes.storedAgain],
     )
-    await takeUnfiledFiles(database)
+
+    // The run looks in every area. Without that it meets no row that names a
+    // file, and takes each old one for a file nobody filed (#776).
+    const looked = await database.forTenant({ tenantId: tenant, reason: 'unfiled' }, async (tx) => {
+      await openEveryArea(tx)
+
+      const { rows: found } = await tx.execute<{ sha256: string }>(
+        sql`select unfiled as sha256 from unfiled_files(now() - interval '30 days', '', 100) as unfiled`,
+      )
+
+      return found.map((row) => row.sha256)
+    })
+
+    expect(looked).not.toContain(hashes.ofDocument)
+    expect(looked).not.toContain(hashes.preview)
+    expect(looked).not.toContain(hashes.ofPrint)
+    expect(looked).toContain(hashes.old)
+    await takeUnfiledFiles(database, undefined, undefined, openEveryArea)
 
     const { rows: held } = await admin.query<{ sha256: string }>(
       'select sha256 from files where tenant_id = $1 and sha256 = any($2::text[]) order by sha256',
@@ -1037,6 +1073,7 @@ describe('the retention of an evidence (#340)', () => {
       hashes.ofConflict,
       hashes.previewOfConflict,
       hashes.storedAgain,
+      hashes.ofConflictAnswer,
     ])
   })
 

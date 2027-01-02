@@ -1074,7 +1074,7 @@ describe('removing a duty from the catalogue confirmed by mistake (#241)', () =>
     expect(dutyPageWords.removeAsks).toContain(
       'schlägt ihre Pflichtart für die Anlage danach wieder vor',
     )
-    expect(dutyPageWords.removeAsks).toContain('beenden Sie sie stattdessen')
+    expect(dutyPageWords.removeAsks).toContain('beendest du sie stattdessen')
     expect(written).toEqual([])
 
     fireEvent.click(asked.getByRole('button', { name: 'Abbrechen' }))

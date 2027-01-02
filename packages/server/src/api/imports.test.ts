@@ -913,7 +913,7 @@ describe('the acceptance of the import from tables (#100)', () => {
       expected: { properties: 1, buildings: 1, floors: 1, rooms: 1, known: 0 },
     }
     const sentence =
-      'Den Bereich für neue Liegenschaften gibt es bei diesem Betreiber nicht, oder Sie sehen ihn nicht.'
+      'Den Bereich für neue Liegenschaften gibt es bei diesem Betreiber nicht, oder du siehst ihn nicht.'
 
     for (const path of ['/imports/structure/preview', '/imports/structure']) {
       const answer = await sendTable(path, narrow(tenant), intoSouth).expect(400)

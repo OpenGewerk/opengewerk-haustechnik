@@ -11,6 +11,7 @@ import { createMemoryHistory, createRouter, RouterProvider } from '@tanstack/rea
 import { act, render, screen, waitFor } from '@testing-library/react'
 import { vi } from 'vitest'
 
+import { anewForEachRecord } from '../app/anew.js'
 import { application } from '../app/application.js'
 import { servingCatalogue } from '../app/test-catalogue.js'
 import { memberIn } from '../app/test-entry.js'
@@ -412,6 +413,7 @@ export async function mountSite(
     routeTree: siteRoutes(),
     basepath: '/m',
     history: createMemoryHistory({ initialEntries: [`/m${at}`] }),
+    defaultRemountDeps: anewForEachRecord,
   })
 
   holdAs(across)

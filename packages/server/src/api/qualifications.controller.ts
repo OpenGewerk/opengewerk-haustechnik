@@ -217,7 +217,7 @@ export class QualificationsController {
 
       if (named !== undefined) {
         throw new ConflictException(
-          'Eine Art, die eine Qualifikation nennt, bleibt. Nehmen Sie zuerst die Qualifikationen heraus.',
+          'Eine Art, die eine Qualifikation nennt, bleibt. Nimm zuerst die Qualifikationen heraus.',
         )
       }
 
@@ -270,7 +270,7 @@ export class QualificationsController {
 
         if (createHash('sha256').update(bytes).digest('hex') !== sha256) {
           throw new UnprocessableEntityException(
-            'Der Inhalt passt nicht zu seiner Prüfsumme. Der Nachweis ist unterwegs beschädigt worden; schicken Sie ihn noch einmal.',
+            'Der Inhalt passt nicht zu seiner Prüfsumme. Der Nachweis ist unterwegs beschädigt worden; schick ihn noch einmal.',
           )
         }
 

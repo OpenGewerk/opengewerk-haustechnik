@@ -951,7 +951,7 @@ describe('an evidence that names a firm of the list', () => {
 
       expect(answer.status).toBe(400)
       expect(answer.body.message).toBe(
-        'Diese Fremdfirma gibt es nicht oder nicht mehr. Wählen Sie eine aus der Liste.',
+        'Diese Fremdfirma gibt es nicht oder nicht mehr. Wähle eine aus der Liste.',
       )
     }
   })

@@ -24,7 +24,7 @@ import { looks, ScanCamera, type ScanHead, ScanMessage } from './scan.js'
 
 export const roundScanWords = {
   title: 'Etikett scannen',
-  hint: 'Halten Sie das Etikett einer Anlage dieses Rundgangs in den Rahmen. Ihr Punkt öffnet sich, auch ohne Netz.',
+  hint: 'Halte das Etikett einer Anlage dieses Rundgangs in den Rahmen. Ihr Punkt öffnet sich, auch ohne Netz.',
   waiting: 'Einen Moment, das Etikett wird gesucht.',
   elsewhere: {
     title: 'Nicht in diesem Rundgang',

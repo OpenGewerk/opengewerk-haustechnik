@@ -19,7 +19,7 @@ import { sitePlaces, stockTaking } from '../places.js'
 export const takeRoomWords = {
   mayNot: 'Räume aufnehmen gehört nicht zu den Rechten dieses Zugangs.',
   oneIsEnough: 'Eine Nummer oder eine Bezeichnung genügt.',
-  check: 'Bitte prüfen Sie die markierten Felder.',
+  check: 'Bitte prüfe die markierten Felder.',
   saved: 'Auf dem Gerät gesichert, übertragen beim nächsten Abgleich.',
 } as const
 

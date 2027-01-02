@@ -4,7 +4,7 @@ Viele Prüfungen führt eine Fremdfirma oder eine Prüforganisation aus und lief
 
 ## Schritt für Schritt
 
-1. Unter „Prüfungen“ den Vorgang öffnen. Er entsteht von selbst, wenn der Vorlauf des Termins beginnt. Sonst legen Sie ihn auf der Seite der Pflicht an.
+1. Unter „Prüfungen“ den Vorgang öffnen. Er entsteht von selbst, wenn der Vorlauf des Termins beginnt. Sonst legst du ihn auf der Seite der Pflicht an.
 2. Als Durchführung „Fremde Durchführung“ wählen.
 3. Nach der Prüfung „Bericht eintragen“: Tag der Durchführung, Ergebnis und der Bericht als Datei.
 4. Die Mängel aus dem Bericht einzeln eintragen, jeden mit seiner Klasse.
@@ -12,4 +12,4 @@ Viele Prüfungen führt eine Fremdfirma oder eine Prüforganisation aus und lief
 
 ## Wenn etwas nicht stimmt
 
-Ein festgeschriebener Nachweis wird nicht mehr geändert. Sie berichtigen ihn oder erklären ihn für ungültig. Beides bleibt mit Namen und Tag sichtbar.
+Ein festgeschriebener Nachweis wird nicht mehr geändert. Du berichtigst ihn oder erklärst ihn für ungültig. Beides bleibt mit Namen und Tag sichtbar.

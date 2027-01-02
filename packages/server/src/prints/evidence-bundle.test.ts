@@ -149,10 +149,10 @@ describe('the evidence that went out of sight since the list was read (#740)', (
   it('is counted under the head, and not named where there is none', () => {
     expect(goneFrom({ gone: 0 })).toBe('')
     expect(goneFrom({ gone: 1 })).toBe(
-      ' Ein Nachweis der Liste ist für Sie inzwischen nicht mehr sichtbar und folgt nicht.',
+      ' Ein Nachweis der Liste ist inzwischen nicht mehr sichtbar und folgt nicht.',
     )
     expect(goneFrom({ gone: 2 })).toBe(
-      ' 2 Nachweise der Liste sind für Sie inzwischen nicht mehr sichtbar und folgen nicht.',
+      ' 2 Nachweise der Liste sind inzwischen nicht mehr sichtbar und folgen nicht.',
     )
   })
 })

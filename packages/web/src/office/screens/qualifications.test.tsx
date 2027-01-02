@@ -203,8 +203,8 @@ describe('the list of the qualifications', () => {
 
     await user.click(dialog.getByRole('button', { name: 'Eintragen' }))
 
-    expect(dialog.getByText('Wählen Sie die Person.')).toBeTruthy()
-    expect(dialog.getByText('Wählen Sie die Art der Qualifikation.')).toBeTruthy()
+    expect(dialog.getByText('Wähle die Person.')).toBeTruthy()
+    expect(dialog.getByText('Wähle die Art der Qualifikation.')).toBeTruthy()
     expect(written).toEqual([])
   })
 })
@@ -222,7 +222,7 @@ describe('the qualifications under "Konto"', () => {
 
     await done
 
-    const table = 'Ihre Qualifikationen mit gültig bis und Stand'
+    const table = 'Deine Qualifikationen mit gültig bis und Stand'
 
     await screen.findByRole('table', { name: table })
 
@@ -243,7 +243,7 @@ describe('the qualifications under "Konto"', () => {
 
     await done
 
-    const table = 'Ihre Qualifikationen mit gültig bis und Stand'
+    const table = 'Deine Qualifikationen mit gültig bis und Stand'
 
     await screen.findByRole('table', { name: table })
 
@@ -259,7 +259,7 @@ describe('the note on a qualification', () => {
         'Lena Vogt',
       ),
     ).toBe(
-      'Gefordert ist „Elektrofachkraft“. Lena Vogt hat sie nicht. Sie können trotzdem speichern.',
+      'Gefordert ist „Elektrofachkraft“. Lena Vogt hat sie nicht. Du kannst trotzdem speichern.',
     )
     expect(
       qualificationNote(
@@ -267,7 +267,7 @@ describe('the note on a qualification', () => {
         'Lena Vogt',
       ),
     ).toBe(
-      'Gefordert ist „Elektrofachkraft“. Bei Lena Vogt ist sie am 15.09.2026 abgelaufen. Sie können trotzdem speichern.',
+      'Gefordert ist „Elektrofachkraft“. Bei Lena Vogt ist sie am 15.09.2026 abgelaufen. Du kannst trotzdem speichern.',
     )
   })
 })

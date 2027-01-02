@@ -49,7 +49,7 @@ export const placeAccessWords = {
   again: 'Noch einmal laden',
   note: 'Ein Code zeigt sich nur auf Anfrage, und jedes Aufdecken steht mit Person und Zeit im Protokoll.',
   shown: (at: string) =>
-    `Aufgedeckt von Ihnen um ${at}. Das steht im Protokoll und verschwindet in 60 Sekunden.`,
+    `Aufgedeckt von dir um ${at}. Das steht im Protokoll und verschwindet in 60 Sekunden.`,
   unreadable:
     'Der Code lässt sich nicht mehr öffnen, weil sich der Schlüssel der Instanz geändert hat. Er muss neu gesetzt werden.',
   none: 'Für diesen Zugang ist kein Code gespeichert.',
@@ -63,7 +63,7 @@ export const placeAccessWords = {
   valueHint: 'Wird versiegelt gespeichert. Leer, wenn es nur einen Hinweis gibt.',
   valueKept: 'Leer lassen, um den gespeicherten Code zu behalten.',
   valueInDoubt:
-    'Der neue Code kann trotz des Abbruchs schon gelten. Tragen Sie noch einmal ein, welcher gelten soll. Sie können auch abbrechen und den Code aufdecken, dann sehen Sie, welcher gilt.',
+    'Der neue Code kann trotz des Abbruchs schon gelten. Trage noch einmal ein, welcher gelten soll. Du kannst auch abbrechen und den Code aufdecken, dann siehst du, welcher gilt.',
   onSite:
     'Vor Ort steht der Code auf einem Gerät nur, solange seine Person dort einen offenen Rundgang, Auftrag oder Vorgang hat. Jedes Aufdecken steht ein Jahr lang im Protokoll, mit Person und Zeit.',
   remove: 'Entfernen',

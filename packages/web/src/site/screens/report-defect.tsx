@@ -37,7 +37,7 @@ export const reportDefectWords = {
   remark: 'Bemerkung',
   photoField: 'Foto des Mangels',
   classLater: 'Klasse und Frist setzt, wer Mängel führt.',
-  check: 'Bitte prüfen Sie die markierten Felder.',
+  check: 'Bitte prüfe die markierten Felder.',
   saved: 'Auf dem Gerät gesichert, übertragen beim nächsten Abgleich.',
   photoNotFiled: 'Der Mangel ist gemeldet, ein Foto ließ sich nicht ablegen.',
 } as const

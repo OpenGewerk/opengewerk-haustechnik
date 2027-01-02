@@ -1039,7 +1039,7 @@ describe('the file of an asset', () => {
     expect(facts()['Keine Dublette von']?.replaceAll(/\s+/g, ' ')).toBe(
       'AN-00057 Aufzug Sporthalle' +
         'AN-00031 Aufzug Altbau (entfernt)' +
-        'eine weitere Anlage außerhalb Ihrer Bereiche' +
+        'eine weitere Anlage außerhalb deiner Bereiche' +
         'Beim Anlegen als mögliche Dublette gezeigt.',
     )
     // The one that is there leads to its file, the one that was removed has none.
@@ -1054,7 +1054,7 @@ describe('the file of an asset', () => {
     await screen.findByRole('heading', { level: 1, name: 'Aufzug Schulhaus' })
 
     expect(facts()['Keine Dublette von']?.replaceAll(/\s+/g, ' ')).toBe(
-      '2 Anlagen außerhalb Ihrer Bereiche' + 'Beim Anlegen als mögliche Dublette gezeigt.',
+      '2 Anlagen außerhalb deiner Bereiche' + 'Beim Anlegen als mögliche Dublette gezeigt.',
     )
   })
 

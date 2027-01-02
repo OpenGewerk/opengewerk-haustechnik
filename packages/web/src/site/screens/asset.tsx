@@ -85,7 +85,7 @@ export const siteAssetWords = {
   noDefect: 'Kein offener Mangel an dieser Anlage.',
   noDocument: 'Noch kein Dokument an dieser Anlage.',
   waitsForDecision:
-    'Diese Anlage ist noch nicht angelegt: der Server kennt eine mögliche Dublette. Unter Konflikte entscheiden Sie, ob es dieselbe ist oder ob sie trotzdem angelegt wird.',
+    'Diese Anlage ist noch nicht angelegt: der Server kennt eine mögliche Dublette. Unter Konflikte entscheidest du, ob es dieselbe ist oder ob sie trotzdem angelegt wird.',
   work: 'Zu erledigen',
   due: (kind: string, on: string) => `${kind}, fällig am ${date(on)}`,
   begun: (kind: string, on: string) => `${kind}, begonnen am ${date(on)}`,

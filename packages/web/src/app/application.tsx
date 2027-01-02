@@ -47,8 +47,9 @@ export const application: InterfaceApplication = {
   // As the boards of the gate draw it: the family beside the mark, the line under it.
   brand: { family: 'OpenGewerk', line: 'Haustechnik' },
   claim: 'Liegenschaft, Anlage, Pflicht, Nachweis. Was fällig ist, und womit es belegt ist.',
+  // Addresses nobody: whoever reports a fault by a label reads it as well (#771).
   hosting:
-    'Diese Instanz läuft auf einem Server Ihres Hauses. Die Daten verlassen ihn nicht, und niemand außer Ihnen kann sie abschalten.',
+    'Diese Instanz läuft auf einem eigenen Server. Die Daten verlassen ihn nicht, und niemand von außen kann sie abschalten.',
   licence: 'AGPL-3.0',
   // The help on the website, at the foot of the gate (#631): the quick guides
   // and the manual from the same texts, for whoever cannot sign in.
@@ -113,11 +114,11 @@ export const application: InterfaceApplication = {
     invitation: {
       spent: {
         redeemed:
-          'Er wurde schon benutzt. Wenn das nicht Sie waren, sagen Sie der Leitung des Betreibers bitte Bescheid.',
+          'Er wurde schon benutzt. Wenn du das nicht warst, sag der Leitung des Betreibers bitte Bescheid.',
         revoked: 'Die Leitung des Betreibers hat ihn zurückgezogen. Bitte dort nachfragen.',
         expired: 'Er ist abgelaufen. Die Leitung des Betreibers kann einen neuen erzeugen.',
       },
-      tenantIsAdded: 'Sie behalten Ihr Passwort; der Betreiber kommt einfach dazu.',
+      tenantIsAdded: 'Du behältst dein Passwort; der Betreiber kommt einfach dazu.',
       join: 'Betreiber übernehmen',
       // With the roles as the Betreiber names them and the areas the
       // invitation names (opengewerk#623): "..., Rolle Haustechnik im Bereich
@@ -127,7 +128,7 @@ export const application: InterfaceApplication = {
           Der Betreiber hat einen Zugang für {name} angelegt, mit der Adresse {email}
           {rolesInWords(held.roles)}
           {held.beside === null ? '' : ` ${held.beside}`}. Fehlt nur noch ein Passwort, und das
-          wählen Sie selbst: niemand beim Betreiber bekommt es zu sehen.
+          wählst du selbst: niemand beim Betreiber bekommt es zu sehen.
         </>
       ),
     },

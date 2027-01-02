@@ -134,13 +134,13 @@ export function ownLimitsInWords(own: OwnLimits, kindLabel: (key: string) => str
       ? ''
       : ` bis zum ${own.lastDay.slice(8, 10)}.${own.lastDay.slice(5, 7)}.${own.lastDay.slice(0, 4)}`
   const where =
-    own.properties.length === 0 ? 'alle Liegenschaften Ihrer Bereiche' : own.properties.join(', ')
+    own.properties.length === 0 ? 'alle Liegenschaften deiner Bereiche' : own.properties.join(', ')
   const kinds =
     own.assetKinds.length === 0
       ? 'alle Anlagenarten'
       : `${own.assetKinds.length === 1 ? 'die Anlagenart' : 'die Anlagenarten'} ${listInWords(own.assetKinds.map(kindLabel))}`
 
-  return `Sie lesen als Prüfer${until}: ${where}, ${kinds}. Jeder Zugriff wird festgehalten; die Leitung des Betreibers sieht ihn.`
+  return `Du liest als Prüfer${until}: ${where}, ${kinds}. Jeder Zugriff wird festgehalten; die Leitung des Betreibers sieht ihn.`
 }
 
 function listInWords(items: readonly string[]): string {

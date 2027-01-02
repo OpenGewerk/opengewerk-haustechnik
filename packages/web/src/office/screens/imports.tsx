@@ -535,7 +535,7 @@ export function ImportStructureScreen() {
           ]}
         />
         <NoteBox>
-          Gebäudeart, Baujahr und Ansprechpartner tragen Sie an Liegenschaft und Gebäude nach.
+          Gebäudeart, Baujahr und Ansprechpartner trägst du an Liegenschaft und Gebäude nach.
           Anlagen kommen mit einem eigenen Import oder vor Ort mit der Bestandsaufnahme.
         </NoteBox>
         <div className="flex flex-wrap items-center justify-end gap-2">
@@ -584,7 +584,7 @@ export function ImportStructureScreen() {
         <NoteBox tone={open > 0 ? 'waiting' : 'neutral'}>
           Übernommen wird ganz oder gar nicht.{' '}
           {open > 0
-            ? 'Solange etwas zu klären ist, bleibt der Knopf aus. Berichtigen Sie die Datei und wählen Sie sie im ersten Schritt neu. '
+            ? 'Solange etwas zu klären ist, bleibt der Knopf aus. Berichtige die Datei und wähle sie im ersten Schritt neu. '
             : total === 0
               ? 'In dieser Tabelle steht nichts, was es nicht schon gibt. '
               : ''}
@@ -777,9 +777,9 @@ const kindNamesQuery = {
  * there is one, and never which.
  */
 export const elsewhereWords = {
-  asset: 'Eine Anlage außerhalb Ihrer Bereiche',
+  asset: 'Eine Anlage außerhalb deiner Bereiche',
   notShown:
-    'Eine Anlage außerhalb Ihrer Bereiche wird hier nicht gezeigt. Ob es dieselbe Anlage ist, kann die Leitung prüfen.',
+    'Eine Anlage außerhalb deiner Bereiche wird hier nicht gezeigt. Ob es dieselbe Anlage ist, kann die Leitung prüfen.',
 } as const
 
 const duplicateChoices: readonly { readonly value: DuplicateDecision; readonly label: string }[] = [
@@ -1053,7 +1053,7 @@ export function ImportAssetsScreen() {
           Änderungsprotokoll.
         </NoteBox>
         <NoteBox>
-          Was nur eine Anlagenart hat und in der Datei keine Spalte hatte, tragen Sie an der Anlage
+          Was nur eine Anlagenart hat und in der Datei keine Spalte hatte, trägst du an der Anlage
           nach. Für jede Anlage schlägt der Katalog die Pflichten ihrer Anlagenart vor; der Import
           bestätigt keine.
         </NoteBox>
@@ -1099,7 +1099,7 @@ export function ImportAssetsScreen() {
               value: preview.duplicates.length,
               label: 'Gibt es vielleicht schon',
               tone: preview.duplicates.length > 0 ? 'waiting' : 'neutral',
-              sub: 'Sie entscheiden je Zeile',
+              sub: 'Du entscheidest je Zeile',
             },
             {
               value: preview.problems.reduce((sum, problem) => sum + problem.lines.length, 0),
@@ -1225,7 +1225,7 @@ export function ImportAssetsScreen() {
         <NoteBox tone={open > 0 || counts.undecided > 0 ? 'waiting' : 'neutral'}>
           Übernommen wird ganz oder gar nicht.{' '}
           {open > 0
-            ? 'Solange etwas zu klären ist, bleibt der Knopf aus. Berichtigen Sie die Datei und wählen Sie sie im ersten Schritt neu. '
+            ? 'Solange etwas zu klären ist, bleibt der Knopf aus. Berichtige die Datei und wähle sie im ersten Schritt neu. '
             : counts.undecided > 0
               ? 'Solange eine Dublette ohne Entscheidung ist, bleibt der Knopf aus. '
               : counts.assets === 0
@@ -1338,7 +1338,7 @@ export function ImportAssetsScreen() {
         <NoteBox>
           Eine Spalte gilt oft nur für einen Teil der Zeilen. Steht in einer Zeile ein Wert, für
           deren Anlagenart die Spalte keinem Feld zugeordnet ist, wird er nicht übernommen; die
-          Vorschau nennt Zeile und Spalte. Ein Feld ohne Spalte tragen Sie nach dem Import an der
+          Vorschau nennt Zeile und Spalte. Ein Feld ohne Spalte trägst du nach dem Import an der
           Anlage ein.
         </NoteBox>
         {refusal}
@@ -1474,7 +1474,7 @@ export function ImportAssetsScreen() {
             fields={fields}
             mapping={table.mapping}
             onChange={table.setMapping}
-            note="Was nur eine Anlagenart hat, etwa Löschmittel oder Nennleistung, ordnen Sie im Schritt „Felder“ zu. Hier bleibt eine solche Spalte auf „Nicht übernehmen“."
+            note="Was nur eine Anlagenart hat, etwa Löschmittel oder Nennleistung, ordnest du im Schritt „Felder“ zu. Hier bleibt eine solche Spalte auf „Nicht übernehmen“."
           />
           <Panel title="Was die Datei nicht sagt">
             <ChosenPlaceFields place={place} onChange={setPlace} withBuilding />

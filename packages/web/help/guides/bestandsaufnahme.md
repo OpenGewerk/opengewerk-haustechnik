@@ -1,6 +1,6 @@
 # Bestandsaufnahme
 
-Bei der Bestandsaufnahme kommt eine Liegenschaft mit ihren Gebäuden, Räumen und Anlagen in die Anwendung. Die Orte legen Sie im Büro an, die Anlagen nehmen Sie am besten vor Ort auf, wo Typenschild und Seriennummer zu sehen sind.
+Bei der Bestandsaufnahme kommt eine Liegenschaft mit ihren Gebäuden, Räumen und Anlagen in die Anwendung. Die Orte legst du im Büro an, die Anlagen nimmst du am besten vor Ort auf, wo Typenschild und Seriennummer zu sehen sind.
 
 ## Im Büro
 

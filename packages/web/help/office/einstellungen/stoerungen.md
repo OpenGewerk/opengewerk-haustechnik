@@ -1,6 +1,6 @@
 # Störungen
 
-Hier stehen die Kategorien, aus denen wählt, wer eine Störung meldet. Beim ersten Start stehen sechs Vorschläge da. Sie können sie umbenennen, neue hinzufügen und entfernen; die Reihenfolge ist die der Auswahl beim Melden.
+Hier stehen die Kategorien, aus denen wählt, wer eine Störung meldet. Beim ersten Start stehen sechs Vorschläge da. Du kannst sie umbenennen, neue hinzufügen und entfernen; die Reihenfolge ist die der Auswahl beim Melden.
 
 Eine entfernte Kategorie steht nicht mehr zur Wahl. Meldungen, die sie tragen, behalten sie. Die Meldungen selbst stehen unter [Störungen](/stoerungen).
 
@@ -10,5 +10,5 @@ Eingeschaltet öffnet das Etikett an einem Raum oder einer Anlage auch ohne Anme
 
 Eine solche Meldung landet unter [Störungen](/stoerungen) wie jede andere und nennt niemanden. Wer eine Adresse angegeben hat, bekommt bei Annahme und Erledigung eine E-Mail über den Mailserver unter „E-Mail-Einstellungen“. Die Adresse sieht im Büro niemand, sie steht in keinem Änderungsprotokoll und wird mit der Erledigung oder einer Ablehnung gelöscht.
 
-Gegen Automaten nimmt die Seite je Anschluss fünf und je Etikett zehn Meldungen in der Stunde an. Ergänzen Sie die Datenschutzhinweise der Instanz um diese Seite, bevor Sie sie einschalten; die Seite verweist darauf.
+Gegen Automaten nimmt die Seite je Anschluss fünf und je Etikett zehn Meldungen in der Stunde an. Ergänze die Datenschutzhinweise der Instanz um diese Seite, bevor du sie einschaltest; die Seite verweist darauf.
 

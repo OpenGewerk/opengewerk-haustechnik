@@ -67,7 +67,7 @@ export const materialWords = {
     `Entnommen wird trotzdem. Der Bestand steht danach bei ${after} und sagt es, bis eine Zählung ihn berichtigt.`,
   booking:
     'Die Entnahme ist eine Buchung am Auftrag. Geändert wird sie danach nicht; was nicht stimmt, berichtigt eine Zählung im Lager.',
-  holdIntoTheFrame: 'Halten Sie den Strichcode in den Rahmen, oder das Etikett am Lagerfach.',
+  holdIntoTheFrame: 'Halte den Strichcode in den Rahmen, oder das Etikett am Lagerfach.',
   unknownCode: 'Diesen Code kennt das Lager nicht. Bitte über die Suche wählen.',
   noReader: 'Dieses Gerät liest keine Strichcodes. Bitte über die Suche wählen.',
   noCamera: 'Die Kamera lässt sich nicht öffnen. Bitte über die Suche wählen.',

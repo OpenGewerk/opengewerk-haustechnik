@@ -67,8 +67,8 @@ export const protocolWords = {
   // The kind of qualification the duties ask for, which the person lacks (#337).
   lacking: (kind: string, ranOut: string | null) =>
     ranOut === null
-      ? `Gefordert ist „${kind}“. Unter Ihren Qualifikationen steht sie nicht. Sagen Sie es der Leitung; weiterarbeiten können Sie trotzdem.`
-      : `Gefordert ist „${kind}“. Unter Ihren Qualifikationen ist sie am ${date(ranOut)} abgelaufen. Sagen Sie es der Leitung; weiterarbeiten können Sie trotzdem.`,
+      ? `Gefordert ist „${kind}“. Unter deinen Qualifikationen steht sie nicht. Sag es der Leitung; weiterarbeiten kannst du trotzdem.`
+      : `Gefordert ist „${kind}“. Unter deinen Qualifikationen ist sie am ${date(ranOut)} abgelaufen. Sag es der Leitung; weiterarbeiten kannst du trotzdem.`,
 } as const
 
 /**

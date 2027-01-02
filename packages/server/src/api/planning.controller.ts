@@ -222,7 +222,7 @@ export class PlanningController {
         typeof asked === 'string' ? inSight.find((each) => each.id === asked) : inSight[0]
 
       if (typeof asked === 'string' && area === undefined) {
-        throw new NotFoundException('Diesen Bereich gibt es nicht oder Sie sehen ihn nicht.')
+        throw new NotFoundException('Diesen Bereich gibt es nicht oder du siehst ihn nicht.')
       }
 
       if (area === undefined) {
@@ -290,7 +290,7 @@ export class PlanningController {
     return this.database.forTenant(identity, async (tx) => {
       if (!(await plansFor(tx, values.userId as string))) {
         throw new BadRequestException(
-          'Eingetragen wird jemand, der in einem Ihrer Bereiche Vorgänge ausführt.',
+          'Eingetragen wird jemand, der in einem deiner Bereiche Vorgänge ausführt.',
         )
       }
 

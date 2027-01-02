@@ -114,7 +114,7 @@ export const roundWords = {
   staysDue: (duty: string) => `die Pflicht „${duty}“ bleibt fällig`,
   becameDefect: 'wurde mit der Unterschrift ein Mangel',
   counterIntro:
-    'Mit Ihrer Unterschrift bestätigen Sie die Antworten, wie sie hier stehen. Erst dann entstehen die Nachweise.',
+    'Mit deiner Unterschrift bestätigst du die Antworten, wie sie hier stehen. Erst dann entstehen die Nachweise.',
   counterWaits: 'Wartet auf die Gegenzeichnung der Objektleitung.',
   counterAfter: 'Gegengezeichnet wird, sobald der Rundgang unterschrieben ist.',
   counterClosed: 'Entfällt, der Rundgang wurde nicht durchgeführt.',

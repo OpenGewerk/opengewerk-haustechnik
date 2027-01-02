@@ -1534,7 +1534,7 @@ export class WorkOrderSettingsController {
 
 /** A fault report the person asking sees, held until the transaction ends, so that two acceptances of it come one after the other. */
 async function heldFaultReport(tx: TenantTransaction, id: string) {
-  const missing = 'Diese Störmeldung gibt es nicht oder nicht in Ihren Bereichen.'
+  const missing = 'Diese Störmeldung gibt es nicht oder nicht in deinen Bereichen.'
 
   if (!isUuid(id)) {
     throw new NotFoundException(missing)

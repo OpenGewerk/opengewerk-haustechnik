@@ -1,11 +1,11 @@
 # Störungen
 
-Hier melden Sie eine Störung und sehen Ihre eigenen Meldungen mit ihrem Stand. Melden geht mit Verbindung.
+Hier meldest du eine Störung und siehst deine eigenen Meldungen mit ihrem Stand. Melden geht mit Verbindung.
 
-- **Störung melden:** Wählen Sie den Ort über das Etikett oder aus der Liste, dazu Kategorie und Beschreibung, auf Wunsch mit Foto.
-- **Eingegangen:** Die Meldung liegt bei der Objektleitung Ihres Bereichs.
+- **Störung melden:** Wähle den Ort über das Etikett oder aus der Liste, dazu Kategorie und Beschreibung, auf Wunsch mit Foto.
+- **Eingegangen:** Die Meldung liegt bei der Objektleitung deines Bereichs.
 - **Angenommen:** Aus der Meldung ist ein Auftrag geworden.
 - **Erledigt:** Der Auftrag ist unterschrieben.
-- **Abgelehnt:** Den Grund lesen Sie in der Meldung.
+- **Abgelehnt:** Den Grund liest du in der Meldung.
 
-Bei Annahme und Erledigung bekommen Sie Bescheid, auch als Push, wenn Sie ihn im Menü eingeschaltet haben. Ihren Namen sieht im Eingang niemand.
+Bei Annahme und Erledigung bekommst du Bescheid, auch als Push, wenn du ihn im Menü eingeschaltet hast. Deinen Namen sieht im Eingang niemand.

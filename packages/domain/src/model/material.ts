@@ -55,8 +55,8 @@ export function workOrderMaterialProblems(
   const problems: Problems = {}
 
   for (const [field, sentence] of [
-    ['storeId', 'Wählen Sie das Lager.'],
-    ['articleId', 'Wählen Sie den Artikel.'],
+    ['storeId', 'Wähle das Lager.'],
+    ['articleId', 'Wähle den Artikel.'],
   ] as const) {
     const value = material[field]
 

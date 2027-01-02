@@ -456,7 +456,7 @@ describe('a duty whose document has a newer version', () => {
     ).toBeTruthy()
     expect(
       within(card).getByText(
-        'Seit dem 06.10.2026 liegt Fassung 2 des Dokuments vor. Prüfen Sie, ob die Frist noch stimmt. Mit „Ändern“ und „Speichern“ zeigt die Pflicht auf die neue Fassung.',
+        'Seit dem 06.10.2026 liegt Fassung 2 des Dokuments vor. Prüfe, ob die Frist noch stimmt. Mit „Ändern“ und „Speichern“ zeigt die Pflicht auf die neue Fassung.',
       ),
     ).toBeTruthy()
   })
@@ -468,7 +468,7 @@ describe('a duty whose document has a newer version', () => {
 
     expect(
       within(card).getByText(
-        'Seit dem 06.10.2026 liegt Fassung 2 des Dokuments vor. Prüfen Sie, ob die Frist noch stimmt.',
+        'Seit dem 06.10.2026 liegt Fassung 2 des Dokuments vor. Prüfe, ob die Frist noch stimmt.',
       ),
     ).toBeTruthy()
   })
@@ -485,7 +485,7 @@ describe('a duty whose document has a newer version', () => {
     expect(within(card).getByText('aus der Ablage entfernt')).toBeTruthy()
     expect(
       within(card).getByText(
-        'Das Dokument, das die Frist trägt, ist aus der Ablage entfernt. Prüfen Sie, ob die Frist noch stimmt. Unter „Ändern“ wählen Sie ein anderes Dokument oder keines.',
+        'Das Dokument, das die Frist trägt, ist aus der Ablage entfernt. Prüfe, ob die Frist noch stimmt. Unter „Ändern“ wählst du ein anderes Dokument oder keines.',
       ),
     ).toBeTruthy()
   })

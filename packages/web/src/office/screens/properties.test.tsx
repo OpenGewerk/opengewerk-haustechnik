@@ -1403,7 +1403,7 @@ describe('the form of a new property', () => {
 
     expect(
       await screen.findByText(
-        'Gebäude, Geschosse und Räume legen Sie danach in der Liegenschaft an, oder Sie übernehmen sie mit dem Import.',
+        'Gebäude, Geschosse und Räume legst du danach in der Liegenschaft an, oder du übernimmst sie mit dem Import.',
       ),
     ).toBeTruthy()
     expect(screen.queryByRole('button', { name: 'Liegenschaft entfernen' })).toBeNull()
@@ -1517,7 +1517,7 @@ describe('the form of a property there is', () => {
     // A property that is there has an area and a state: neither is asked for anew.
     expect(optionsOf('Bereich')).toEqual(['Nord', 'Süd'])
     expect(optionsOf('Bundesland')).toHaveLength(16)
-    expect(screen.queryByText(/legen Sie danach in der Liegenschaft an/)).toBeNull()
+    expect(screen.queryByText(/legst du danach in der Liegenschaft an/)).toBeNull()
   })
 
   // The way back of a browser may lead from the form of one property straight

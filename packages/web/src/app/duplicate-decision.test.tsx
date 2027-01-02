@@ -379,7 +379,7 @@ describe('the card of a possible duplicate', () => {
 
     expect(
       within(card).getByText(
-        'Mögliche Dublette: gleiche Seriennummer wie eine Anlage außerhalb Ihrer Bereiche. Dieses Gerät zeigt sie nicht.',
+        'Mögliche Dublette: gleiche Seriennummer wie eine Anlage außerhalb deiner Bereiche. Dieses Gerät zeigt sie nicht.',
       ),
     ).toBeTruthy()
     expect(within(card).queryByRole('link')).toBeNull()

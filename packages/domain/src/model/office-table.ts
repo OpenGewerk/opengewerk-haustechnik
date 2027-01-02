@@ -1191,7 +1191,7 @@ export const taskTableColumns = {
 
 /** What the two lists of "Aufgaben" are called, and what a task past its day says. */
 export const taskListWords = {
-  mine: 'Ihre Aufgaben',
+  mine: 'Deine Aufgaben',
   others: 'Offen bei anderen',
   late: 'überfällig',
 } as const

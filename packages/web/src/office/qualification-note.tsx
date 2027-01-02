@@ -10,8 +10,8 @@ import { TriangleAlert } from 'lucide-react'
  */
 export function qualificationNote(hint: QualificationHint, name: string): string {
   return hint.check === 'missing'
-    ? `Gefordert ist „${hint.kindLabel}“. ${name} hat sie nicht. Sie können trotzdem speichern.`
-    : `Gefordert ist „${hint.kindLabel}“. Bei ${name} ist sie${hint.expiredOn === null ? '' : ` am ${date(hint.expiredOn)}`} abgelaufen. Sie können trotzdem speichern.`
+    ? `Gefordert ist „${hint.kindLabel}“. ${name} hat sie nicht. Du kannst trotzdem speichern.`
+    : `Gefordert ist „${hint.kindLabel}“. Bei ${name} ist sie${hint.expiredOn === null ? '' : ` am ${date(hint.expiredOn)}`} abgelaufen. Du kannst trotzdem speichern.`
 }
 
 /** A note for each person chosen who lacks the kind; nothing where everybody holds it. */

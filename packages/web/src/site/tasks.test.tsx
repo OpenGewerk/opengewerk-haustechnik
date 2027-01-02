@@ -77,8 +77,8 @@ describe('"Meine Aufgaben"', () => {
 
     await waitFor(() => {
       expect(rows()).toEqual([
-        'Fotos nachreichenFällig am 01.01.2020, überfällig, verantwortlich: SieRaum E.14 Heizraum, SchulhausErledigt',
-        'Dichtung nachziehenFällig am 10.01.2099, verantwortlich: SieAN-00057 Aufzug HeizraumErledigt',
+        'Fotos nachreichenFällig am 01.01.2020, überfällig, verantwortlich: duRaum E.14 Heizraum, SchulhausErledigt',
+        'Dichtung nachziehenFällig am 10.01.2099, verantwortlich: duAN-00057 Aufzug HeizraumErledigt',
       ])
     })
   })
@@ -104,9 +104,9 @@ describe('the tasks at an asset on site', () => {
 
     await waitFor(() => {
       expect(card.queryAllByRole('listitem').map((item) => item.textContent)).toEqual([
-        'Dichtung nachziehenFällig am 10.01.2099, verantwortlich: SieErledigt',
+        'Dichtung nachziehenFällig am 10.01.2099, verantwortlich: duErledigt',
         'Für jemand anderenFällig am 10.01.2099, verantwortlich: jemand anderes',
-        'Längst erledigtFällig am 10.01.2099, verantwortlich: Sie, erledigtWieder öffnen',
+        'Längst erledigtFällig am 10.01.2099, verantwortlich: du, erledigtWieder öffnen',
       ])
     })
   })
@@ -121,7 +121,7 @@ describe('the tasks at an asset on site', () => {
       Array.from((card.getByLabelText(/Verantwortlich/) as HTMLSelectElement).options).map(
         (option) => option.text,
       ),
-    ).toEqual(['Pia Person (Sie)'])
+    ).toEqual(['Pia Person (du)'])
     expect(
       card.getByText('Auf dem Gerät gesichert, übertragen beim nächsten Abgleich.'),
     ).toBeTruthy()

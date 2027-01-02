@@ -623,7 +623,7 @@ export class ContractorsController {
 
       if (openDuties > 0 || openActivities > 0) {
         throw new ConflictException(
-          `Die Fremdfirma lässt sich nicht entfernen, solange ${String(openDuties)} offene Pflichten und ${String(openActivities)} offene Vorgänge sie nennen. Wählen Sie dort eine andere Firma oder die eigenen Leute.`,
+          `Die Fremdfirma lässt sich nicht entfernen, solange ${String(openDuties)} offene Pflichten und ${String(openActivities)} offene Vorgänge sie nennen. Wähle dort eine andere Firma oder die eigenen Leute.`,
         )
       }
 

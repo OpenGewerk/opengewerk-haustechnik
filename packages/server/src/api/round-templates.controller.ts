@@ -358,7 +358,7 @@ export class RoundTemplatesController {
 
       if (basedOn !== newest.formVersion) {
         throw new ConflictException(
-          `Inzwischen ist die Fassung ${String(newest.formVersion)} gespeichert. Sie steht jetzt im Editor; ändern Sie dort weiter.`,
+          `Inzwischen ist die Fassung ${String(newest.formVersion)} gespeichert. Sie steht jetzt im Editor; ändere dort weiter.`,
         )
       }
 
@@ -410,7 +410,7 @@ export class RoundTemplatesController {
 
     if (!all) {
       throw new ForbiddenException(
-        'Diese Vorlage zeigt auf Anlagen, Räume oder Pflichten in Bereichen, die Sie nicht sehen. Ändern kann sie, wer diese Bereiche sieht.',
+        'Diese Vorlage zeigt auf Anlagen, Räume oder Pflichten in Bereichen, die du nicht siehst. Ändern kann sie, wer diese Bereiche sieht.',
       )
     }
   }

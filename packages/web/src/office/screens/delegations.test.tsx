@@ -201,7 +201,7 @@ describe('the list of the delegations', () => {
 
     expect(
       screen.getByText(
-        '3 Pflichten in Ihren Bereichen haben keine verantwortliche Person, 1 eine ohne Übertragung.',
+        '3 Pflichten in deinen Bereichen haben keine verantwortliche Person, 1 eine ohne Übertragung.',
       ),
     ).toBeTruthy()
     expect(
@@ -270,8 +270,8 @@ describe('the list of the delegations', () => {
 
     await user.click(dialog.getByRole('button', { name: 'Anlegen' }))
 
-    expect(dialog.getByText('Wählen Sie die beauftragte Person.')).toBeTruthy()
-    expect(dialog.getByText('Wählen Sie mindestens einen Bereich.')).toBeTruthy()
+    expect(dialog.getByText('Wähle die beauftragte Person.')).toBeTruthy()
+    expect(dialog.getByText('Wähle mindestens einen Bereich.')).toBeTruthy()
     expect(written).toEqual([])
   })
 })
@@ -298,7 +298,7 @@ describe('the page of a delegation', () => {
     await done
     await user.click(await screen.findByRole('button', { name: 'Unterschreiben' }))
     await user.click(screen.getByRole('button', { name: 'Ohne Schriftzug unterschreiben' }))
-    await user.type(screen.getByRole('textbox', { name: 'Ihr Name' }), 'Pia Person')
+    await user.type(screen.getByRole('textbox', { name: 'Dein Name' }), 'Pia Person')
     await user.click(screen.getByRole('button', { name: 'Unterschreiben' }))
 
     await waitFor(() => {
@@ -377,7 +377,7 @@ describe('the delegations under "Konto"', () => {
 
     await done
 
-    const table = 'Ihre Pflichtenübertragungen mit Umfang, Zeitraum und Stand'
+    const table = 'Deine Pflichtenübertragungen mit Umfang, Zeitraum und Stand'
 
     await screen.findByRole('table', { name: table })
 
@@ -413,7 +413,7 @@ describe('the delegations under "Konto"', () => {
     expect(dialog.getByText('Für den Betreiber unterschrieben von Sabine Krämer.')).toBeTruthy()
 
     await user.click(dialog.getByRole('button', { name: 'Ohne Schriftzug unterschreiben' }))
-    await user.type(dialog.getByRole('textbox', { name: 'Ihr Name' }), 'Pia Person')
+    await user.type(dialog.getByRole('textbox', { name: 'Dein Name' }), 'Pia Person')
     await user.click(dialog.getByRole('button', { name: 'Unterschreiben' }))
 
     await waitFor(() => {
@@ -436,7 +436,7 @@ describe('the delegations under "Konto"', () => {
     await done
     await screen.findByRole('heading', { level: 1, name: 'Konto' })
 
-    expect(screen.queryByRole('table', { name: /Ihre Pflichtenübertragungen/ })).toBeNull()
+    expect(screen.queryByRole('table', { name: /Deine Pflichtenübertragungen/ })).toBeNull()
   })
 })
 

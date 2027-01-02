@@ -505,7 +505,7 @@ describe('the ways into a property on site (#654)', () => {
     expect(within(card).queryByText('4712')).toBeNull()
     expect(
       within(card).getByText(
-        'Der Code steht auf diesem Gerät nur, solange Sie hier einen offenen Rundgang, Auftrag oder Vorgang haben.',
+        'Der Code steht auf diesem Gerät nur, solange du hier einen offenen Rundgang, Auftrag oder Vorgang hast.',
       ),
     ).toBeTruthy()
 

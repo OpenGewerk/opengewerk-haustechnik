@@ -416,7 +416,7 @@ describe('who imports running deadlines', () => {
     const seen = await preview(narrow, list(line({ mark: 'AUF-1' }), line({ mark: 'AUF-2' })))
 
     expect(seen.problems.map((problem) => problem.what)).toEqual([
-      'Eine Anlage mit dem Kennzeichen „AUF-2“ gibt es in Ihren Bereichen nicht',
+      'Eine Anlage mit dem Kennzeichen „AUF-2“ gibt es in deinen Bereichen nicht',
     ])
     expect(
       (
@@ -483,7 +483,7 @@ describe('taking a list of running deadlines over', () => {
     expect(answer.status).toBe(409)
     expect(answer.body).toMatchObject({
       message:
-        'Die Datei „aufzug-2024.pdf“ ist nicht auf dem Server. Wählen Sie die Dateien noch einmal.',
+        'Die Datei „aufzug-2024.pdf“ ist nicht auf dem Server. Wähle die Dateien noch einmal.',
     })
   })
 
@@ -848,7 +848,7 @@ describe('taking a list of running deadlines over', () => {
     expect(refused.status).toBe(409)
     expect(refused.body).toMatchObject({
       message:
-        'Die Datei „aufzug-2023.pdf“ ist nicht auf dem Server. Wählen Sie die Dateien noch einmal.',
+        'Die Datei „aufzug-2023.pdf“ ist nicht auf dem Server. Wähle die Dateien noch einmal.',
     })
   })
 
@@ -910,7 +910,7 @@ describe('taking a list of running deadlines over', () => {
     ])
 
     const notThere =
-      'Die Datei „bericht.pdf“ ist nicht auf dem Server. Wählen Sie die Dateien noch einmal.'
+      'Die Datei „bericht.pdf“ ist nicht auf dem Server. Wähle die Dateien noch einmal.'
 
     // Named without its bytes, with a hash the tenant does not hold, and with another size.
     expect(await refused({ ...whole, files: [{ name: file.name }], expected })).toEqual([

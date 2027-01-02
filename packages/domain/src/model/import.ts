@@ -169,7 +169,7 @@ export function sameCounts(expected: unknown, counts: Readonly<Record<string, nu
 
 /** What a route says when the plan is no longer the one that was shown. */
 export const planChanged =
-  'Der Bestand hat sich seit der Vorschau geändert. Sehen Sie die Vorschau noch einmal an.'
+  'Der Bestand hat sich seit der Vorschau geändert. Sieh die Vorschau noch einmal an.'
 
 /** What a route says to a table with problems; the preview has said which. */
 export const planHasProblems =
@@ -286,7 +286,7 @@ export function namedAsset<Asset extends { readonly number: string | null; reado
     if (each.found.length === 0) {
       problems.add(
         line,
-        `Eine Anlage mit ${each.article} ${each.word} „${each.value}“ gibt es in Ihren Bereichen nicht`,
+        `Eine Anlage mit ${each.article} ${each.word} „${each.value}“ gibt es in deinen Bereichen nicht`,
         'Die Anlagen zuerst importieren oder die Datei berichtigen',
       )
 

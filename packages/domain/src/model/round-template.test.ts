@@ -213,10 +213,10 @@ describe('a version before it is saved', () => {
   it('names a point at an asset or a room that is gone or out of sight', () => {
     expect(
       templateProblems(withPoints({ ...remark, about: { kind: 'asset', id: pump } }), records),
-    ).toEqual({ 'point.p3': 'Die Anlage gibt es nicht mehr oder nicht in Ihren Bereichen.' })
+    ).toEqual({ 'point.p3': 'Die Anlage gibt es nicht mehr oder nicht in deinen Bereichen.' })
     expect(
       templateProblems(withPoints({ ...remark, about: { kind: 'room', id: pump } }), records),
-    ).toEqual({ 'point.p3': 'Den Raum gibt es nicht mehr oder nicht in Ihren Bereichen.' })
+    ).toEqual({ 'point.p3': 'Den Raum gibt es nicht mehr oder nicht in deinen Bereichen.' })
   })
 
   it('lets a check point or a required measured value with a limit fulfil a duty at what it is about', () => {
@@ -241,7 +241,7 @@ describe('a version before it is saved', () => {
   it('names a duty that is gone, one that takes no point of a round, and one fulfilled twice', () => {
     expect(
       templateProblems(withPoints({ ...temperature, fulfils: 'x' as DutyId }), records),
-    ).toEqual({ 'point.p1': 'Die Pflicht gibt es nicht mehr oder nicht in Ihren Bereichen.' })
+    ).toEqual({ 'point.p1': 'Die Pflicht gibt es nicht mehr oder nicht in deinen Bereichen.' })
     expect(templateProblems(withPoints({ ...temperature, fulfils: reportOnly }), records)).toEqual({
       'point.p1': 'Diese Pflicht nimmt keinen Punkt eines Rundgangs als Nachweis.',
     })

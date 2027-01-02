@@ -54,15 +54,15 @@ describe('push under "Konto"', () => {
         (box) => box.closest('label')?.textContent,
       ),
     ).toEqual([
-      'FristenWenn eine Frist, für die Sie verantwortlich sind, erinnert.',
-      'ZuteilungenWenn Ihnen ein Rundgang, eine Prüfung oder ein Auftrag zugeteilt wird.',
-      'Fällige AufgabenAm Morgen des Tages, an dem eine Aufgabe für Sie fällig ist.',
-      'Wartet auf Gegenzeichnung oder AbnahmeWenn ein Rundgang oder ein Auftrag in Ihren Bereichen auf Sie wartet.',
-      'Zurückgewiesene AufträgeWenn ein Auftrag, den Sie unterschrieben haben, zurückgewiesen wird.',
-      'Eingegangene StörungenWenn in einem Bereich, in dem Sie Störungen annehmen, eine Störung gemeldet wird.',
-      'Ihre StörmeldungenWenn eine Störung, die Sie gemeldet haben, angenommen oder erledigt ist.',
+      'FristenWenn eine Frist, für die du verantwortlich bist, erinnert.',
+      'ZuteilungenWenn dir ein Rundgang, eine Prüfung oder ein Auftrag zugeteilt wird.',
+      'Fällige AufgabenAm Morgen des Tages, an dem eine Aufgabe für dich fällig ist.',
+      'Wartet auf Gegenzeichnung oder AbnahmeWenn ein Rundgang oder ein Auftrag in deinen Bereichen auf dich wartet.',
+      'Zurückgewiesene AufträgeWenn ein Auftrag, den du unterschrieben hast, zurückgewiesen wird.',
+      'Eingegangene StörungenWenn in einem Bereich, in dem du Störungen annimmst, eine Störung gemeldet wird.',
+      'Deine StörmeldungenWenn eine Störung, die du gemeldet hast, angenommen oder erledigt ist.',
       // The outliers of the meters (#651).
-      'Ausreißer an ZählernWenn eine Messstelle in Ihren Bereichen deutlich mehr verbraucht als üblich.',
+      'Ausreißer an ZählernWenn eine Messstelle in deinen Bereichen deutlich mehr verbraucht als üblich.',
       // The files the virus scanner refused (#723).
       'Abgewiesene DateienWenn der Virenscanner in einer hochgeladenen Datei Schadsoftware findet.',
     ])
@@ -93,7 +93,7 @@ describe('push under "Konto"', () => {
 })
 
 describe('the own keys under "Konto" (#657)', () => {
-  const keysTable = 'Ihre Schlüssel mit seit wann und zurück bis'
+  const keysTable = 'Deine Schlüssel mit seit wann und zurück bis'
 
   it('lists the copies the person holds, an overdue one marked', async () => {
     fakePushBrowser({ subscribed: false })

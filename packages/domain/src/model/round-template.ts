@@ -533,8 +533,8 @@ function pointProblem(
       !records.record(kind as FormRecordKind, id)
     ) {
       return kind === 'asset'
-        ? 'Die Anlage gibt es nicht mehr oder nicht in Ihren Bereichen.'
-        : 'Den Raum gibt es nicht mehr oder nicht in Ihren Bereichen.'
+        ? 'Die Anlage gibt es nicht mehr oder nicht in deinen Bereichen.'
+        : 'Den Raum gibt es nicht mehr oder nicht in deinen Bereichen.'
     }
   }
 
@@ -548,7 +548,7 @@ function pointProblem(
     const duty = records.duty(field.fulfils)
 
     if (duty === null) {
-      return 'Die Pflicht gibt es nicht mehr oder nicht in Ihren Bereichen.'
+      return 'Die Pflicht gibt es nicht mehr oder nicht in deinen Bereichen.'
     }
 
     const at =

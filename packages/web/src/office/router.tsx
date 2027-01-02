@@ -18,6 +18,7 @@ import {
   Outlet,
 } from '@tanstack/react-router'
 
+import { anewForEachList, anewForEachRecord } from '../app/anew.js'
 import { dutyPlaces } from './duty-addresses.js'
 import { proposalPlace, proposalPlaces } from './proposal-addresses.js'
 import { importPlaces } from './import-addresses.js'
@@ -564,11 +565,13 @@ export function officeRoutes() {
       getParentRoute: () => office,
       path: '/anlagen/$assetId/verteiler/$boardId',
       component: BoardScreen,
+      remountDeps: anewForEachList('assetId', 'boardId'),
     }),
     createRoute({
       getParentRoute: () => office,
       path: '/anlagen/$assetId/verteiler/$boardId/stromkreise/$circuitId',
       component: BoardScreen,
+      remountDeps: anewForEachList('assetId', 'boardId'),
     }),
     // A board by its id alone, which the change log links to and which hands
     // on to the page under its asset (`boardLanding`).
@@ -803,11 +806,13 @@ export function officeRoutes() {
       getParentRoute: () => office,
       path: '/dokumente',
       component: DocumentsScreen,
+      remountDeps: anewForEachList(),
     }),
     createRoute({
       getParentRoute: () => office,
       path: '/dokumente/$documentId',
       component: DocumentsScreen,
+      remountDeps: anewForEachList(),
     }),
     // The tasks of the person and the open ones of the others on this device (#124).
     createRoute({ getParentRoute: () => office, path: '/aufgaben', component: TaskListScreen }),
@@ -880,7 +885,12 @@ export function officeRoutes() {
     }),
     // The catalogue: the packages, one of them with one of its parts, and
     // the page of a duty kind under the package it comes from.
-    createRoute({ getParentRoute: () => office, path: '/katalog', component: CatalogueScreen }),
+    createRoute({
+      getParentRoute: () => office,
+      path: '/katalog',
+      component: CatalogueScreen,
+      remountDeps: anewForEachList(),
+    }),
     // What the operator added (#62), before the packages so that the address is no package.
     createRoute({
       getParentRoute: () => office,
@@ -901,11 +911,13 @@ export function officeRoutes() {
       getParentRoute: () => office,
       path: '/katalog/$packageName',
       component: CatalogueScreen,
+      remountDeps: anewForEachList(),
     }),
     createRoute({
       getParentRoute: () => office,
       path: '/katalog/$packageName/$part',
       component: CatalogueScreen,
+      remountDeps: anewForEachList(),
     }),
     createRoute({
       getParentRoute: () => office,
@@ -1041,4 +1053,5 @@ export const officeRouter = createRouter({
   // is asked once. There is nothing to wait for between routes, so there is
   // nothing to show while waiting.
   defaultPendingMs: 0,
+  defaultRemountDeps: anewForEachRecord,
 })

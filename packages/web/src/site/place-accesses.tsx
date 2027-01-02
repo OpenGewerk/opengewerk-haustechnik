@@ -11,7 +11,7 @@ export const sitePlaceAccessWords = {
   show: 'Code zeigen',
   shown: (at: string) => `Aufgedeckt um ${at}, steht im Protokoll. Verschwindet in 60 Sekunden.`,
   notHere:
-    'Der Code steht auf diesem Gerät nur, solange Sie hier einen offenen Rundgang, Auftrag oder Vorgang haben.',
+    'Der Code steht auf diesem Gerät nur, solange du hier einen offenen Rundgang, Auftrag oder Vorgang hast.',
   unreadable:
     'Der Code lässt sich nicht öffnen, weil sich der Schlüssel der Instanz geändert hat. Das Büro setzt ihn neu.',
   notKept:

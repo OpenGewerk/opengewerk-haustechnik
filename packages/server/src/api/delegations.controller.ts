@@ -82,7 +82,7 @@ import { pdf, Printer } from './prints.controller.js'
 import { tenantCatalogue } from '../own-kinds/catalogue.js'
 
 const unknownAccount = 'Unbekanntes Konto'
-const missing = 'Diese Pflichtenübertragung gibt es nicht, oder sie ist nicht für Sie.'
+const missing = 'Diese Pflichtenübertragung gibt es nicht, oder sie ist nicht für dich.'
 const signedAlready =
   'Eine Pflichtenübertragung mit Unterschrift wird nicht geändert und nicht entfernt. Sie bleibt, wie sie unterschrieben wurde; beenden lässt sie sich mit einem Widerruf.'
 
@@ -448,13 +448,13 @@ export class DelegationsController {
 
       if (role === null) {
         throw new ConflictException(
-          'Diese Pflichtenübertragung wartet nicht auf Ihre Unterschrift.',
+          'Diese Pflichtenübertragung wartet nicht auf deine Unterschrift.',
         )
       }
 
       if (stateFingerprint(pageOf(held)) !== given['pageFingerprint']) {
         throw new ConflictException(
-          'Die Pflichtenübertragung ist nicht mehr die, die Sie gelesen haben. Laden Sie die Seite neu und lesen Sie sie noch einmal.',
+          'Die Pflichtenübertragung ist nicht mehr die, die du gelesen hast. Lade die Seite neu und lies sie noch einmal.',
         )
       }
 
@@ -495,7 +495,7 @@ export class DelegationsController {
 
       if (held.signatures.length === 0) {
         throw new ConflictException(
-          'Widerrufen wird eine unterschriebene Übertragung. Einen Entwurf entfernen Sie.',
+          'Widerrufen wird eine unterschriebene Übertragung. Einen Entwurf entfernst du.',
         )
       }
 
@@ -679,7 +679,7 @@ export class DelegationsController {
 
     if (everywhere === undefined && !areaIds.every((areaId) => seen.has(areaId))) {
       throw new BadRequestException(
-        'Beauftragt wird jemand, der jeden Bereich der Übertragung sieht. Geben Sie der Person die Bereiche unter „Zugänge“, oder wählen Sie andere.',
+        'Beauftragt wird jemand, der jeden Bereich der Übertragung sieht. Gib der Person die Bereiche unter „Zugänge“, oder wähle andere.',
       )
     }
   }

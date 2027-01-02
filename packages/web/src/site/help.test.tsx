@@ -68,7 +68,7 @@ describe('"Hilfe" on site', () => {
     await mountSite('/hilfe/bildschirm/scannen')
 
     expect(await screen.findByRole('heading', { name: 'Scannen' })).toBeTruthy()
-    expect(screen.getByText(/Halten Sie die Kamera auf das Etikett/)).toBeTruthy()
+    expect(screen.getByText(/Halte die Kamera auf das Etikett/)).toBeTruthy()
     expect(screen.getByRole('heading', { name: 'Scannen' }).tagName).toBe('H1')
     expect(screen.getAllByRole('listitem')).toHaveLength(4)
     expect(screen.getByRole('link', { name: siteHelpWords.title }).getAttribute('href')).toBe(

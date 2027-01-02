@@ -35,7 +35,7 @@ export const assetBookWords = {
   ownStaff: 'Eigenes Personal',
   /** What the server answers where the evidence behind the book would weigh too much. */
   tooLarge:
-    'Mit den Nachweisen dahinter würde das Anlagenbuch größer als 200 MB. Geben Sie es ohne die Nachweise aus.',
+    'Mit den Nachweisen dahinter würde das Anlagenbuch größer als 200 MB. Gib es ohne die Nachweise aus.',
 } as const
 
 /** The name of the book of an asset of a kind, and the regulation that asks for it, where its package names one. */

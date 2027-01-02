@@ -428,7 +428,7 @@ describe('a round that was signed', () => {
     screen.getByRole('button', { name: 'Ohne Schriftzug unterschreiben' }).focus()
     await user.keyboard('{Enter}')
 
-    const name = screen.getByRole('textbox', { name: 'Ihr Name' })
+    const name = screen.getByRole('textbox', { name: 'Dein Name' })
 
     // The keyboard that pressed the button types here next.
     expect(document.activeElement).toBe(name)

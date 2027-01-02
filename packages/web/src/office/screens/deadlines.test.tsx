@@ -299,11 +299,14 @@ describe('the settings of the deadlines', () => {
     ).toBe(offered)
   })
 
-  it('show the kind with its lead and say nobody "du"', async () => {
-    await mount('/einstellungen/fristen')
+  it('show the kind with its lead and call whoever is looking "(du)" (#771)', async () => {
+    await mount('/einstellungen/fristen', {
+      '/duties/colleagues': [...colleagues, { userId: 'u-1', name: 'Pia Person', active: true }],
+    })
 
     expect(await screen.findByText('Fälligkeit einer Pflicht')).toBeTruthy()
-    expect(screen.queryByText(/\(du\)/)).toBeNull()
+    expect(await screen.findByRole('option', { name: 'Pia Person (du)' })).toBeTruthy()
+    expect(screen.getByRole('option', { name: 'Dennis Roth' })).toBeTruthy()
   })
 })
 

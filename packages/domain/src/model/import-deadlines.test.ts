@@ -258,7 +258,7 @@ describe('the plan of a list of running deadlines', () => {
 
     expect(said({})).toEqual(['Die Anlage fehlt: Anlagennummer, Kennzeichen oder Seriennummer'])
     expect(said({ mark: 'FL-999' })).toEqual([
-      'Eine Anlage mit dem Kennzeichen „FL-999“ gibt es in Ihren Bereichen nicht',
+      'Eine Anlage mit dem Kennzeichen „FL-999“ gibt es in deinen Bereichen nicht',
     ])
     expect(said({ assetNumber: 'AN-00031', mark: 'AUF-1' })).toEqual([
       'Anlagennummer „AN-00031“ und Kennzeichen „AUF-1“ gehören zu verschiedenen Anlagen',

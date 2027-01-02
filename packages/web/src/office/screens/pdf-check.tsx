@@ -26,7 +26,7 @@ export const pdfCheckScreenWords = {
   keptTitle: 'Aufbewahrter Druck',
   notKeptTitle: 'Kein aufbewahrter Druck',
   notKept:
-    'Unter den Drucken, die Sie sehen, ist diese Datei nicht. Eine Pflichtenübertragung, eine ' +
+    'Unter den Drucken, die du siehst, ist diese Datei nicht. Eine Pflichtenübertragung, eine ' +
     'Auskunft und ein Verzeichnis des Tages werden nicht aufbewahrt; für sie zählt die Signatur.',
   signedTitle: 'Signatur dieser Instanz',
   changedTitle: 'Nach der Signatur verändert',

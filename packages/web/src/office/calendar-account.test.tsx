@@ -163,7 +163,7 @@ describe('the own calendar under "Konto"', () => {
     signedInOffice('technician', [nord], {}, () => {
       madeElsewhere = true
 
-      return { status: 409, body: { message: 'Sie haben schon ein Abo.' } }
+      return { status: 409, body: { message: 'Du hast schon ein Abo.' } }
     })
 
     const inner = globalThis.fetch

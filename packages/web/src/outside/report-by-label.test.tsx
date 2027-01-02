@@ -101,6 +101,19 @@ describe('the address of a label before the sign in', () => {
 })
 
 describe('the page of a label without an account', () => {
+  it('says "du" to nobody, the brand beside it at a desk included', async () => {
+    for (const body of [open, { open: false }]) {
+      serverAnswers(() => ({ status: 200, body }))
+
+      const { unmount } = shown()
+
+      await screen.findByText(body.open ? outsideWords.report : closedLabelSentence)
+      expect(screen.getByRole('complementary').textContent).toContain(application.hosting)
+      expect(document.body.textContent).not.toMatch(/\b(?:du|dir|dich|dein\w*)\b/i)
+      unmount()
+    }
+  })
+
   it('says only that it takes a sign in where the label opens nothing, and leads there', async () => {
     serverAnswers(() => ({ status: 200, body: { open: false } }))
 

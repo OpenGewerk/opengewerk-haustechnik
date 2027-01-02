@@ -257,6 +257,261 @@ jobs:
           print("Keine umgeschriebenen Umlaute gefunden.")
           PYTHON
 
+      - name: Auf die Anrede prüfen
+        run: |
+          python3 - <<'PYTHON'
+          import re
+          import subprocess
+          import sys
+
+          # Files that hold nothing but texts for somebody from outside: whoever reports
+          # a fault by the label on a door, without an account.
+          FROM_OUTSIDE = {
+              "packages/server/src/api/outside-reports.controller.ts",
+              "packages/server/src/notifications/outside-answers.ts",
+              "packages/web/src/outside/report-by-label.tsx",
+          }
+
+          # Files that hold both: a part of each text somebody from outside reads, also of
+          # one that addresses nobody. It stands for all of that text. An entry that is in
+          # the file no more is refused as well, so that the list does not go on allowing
+          # what nobody needs.
+          SENTENCES_FOR_OUTSIDE = {
+              "packages/domain/src/model/fault-report.ts": (
+                  "Versuchen Sie es in einer Stunde noch einmal.",
+                  "Danke, Ihre Adresse ist bestätigt.",
+                  "Dieser Link bestätigt keine Adresse.",
+                  "Dann bekommen Sie zuerst eine E-Mail mit einem Link.",
+                  "Laden Sie sie neu und melden Sie noch einmal.",
+                  "Über dieses Etikett lässt sich ohne Anmeldung nichts melden.",
+                  "Die Kategorie fehlt.",
+                  "Das sieht nicht nach einer E-Mail-Adresse aus.",
+              ),
+              # The brand beside the page of a label at a desk.
+              "packages/web/src/app/application.tsx": (
+                  "Liegenschaft, Anlage, Pflicht, Nachweis.",
+                  "Diese Instanz läuft auf einem eigenen Server.",
+              ),
+          }
+
+          EXTENSIONS = (".ts", ".tsx", ".js", ".mjs", ".json", ".md", ".html")
+          # An underscore beside it may be Markdown, as in "_Sie_".
+          FORMAL = re.compile(
+              r"(?<![^\W_])(?:Sie|Ihnen|Ihr|Ihre|Ihrem|Ihren|Ihrer|Ihres)(?![^\W_])"
+          )
+          # What Markdown sets a word apart with.
+          EMPHASIS = re.compile(r"[*_~]+")
+          # Not "ihr", which may as well mean "her".
+          FAMILIAR = re.compile(
+              r"\b(?:du|dir|dich|dein(?:e|em|en|er|es|s)?|euch|euer|eure(?:m|n|r|s)?)\b", re.I
+          )
+          # Two strings put together, one ending and the next beginning.
+          JOINED = re.compile(r"['\"`]\s*\+\s*['\"`]")
+          # What may stand between two words of a sentence in a source: a string
+          # that goes on in the next one, a space of its own in JSX, the start of
+          # a comment line, or whitespace.
+          BETWEEN = re.compile(r"(?:['\"`]\s*\+\s*['\"`]|\{' '\}|\n\s*(?:\*|//)(?=\s)|\s)+")
+          # What a text in a source ends with: its quote, a tag beside it, or an
+          # empty line. Not a full stop: "z. B." has two of them. Nor a quote behind
+          # a backslash, or the apostrophe inside a name.
+          ENDS = re.compile(r"[\n<>]|(?<!\\)[\"`]|(?<![\\\w])'|(?<!\\)'(?!\w)")
+          # "Sie" after a full stop, a colon or at the start of a text may as well
+          # mean "she" or "they", and "Ihre" something of hers: "Ihre Pflichten laufen
+          # weiter" is said of an asset. Only inside a sentence the capital tells.
+          INSIDE_A_SENTENCE = re.compile(r"[\wäöüßÄÖÜ,;)“] $")
+
+
+          # What only sets a word apart: the sentence goes on inside and behind it.
+          INLINE = re.compile(
+              r"</?(?:a|abbr|b|br|code|em|i|mark|small|span|strong|sub|sup|u)\b[^<>]*>"
+          )
+          # A string inside of ${...}: a brace in it opens and closes nothing.
+          QUOTED = re.compile(r"""(['"])[^'"`$\n]*\1""")
+
+
+          def without_expressions(text):
+              """The text with every ${...} and inline tag crossed out, as long as before.
+
+              What is worked out there may hold quotes and braces of its own, and
+              the text goes on behind it. This counts braces and passes over short
+              strings; it is no parser. A text for somebody from outside that needs one, such as
+              one put together in the braces of JSX, is written more simply or has
+              each of its parts in the list.
+              """
+              plain = []
+              position = 0
+              while (start := text.find("${", position)) >= 0:
+                  end = start + 2
+                  depth = 1
+                  while depth > 0 and end < len(text):
+                      if quoted := QUOTED.match(text, end):
+                          end = quoted.end()
+                          continue
+                      depth += {"{": 1, "}": -1}.get(text[end], 0)
+                      end += 1
+                  plain.append(text[position:start] + "_" * (end - start))
+                  position = end
+              plain = "".join(plain) + text[position:]
+              return INLINE.sub(lambda tag: "_" * len(tag.group(0)), plain)
+
+
+          def familiar_in(text, plain, begin, stop):
+              """Where a text says "du".
+
+              Neither a folder called "dir" that is worked out in it nor the attribute
+              of that name says so.
+              """
+              for match in FAMILIAR.finditer(text, begin, stop):
+                  at = match.start()
+                  before = text[max(0, at - 20):at].rstrip()[-1:]
+                  folder = plain[at] == "_" and match.group(0) == "dir" and before in "{([.,?:=>&|+!"
+                  attribute = match.group(0) == "dir" and text.startswith("=", match.end())
+                  if not (folder or attribute):
+                      yield match
+
+
+          def sentences_of(content):
+              """The text as one line, and the line each character came from."""
+              text = []
+              lines = []
+              line = 1
+              position = 0
+              for gap in BETWEEN.finditer(content):
+                  # Two strings joined need no space between them, and an empty
+                  # line ends the sentence before it, with a full stop or without.
+                  space = JOINED.sub("", gap.group(0))
+                  between = "\n" if re.search(r"\n\s*\n", space) else " " if space else ""
+                  piece = content[position:gap.start()] + between
+                  text.append(piece)
+                  lines.extend([line] * len(piece))
+                  line += gap.group(0).count("\n")
+                  position = gap.end()
+              text.append(content[position:])
+              lines.extend([line] * (len(content) - position))
+              return "".join(text), lines
+
+
+          def problems_of(path, content, from_outside, sentences):
+              """What is wrong in one file: all of it for somebody from outside, or the texts with these sentences."""
+              text, lines = sentences_of(content)
+              plain = without_expressions(text) if from_outside or sentences else text
+              problems = []
+              allowed = []
+
+              def refuse_familiar(begin, stop):
+                  for match in familiar_in(text, plain, begin, stop):
+                      problems.append(
+                          f"{path}:{lines[match.start()]}: „{match.group(0)}“ in einem Text für Außenstehende"
+                      )
+
+              if from_outside:
+                  refuse_familiar(0, len(text))
+                  return problems
+
+              for sentence in sentences:
+                  found = [match.span() for match in re.finditer(re.escape(sentence), text)]
+                  if not found:
+                      problems.append(f"{path}: „{sentence}“ steht dort nicht mehr")
+                  for start, end in found:
+                      # The rest of the text it stands in is for the same reader as well.
+                      begin = max((mark.end() for mark in ENDS.finditer(plain, 0, start)), default=0)
+                      last = ENDS.search(plain, end)
+                      stop = last.start() if last else len(plain)
+                      allowed.append((begin, stop))
+                      refuse_familiar(begin, stop)
+
+              for match in FORMAL.finditer(text):
+                  # A word set apart, as in "<strong>Sie</strong>" or "**Sie**", stands in
+                  # the sentence around it.
+                  before = INLINE.sub("", text[max(0, match.start() - 400):match.start()])
+                  before = EMPHASIS.sub("", before)
+                  if not INSIDE_A_SENTENCE.search(before):
+                      continue
+                  if any(start <= match.start() < end for start, end in allowed):
+                      continue
+                  around = text[max(0, match.start() - 40):match.end() + 40].replace("\n", " ")
+                  problems.append(f"{path}:{lines[match.start()]}: „{match.group(0)}“ in: {around}")
+
+              return problems
+
+
+          # The check tries itself first: texts it has to refuse, and texts it has to
+          # let through. In each of them ANCHOR is the sentence for somebody from outside.
+          ANCHOR = "finden Sie im Anhang"
+          REFUSED = (
+              "`Hier finden Sie im Anhang ${day(facts.on)} deinen Beleg.`",
+              "`Hier finden Sie im Anhang z. B. deinen Beleg.`",
+              "`Hier finden Sie im Anhang den Beleg für euch und eure Leute.`",
+              "`Hier finden Sie im Anhang (dir bekannt) den Beleg.`",
+              "`Hier finden Sie im Anhang ${none ? `ohne ${count}` : ''} deinen Beleg.`",
+              "`Hier finden Sie im Anhang ${day({ on: facts.on })} deinen Beleg.`",
+              "`Hier finden Sie im Anhang ${late ? '}' : '{'} deinen Beleg.`",
+              "`Von dir, ${'}'} Frau O'Connor, finden Sie im Anhang den Beleg.`",
+              "'Hier finden Sie im Anhang ' +\n  'deinen Beleg.'",
+              "<p>\n  Hier finden Sie im Anhang\n  <strong>deinen</strong> Beleg.\n</p>",
+              "<p>Hier finden Sie im Anhang alles.<br />Für dich.</p>",
+              "<p>Hier finden Sie im Anhang alles. <span>Das ist dein Beleg.</span></p>",
+              "<p>Hier finden Sie im Anhang <span title='Dein Beleg'>alles</span>.</p>",
+              "`Hier finden Sie im Anhang ${late ? 'von dir' : ''} den Beleg.`",
+              "`Hier finden Sie im Anhang ${'{'} den Beleg.`, 'Hier können Sie speichern.'",
+              "<p>Hier finden Sie im Anhang alles.</p><p>Hier können Sie speichern.</p>",
+              "'Hier können Sie speichern.'",
+              "<p>Hier können <strong>Sie</strong> speichern.</p>",
+              "<p>Hier können <span className='font-semibold'><em>Sie</em></span> speichern.</p>",
+              "Hier können Sie speichern.",
+              "Hier können **Sie** speichern.",
+              "Hier können _Sie_ speichern.",
+              "Hier **können** Sie speichern.",
+          )
+          LET_THROUGH = (
+              "`Hier finden Sie im Anhang ${join(dir, path.dir)} den Beleg, den Sie brauchen.`",
+              "`Hier finden Sie im Anhang ${join(root, dir)} und ${late ? [dir] : !dir}.`",
+              "`Hier finden Sie im Anhang, Frau O'Connor, was Sie brauchen.`",
+              "<p>Hier finden Sie im Anhang, was <em>Sie</em> brauchen.</p><p>Das gehört dir.</p>",
+              "<p>Hier finden Sie im Anhang <em dir='auto'>alles</em>.</p>",
+              "'Hier finden Sie im Anhang alles.', 'Hier kannst du speichern.'",
+              "<p>Eine Anlage ist außer Betrieb.</p><p><strong>Sie</strong> bleibt es.</p>",
+              "Eine Anlage ist außer Betrieb. **Sie** bleibt es.",
+              "- **Ihre** Pflichten laufen weiter.",
+          )
+          for example in REFUSED + LET_THROUGH:
+              # One that lacks the sentence is refused for that alone, so it goes without.
+              sentences = (ANCHOR,) if ANCHOR in example else ()
+              if bool(problems_of("", example, False, sentences)) != (example in REFUSED):
+                  sys.exit(f"Die Prüfung der Anrede erkennt ihr eigenes Beispiel nicht: {example}")
+          if not problems_of("", "'Alles gut.'", False, (ANCHOR,)):
+              sys.exit("Die Prüfung der Anrede meldet einen Satz nicht, den es nicht mehr gibt.")
+          if not problems_of("", "'Was du brauchst.'", True, ()):
+              sys.exit("Die Prüfung der Anrede übersieht ein „du“ in einer Datei für Außenstehende.")
+
+          raw = subprocess.run(
+              ["git", "ls-files", "-z", "packages"], capture_output=True, check=True
+          ).stdout
+          paths = [entry.decode("utf-8", "surrogateescape") for entry in raw.split(b"\0")]
+          problems = [
+              f"{path}: steht in den Listen, aber die Datei gibt es nicht mehr"
+              for path in sorted((FROM_OUTSIDE | set(SENTENCES_FOR_OUTSIDE)) - set(paths))
+          ]
+
+          for path in paths:
+              if not path.endswith(EXTENSIONS) or ".test." in path or path.endswith("snapshot.json"):
+                  continue
+              with open(path, encoding="utf-8") as handle:
+                  content = handle.read()
+              problems += problems_of(
+                  path, content, path in FROM_OUTSIDE, SENTENCES_FOR_OUTSIDE.get(path, ())
+              )
+
+          if problems:
+              print("Die Anrede stimmt nicht. Wer mit der Anwendung arbeitet, wird geduzt, wer von außen")
+              print("eine Störung meldet, gesiezt. Was der liest, gehört in die Listen in diesem Job.")
+              for line in dict.fromkeys(problems):
+                  print(f"  {line}")
+              sys.exit(1)
+
+          print("In der Anwendung „du“, für Außenstehende „Sie“.")
+          PYTHON
+
   check:
     name: Typprüfung, Lint und Tests
     runs-on: ubuntu-latest

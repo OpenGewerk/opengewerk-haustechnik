@@ -291,7 +291,7 @@ function ListImportScreen<Counts, Row>({ page }: { readonly page: ListImport<Cou
         <NoteBox tone={open > 0 ? 'waiting' : 'neutral'}>
           {page.notes[1]} Übernommen wird ganz oder gar nicht.{' '}
           {open > 0
-            ? 'Solange etwas zu klären ist, bleibt der Knopf aus. Berichtigen Sie die Liste und wählen Sie sie im ersten Schritt neu.'
+            ? 'Solange etwas zu klären ist, bleibt der Knopf aus. Berichtige die Liste und wähle sie im ersten Schritt neu.'
             : total === 0
               ? page.nothing
               : ''}
@@ -488,7 +488,7 @@ const meterImport: ListImport<MeterImportCounts, MeterImportRow> = {
   ],
   nothing: 'In dieser Liste steht nichts, was es nicht schon gibt.',
   done: 'Der Import steht im Änderungsprotokoll, und jeder Stand, jeder Tausch und jede Stilllegung mit einem eigenen Eintrag.',
-  next: 'Der Verbrauch rechnet sich aus den Ständen und steht auf der Seite jeder Messstelle. Wandlerfaktor, Hauptzähler und Notiz tragen Sie dort ein.',
+  next: 'Der Verbrauch rechnet sich aus den Ständen und steht auf der Seite jeder Messstelle. Wandlerfaktor, Hauptzähler und Notiz trägst du dort ein.',
   back: 'Zu den Zählern',
   after: async (queries) => {
     await queries.invalidateQueries({ queryKey: ['meters'] })
@@ -521,7 +521,7 @@ const templateImport: ListImport<TemplateImportCounts, TemplateImportRow> = {
   template: 'vorlage-vorlagen.csv',
   hint: 'Eine Zeile je Punkt: die Vorlage, ihr Kapitel und was geprüft, gemessen oder gefragt wird.',
   columnsNote:
-    'Eine Zeile ist ein Punkt. Worauf ein Punkt zeigt und welche Pflicht er erfüllt, tragen Sie nach der Übernahme im Editor ein.',
+    'Eine Zeile ist ein Punkt. Worauf ein Punkt zeigt und welche Pflicht er erfüllt, trägst du nach der Übernahme im Editor ein.',
   tiles: (counts, done) => [
     { value: counts.templates, label: 'Vorlagen' },
     { value: counts.chapters, label: 'Kapitel' },
@@ -586,12 +586,12 @@ const templateImport: ListImport<TemplateImportCounts, TemplateImportRow> = {
   },
   leftOut: 'Das bleibt draußen. Die Punkte werden trotzdem übernommen.',
   notes: [
-    'Jede Vorlage kommt mit ihrer ersten Fassung und gehört Ihnen wie eine hier begonnene. Eine Vorlage, die es unter ihrer Bezeichnung schon gibt, bleibt, wie sie ist.',
-    'Worauf ein Punkt zeigt, eine Anlage oder ein Raum, und welche Pflicht er erfüllt, sagt keine Liste: das tragen Sie danach im Editor ein, als nächste Fassung.',
+    'Jede Vorlage kommt mit ihrer ersten Fassung und gehört dir wie eine hier begonnene. Eine Vorlage, die es unter ihrer Bezeichnung schon gibt, bleibt, wie sie ist.',
+    'Worauf ein Punkt zeigt, eine Anlage oder ein Raum, und welche Pflicht er erfüllt, sagt keine Liste: das trägst du danach im Editor ein, als nächste Fassung.',
   ],
   nothing: 'In dieser Liste steht keine Vorlage, die es nicht schon gibt.',
   done: 'Der Import steht im Änderungsprotokoll, und jede Vorlage mit einem eigenen Eintrag.',
-  next: 'Öffnen Sie jede Vorlage und sagen Sie an ihren Punkten, welche Anlage oder welchen Raum sie meinen. Wo, wie oft und von wem ein Rundgang gegangen wird, legen Sie unter „Pläne“ an.',
+  next: 'Öffne jede Vorlage und sag an ihren Punkten, welche Anlage oder welchen Raum sie meinen. Wo, wie oft und von wem ein Rundgang gegangen wird, legst du unter „Pläne“ an.',
   back: 'Zu den Vorlagen',
   after: async (queries) => {
     await queries.invalidateQueries({ queryKey: ['round-templates'] })

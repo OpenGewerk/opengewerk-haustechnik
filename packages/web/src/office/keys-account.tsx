@@ -5,7 +5,7 @@ import { request } from '@opengewerk/platform-web/sync'
 import { useQuery } from '@tanstack/react-query'
 
 /**
- * "Ihre Schlüssel" under "Konto" (#657, 4.13 of the concept, decided on
+ * "Deine Schlüssel" under "Konto" (#657, 4.13 of the concept, decided on
  * 11.12.2026): the copies the person signed in has, since when and until
  * when. Their own, which no right opens or closes; nothing for somebody who
  * has none.
@@ -29,8 +29,8 @@ export function MyKeysCard() {
 
   return (
     <TablePanel
-      title="Ihre Schlüssel"
-      caption="Ihre Schlüssel mit seit wann und zurück bis"
+      title="Deine Schlüssel"
+      caption="Deine Schlüssel mit seit wann und zurück bis"
       grow={false}
       note={myKeyWords.note}
       cards={rows.map((entry) => ({

@@ -2,7 +2,7 @@
 
 Hier steht der Bestand an Orten: jede Liegenschaft mit ihren Gebäuden, darunter Geschosse und Räume. An einem Ort hängen die Anlagen, die Dokumente und die Ansprechpartner, und die Seite eines Gebäudes zeigt, was dort zu tun ist.
 
-Sie sehen die Liegenschaften Ihrer Bereiche. Zu welchem Bereich eine Liegenschaft gehört, legen die [Einstellungen](/einstellungen/bereiche) fest. Das Bundesland einer Liegenschaft entscheidet mit, welche Pflichten der Katalog für ihre Anlagen vorschlägt.
+Du siehst die Liegenschaften deiner Bereiche. Zu welchem Bereich eine Liegenschaft gehört, legen die [Einstellungen](/einstellungen/bereiche) fest. Das Bundesland einer Liegenschaft entscheidet mit, welche Pflichten der Katalog für ihre Anlagen vorschlägt.
 
 ## Kurzanleitung
 

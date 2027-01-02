@@ -718,7 +718,7 @@ function DistinctFrom({ asset }: { readonly asset: AssetDetails }) {
           {more === 1
             ? `eine ${further ? 'weitere ' : ''}Anlage`
             : `${String(more)} ${further ? 'weitere ' : ''}Anlagen`}{' '}
-          außerhalb Ihrer Bereiche
+          außerhalb deiner Bereiche
         </li>
       )}
       <li className="text-[12px] text-ink-faint">{assetFileWords.shownOnEntry}</li>

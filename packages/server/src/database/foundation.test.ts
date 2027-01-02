@@ -67,10 +67,7 @@ describe('the foundation in this database', () => {
     // a circuit to its section empties only the section in the database,
     // as ADR 0014 in the repository opengewerk asks of the migration of an
     // application, and the block says it without the column, which drizzle
-    // has no way to write; and the run that takes what nobody filed asks, as
-    // the owner of the tables and nobody else, which photo an open conflict
-    // names (#759, migration 0143), until the foundation asks that itself
-    // (opengewerk#1520).
+    // has no way to write.
     const structure = [
       'distribution_boards',
       'board_sections',
@@ -85,9 +82,6 @@ describe('the foundation in this database', () => {
     const onlyTheSection =
       `table circuits, constraint circuits_section_belongs_to_board: line 1: the blocks say "${sectionKey}", ` +
       `the database says "${sectionKey} (board_section_id)"`
-
-    const ownerReadsConflicts =
-      'table sync_conflicts, policy readable_by_the_owner: in the database and in no block'
 
     expect(
       await foundationDeviations(admin, {
@@ -227,9 +221,6 @@ describe('the foundation in this database', () => {
           'pv_modules.pv_modules_on_a_string_of_their_asset',
         ],
         indexes: [
-          // The conflicts about one record, which migration 0120 asks at every
-          // removal after retention.
-          'sync_conflicts.sync_conflicts_record_idx',
           'deadlines.deadlines_duty_idx',
           'deadlines.deadlines_defect_idx',
           'deadlines.deadlines_round_plan_idx',
@@ -273,6 +264,6 @@ describe('the foundation in this database', () => {
           ...structure.flatMap((table) => [`${table}.within_areas`, `${table}.within_limits`]),
         ],
       }),
-    ).toEqual([onlyTheSection, ownerReadsConflicts])
+    ).toEqual([onlyTheSection])
   })
 })

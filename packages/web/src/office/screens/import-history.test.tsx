@@ -454,9 +454,7 @@ describe('the import of templates of rounds', () => {
         'Vorlagen der Liste, die übernommen werden, mit Umfang, Grenzwerten und Gegenzeichnung',
       ),
     ).toEqual([['2', 'Technikrundgang', '1 Kapitel, 2 Punkte', '1', 'verlangt']])
-    expect(
-      screen.getByText(/das tragen Sie danach im Editor ein, als nächste Fassung/),
-    ).toBeTruthy()
+    expect(screen.getByText(/das trägst du danach im Editor ein, als nächste Fassung/)).toBeTruthy()
     expect(button('1 Vorlage übernehmen').disabled).toBe(false)
   })
 

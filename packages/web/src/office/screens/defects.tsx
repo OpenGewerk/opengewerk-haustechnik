@@ -145,7 +145,7 @@ export const defectWords = {
     'Bekommt ein Mangel an einer Anlage eine Klasse, die sie unsicher macht, ist die Anlage außer Betrieb, bis er behoben ist; Akte, Raum und Lagebild zeigen es.',
   photosAfter: 'Die Fotos gehen mit dem nächsten Abgleich an den Server, auch ohne Netz.',
   classesFailed: 'Die Klassen ließen sich nicht laden. Das braucht eine Verbindung.',
-  noPlace: 'Sagen Sie, woran der Mangel ist.',
+  noPlace: 'Sag, woran der Mangel ist.',
   sectionNone: 'Hier ist kein Mangel offen.',
 } as const
 
@@ -1460,7 +1460,7 @@ function CheckForm({ defect }: { readonly defect: DefectReading }) {
           rows={2}
           maxLength={defectLimits.checkNote}
           value={note}
-          placeholder="Was Sie vorgefunden haben"
+          placeholder="Was du vorgefunden hast"
           problem={problems['note']}
           onChange={(event) => {
             setNote(event.target.value)

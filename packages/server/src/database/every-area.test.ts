@@ -6,14 +6,14 @@ import { describe, expect, it } from 'vitest'
 
 /**
  * Who may say that a transaction needs every area (ADR 0003, point 10): the
- * one way into the database the background runs have, and no route. A route
+ * ways into the database the background runs have, and no route. A route
  * works for the person who asked and sees what they see; one that opened every
  * area would widen exactly what the line between the areas is for, and the
  * database could not tell.
  *
  * The files that may are listed here. A run in the background that needs
  * every area is added to the list with the run, and anything else that names
- * the setting or the function turns this red.
+ * the setting or one of the two functions turns this red.
  */
 const allowed = [
   'database/every-area.ts',
@@ -41,6 +41,9 @@ const allowed = [
   // (opengewerk-haustechnik#332): a run that works for nobody, like the two
   // above, and reads the address of a report in whatever area it lies.
   'notifications/outside-answers.ts',
+  // Hands the way in to the sweep of the foundation that takes the files nobody
+  // filed (opengewerk-haustechnik#776): it works for nobody, in every area.
+  'main.ts',
 ]
 
 const source = fileURLToPath(new URL('..', import.meta.url))
@@ -64,13 +67,28 @@ function codeFiles(folder: string): string[] {
 describe('every area in one transaction', () => {
   it('is opened by the way in of the background runs and by nothing else', () => {
     const naming = codeFiles(source).filter((file) =>
-      /app\.all_areas|\binEveryArea\b/.test(readFileSync(join(source, file), 'utf8')),
+      /app\.all_areas|\b(?:in|open)EveryArea\b/.test(readFileSync(join(source, file), 'utf8')),
     )
 
-    // A floor: the function itself names both, so a search that found
-    // nothing would not have looked.
-    expect(naming).toContain('database/every-area.ts')
-    expect(naming.filter((file) => !allowed.includes(file))).toEqual([])
+    // Each of them and no other: a run that lost its way in would see no row
+    // with a place, and say nothing of it.
+    expect(naming.toSorted()).toEqual(allowed.toSorted())
+  })
+
+  it('is used by each of them, and not only imported', () => {
+    const using = allowed.filter((file) => {
+      const code = readFileSync(join(source, file), 'utf8')
+        .replaceAll(/^import\s[^']*'[^']+'$/gm, '')
+        .replaceAll(/^\s*(?:\/\/|\/?\*).*$/gm, '')
+
+      return /app\.all_areas|\b(?:in|open)EveryArea\b/.test(code)
+    })
+
+    expect(using).toEqual(allowed)
+    // The way in is the last of what the sweep takes, and it may go without one.
+    expect(readFileSync(join(source, 'main.ts'), 'utf8')).toMatch(
+      /startFileSweep\([^()]*,\s*openEveryArea,?\s*\)/,
+    )
   })
 })
 

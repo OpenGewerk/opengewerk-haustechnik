@@ -686,7 +686,7 @@ describe('filing a document from the list', () => {
     fireEvent.click(dialog.getByRole('button', { name: 'Hochladen' }))
     await waitFor(() => {
       expect(dialog.getByRole('alert').textContent).toBe(
-        'An der Liegenschaft selbst legt nur etwas an, wer ihren Bereich hat. Wählen Sie ein Gebäude.',
+        'An der Liegenschaft selbst legt nur etwas an, wer ihren Bereich hat. Wähle ein Gebäude.',
       )
     })
 
@@ -889,5 +889,107 @@ describe('the documents as a table (#236)', () => {
     await waitFor(() => {
       expect(tables.asked).toEqual(['/attachments/table?kind=concept&home=propertyId&format=csv'])
     })
+  })
+})
+
+describe('another document chosen from the list (#781)', () => {
+  const link = (name: string) =>
+    within(screen.getByRole('table', { name: tableName })).getByRole('link', { name })
+
+  it.each([
+    ['from the first of the list', '/dokumente'],
+    ['from another one', '/dokumente/d-plan'],
+  ])('keeps the focus on what was chosen, %s', async (_, at) => {
+    const { router } = await mount('management', at)
+    const chosen = link(concept.title)
+
+    chosen.focus()
+    fireEvent.click(chosen)
+    await waitFor(() => {
+      expect(router.state.location.pathname).toBe('/dokumente/d-concept')
+    })
+
+    expect(await within(card()).findByRole('heading', { name: concept.title })).toBeTruthy()
+    expect(link(concept.title)).toBe(chosen)
+    expect(document.activeElement).toBe(chosen)
+  })
+
+  it('leaves the first of the list and its open dialog when a newer document arrives', async () => {
+    const { client } = await mount('management', '/dokumente')
+
+    fireEvent.click(screen.getByRole('button', { name: 'Bearbeiten' }))
+    const typed = within(
+      await screen.findByRole('dialog', { name: 'Dokument bearbeiten' }),
+    ).getByRole('textbox', { name: /Bezeichnung/ })
+
+    fireEvent.change(typed, { target: { value: 'Betriebsanleitung BA 630, Ausgabe 2' } })
+    server.put('attachments', { ...concept, id: 'd-new', title: 'Neues Konzept' })
+    server.put(
+      'attachment_versions',
+      version('00000000-0000-7000-9000-000000000001', 'd-new', 'neu.pdf', 1_000, '2026-12-30'),
+    )
+    await client.synchronise()
+
+    expect((await screen.findAllByRole('link', { name: 'Neues Konzept' })).length).toBe(1)
+    expect(document.contains(typed)).toBe(true)
+    expect(typed).toHaveProperty('value', 'Betriebsanleitung BA 630, Ausgabe 2')
+    expect(within(card()).getByRole('heading', { name: manual.title })).toBeTruthy()
+
+    // Once it is closed, the first of the list is the newest again.
+    fireEvent.click(screen.getByRole('button', { name: 'Abbrechen' }))
+    expect(await within(card()).findByRole('heading', { name: 'Neues Konzept' })).toBeTruthy()
+  })
+
+  it('lays a new version over the document it was chosen for, whatever arrives meanwhile', async () => {
+    const { client } = await mount('management', '/dokumente')
+    const arrives = async (id: string, versionId: string, title: string) => {
+      server.put('attachments', { ...concept, id, title })
+      server.put('attachment_versions', version(versionId, id, 'neu.pdf', 1_000, '2026-12-30'))
+      await client.synchronise()
+      expect(await screen.findByRole('link', { name: title })).toBeTruthy()
+    }
+
+    fireEvent.click(screen.getByRole('button', { name: 'Neue Fassung hochladen' }))
+    await arrives('d-new', '00000000-0000-7000-9000-000000000001', 'Neues Konzept')
+    fireEvent.change(screen.getByLabelText('Neue Fassung wählen'), { target: { files: [scan()] } })
+    fireEvent.click(
+      within(await screen.findByRole('dialog', { name: 'Neue Fassung' })).getByRole('button', {
+        name: 'Hochladen',
+      }),
+    )
+    await waitFor(() => {
+      expect(screen.queryByRole('dialog')).toBeNull()
+    })
+    await client.synchronise()
+    expect(sent()).toEqual([expect.objectContaining({ attachmentId: manual.id })])
+  })
+
+  it('goes on to the newest once the choice of a file is called off', async () => {
+    const { client } = await mount('management', '/dokumente')
+
+    fireEvent.click(screen.getByRole('button', { name: 'Neue Fassung hochladen' }))
+    server.put('attachments', { ...concept, id: 'd-new', title: 'Neues Konzept' })
+    server.put(
+      'attachment_versions',
+      version('00000000-0000-7000-9000-000000000001', 'd-new', 'neu.pdf', 1_000, '2026-12-30'),
+    )
+    await client.synchronise()
+    expect(await screen.findByRole('link', { name: 'Neues Konzept' })).toBeTruthy()
+    expect(within(card()).getByRole('heading', { name: manual.title })).toBeTruthy()
+
+    fireEvent(screen.getByLabelText('Neue Fassung wählen'), new Event('cancel', { bubbles: true }))
+    expect(await within(card()).findByRole('heading', { name: 'Neues Konzept' })).toBeTruthy()
+  })
+
+  it('closes what was open for the one before', async () => {
+    const { router } = await mount('management', '/dokumente/d-plan')
+
+    fireEvent.click(screen.getByRole('button', { name: 'Entfernen' }))
+    expect(await screen.findByRole('alertdialog')).toBeTruthy()
+
+    await router.navigate({ to: '/dokumente/d-concept' })
+
+    expect(await within(card()).findByRole('heading', { name: concept.title })).toBeTruthy()
+    expect(screen.queryByRole('alertdialog')).toBeNull()
   })
 })

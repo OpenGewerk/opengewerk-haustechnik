@@ -2064,7 +2064,7 @@ function MeterDialogs({
           label={meterWords.note}
           rows={3}
           maxLength={meterLimits.note}
-          hint="Steht mit Ihrem Namen und dem Tag an der Messstelle, auch auf dem Gerät vor Ort. Leer entfernt sie."
+          hint="Steht mit deinem Namen und dem Tag an der Messstelle, auch auf dem Gerät vor Ort. Leer entfernt sie."
           value={field('note')}
           onChange={put('note')}
         />

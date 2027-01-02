@@ -809,7 +809,7 @@ export function adoption(
   if (intervalNeedsReason(kind, interval, guide) && duty.intervalReason === null) {
     return {
       problem:
-        'Die neue Fassung verlangt eine Begründung der Frist. Tragen Sie sie an der Pflicht unter „Frist festlegen“ ein und übernehmen Sie danach.',
+        'Die neue Fassung verlangt eine Begründung der Frist. Trage sie an der Pflicht unter „Frist festlegen“ ein und übernimm danach.',
     }
   }
 

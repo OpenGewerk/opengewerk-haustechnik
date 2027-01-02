@@ -18,11 +18,11 @@ export const roleNotes: Readonly<Record<RoleKey, string>> = {
     'Alles im Betreiber: Zugänge, Einstellungen, Änderungsprotokoll. Zweiter Faktor Pflicht.',
   technical_management: 'Alle Bereiche: Pflichtenverzeichnis, Katalogvorschläge, Fristen.',
   site_management:
-    'Ihre Bereiche: Rundgänge planen, Aufträge verteilen und abnehmen, Anlagen pflegen.',
+    'Zugeteilte Bereiche: Rundgänge planen, Aufträge verteilen und abnehmen, Anlagen pflegen.',
   technician:
-    'Ihre Bereiche: Rundgänge, Aufträge und Prüfungen ausführen, Anlagen aufnehmen, Zähler ablesen, Mängel melden.',
+    'Zugeteilte Bereiche: Rundgänge, Aufträge und Prüfungen ausführen, Anlagen aufnehmen, Zähler ablesen, Mängel melden.',
   reporter:
-    'Ihre Bereiche: Störungen melden und die eigenen Meldungen sehen, sonst nichts. Arbeitet vor Ort mit Verbindung.',
+    'Zugeteilte Bereiche: Störungen melden und die eigenen Meldungen sehen, sonst nichts. Arbeitet vor Ort mit Verbindung.',
   // The auditor from outside (#339, section 4.3 of the concept).
   auditor:
     'Von außen und nur lesend: Pflichten, Nachweise und Prüfbescheinigungen, bis zum letzten Tag. Jeder Zugriff wird festgehalten.',

@@ -61,7 +61,7 @@ export function useHeldArea(): (areaId: unknown) => boolean {
 
 /** What a form says where the property itself is out of reach and a building is to be chosen (#310). */
 export const onlyInABuilding =
-  'An der Liegenschaft selbst legt nur etwas an, wer ihren Bereich hat. Wählen Sie ein Gebäude.'
+  'An der Liegenschaft selbst legt nur etwas an, wer ihren Bereich hat. Wähle ein Gebäude.'
 
 /** The name of an area by its id, or nothing while the areas are not known. */
 export function areaName(areas: readonly Area[], id: unknown): string | null {

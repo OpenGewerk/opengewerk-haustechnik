@@ -88,10 +88,10 @@ export const keyWords = {
   loading: 'Wird geladen.',
   failed: 'Die Schließanlagen ließen sich nicht laden. Sie kommen vom Server, mit Verbindung.',
   noConnection: 'Ohne Verbindung. Die Schließanlagen kommen vom Server.',
-  none: 'Noch keine Schließanlage. Legen Sie eine an einer Liegenschaft an.',
+  none: 'Noch keine Schließanlage. Lege eine an einer Liegenschaft an.',
   listNote:
     'Eine Schließanlage gehört zu genau einer Liegenschaft und steht in ihrem Bereich. Ein Generalschlüssel ist ein Schlüssel, der viele Räume schließt.',
-  noKey: 'Noch kein Schlüssel. Legen Sie den ersten an.',
+  noKey: 'Noch kein Schlüssel. Lege den ersten an.',
   noCopy: 'Dieser Schlüssel hat kein Exemplar.',
   copiesNote:
     'Jedes Exemplar hat eine eigene Kennung und ein Etikett, damit Ausgabe und Rückgabe ein bestimmtes Stück meinen und es vor Ort per Scan gefunden wird.',
@@ -101,8 +101,8 @@ export const keyWords = {
   noRoom: 'An dieser Liegenschaft ist noch kein Raum erfasst.',
   hiddenRooms: (n: number) =>
     n === 1
-      ? 'Dazu schließt er 1 Raum in einem Bereich, den Sie nicht sehen. Er bleibt, wie er ist.'
-      : `Dazu schließt er ${String(n)} Räume in Bereichen, die Sie nicht sehen. Sie bleiben, wie sie sind.`,
+      ? 'Dazu schließt er 1 Raum in einem Bereich, den du nicht siehst. Er bleibt, wie er ist.'
+      : `Dazu schließt er ${String(n)} Räume in Bereichen, die du nicht siehst. Sie bleiben, wie sie sind.`,
   systemRemoval:
     'Mit der Schließanlage werden ihre Schlüssel und deren Exemplare entfernt. Im Protokoll bleibt alles lesbar.',
   keyRemoval:

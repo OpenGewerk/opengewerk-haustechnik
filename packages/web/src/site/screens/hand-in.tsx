@@ -72,7 +72,7 @@ export const handInWords = {
   handIn: 'Abgeben und unterschreiben',
   signTitle: 'Unterschreiben',
   backToHandIn: 'Zurück zur Abgabe',
-  whatIsSigned: 'Was Sie unterschreiben',
+  whatIsSigned: 'Was du unterschreibst',
   follows: 'Daraus folgt',
   noDefect: 'Kein Mangel.',
   oneDefect: (target: string, label: string) => `1 Mangel an ${target}: ${label}.`,
@@ -97,7 +97,7 @@ export const handInWords = {
   fixed:
     'Der Rundgang lässt sich jetzt nicht mehr ändern. Was falsch ist, wird im Büro berichtigt oder für ungültig erklärt.',
   reopenable:
-    'Ist etwas falsch angegeben, öffnen Sie den Rundgang wieder, solange er nicht gegengezeichnet ist. Danach wird im Büro berichtigt oder für ungültig erklärt.',
+    'Ist etwas falsch angegeben, öffnest du den Rundgang wieder, solange er nicht gegengezeichnet ist. Danach wird im Büro berichtigt oder für ungültig erklärt.',
   reopenOnline: 'Wieder öffnen geht nur mit Verbindung.',
   toStart: 'Zum Start',
 } as const

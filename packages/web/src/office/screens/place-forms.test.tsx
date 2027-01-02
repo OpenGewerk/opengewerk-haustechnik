@@ -361,7 +361,7 @@ describe('the form of a new building', () => {
     ).toBeTruthy()
     expect(
       screen.getByText(
-        'Geschosse und Räume legen Sie danach im Gebäude an, oder Sie übernehmen sie mit dem Import.',
+        'Geschosse und Räume legst du danach im Gebäude an, oder du übernimmst sie mit dem Import.',
       ),
     ).toBeTruthy()
     // Nothing to remove yet.
@@ -636,7 +636,7 @@ describe('the form of a building there is', () => {
     expect(field('Kürzel').value).toBe('S')
     expect(field('Baujahr').value).toBe('1975')
     expect(ticked()).toEqual(['Schule oder Hochschule'])
-    expect(screen.queryByText(/legen Sie danach im Gebäude an/)).toBeNull()
+    expect(screen.queryByText(/legst du danach im Gebäude an/)).toBeNull()
   })
 
   it('sends what changed and nothing else, and leads back to the page of the building', async () => {

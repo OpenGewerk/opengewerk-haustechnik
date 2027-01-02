@@ -706,9 +706,10 @@ export class ServiceReportPrintController {
   }
 }
 
-const missingServiceReport = 'Diesen Leistungsnachweis gibt es nicht oder nicht in Ihren Bereichen.'
-const missingEvidence = 'Diesen Nachweis gibt es nicht oder nicht in Ihren Bereichen.'
-const missingRound = 'Diesen Rundgang gibt es nicht oder nicht in Ihren Bereichen.'
+const missingServiceReport =
+  'Diesen Leistungsnachweis gibt es nicht oder nicht in deinen Bereichen.'
+const missingEvidence = 'Diesen Nachweis gibt es nicht oder nicht in deinen Bereichen.'
+const missingRound = 'Diesen Rundgang gibt es nicht oder nicht in deinen Bereichen.'
 
 /** What is said of the record of a print the person asking does not see any more. */
 function missing(of: PrintOf): string {

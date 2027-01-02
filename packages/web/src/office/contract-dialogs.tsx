@@ -48,7 +48,7 @@ import { ContractorField } from './contractor-field.js'
 
 export const contractDialogWords = {
   intro:
-    'Was der Vertrag erfasst und welche Pflichten er erfüllt, wählen Sie danach auf seiner Seite und an der Pflicht.',
+    'Was der Vertrag erfasst und welche Pflichten er erfüllt, wählst du danach auf seiner Seite und an der Pflicht.',
   endsHint: 'Leer, wenn er unbefristet ist.',
   renewalHint: 'Monate, wenn nicht gekündigt. Leer: endet.',
   cancelledHint: 'Der Vertrag endet an diesem Tag und verlängert sich nicht mehr.',
@@ -59,9 +59,9 @@ export const contractDialogWords = {
   annualFlatHint:
     'Für die Kostensicht: verteilt auf die Monate der Laufzeit und die Anlagen des Vertrags.',
   coverHint: 'Ein Gebäude oder eine Anlage. Ein Gebäude erfasst alle seine Anlagen.',
-  coverDuties: 'Welche Pflichten der Vertrag erfüllt, wählen Sie an der Pflicht.',
+  coverDuties: 'Welche Pflichten der Vertrag erfüllt, wählst du an der Pflicht.',
   choose: 'Bitte wählen',
-  chooseCover: 'Wählen Sie ein Gebäude oder eine Anlage.',
+  chooseCover: 'Wähle ein Gebäude oder eine Anlage.',
   noContract: 'Ohne Vertrag',
   contractHint: 'Ein Vertrag der Firma, den die Pflicht erfüllt. Leer: ohne Vertrag.',
   noContractList: 'Die Verträge kommen vom Server, mit Verbindung.',
@@ -206,7 +206,7 @@ export function ContractDialog({
       note: orNull(note),
     }
     const found: Record<string, string> = {
-      ...(contractorId === '' ? { contractorId: 'Wählen Sie die Fremdfirma.' } : {}),
+      ...(contractorId === '' ? { contractorId: 'Wähle die Fremdfirma.' } : {}),
       // A day held from before it had a whole year (#748) keeps nobody from
       // changing the rest.
       ...apartFromHeldDays(contractProblems(values), values, opened),

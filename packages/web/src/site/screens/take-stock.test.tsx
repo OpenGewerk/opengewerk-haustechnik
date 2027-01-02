@@ -92,7 +92,7 @@ describe('an asset taken in on site', () => {
     type('Baujahr', '24')
     fireEvent.click(screen.getByRole('button', { name: 'Anlegen' }))
 
-    expect(await screen.findByText('Bitte prüfen Sie die markierten Felder.')).toBeTruthy()
+    expect(await screen.findByText('Bitte prüfe die markierten Felder.')).toBeTruthy()
     expect(screen.getByText('Das Baujahr ist eine ganze Zahl von 1800 bis 2100.')).toBeTruthy()
     // Long enough for a form that went on regardless to reach the server.
     await new Promise((resolve) => setTimeout(resolve, 80))
@@ -405,7 +405,7 @@ describe('a room taken in on site', () => {
     type('Nutzung', 'Lager')
     fireEvent.click(screen.getByRole('button', { name: 'Anlegen' }))
 
-    expect(await screen.findByText('Bitte prüfen Sie die markierten Felder.')).toBeTruthy()
+    expect(await screen.findByText('Bitte prüfe die markierten Felder.')).toBeTruthy()
     expect(queued(server)).toEqual([])
   })
 

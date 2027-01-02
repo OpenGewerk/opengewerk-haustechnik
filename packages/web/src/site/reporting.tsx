@@ -66,45 +66,45 @@ export const reportingWords = {
   report: 'Störung melden',
   scan: 'Etikett scannen',
   own: 'Meine Meldungen',
-  none: 'Sie haben noch keine Störung gemeldet.',
-  loading: 'Ihre Meldungen werden geladen.',
-  failed: 'Ihre Meldungen ließen sich nicht laden. Sie kommen vom Server, mit Verbindung.',
+  none: 'Du hast noch keine Störung gemeldet.',
+  loading: 'Deine Meldungen werden geladen.',
+  failed: 'Deine Meldungen ließen sich nicht laden. Sie kommen vom Server, mit Verbindung.',
   feedback:
-    'Bei Annahme und Erledigung bekommen Sie Bescheid, auch als Push, wenn Sie ihn eingeschaltet haben.',
+    'Bei Annahme und Erledigung bekommst du Bescheid, auch als Push, wenn du ihn eingeschaltet hast.',
   offline: 'Melden geht mit Verbindung',
   offlineText:
-    'Ihre Meldung geht direkt an den Server, und Ihre Liste kommt von dort. Sobald das Gerät wieder verbunden ist, geht es weiter.',
+    'Deine Meldung geht direkt an den Server, und deine Liste kommt von dort. Sobald das Gerät wieder verbunden ist, geht es weiter.',
   withNetwork: 'mit Verbindung',
   where: 'Wo',
   byLabel: 'Über das Etikett.',
   otherPlace: 'Anderen Ort wählen',
   choosePlace: 'Ort wählen',
-  noPlace: 'Wählen Sie, wo die Störung ist: über das Etikett oder aus der Liste.',
+  noPlace: 'Wähle, wo die Störung ist: über das Etikett oder aus der Liste.',
   category: 'Kategorie',
   description: 'Beschreibung',
   photoField: 'Foto der Störung',
   nobodyNamed:
-    'Die Objektleitung Ihres Bereichs sieht die Meldung, ohne Ihren Namen. Wer gemeldet hat, steht im Änderungsprotokoll.',
-  check: 'Bitte prüfen Sie die markierten Felder.',
-  photoFailed: 'Das Foto ließ sich nicht senden. Versuchen Sie es noch einmal.',
+    'Die Objektleitung deines Bereichs sieht die Meldung, ohne deinen Namen. Wer gemeldet hat, steht im Änderungsprotokoll.',
+  check: 'Bitte prüfe die markierten Felder.',
+  photoFailed: 'Das Foto ließ sich nicht senden. Versuche es noch einmal.',
   mayNot: 'Störungen melden gehört nicht zu den Rechten dieses Zugangs.',
   placeTitle: 'Wo ist die Störung?',
-  placeSub: 'Gebäude und Räume Ihrer Bereiche',
+  placeSub: 'Gebäude und Räume deiner Bereiche',
   placeSearch: 'Raum suchen',
   placeSearchHint: 'Name oder Nummer des Raums',
   wholeBuilding: 'Das ganze Gebäude',
-  noRooms: 'In Ihren Bereichen gibt es keinen Raum, der so heißt.',
+  noRooms: 'In deinen Bereichen gibt es keinen Raum, der so heißt.',
   placesFailed:
     'Die Gebäude und Räume ließen sich nicht laden. Sie kommen vom Server, mit Verbindung.',
   reported: 'Gemeldet',
   reportedText:
-    'Die Objektleitung Ihres Bereichs sieht die Meldung jetzt. Sie bekommen Bescheid, wenn sie angenommen und wenn sie erledigt ist.',
+    'Die Objektleitung deines Bereichs sieht die Meldung jetzt. Du bekommst Bescheid, wenn sie angenommen und wenn sie erledigt ist.',
   another: 'Noch eine melden',
   ownTitle: 'Meine Meldung',
-  ownNotThere: 'Diese Meldung gibt es nicht unter Ihren Meldungen.',
+  ownNotThere: 'Diese Meldung gibt es nicht unter deinen Meldungen.',
   behind: 'Wer die Störung behebt und wann, steht im Auftrag dahinter, den nur das Büro sieht.',
   reason: 'Grund',
-  stillOpen: 'Sie bekommen Bescheid',
+  stillOpen: 'Du bekommst Bescheid',
 } as const
 
 const ownKey = ['fault-reports', 'mine'] as const
@@ -772,7 +772,7 @@ export function FaultReportedScreen() {
           )}
         </section>
         {report === undefined ? null : (
-          <Panel title="Ihre Meldung">
+          <Panel title="Deine Meldung">
             <dl className="flex flex-col gap-2.5">
               <div>
                 <dt className="font-condensed text-[13px] font-semibold tracking-[0.9px] text-ink-faint uppercase">
@@ -1009,12 +1009,12 @@ const labelWords = {
     text: 'Dieses Etikett gehört nicht zu diesem Betreiber. Es öffnet hier nichts.',
   },
   outside: {
-    title: 'Außerhalb Ihrer Bereiche',
-    text: 'Was dieses Etikett öffnet, liegt nicht in Ihren Bereichen. Wählen Sie den Ort aus der Liste.',
+    title: 'Außerhalb deiner Bereiche',
+    text: 'Was dieses Etikett öffnet, liegt nicht in deinen Bereichen. Wähle den Ort aus der Liste.',
   },
   unassigned: {
     title: 'Noch keinem Ort zugeordnet',
-    text: 'Dieses Etikett hängt noch an keinem Raum und keiner Anlage. Wählen Sie den Ort aus der Liste.',
+    text: 'Dieses Etikett hängt noch an keinem Raum und keiner Anlage. Wähle den Ort aus der Liste.',
   },
   offline: { title: reportingWords.offline, text: reportingWords.offlineText },
   foreign: { title: 'Kein Etikett', text: 'Der Code gehört zu keinem Etikett dieser Anwendung.' },

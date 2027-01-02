@@ -103,17 +103,17 @@ export const assetFormWords = {
   noRoom: 'Kein Raum',
   everyFloor: 'Alle Geschosse',
   noBuilding: 'Das Gebäude fehlt.',
-  check: 'Bitte prüfen Sie die markierten Felder.',
-  decide: 'Eine Anlage mit diesen Angaben gibt es schon. Entscheiden Sie oben, ob es dieselbe ist.',
+  check: 'Bitte prüfe die markierten Felder.',
+  decide: 'Eine Anlage mit diesen Angaben gibt es schon. Entscheide oben, ob es dieselbe ist.',
   decideElsewhere:
-    'Eine Anlage mit diesen Angaben gibt es schon, außerhalb Ihrer Bereiche. Oben steht, wie es weitergeht.',
-  elsewhere: 'eine Anlage außerhalb Ihrer Bereiche',
+    'Eine Anlage mit diesen Angaben gibt es schon, außerhalb deiner Bereiche. Oben steht, wie es weitergeht.',
+  elsewhere: 'eine Anlage außerhalb deiner Bereiche',
   notShown: 'Sie wird hier nicht gezeigt. Ob es dieselbe Anlage ist, kann die Leitung prüfen.',
   noAnswer:
     'Ob es die Anlage schon gibt, ließ sich nicht prüfen. Das beantwortet der Server, mit Verbindung.',
   noValue: 'Keine Angabe',
   chooseKind:
-    'Wählen Sie eine Anlagenart. Dann stehen hier die Pflichten, die der Katalog für sie führt.',
+    'Wähle eine Anlagenart. Dann stehen hier die Pflichten, die der Katalog für sie führt.',
   noDuties: 'Für diese Anlagenart führt der Katalog keine Pflicht.',
   noDutiesThere: 'Für diese Anlagenart führt der Katalog im Land dieses Gebäudes keine Pflicht.',
   duties: 'Für diese Anlagenart führt der Katalog:',
@@ -916,7 +916,7 @@ function AssetForm({
                       <span className="block">
                         {editing
                           ? 'Ist es dieselbe Anlage, steht sie zweimal im Verzeichnis.'
-                          : 'Ist es dieselbe Anlage, öffnen Sie diese, statt eine zweite anzulegen.'}
+                          : 'Ist es dieselbe Anlage, öffne diese, statt eine zweite anzulegen.'}
                       </span>
                     ) : null}
                   </NoteBox>

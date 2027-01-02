@@ -102,7 +102,7 @@ export const planWords = {
   newSub: 'Wann welcher Rundgang fällig ist, an welchem Ort und für wen',
   templateHint: 'Jeder neue Rundgang nimmt die neueste Fassung.',
   placeHint: 'Eine Liegenschaft oder ein Gebäude darin.',
-  placeStays: 'Der Ort eines Plans bleibt. Für einen anderen Ort legen Sie einen neuen Plan an.',
+  placeStays: 'Der Ort eines Plans bleibt. Für einen anderen Ort legst du einen neuen Plan an.',
   otherDays: 'An den anderen Tagen entsteht kein Rundgang.',
   holidays: 'Gesetzliche Feiertage auslassen',
   holidaysHint: (state: string) =>
@@ -118,7 +118,7 @@ export const planWords = {
   },
   endsHint: 'Leer: Der Plan läuft weiter.',
   personHint:
-    'Zur Wahl steht, wer Vorgänge ausführt und den Bereich sieht. Einzelne Rundgänge teilen Sie unter „Rundgänge“ anders zu.',
+    'Zur Wahl steht, wer Vorgänge ausführt und den Bereich sieht. Einzelne Rundgänge teilst du unter „Rundgänge“ anders zu.',
   everybody: (area: string | null) =>
     `Jeder Rundgang liegt auf den Geräten aller im Bereich${area ? ` ${area}` : ''}, die Vorgänge ausführen. Wer ihn beginnt, geht ihn.`,
   passesNew:
@@ -129,15 +129,15 @@ export const planWords = {
     'Was in kürzerem Abstand zu belegen ist, etwa eine Spülung nach spätestens 72 Stunden, ist eine eigene Pflicht mit eigenem Nachweis, kein schnellerer Rhythmus dieses Plans.',
   noTemplate: 'Die Vorlage fehlt.',
   noPlace: 'Der Ort fehlt.',
-  noPerson: 'Die Person fehlt. Oder wählen Sie „Alle im Bereich“.',
+  noPerson: 'Die Person fehlt. Oder wähle „Alle im Bereich“.',
   offline:
     'Ohne Verbindung lässt sich ein Plan nicht speichern. Er ist gleich wieder da, wenn das Gerät verbunden ist.',
   endSub:
     'Rundgänge nach diesem Tag, die noch niemand begonnen hat, entfallen. Was schon gegangen oder begonnen ist, bleibt, und der Plan bleibt lesbar.',
   ended:
-    'Dieser Plan ist beendet und bleibt, wie er war. Für neue Rundgänge legen Sie einen neuen Plan an.',
+    'Dieser Plan ist beendet und bleibt, wie er war. Für neue Rundgänge legst du einen neuen Plan an.',
   removeAsks:
-    'Der Plan verschwindet aus der Liste der Pläne, und seine Rundgänge, die noch niemand begonnen hat, verschwinden aus „Rundgänge“ und von den Geräten vor Ort. Das Änderungsprotokoll behält, wer ihn angelegt und wer ihn entfernt hat. Entfernen ist für einen Plan, der irrtümlich angelegt wurde; ist schon einer seiner Rundgänge begonnen oder gegangen, beenden Sie ihn.',
+    'Der Plan verschwindet aus der Liste der Pläne, und seine Rundgänge, die noch niemand begonnen hat, verschwinden aus „Rundgänge“ und von den Geräten vor Ort. Das Änderungsprotokoll behält, wer ihn angelegt und wer ihn entfernt hat. Entfernen ist für einen Plan, der irrtümlich angelegt wurde; ist schon einer seiner Rundgänge begonnen oder gegangen, beendest du ihn.',
   missing: 'Diesen Plan gibt es nicht oder nicht mehr.',
   nobodyKnown: 'Die Namen sind ohne Verbindung nicht bekannt.',
 } as const

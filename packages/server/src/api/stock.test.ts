@@ -529,7 +529,7 @@ describe('a store and an article that go (#391)', () => {
       .expect(409)
 
     expect((refused.body as { message: string }).message).toBe(
-      'Das Lager führt noch 1 Artikel. Ziehen Sie sie zuerst in ein anderes Lager um oder entfernen Sie sie; einen Artikel mit Bestand bringt eine Zählung auf null.',
+      'Das Lager führt noch 1 Artikel. Zieh sie zuerst in ein anderes Lager um oder entferne sie; einen Artikel mit Bestand bringt eine Zählung auf null.',
     )
   })
 

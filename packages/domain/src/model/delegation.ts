@@ -100,7 +100,7 @@ export function delegationProblems(terms: Readonly<Record<string, unknown>>): Re
   const delegate = terms['delegateUserId']
 
   if (typeof delegate !== 'string' || delegate.trim() === '') {
-    problems['delegateUserId'] = 'Wählen Sie die beauftragte Person.'
+    problems['delegateUserId'] = 'Wähle die beauftragte Person.'
   }
 
   const areas = terms['areaIds']
@@ -111,7 +111,7 @@ export function delegationProblems(terms: Readonly<Record<string, unknown>>): Re
     areas.length > delegationLimits.areas ||
     !areas.every((each) => typeof each === 'string' && each !== '')
   ) {
-    problems['areaIds'] = 'Wählen Sie mindestens einen Bereich.'
+    problems['areaIds'] = 'Wähle mindestens einen Bereich.'
   }
 
   const scope = terms['scope']
@@ -126,7 +126,7 @@ export function delegationProblems(terms: Readonly<Record<string, unknown>>): Re
   if (packages === null || packages.length > delegationLimits.packages) {
     problems['packages'] = 'Ein Paket wird mit seinem Namen im Katalog genannt.'
   } else if (scope === 'packages' && packages.length === 0) {
-    problems['packages'] = 'Wählen Sie mindestens ein Paket.'
+    problems['packages'] = 'Wähle mindestens ein Paket.'
   } else if (scope !== 'packages' && packages.length > 0) {
     problems['packages'] = 'Pakete nennt nur ein Umfang nach Paketen.'
   }
@@ -135,7 +135,7 @@ export function delegationProblems(terms: Readonly<Record<string, unknown>>): Re
     problems['costGroups'] =
       'Eine Kostengruppe ist eine Zahl der DIN 276 mit drei Ziffern, etwa 440.'
   } else if (scope === 'cost_groups' && costGroups.length === 0) {
-    problems['costGroups'] = 'Wählen Sie mindestens eine Kostengruppe.'
+    problems['costGroups'] = 'Wähle mindestens eine Kostengruppe.'
   } else if (scope !== 'cost_groups' && costGroups.length > 0) {
     problems['costGroups'] = 'Kostengruppen nennt nur ein Umfang nach Kostengruppen.'
   }

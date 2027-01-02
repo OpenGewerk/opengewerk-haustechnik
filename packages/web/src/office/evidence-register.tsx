@@ -304,7 +304,8 @@ export function EvidenceRegisterDialog({
         <p className="text-[12px] text-ink-faint">
           Gilt für heute, den {date(today())}, und nennt diesen Tag. Ein Nachweis aus dem Altbestand
           ist als solcher gekennzeichnet, eine Pflicht ohne Nachweis steht als „
-          {evidenceRegisterWords.never}“ darin. Enthalten ist nur, was Sie in Ihren Bereichen sehen.
+          {evidenceRegisterWords.never}“ darin. Enthalten ist nur, was du in deinen Bereichen
+          siehst.
         </p>
         {trouble === null ? null : (
           <p role="alert" className="text-[13px] font-semibold text-conflict">

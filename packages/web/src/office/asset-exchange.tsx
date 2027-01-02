@@ -71,11 +71,11 @@ export const exchangeWords = {
   components: 'Komponenten mitnehmen',
   componentsStay: (old: string) =>
     `Was nicht mitgeht, bleibt unter ${old} und behält seinen Zustand.`,
-  check: 'Bitte prüfen Sie die markierten Felder.',
+  check: 'Bitte prüfe die markierten Felder.',
   noAnswer:
     'Ob es die neue Anlage schon gibt, ließ sich nicht prüfen. Das beantwortet der Server, mit Verbindung.',
-  elsewhere: 'eine Anlage außerhalb Ihrer Bereiche',
-  isItTheSame: 'Ist es eine andere Anlage, tauschen Sie trotzdem.',
+  elsewhere: 'eine Anlage außerhalb deiner Bereiche',
+  isItTheSame: 'Ist es eine andere Anlage, tausche trotzdem.',
 } as const
 
 /** What an exchange would end at an asset, as the server counts it today. */

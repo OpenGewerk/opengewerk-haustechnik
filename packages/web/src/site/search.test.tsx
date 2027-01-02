@@ -95,7 +95,7 @@ describe('the search on site', () => {
     ])
     expect(
       screen.getByText(
-        'Gesucht auf dem Server, in Ihren Bereichen. Was dieses Gerät nicht hält, öffnet im Büro.',
+        'Gesucht auf dem Server, in deinen Bereichen. Was dieses Gerät nicht hält, öffnet im Büro.',
       ),
     ).toBeDefined()
     // The list of the start steps aside while the hits stand.

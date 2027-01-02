@@ -517,7 +517,7 @@ export async function composeCollective(
 
     if (made.made === null) {
       throw new CollectiveRefusal(
-        `Für ${named(each)} ist eben ein Vorgang entstanden. Stellen Sie den Sammelvorgang neu zusammen.`,
+        `Für ${named(each)} ist eben ein Vorgang entstanden. Stelle den Sammelvorgang neu zusammen.`,
         'conflict',
       )
     }

@@ -264,7 +264,7 @@ describe('the editor of a template', () => {
 
     expect(await screen.findByText('Anlage nicht gefunden')).toBeTruthy()
     expect(
-      screen.getByText('Die Anlage gibt es nicht mehr oder nicht in Ihren Bereichen.'),
+      screen.getByText('Die Anlage gibt es nicht mehr oder nicht in deinen Bereichen.'),
     ).toBeTruthy()
   })
 

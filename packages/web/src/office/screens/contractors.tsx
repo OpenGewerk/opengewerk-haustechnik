@@ -85,7 +85,7 @@ export const contractorWords = {
   loading: 'Wird geladen.',
   failed: 'Die Fremdfirmen ließen sich nicht laden. Sie kommen vom Server, mit Verbindung.',
   noConnection: 'Ohne Verbindung. Die Fremdfirmen kommen vom Server.',
-  none: 'Noch keine Fremdfirma. Legen Sie eine an, oder übernehmen Sie die Namen, die an Pflichten stehen.',
+  none: 'Noch keine Fremdfirma. Lege eine an, oder übernimm die Namen, die an Pflichten stehen.',
   noneFound: 'Keine Fremdfirma passt zur Suche.',
   searchLabel: 'Suche',
   serviceLabel: 'Leistung',
@@ -117,7 +117,7 @@ export function takeoverSentence(
   const only = total === 1 ? names[0]?.bearers[0] : undefined
 
   if (only !== undefined) {
-    return `An der Pflicht „${only.title}“ (${dutyWhere(only)}) steht eine Fremdfirma noch als Text: „${names[0]?.name ?? ''}“. Übernehmen Sie sie in die Liste, dann wählt die Pflicht sie aus.`
+    return `An der Pflicht „${only.title}“ (${dutyWhere(only)}) steht eine Fremdfirma noch als Text: „${names[0]?.name ?? ''}“. Übernimm sie in die Liste, dann wählt die Pflicht sie aus.`
   }
 
   const parts = names.map(
@@ -127,7 +127,7 @@ export function takeoverSentence(
   const listed =
     parts.length <= 1 ? (parts[0] ?? '') : `${parts.slice(0, -1).join(', ')} und ${parts.at(-1)}`
 
-  return `An ${total === 1 ? 'einer Pflicht' : `${String(total)} Pflichten`} steht eine Fremdfirma noch als Text: ${listed}. Übernehmen Sie sie in die Liste, dann wählen die Pflichten sie aus.`
+  return `An ${total === 1 ? 'einer Pflicht' : `${String(total)} Pflichten`} steht eine Fremdfirma noch als Text: ${listed}. Übernimm sie in die Liste, dann wählen die Pflichten sie aus.`
 }
 
 /** Why a firm cannot be removed yet: what still names it, and what to do. */
@@ -141,7 +141,7 @@ export function blockedSentence(duties: number, activities: number): string {
         : `${String(activities)} offene Vorgänge`,
   ].filter((part) => part !== null)
 
-  return `Solange eine offene Pflicht oder ein offener Vorgang die Firma nennt, lässt sie sich nicht entfernen. ${parts.join(' und ')} ${duties + activities === 1 ? 'nennt' : 'nennen'} sie; wählen Sie dort eine andere Firma oder die eigenen Leute.`
+  return `Solange eine offene Pflicht oder ein offener Vorgang die Firma nennt, lässt sie sich nicht entfernen. ${parts.join(' und ')} ${duties + activities === 1 ? 'nennt' : 'nennen'} sie; wähle dort eine andere Firma oder die eigenen Leute.`
 }
 
 function Loading({ failed, paused }: { readonly failed: boolean; readonly paused: boolean }) {

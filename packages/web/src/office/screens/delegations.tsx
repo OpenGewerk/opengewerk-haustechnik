@@ -91,7 +91,7 @@ export const delegationWords = {
     'Was inzwischen im Entwurf steht, ließ sich nicht laden. Die Angaben hier können überholt sein.',
   failed:
     'Die Pflichtenübertragungen ließen sich nicht laden. Sie kommen vom Server, mit Verbindung.',
-  notThere: 'Diese Pflichtenübertragung gibt es nicht, oder sie ist nicht für Sie.',
+  notThere: 'Diese Pflichtenübertragung gibt es nicht, oder sie ist nicht für dich.',
   formIntro: 'Bis zur ersten Unterschrift lässt sich die Übertragung ändern und entfernen.',
   delegateHint:
     'Wer ein Konto bei diesem Betreiber hat. Sie unterschreibt unter „Konto“ und findet dort ihre Ausfertigung.',
@@ -99,7 +99,7 @@ export const delegationWords = {
     'Jede Pflicht in den Bereichen und im Umfang hat die beauftragte Person als Verantwortliche, solange die Übertragung gilt.',
   endHint: 'Das Ende ist eine Frist; vorher erinnert sie die Leitung.',
   signNote:
-    'Mit Ihrer Unterschrift überträgt der Betreiber die Pflichten, wie sie hier stehen. Danach lässt sich die Übertragung nicht mehr ändern, nur noch widerrufen.',
+    'Mit deiner Unterschrift überträgt der Betreiber die Pflichten, wie sie hier stehen. Danach lässt sich die Übertragung nicht mehr ändern, nur noch widerrufen.',
   signaturesNote:
     'Gültig ist die Übertragung mit beiden Unterschriften, jede für genau den Text, der hier steht. Danach ändert sie niemand mehr, auch nicht in der Datenbank.',
   operatorWaits: 'Noch nicht unterschrieben.',
@@ -233,7 +233,7 @@ export function DelegationListScreen() {
             </Link>
           }
         >
-          {`${counts.withoutResponsible.toLocaleString('de-DE')} ${counts.withoutResponsible === 1 ? 'Pflicht in Ihren Bereichen hat' : 'Pflichten in Ihren Bereichen haben'} keine verantwortliche Person, ${counts.withoutDelegation.toLocaleString('de-DE')} eine ohne Übertragung.`}
+          {`${counts.withoutResponsible.toLocaleString('de-DE')} ${counts.withoutResponsible === 1 ? 'Pflicht in deinen Bereichen hat' : 'Pflichten in deinen Bereichen haben'} keine verantwortliche Person, ${counts.withoutDelegation.toLocaleString('de-DE')} eine ohne Übertragung.`}
         </NoteBox>
       )}
       <div className="flex flex-wrap items-end gap-x-2.5 gap-y-2">
