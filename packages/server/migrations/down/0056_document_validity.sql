@@ -22,6 +22,15 @@ ALTER TABLE "attachment_versions" DROP COLUMN "valid_until";--> statement-breakp
 ALTER TABLE "deadlines" FORCE ROW LEVEL SECURITY;--> statement-breakpoint
 ALTER TABLE "attachments" FORCE ROW LEVEL SECURITY;--> statement-breakpoint
 ALTER TYPE "document_kind" RENAME TO "document_kind_with_risk";--> statement-breakpoint
+-- The type goes to the owner of the tables: the rollback runs as the superuser, and
+-- the next update changes it as that owner (#778).
 CREATE TYPE "document_kind" AS ENUM('operating_manual', 'test_certificate', 'circuit_diagram', 'as_built_documentation', 'permit', 'concept');--> statement-breakpoint
 ALTER TABLE "attachments" ALTER COLUMN "kind" TYPE "document_kind" USING "kind"::text::"document_kind";--> statement-breakpoint
-DROP TYPE "document_kind_with_risk";
+DROP TYPE "document_kind_with_risk";--> statement-breakpoint
+DO $$
+DECLARE
+	owner name := (SELECT tableowner FROM pg_tables WHERE schemaname = 'public' AND tablename = 'tenants');
+BEGIN
+	EXECUTE format('ALTER TYPE "public"."document_kind" OWNER TO %I', owner);
+END
+$$;

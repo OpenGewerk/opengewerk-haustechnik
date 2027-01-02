@@ -14,9 +14,18 @@
 
 ALTER TABLE "meter_readings" ALTER COLUMN "source" SET DATA TYPE text;--> statement-breakpoint
 DROP TYPE "public"."meter_reading_source";--> statement-breakpoint
+-- The type goes to the owner of the tables: the rollback runs as the superuser, and
+-- the next update changes it as that owner (#778).
 CREATE TYPE "public"."meter_reading_source" AS ENUM('by_hand', 'reading_round', 'round', 'protocol');--> statement-breakpoint
 ALTER TABLE "meter_readings" ALTER COLUMN "source" SET DATA TYPE "public"."meter_reading_source" USING (CASE WHEN "source" = 'taken_over' THEN 'by_hand' ELSE "source" END)::"public"."meter_reading_source";--> statement-breakpoint
 SELECT set_config('app.reason', 'migration', true);
 DELETE FROM "imports" WHERE "kind" in ('meters', 'templates');--> statement-breakpoint
 ALTER TABLE "imports" DROP CONSTRAINT "imports_kind_known";--> statement-breakpoint
-ALTER TABLE "imports" ADD CONSTRAINT "imports_kind_known" CHECK ("kind" in ('structure', 'assets', 'deadlines'));
+ALTER TABLE "imports" ADD CONSTRAINT "imports_kind_known" CHECK ("kind" in ('structure', 'assets', 'deadlines'));--> statement-breakpoint
+DO $$
+DECLARE
+	owner name := (SELECT tableowner FROM pg_tables WHERE schemaname = 'public' AND tablename = 'tenants');
+BEGIN
+	EXECUTE format('ALTER TYPE "public"."meter_reading_source" OWNER TO %I', owner);
+END
+$$;

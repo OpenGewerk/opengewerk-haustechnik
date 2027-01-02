@@ -5,4 +5,5 @@
 -- version before this migration never writes it. Mails and push messages of
 -- the kind already in the outboxes stay as the record of what was told; so
 -- does the switch for it under "Konto", which the version before does not
--- offer and does not read.
+-- offer and does not read. The value of `push_kind` and its messages go with
+-- the rollback of 0062, which makes the type anew (#778).

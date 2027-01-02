@@ -14,5 +14,14 @@ SELECT set_config('app.reason', 'migration', true);
 DELETE FROM "number_ranges" WHERE "key" = 'work_order';--> statement-breakpoint
 ALTER TABLE "number_ranges" ALTER COLUMN "key" SET DATA TYPE text;--> statement-breakpoint
 DROP TYPE "public"."number_range_key";--> statement-breakpoint
+-- The type goes to the owner of the tables: the rollback runs as the superuser, and
+-- the next update changes it as that owner (#778).
 CREATE TYPE "public"."number_range_key" AS ENUM('asset', 'evidence');--> statement-breakpoint
-ALTER TABLE "number_ranges" ALTER COLUMN "key" SET DATA TYPE "public"."number_range_key" USING "key"::"public"."number_range_key";
+ALTER TABLE "number_ranges" ALTER COLUMN "key" SET DATA TYPE "public"."number_range_key" USING "key"::"public"."number_range_key";--> statement-breakpoint
+DO $$
+DECLARE
+	owner name := (SELECT tableowner FROM pg_tables WHERE schemaname = 'public' AND tablename = 'tenants');
+BEGIN
+	EXECUTE format('ALTER TYPE "public"."number_range_key" OWNER TO %I', owner);
+END
+$$;
