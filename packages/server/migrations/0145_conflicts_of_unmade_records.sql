@@ -440,8 +440,9 @@ UPDATE "sync_conflicts" c
  WHERE c."id" = m."id" AND m."marks" IS NOT NULL;--> statement-breakpoint
 -- And what went already is emptied: by the mark, or, where 0120 emptied the
 -- conflict that named the record it hung on without leaving a mark, with that
--- one. One about a removal may be empty from the start, so none may be left
--- that still names a place.
+-- one. One about a removal is empty from the start. The emptying changed
+-- `updated_at`, which tells the two apart, but so does settling a conflict, so
+-- none may be left either that still names a place.
 UPDATE "sync_conflicts" c
    SET "fields" = '{}', "wanted" = '{}'::jsonb, "seen" = '{}'::jsonb, "found" = '{}'::jsonb, "updated_at" = now()
   FROM (SELECT d."id", d."tenant_id", d."user_id", d."sight_marks",
@@ -461,6 +462,7 @@ UPDATE "sync_conflicts" c
             AND EXISTS (SELECT 1 FROM "sync_conflicts" a
                          WHERE a."tenant_id" = p."tenant_id" AND a."entity" = p."entity" AND a."record_id" = p."record_id"
                            AND a."user_id" IS NOT DISTINCT FROM p."user_id" AND a."sight_marks" IS NULL
+                           AND a."updated_at" <> a."created_at"
                            AND a."fields" = '{}' AND a."wanted" = '{}'::jsonb
                            AND a."seen" = '{}'::jsonb AND a."found" = '{}'::jsonb)
             AND NOT EXISTS (SELECT 1 FROM "sync_conflicts" a

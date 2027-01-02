@@ -6052,6 +6052,7 @@ describe('the conflicts about a record never made, from before 0145', () => {
       wanted: object,
       marks: readonly string[] | null,
       userId: string | null = 'user-lead',
+      changed = Object.keys(wanted).length === 0,
     ) => {
       const { rows } = await admin.query<{ id: string }>(
         `insert into sync_conflicts
@@ -6069,10 +6070,14 @@ describe('the conflicts about a record never made, from before 0145', () => {
         ],
       )
 
-      await admin.query('update sync_conflicts set sight_marks = $2 where id = $1', [
-        rows[0]?.id,
-        marks,
-      ])
+      // An empty one was emptied, and that later than it was written.
+      await admin.query(
+        `update sync_conflicts
+            set sight_marks = $2,
+                updated_at = created_at + case when $3 then interval '1 minute' else interval '0' end
+          where id = $1`,
+        [rows[0]?.id, marks, changed],
+      )
 
       return rows[0]?.id as string
     }
@@ -6184,7 +6189,7 @@ describe('the conflicts about a record never made, from before 0145', () => {
       ),
     }
     // A photo of an asset, which no emptying takes, filed and removed again:
-    // the conflict about the removal was empty from the start.
+    // the conflict about the removal was empty from the start, and settled since.
     const removed = newId()
 
     await conflict('attachments', removed, { assetId: newId(), title: 'Typenschild' }, null)
@@ -6196,6 +6201,13 @@ describe('the conflicts about a record never made, from before 0145', () => {
       { attachmentId: removed, ...file },
       null,
     )
+    // A removal nobody settled, beside a change of the same record that was
+    // refused: neither names a place, and nothing was emptied.
+    const withdrawn = newId()
+
+    await conflict('activity_answers', withdrawn, {}, null, 'user-lead', false)
+
+    const ofWithdrawn = await conflict('activity_answers', withdrawn, remark, null)
     // One whose version comes only between a rollback and the update after it.
     const again = newId()
 
@@ -6242,6 +6254,7 @@ describe('the conflicts about a record never made, from before 0145', () => {
     }
 
     expect(await now(ofRemoved)).toMatchObject({ ...whole, sight_marks: null })
+    expect(await now(ofWithdrawn)).toMatchObject({ wanted: remark, sight_marks: null })
 
     for (const [name, id] of Object.entries(followed)) {
       expect(await now(id), name).toMatchObject({
