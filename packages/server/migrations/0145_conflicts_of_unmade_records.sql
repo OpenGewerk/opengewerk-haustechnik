@@ -35,7 +35,8 @@
 ALTER TABLE "sync_conflicts" ADD COLUMN "named_document" uuid
 	GENERATED ALWAYS AS (CASE WHEN "entity" = 'attachment_versions' THEN public.named_record("wanted", 'attachmentId') END) STORED;--> statement-breakpoint
 -- One index for each lookup of the trigger below, so that a conflict costs the
--- same however many there are about its record already.
+-- same however many its person has about the record already. Those of other
+-- persons about the same record are read along.
 CREATE INDEX "sync_conflicts_named_document_idx" ON "sync_conflicts" USING btree ("tenant_id","named_document") WHERE 'out_of_sight' = ANY ("sight_marks");--> statement-breakpoint
 CREATE INDEX "sync_conflicts_naming_document_idx" ON "sync_conflicts" USING btree ("tenant_id","entity","record_id","created_at" DESC,"id" DESC) WHERE "named_document" IS NOT NULL;--> statement-breakpoint
 CREATE INDEX "sync_conflicts_marked_parent_idx" ON "sync_conflicts" USING btree ("tenant_id","entity","record_id","created_at" DESC,"id" DESC) WHERE "sight_marks"[2] LIKE 'parent:%';--> statement-breakpoint

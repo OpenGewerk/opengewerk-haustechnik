@@ -1,7 +1,8 @@
 -- Takes back 0145. Run as the superuser, like every rollback. The values the
 -- update and the trigger took from the conflicts do not come back; they were
 -- values of records at what went after its retention. The marks stay,
--- and 0120 reads them as its own.
+-- and 0120 reads them as its own; what only 0145 reads in them goes, so that
+-- the update takes up every conflict there is when it runs again.
 CREATE OR REPLACE FUNCTION "conflict_of_emptied_record_kept_empty"() RETURNS trigger
 	LANGUAGE plpgsql
 	SET search_path = pg_catalog, public, pg_temp
@@ -205,6 +206,9 @@ $$;--> statement-breakpoint
 DROP FUNCTION IF EXISTS "unseen_record_marks"(uuid, text, text, uuid, uuid, boolean);--> statement-breakpoint
 DROP FUNCTION IF EXISTS "document_of_contract_or_firm"(uuid, uuid);--> statement-breakpoint
 DROP FUNCTION IF EXISTS "document_named_beside"(uuid, text, uuid, boolean);--> statement-breakpoint
+UPDATE "sync_conflicts"
+   SET "sight_marks" = array_remove(array_remove("sight_marks", 'before'), 'beside')
+ WHERE "sight_marks" && ARRAY['before', 'beside'];--> statement-breakpoint
 DROP INDEX IF EXISTS "sync_conflicts_out_of_sight_idx";--> statement-breakpoint
 DROP INDEX IF EXISTS "sync_conflicts_marked_parent_idx";--> statement-breakpoint
 DROP INDEX IF EXISTS "sync_conflicts_naming_document_idx";--> statement-breakpoint

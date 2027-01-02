@@ -6196,12 +6196,17 @@ describe('the conflicts about a record never made, from before 0145', () => {
       { attachmentId: removed, ...file },
       null,
     )
+    // One whose version comes only between a rollback and the update after it.
+    const again = newId()
+
+    await conflict('attachments', again, { activityId: untouched }, at(untouched))
+
     const left = {
       unseen: await photo(null, unseen, unseen),
       ofAnother: await photo(null, at(emptied), unseen, { version: 'user-other' }),
     }
 
-    await runMigrations(ownerDatabaseUrl())
+    await runMigrations(ownerDatabaseUrl(), kept(migrationsFolderUpTo(before + 1)))
 
     const now = async (id: string) =>
       (
@@ -6253,5 +6258,37 @@ describe('the conflicts about a record never made, from before 0145', () => {
     for (const [name, id] of Object.entries(left)) {
       expect(await now(id), name).toMatchObject({ ...whole, sight_marks: [...unseen, 'before'] })
     }
+
+    // Taken back and run again, it finds every conflict as the first time.
+    const marks = async () =>
+      (
+        await admin.query<{ id: string; sight_marks: string[] | null }>(
+          'select id, sight_marks from sync_conflicts order by id',
+        )
+      ).rows
+    const afterwards = await marks()
+
+    await revertMigration(admin, '0145_conflicts_of_unmade_records')
+
+    await admin.query(
+      'delete from drizzle.__drizzle_migrations where created_at = (select max(created_at) from drizzle.__drizzle_migrations)',
+    )
+
+    expect((await marks()).flatMap((row) => row.sight_marks ?? [])).not.toContain('before')
+
+    const between = await conflict(
+      'attachment_versions',
+      newId(),
+      { attachmentId: again, ...file },
+      unseen,
+    )
+
+    await runMigrations(ownerDatabaseUrl(), kept(migrationsFolderUpTo(before + 1)))
+
+    expect((await marks()).filter((row) => row.id !== between)).toEqual(afterwards)
+    expect(await now(between)).toMatchObject({
+      ...whole,
+      sight_marks: [...at(untouched), 'before'],
+    })
   })
 })
