@@ -1313,6 +1313,14 @@ describe('the conflicts of the sync of what goes after its retention', () => {
 
     const nameless = await refused('u-site', 'attachment_versions', sharedVersion, later)
 
+    // The list hands out when a conflict last changed, which marks alone do not.
+    const { rows: touched } = await admin.query(
+      'select entity from sync_conflicts where id = any($1) and updated_at <> created_at',
+      [[...gone.map((one) => one.change), ...ofVersion, ...fromBefore]],
+    )
+
+    expect(touched).toEqual([])
+
     expect((await emptyActivities('u-lead', [emptied])).status).toBe(201)
     gone.push(...(await each(emptied)))
 
@@ -1597,10 +1605,11 @@ describe('the conflicts of the sync of what goes after its retention', () => {
       )
 
       if (gone) {
-        await admin.query('begin')
-        await admin.query('set local session_replication_role = replica')
-        await admin.query('delete from attachment_versions where id = $1', [version.id])
-        await admin.query('commit')
+        // In one query, which one connection of the pool takes as a whole.
+        await admin.query(
+          `begin; set local session_replication_role = replica;
+           delete from attachment_versions where id = '${version.id}'; commit`,
+        )
       }
 
       documents.push({ document: document.id, version: version.id })
@@ -1623,6 +1632,18 @@ describe('the conflicts of the sync of what goes after its retention', () => {
       await refused('u-south', entity, recordId, later),
     ]
     const sent: string[][] = []
+    // From before the marks (0120), about records that were made: they go with
+    // those, whatever a device names for them later.
+    const ofTheirOwn = [
+      await refused('u-south', 'activity_answers', answers[0] ?? '', later),
+      await refused('u-south', 'attachment_versions', documents[0]?.version ?? '', {
+        attachmentId: documents[0]?.document,
+      }),
+    ]
+
+    await admin.query('update sync_conflicts set sight_marks = null where id = any($1)', [
+      ofTheirOwn,
+    ])
 
     for (const [entity, ids] of [
       ['activity_answers', answers],
@@ -1661,6 +1682,14 @@ describe('the conflicts of the sync of what goes after its retention', () => {
     // Nor does it tell when the record itself goes, or its person is forgotten.
     expect((await emptyActivities('u-lead', [north])).status).toBe(201)
     expect((await removeAfterRetention(database, tenant)).booking_person).toBe(2)
+
+    const { rows: marked } = await admin.query<{ sight_marks: string[] | null }>(
+      'select sight_marks from sync_conflicts where id = any($1)',
+      [ofTheirOwn],
+    )
+
+    expect(marked.map((row) => row.sight_marks)).toEqual([null, null])
+    expect(await keptOf(ofTheirOwn[0] ?? '')).toEqual(none)
 
     // What their own device sent goes with the person who is forgotten (0120).
     expect(await keptOf(ofOwn)).toEqual(none)

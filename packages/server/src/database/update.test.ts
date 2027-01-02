@@ -6206,6 +6206,13 @@ describe('the conflicts about a record never made, from before 0145', () => {
           [id],
         )
       ).rows[0]
+    // The list hands out when a conflict last changed, which marks alone do not.
+    const { rows: touched } = await admin.query(
+      "select entity, wanted from sync_conflicts where wanted <> '{}' and updated_at <> created_at",
+    )
+
+    expect(touched).toEqual([])
+
     const none = { fields: [], wanted: {}, seen: {}, found: {} }
     const unasked = { attachmentId: null, fileName: null, sha256: null, sizeBytes: null }
     const whole = { fields: Object.keys(unasked), wanted: file, seen: unasked, found: unasked }

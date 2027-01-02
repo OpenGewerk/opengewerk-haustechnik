@@ -14,13 +14,16 @@
 --   record, no conflict has such a mark, and all keep what the device sent, as
 --   before.
 -- - A record that is there, or went, out of the areas of the person, and a
---   document of a contract or a contractor, are taken for one never made. 0120 left its conflict out of sight, whatever it named,
---   so that it kept its values where the conflict about an id nobody gave was
---   emptied, and the list told one from the other.
+--   document of a contract or a contractor, are taken for one never made. 0120
+--   left its conflict out of sight, whatever it named, so that it kept its
+--   values where the conflict about an id nobody gave was emptied, and the list
+--   told one from the other.
 -- - The update does the same once for the conflicts there are, and empties
 --   those whose record went already. What a person saw as an older conflict was
 --   written nobody knows any more: one about a record that was made keeps the
---   marks it has.
+--   marks it has, and without any it goes with its own record, as before.
+-- - Where only the marks of a conflict change, `updated_at` stays: the list
+--   hands it out, and it would tell what the marks are kept back for.
 -- The document a conflict about a version names, in a column of its own: the
 -- policies keep an index on a value inside of `wanted` from being used. It goes
 -- with the value when the conflict is emptied. Like `sight_marks` the
@@ -325,10 +328,11 @@ BEGIN
 		       wanted = CASE WHEN gone THEN '{}'::jsonb ELSE c.wanted END,
 		       seen = CASE WHEN gone THEN '{}'::jsonb ELSE c.seen END,
 		       found = CASE WHEN gone THEN '{}'::jsonb ELSE c.found END,
-		       updated_at = now()
+		       updated_at = CASE WHEN gone THEN now() ELSE c.updated_at END
 		 WHERE c.tenant_id = new.tenant_id AND c.entity = new.entity AND c.record_id = new.record_id
 		   AND c.user_id IS NOT DISTINCT FROM new.user_id
-		   AND (c.sight_marks IS NULL OR 'out_of_sight' = ANY (c.sight_marks));
+		   AND ('out_of_sight' = ANY (c.sight_marks)
+		        OR (c.sight_marks IS NULL AND NOT public.logged_as_made(c.tenant_id, c.entity, c.record_id)));
 	END IF;
 
 	IF new.entity = 'attachments' AND new.sight_marks[2] LIKE 'parent:%' THEN
@@ -346,11 +350,12 @@ BEGIN
 		       wanted = CASE WHEN gone THEN '{}'::jsonb ELSE c.wanted END,
 		       seen = CASE WHEN gone THEN '{}'::jsonb ELSE c.seen END,
 		       found = CASE WHEN gone THEN '{}'::jsonb ELSE c.found END,
-		       updated_at = now()
+		       updated_at = CASE WHEN gone THEN now() ELSE c.updated_at END
 		 WHERE c.tenant_id = new.tenant_id AND c.entity = 'attachment_versions'
 		   AND c.record_id = ANY (versions)
 		   AND c.user_id IS NOT DISTINCT FROM new.user_id
-		   AND (c.sight_marks IS NULL OR 'out_of_sight' = ANY (c.sight_marks));
+		   AND ('out_of_sight' = ANY (c.sight_marks)
+		        OR (c.sight_marks IS NULL AND NOT public.logged_as_made(c.tenant_id, c.entity, c.record_id)));
 	END IF;
 
 	IF gone THEN
@@ -382,7 +387,7 @@ ALTER TABLE "attachment_versions" NO FORCE ROW LEVEL SECURITY;--> statement-brea
 -- A conflict from before 0120 has no marks. One that names in its values what
 -- its record hangs on gets the mark of that, as 0120 read them.
 UPDATE "sync_conflicts" c
-   SET "sight_marks" = ARRAY['held', p."mark"], "updated_at" = now()
+   SET "sight_marks" = ARRAY['held', p."mark"]
   FROM (SELECT d."id",
                CASE WHEN a."id" IS NOT NULL THEN 'parent:activities:' || a."id"
                     WHEN w."id" IS NOT NULL THEN 'parent:work_orders:' || w."id"
@@ -404,7 +409,7 @@ UPDATE "sync_conflicts" c
 -- Every other conflict about such a record, and about a version of such a
 -- document, takes them, whichever of the two is from before 0120.
 UPDATE "sync_conflicts" c
-   SET "sight_marks" = m."marks", "updated_at" = now()
+   SET "sight_marks" = m."marks"
   FROM (SELECT d."id", public.unseen_record_marks(d."tenant_id", d."user_id", d."entity", d."record_id", d."named_document") AS "marks"
           FROM "sync_conflicts" d
          WHERE (d."sight_marks" IS NULL OR 'out_of_sight' = ANY (d."sight_marks"))
