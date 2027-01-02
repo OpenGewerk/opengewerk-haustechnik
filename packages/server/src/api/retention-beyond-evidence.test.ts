@@ -1582,6 +1582,7 @@ describe('the conflicts of the sync of what goes after its retention', () => {
       [tenant, firm.id],
     )
     const documents: { document: string; version: string }[] = []
+    let apart: (typeof documents)[number] | undefined
     const sha256 = '5e'.repeat(32)
 
     await admin.query(
@@ -1590,6 +1591,7 @@ describe('the conflicts of the sync of what goes after its retention', () => {
     )
 
     for (const [column, id, gone] of [
+      ['contractor_id', firm.id, false],
       ['contractor_id', firm.id, false],
       ['contract_id', contract.id, false],
       ['contract_id', contract.id, true],
@@ -1610,6 +1612,12 @@ describe('the conflicts of the sync of what goes after its retention', () => {
           `begin; set local session_replication_role = replica;
            delete from attachment_versions where id = '${version.id}'; commit`,
         )
+      }
+
+      // The first is kept for the conflicts from before the marks.
+      if (apart === undefined) {
+        apart = { document: document.id, version: version.id }
+        continue
       }
 
       documents.push({ document: document.id, version: version.id })
@@ -1633,17 +1641,47 @@ describe('the conflicts of the sync of what goes after its retention', () => {
     ]
     const sent: string[][] = []
     // From before the marks (0120), about records that were made: they go with
-    // those, whatever a device names for them later.
+    // those as well, whatever a device names for them later.
     const ofTheirOwn = [
       await refused('u-south', 'activity_answers', answers[0] ?? '', later),
-      await refused('u-south', 'attachment_versions', documents[0]?.version ?? '', {
-        attachmentId: documents[0]?.document,
+      await refused('u-south', 'work_order_materials', material.id, later),
+    ]
+    const answerApart = await answerIn(
+      await closedInspection(place.assetNorth, '2019-05-01', 'Prüfung Norden daneben'),
+    )
+    // And one of a record that was made beside one that was not, which are told
+    // apart no more once an activity is named for them that went already.
+    const ofNoMatter = [
+      await refused('u-south', 'activity_answers', answerApart, later),
+      await refused('u-south', 'activity_answers', newId(), later),
+      await refused('u-south', 'attachment_versions', apart?.version ?? '', {
+        attachmentId: apart?.document,
       }),
+      await refused('u-south', 'attachment_versions', newId(), { attachmentId: newId() }),
     ]
 
     await admin.query('update sync_conflicts set sight_marks = null where id = any($1)', [
-      ofTheirOwn,
+      [...ofTheirOwn, ...ofNoMatter],
     ])
+
+    const wentAlready = await closedInspection(place.assetSouth, '2019-05-01', 'Prüfung Süden weg')
+
+    expect((await emptyActivities('u-lead', [wentAlready])).status).toBe(201)
+
+    for (const conflict of ofNoMatter) {
+      const { record_id, named_document } = await one<{
+        record_id: string
+        named_document: string | null
+      }>('select record_id, named_document from sync_conflicts where id = $1', [conflict])
+
+      await refused(
+        'u-south',
+        named_document === null ? 'activity_answers' : 'attachments',
+        named_document ?? record_id,
+        { activityId: wentAlready },
+      )
+      expect(await keptOf(conflict)).toEqual(none)
+    }
 
     for (const [entity, ids] of [
       ['activity_answers', answers],
@@ -1688,8 +1726,13 @@ describe('the conflicts of the sync of what goes after its retention', () => {
       [ofTheirOwn],
     )
 
-    expect(marked.map((row) => row.sight_marks)).toEqual([null, null])
-    expect(await keptOf(ofTheirOwn[0] ?? '')).toEqual(none)
+    expect(marked.map((row) => row.sight_marks)).toEqual(
+      ofTheirOwn.map(() => ['held', `parent:activities:${goes}`, 'own']),
+    )
+
+    for (const conflict of ofTheirOwn) {
+      expect(await keptOf(conflict)).toEqual(none)
+    }
 
     // What their own device sent goes with the person who is forgotten (0120).
     expect(await keptOf(ofOwn)).toEqual(none)

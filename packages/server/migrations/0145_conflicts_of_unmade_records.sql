@@ -21,7 +21,9 @@
 -- - The update does the same once for the conflicts there are, and empties
 --   those whose record went already. What a person saw as an older conflict was
 --   written nobody knows any more: one about a record that was made keeps the
---   marks it has, and without any it goes with its own record, as before.
+--   marks it has. One without any goes with its own record, as before, and
+--   keeps doing so beside the mark a later conflict gives it (`own`), which it
+--   gets whether that record was ever made or not.
 -- - Where only the marks of a conflict change, `updated_at` stays: the list
 --   hands it out, and it would tell what the marks are kept back for.
 -- The document a conflict about a version names, in a column of its own: the
@@ -84,7 +86,7 @@ $$;--> statement-breakpoint
 -- Whether a document hangs on a contract or on a contractor. It lies in no area
 -- then, the policies let it through for everybody, and only a right holds it
 -- back, which the database does not know. No emptying removes one.
-CREATE FUNCTION "document_in_no_area"(p_tenant uuid, p_document uuid) RETURNS boolean
+CREATE FUNCTION "document_of_contract_or_firm"(p_tenant uuid, p_document uuid) RETURNS boolean
 	LANGUAGE sql
 	STABLE
 	SET search_path = pg_catalog, public, pg_temp
@@ -116,9 +118,9 @@ BEGIN
 
 	-- A document in no area is taken for one out of sight, for whoever reads
 	-- the contracts or the contractors as well.
-	IF there AND NOT (p_entity = 'attachments' AND public.document_in_no_area(p_tenant, p_record))
+	IF there AND NOT (p_entity = 'attachments' AND public.document_of_contract_or_firm(p_tenant, p_record))
 	   AND NOT (p_entity = 'attachment_versions'
-	            AND public.document_in_no_area(p_tenant, (SELECT v.attachment_id FROM public.attachment_versions v
+	            AND public.document_of_contract_or_firm(p_tenant, (SELECT v.attachment_id FROM public.attachment_versions v
 	                                                       WHERE v.tenant_id = p_tenant AND v.id = p_record))) THEN
 		RETURN ARRAY['held'];
 	END IF;
@@ -142,7 +144,7 @@ BEGIN
 
 			IF document ~* uuid_shape
 			   AND EXISTS (SELECT 1 FROM public.attachments t WHERE t.tenant_id = p_tenant AND t.id = document::uuid)
-			   AND NOT public.document_in_no_area(p_tenant, document::uuid) THEN
+			   AND NOT public.document_of_contract_or_firm(p_tenant, document::uuid) THEN
 				RETURN ARRAY['held'];
 			END IF;
 		ELSE
@@ -202,7 +204,8 @@ BEGIN
 	END IF;
 
 	-- Held by the record it was noted to hang on: that one alone is asked, and
-	-- nothing of its own record, which the person does not see.
+	-- nothing of its own record, which the person does not see, but for one from
+	-- before the marks.
 	IF p_marks[2] LIKE 'parent:%' THEN
 		PERFORM set_config('app.all_areas', 'on', true);
 		PERFORM set_config('app.all_limits', 'on', true);
@@ -210,7 +213,9 @@ BEGIN
 		PERFORM set_config('app.all_areas', coalesce(areas, ''), true);
 		PERFORM set_config('app.all_limits', coalesce(limits, ''), true);
 
-		RETURN emptied;
+		IF emptied OR NOT 'own' = ANY (p_marks) THEN
+			RETURN emptied;
+		END IF;
 	END IF;
 
 	PERFORM set_config('app.all_areas', 'on', true);
@@ -289,7 +294,7 @@ BEGIN
 	   SET fields = '{}', wanted = '{}'::jsonb, seen = '{}'::jsonb, found = '{}'::jsonb, updated_at = now()
 	 WHERE c.tenant_id = old.tenant_id AND c.entity = tg_table_name AND c.record_id = old.id
 	   AND NOT ('out_of_sight' = ANY (coalesce(c.sight_marks, '{}')))
-	   AND (coalesce(c.sight_marks[2], '') NOT LIKE 'parent:%'
+	   AND (coalesce(c.sight_marks[2], '') NOT LIKE 'parent:%' OR 'own' = ANY (c.sight_marks)
 	        OR c.user_id = coalesce(to_jsonb(old) ->> 'taken_by', ''));
 
 	RETURN NULL;
@@ -323,7 +328,7 @@ BEGIN
 	-- person does not see has such a mark.
 	IF new.sight_marks[2] LIKE 'parent:%' THEN
 		UPDATE public.sync_conflicts c
-		   SET sight_marks = new.sight_marks,
+		   SET sight_marks = CASE WHEN c.sight_marks IS NULL THEN new.sight_marks || ARRAY['own'] ELSE new.sight_marks END,
 		       fields = CASE WHEN gone THEN '{}' ELSE c.fields END,
 		       wanted = CASE WHEN gone THEN '{}'::jsonb ELSE c.wanted END,
 		       seen = CASE WHEN gone THEN '{}'::jsonb ELSE c.seen END,
@@ -331,8 +336,7 @@ BEGIN
 		       updated_at = CASE WHEN gone THEN now() ELSE c.updated_at END
 		 WHERE c.tenant_id = new.tenant_id AND c.entity = new.entity AND c.record_id = new.record_id
 		   AND c.user_id IS NOT DISTINCT FROM new.user_id
-		   AND ('out_of_sight' = ANY (c.sight_marks)
-		        OR (c.sight_marks IS NULL AND NOT public.logged_as_made(c.tenant_id, c.entity, c.record_id)));
+		   AND (c.sight_marks IS NULL OR 'out_of_sight' = ANY (c.sight_marks));
 	END IF;
 
 	IF new.entity = 'attachments' AND new.sight_marks[2] LIKE 'parent:%' THEN
@@ -345,7 +349,7 @@ BEGIN
 
 	IF cardinality(versions) > 0 THEN
 		UPDATE public.sync_conflicts c
-		   SET sight_marks = new.sight_marks,
+		   SET sight_marks = CASE WHEN c.sight_marks IS NULL THEN new.sight_marks || ARRAY['own'] ELSE new.sight_marks END,
 		       fields = CASE WHEN gone THEN '{}' ELSE c.fields END,
 		       wanted = CASE WHEN gone THEN '{}'::jsonb ELSE c.wanted END,
 		       seen = CASE WHEN gone THEN '{}'::jsonb ELSE c.seen END,
@@ -354,8 +358,7 @@ BEGIN
 		 WHERE c.tenant_id = new.tenant_id AND c.entity = 'attachment_versions'
 		   AND c.record_id = ANY (versions)
 		   AND c.user_id IS NOT DISTINCT FROM new.user_id
-		   AND ('out_of_sight' = ANY (c.sight_marks)
-		        OR (c.sight_marks IS NULL AND NOT public.logged_as_made(c.tenant_id, c.entity, c.record_id)));
+		   AND (c.sight_marks IS NULL OR 'out_of_sight' = ANY (c.sight_marks));
 	END IF;
 
 	IF gone THEN
@@ -369,10 +372,10 @@ BEGIN
 END;
 $$;--> statement-breakpoint
 -- Called by the application through its trigger, and by nobody else.
-REVOKE ALL ON FUNCTION "document_in_no_area"(uuid, uuid) FROM PUBLIC;--> statement-breakpoint
+REVOKE ALL ON FUNCTION "document_of_contract_or_firm"(uuid, uuid) FROM PUBLIC;--> statement-breakpoint
 REVOKE ALL ON FUNCTION "document_named_beside"(uuid, text, uuid) FROM PUBLIC;--> statement-breakpoint
 REVOKE ALL ON FUNCTION "unseen_record_marks"(uuid, text, text, uuid, uuid) FROM PUBLIC;--> statement-breakpoint
-GRANT EXECUTE ON FUNCTION "document_in_no_area"(uuid, uuid) TO "opengewerk_app";--> statement-breakpoint
+GRANT EXECUTE ON FUNCTION "document_of_contract_or_firm"(uuid, uuid) TO "opengewerk_app";--> statement-breakpoint
 GRANT EXECUTE ON FUNCTION "document_named_beside"(uuid, text, uuid) TO "opengewerk_app";--> statement-breakpoint
 GRANT EXECUTE ON FUNCTION "unseen_record_marks"(uuid, text, text, uuid, uuid) TO "opengewerk_app";--> statement-breakpoint
 -- The conflicts there are. An installation migrates as the owner of the tables,
