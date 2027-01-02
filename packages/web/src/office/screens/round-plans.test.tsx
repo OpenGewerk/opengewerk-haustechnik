@@ -683,7 +683,7 @@ describe('a plan that runs', () => {
     const until = () => screen.getByLabelText<HTMLInputElement>(/^Bis/)
 
     /** The page of the plan after that, with the dialog closed again. */
-    async function afterLosingTheEnd(ofAColleague?: IsoDate) {
+    async function afterLosingTheEnd(ofAColleague?: IsoDate, before?: () => void) {
       answerToWrite = () => ({ status: 200, body: { id: daily.id } })
       const { client } = await mountOffice(`/rundgaenge/plaene/${daily.id}`, server, everything)
       await screen.findByRole('button', { name: 'Speichern' })
@@ -694,6 +694,8 @@ describe('a plan that runs', () => {
         // The form was opened before, and nobody has asked for an end yet.
         expect(until().value).toBe('')
       }
+
+      before?.()
 
       const reached = globalThis.fetch
 
@@ -834,6 +836,29 @@ describe('a plan that runs', () => {
       await waitFor(() => {
         expect(written[1]?.body).toEqual({ endsOn: addDays(on, 8) })
       })
+    })
+
+    it('leaves the field empty where somebody typed an end meanwhile and took it out again', async () => {
+      const client = await afterLosingTheEnd()
+
+      fireEvent.change(until(), { target: { value: addDays(on, 8) } })
+      fireEvent.change(until(), { target: { value: '' } })
+      await theEndArrives(client)
+      expect(until().value).toBe('')
+      press('Speichern')
+      await waitFor(() => {
+        expect(written[1]?.body).toEqual({ endsOn: null })
+      })
+    })
+
+    it('shows the end where the field was typed in only before it was asked for', async () => {
+      const client = await afterLosingTheEnd(undefined, () => {
+        fireEvent.change(until(), { target: { value: addDays(on, 8) } })
+        fireEvent.change(until(), { target: { value: '' } })
+      })
+
+      await theEndArrives(client)
+      expect(until().value).toBe(end)
     })
 
     it('leaves an end saved after it where the exchange behind that fails', async () => {

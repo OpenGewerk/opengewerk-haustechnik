@@ -827,6 +827,7 @@ describe('the page of a defect', () => {
       await screen.findByRole('alert')
       vi.stubGlobal('fetch', reached)
       queries.setQueryData(['assets', 'a list'], [])
+      queries.setQueryData(['defects', 'register', 'a list'], [])
       fireEvent.change(due(), { target: { value: '2099-01-20' } })
       save()
       expect(await screen.findByText('Inzwischen anders entschieden.')).toBeDefined()
@@ -840,6 +841,7 @@ describe('the page of a defect', () => {
       // The lists hear of what came through, although the second was refused.
       await waitFor(() => {
         expect(queries.getQueryState(['assets', 'a list'])?.isInvalidated).toBe(true)
+        expect(queries.getQueryState(['defects', 'register', 'a list'])?.isInvalidated).toBe(true)
       })
     })
 
@@ -854,16 +856,64 @@ describe('the page of a defect', () => {
         { defectClass: 'probe.slight', dueOn: '2099-01-30' },
         [{ ...back, classBefore: null, dueOnBefore: '2099-01-10' }],
       ],
-      ['not at all where nothing came through', {}, []],
+      // The change may still be on its way there.
+      [
+        'also where nothing came through yet',
+        {},
+        [{ ...back, classBefore: null, dueOnBefore: '2099-01-10' }],
+      ],
     ])('sends the class and the term set back %s', async (_case, stands, sent) => {
       const written = await setBack(stands)
 
-      // Saved, the form closes: nothing goes out after that.
       await waitFor(() => {
-        expect(screen.queryByRole('button', { name: 'Speichern' }) === null).toBe(sent.length === 0)
-        expect(written()).toHaveLength(sent.length)
+        expect(written()).toEqual(sent)
       })
-      expect(written()).toEqual(sent)
+    })
+
+    it('shows a change that came through only after it was read what stands there', async () => {
+      const held = { ...reading({ ...unclassed, dueOn: '2099-01-10' }) }
+      let tries = 0
+      const { written, mounted } = mount(
+        '/maengel/df-new',
+        { '/defects/df-new': held },
+        'site_management',
+        () => {
+          tries += 1
+
+          if (tries === 1) {
+            return { status: 200, body: { id: 'df-new' } }
+          }
+
+          // The server took the lost one first, and holds this one against it.
+          Object.assign(held, { defectClass: 'probe.slight', dueOn: '2099-01-15' })
+
+          return { status: 409, body: { message: 'Inzwischen anders entschieden.' } }
+        },
+      )
+      const choose = (defectClass: string, dueOn: string) => {
+        fireEvent.change(screen.getByLabelText('Klasse'), { target: { value: defectClass } })
+        fireEvent.change(screen.getByLabelText('Frist zur Beseitigung'), {
+          target: { value: dueOn },
+        })
+        fireEvent.click(screen.getByRole('button', { name: 'Speichern' }))
+      }
+
+      await mounted
+      fireEvent.click(await screen.findByRole('button', { name: 'Bearbeiten' }))
+
+      const reached = globalThis.fetch
+
+      answersGetLost()
+      choose('probe.slight', '2099-01-15')
+      await screen.findByRole('alert')
+      vi.stubGlobal('fetch', reached)
+      choose('', '2099-01-10')
+      expect(await screen.findByText('Inzwischen anders entschieden.')).toBeDefined()
+      expect(written[1]?.body).toEqual({ ...back, classBefore: null, dueOnBefore: '2099-01-10' })
+      expect(screen.getByLabelText<HTMLSelectElement>('Klasse').value).toBe('probe.slight')
+      expect(screen.getByLabelText<HTMLInputElement>('Frist zur Beseitigung').value).toBe(
+        '2099-01-15',
+      )
     })
   })
 

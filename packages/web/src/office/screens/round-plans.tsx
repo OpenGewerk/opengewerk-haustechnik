@@ -688,6 +688,9 @@ function PlanForm({
   // The end this device held when the form last went by it. The form may know a later
   // one: a save counts once it is answered, also where the exchange after it fails.
   const [endSeen, setEndSeen] = useState(endHeld)
+  // Whether somebody typed an end since that answer got lost: also one emptied again
+  // is meant, though it looks like what the form kept.
+  const [endTyped, setEndTyped] = useState(false)
 
   /** Shows the end this device holds, where it changed since the form last went by it. */
   function goByTheEndHeld(): string {
@@ -699,7 +702,7 @@ function PlanForm({
     setKept((before) => ({ ...before, endsOn: endHeld }))
 
     // What somebody typed meanwhile stays, and goes out over it.
-    if (draft.endsOn === kept.endsOn) {
+    if (!(endUnsure && endTyped) && draft.endsOn === kept.endsOn) {
       setDraft((before) => ({ ...before, endsOn: endHeld }))
     }
 
@@ -1336,6 +1339,7 @@ function PlanForm({
                   {...problem('endsOn')}
                   onChange={(event) => {
                     set({ endsOn: event.target.value })
+                    setEndTyped(true)
                   }}
                 />
               </div>
@@ -1458,6 +1462,7 @@ function PlanForm({
               { was: { endsOn: stood === '' ? null : stood }, now: { endsOn } },
               () => {
                 setEndUnsure(true)
+                setEndTyped(false)
               },
             )
 

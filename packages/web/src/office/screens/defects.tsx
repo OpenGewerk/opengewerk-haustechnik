@@ -1227,15 +1227,14 @@ function KeepForm({
           cameThrough = true
           before = { ...opened, ...held }
           setOpened(before)
-        }
-
-        // Where neither stands there, what the form says goes out all the same,
-        // and the server says that it has been decided otherwise.
-        settled = sameValue(held, decidedOf(before))
-
-        if (settled) {
           setAsked(null)
         }
+
+        // Anything else settles nothing: the change may still be on its way at the
+        // server, also where the old class stands there yet. What the form says goes
+        // out all the same. The server takes one change after the other, and says so
+        // where it has been decided otherwise by then.
+        settled = cameThrough
       }
 
       // A class and its day go together: a class sent alone takes the default
