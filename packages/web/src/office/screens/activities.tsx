@@ -1277,6 +1277,9 @@ function planOf(activity: ActivityDetails) {
   }
 }
 
+/** The fields of who carries it out, which go out as one. */
+const carried = ['performer', 'person', 'contractorId', 'contractorNote']
+
 /** Who carries it out in a plan: the contractor out of the list, or the person. */
 function carrierOf({
   performer,
@@ -1349,7 +1352,13 @@ function PlanForm({
 
   // What a save whose answer got lost asked for, where the page cannot be read again
   // after it, or reads it as it was: set back, it goes out again (#774).
-  const { known, doubt } = useKnown()
+  const { known, doubt, seen } = useKnown()
+
+  // What came through after all is no choice any more, and somebody else may change it again.
+  if (!working && seen(held, carried)) {
+    setChosen((before) => differing(before, held))
+  }
+
   // Whom such saves handed it to, one or several in a row: where one of them has it by now,
   // it was handed on from here, and nobody else took it over.
   const [handedTo, setHandedTo] = useState<readonly (string | null)[]>([])

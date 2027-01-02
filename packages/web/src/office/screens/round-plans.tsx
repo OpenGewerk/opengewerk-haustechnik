@@ -1018,6 +1018,12 @@ function PlanForm({
       setTrouble(null)
     }
 
+    // Saved, an end is typed no more, also where nothing had to be sent for it, and one
+    // that arrives later shows again. What is typed while this is on its way counts anew.
+    const typed = endTyped
+
+    setEndTyped(false)
+
     const sent =
       Object.keys(changes).length === 0 ||
       (await send(changes, { was, now }, () => {
@@ -1036,6 +1042,8 @@ function PlanForm({
         ...(holidayState === null ? { skipHolidays: kept.skipHolidays } : {}),
         ...('endsOn' in changes ? {} : { endsOn: before.endsOn }),
       }))
+    } else if (typed) {
+      setEndTyped(true)
     }
   }
 

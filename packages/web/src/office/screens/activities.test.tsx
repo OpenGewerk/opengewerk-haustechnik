@@ -632,7 +632,12 @@ describe('the plan of an activity', () => {
     [
       'a contractor that stands as text',
       { performer: 'contractor', performerPerson: null, contractorNote: 'Elektro Muster' },
-      { performer: 'contractor', contractorId: null, contractorNote: 'Elektro Muster' },
+      {
+        performer: 'contractor',
+        performerUserId: null,
+        contractorId: null,
+        contractorNote: 'Elektro Muster',
+      },
     ],
   ])(
     'goes back to %s with who it was, though the page reads first (#774)',
@@ -690,6 +695,82 @@ describe('the plan of an activity', () => {
       expect(written[1]?.body).toMatchObject(back)
     },
   )
+
+  it('sends a field no more once something else was read of it, also where the old value is back (#774)', async () => {
+    const shown = details(own)
+    const { mounted, written } = mount(
+      '/pruefungen/ac-own',
+      { '/activities/ac-own': shown, '/activities/ac-own/candidates': candidates },
+      'site_management',
+      () => ({ status: 200, body: shown }),
+    )
+    const due = () => screen.getByLabelText<HTMLInputElement>('Fällig am')
+    const reads = async (dueOn: string) => {
+      await changedElsewhere({ '/activities/ac-own': { ...shown, dueOn } })
+      await waitFor(() => {
+        expect(due().value).toBe(dueOn)
+      })
+    }
+
+    await mounted
+    await untilTheRightsAreKnown()
+    await screen.findByRole('option', { name: 'Murat Yilmaz' })
+
+    const reached = globalThis.fetch
+    const before = due().value
+
+    answersGetLost()
+    fireEvent.change(due(), { target: { value: '2099-11-20' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Speichern' }))
+    await screen.findByRole('alert')
+    vi.stubGlobal('fetch', reached)
+    // It came through, and a colleague set it back after that.
+    await reads('2099-11-20')
+    await reads(before)
+    fireEvent.change(screen.getByLabelText('Ausführend'), { target: { value: 'u-yilmaz' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Speichern' }))
+    await waitFor(() => {
+      expect(written).toHaveLength(2)
+    })
+    expect(written[1]?.body).not.toHaveProperty('dueOn')
+  })
+
+  it('hands nobody the work again with another field, once the page read who has it (#774)', async () => {
+    const shown = details(own)
+    const { mounted, written } = mount(
+      '/pruefungen/ac-own',
+      { '/activities/ac-own': shown, '/activities/ac-own/candidates': candidates },
+      'site_management',
+      () => ({ status: 200, body: shown }),
+    )
+    const performing = () => screen.getByLabelText<HTMLInputElement>('Ausführend')
+
+    await mounted
+    await untilTheRightsAreKnown()
+    await screen.findByRole('option', { name: 'Murat Yilmaz' })
+
+    const reached = globalThis.fetch
+
+    answersGetLost()
+    fireEvent.change(performing(), { target: { value: 'u-yilmaz' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Speichern' }))
+    await screen.findByRole('alert')
+    vi.stubGlobal('fetch', reached)
+    await changedElsewhere({
+      '/activities/ac-own': {
+        ...shown,
+        performerPerson: { userId: 'u-yilmaz', name: 'Murat Yilmaz' },
+      },
+    })
+    expect(performing().value).toBe('u-yilmaz')
+    fireEvent.change(screen.getByLabelText('Fällig am'), { target: { value: '2099-11-20' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Speichern' }))
+    await waitFor(() => {
+      expect(written).toHaveLength(2)
+    })
+    // The own people perform it before and after, and still nothing of it is in doubt.
+    expect(written[1]?.body).toEqual({ dueOn: '2099-11-20' })
+  })
 
   it('keeps somebody chosen while a save is on its way whose answer gets lost (#774)', async () => {
     const shown: Record<string, unknown> = { ...details({ ...own, status: 'started' }) }

@@ -21,7 +21,11 @@ const inDoubt = { inDoubt: true } as const
  * asks the server itself. `known` gives what stood there, with what is in doubt
  * in place of such a field, until something else is read of it. A change that
  * was answered ends the doubt about what it sent, which `sure` says for a form
- * that stays open and asks the server itself.
+ * that stays open and asks the server itself. One that stays open while its page is
+ * read again says with `seen` what stands there as it is drawn: what was read as
+ * something else is not in doubt again where the old value comes back later. Fields that
+ * go out `together` came through together, also those that read the same. It gives whether
+ * that ended a doubt.
  */
 export function useKnown() {
   const [asked, setAsked] = useState<ReadonlyMap<string, unknown>>(new Map())
@@ -31,6 +35,19 @@ export function useKnown() {
     if ([...asked.keys()].some((field) => field in sent)) {
       setAsked((before) => new Map([...before].filter(([field]) => !(field in sent))))
     }
+  }
+
+  const seen = (now: object, together: readonly string[] = []): boolean => {
+    const read = Object.entries(now)
+      .filter(([field, value]) => asked.has(field) && !sameValue(asked.get(field), value))
+      .map(([field]) => field)
+    const other = read.some((field) => together.includes(field)) ? [...read, ...together] : read
+
+    if (other.length > 0) {
+      setAsked((before) => new Map([...before].filter(([field]) => !other.includes(field))))
+    }
+
+    return other.length > 0
   }
 
   const ask = (was: object, now: object, sent: object) => {
@@ -66,5 +83,6 @@ export function useKnown() {
       }
     },
     sure,
+    seen,
   }
 }

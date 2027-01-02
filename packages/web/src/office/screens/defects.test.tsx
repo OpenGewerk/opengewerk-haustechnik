@@ -960,6 +960,47 @@ describe('the page of a defect', () => {
       })
     })
 
+    it('sends once more what was set back, where that got lost too and the old one still stands', async () => {
+      const held = { ...reading({ ...unclassed, dueOn: '2099-01-10' }) }
+      const { written, mounted } = mount(
+        '/maengel/df-new',
+        { '/defects/df-new': held },
+        'site_management',
+        () => ({ status: 200, body: { id: 'df-new' } }),
+      )
+      const press = async (times: number) => {
+        fireEvent.click(screen.getByRole('button', { name: 'Speichern' }))
+        await waitFor(() => {
+          expect(written).toHaveLength(times)
+        })
+      }
+      const choose = (defectClass: string, dueOn: string) => {
+        fireEvent.change(screen.getByLabelText('Klasse'), { target: { value: defectClass } })
+        fireEvent.change(screen.getByLabelText('Frist zur Beseitigung'), {
+          target: { value: dueOn },
+        })
+      }
+
+      await mounted
+      fireEvent.click(await screen.findByRole('button', { name: 'Bearbeiten' }))
+
+      const reached = globalThis.fetch
+
+      answersGetLost()
+      choose('probe.slight', '2099-01-15')
+      await press(1)
+      await screen.findByRole('alert')
+      choose('', '2099-01-10')
+      await press(2)
+      await screen.findByRole('alert')
+      vi.stubGlobal('fetch', reached)
+      await press(3)
+
+      const setBackTo = { ...back, classBefore: null, dueOnBefore: '2099-01-10' }
+
+      expect(written.slice(1).map(({ body }) => body)).toEqual([setBackTo, setBackTo])
+    })
+
     it('shows a change that came through only after it was read what stands there', async () => {
       const held = { ...reading({ ...unclassed, dueOn: '2099-01-10' }) }
       let tries = 0

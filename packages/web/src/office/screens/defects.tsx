@@ -1226,7 +1226,10 @@ function KeepForm({
           return
         }
 
-        if (asked.some((each) => sameValue(held, each))) {
+        // What it opened with says nothing, also where the last one set it back to that:
+        // an earlier one may still be on its way, and the server turns that last one down
+        // after it.
+        if (!sameValue(held, decidedOf(opened)) && asked.some((each) => sameValue(held, each))) {
           cameThrough = true
           before = { ...opened, ...held }
           setOpened(before)

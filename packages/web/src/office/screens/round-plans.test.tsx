@@ -734,6 +734,41 @@ describe('a plan that runs', () => {
       expect(client.get('round_plans', daily.id)?.['endsOn']).toBe(arrived)
     }
 
+    it('shows a later one of a colleague again, once one typed back and forth was saved', async () => {
+      const client = await afterLosingTheEnd()
+
+      await theEndArrives(client)
+      fireEvent.change(until(), { target: { value: addDays(on, 7) } })
+      fireEvent.change(until(), { target: { value: end } })
+      press('Speichern')
+      // Nothing had to be sent for it.
+      expect(written).toHaveLength(1)
+      server.put('round_plans', { ...daily, version: 4, endsOn: addDays(on, 9) })
+      await act(() => client.synchronise())
+      expect(until().value).toBe(addDays(on, 9))
+      type('Vorlauf', '2')
+      press('Speichern')
+      await waitFor(() => {
+        expect(written).toHaveLength(2)
+      })
+      expect(written[1]?.body).not.toHaveProperty('endsOn')
+    })
+
+    it('keeps one typed where a save of it was refused, also when a colleague sets another', async () => {
+      const client = await afterLosingTheEnd()
+
+      await theEndArrives(client)
+      fireEvent.change(until(), { target: { value: addDays(on, 7) } })
+      fireEvent.change(until(), { target: { value: end } })
+      type('Vorlauf', '2')
+      answerToWrite = () => ({ status: 403, body: { message: 'Dafür fehlt das Recht.' } })
+      press('Speichern')
+      expect(await screen.findByText('Dafür fehlt das Recht.')).toBeDefined()
+      server.put('round_plans', { ...daily, version: 4, endsOn: addDays(on, 9) })
+      await act(() => client.synchronise())
+      expect(until().value).toBe(end)
+    })
+
     it('is taken back with the next save, as the form shows none, and nothing is in doubt then', async () => {
       const client = await afterLosingTheEnd()
 
