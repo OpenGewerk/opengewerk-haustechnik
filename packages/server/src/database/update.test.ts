@@ -6045,8 +6045,17 @@ describe('the conflicts about a version of a document never made, from before 01
       const { rows } = await admin.query<{ id: string }>(
         `insert into sync_conflicts
            (tenant_id, operation_id, entity, record_id, reason, fields, wanted, seen, found, device_id, user_id, recorded_at)
-         values ($1, $2, $3, $4, 'record_missing', $5, $6, '{}', '{}', 'tablet-a', $7, now()) returning id`,
-        [tenant.id, newId(), entity, recordId, Object.keys(wanted), JSON.stringify(wanted), userId],
+         values ($1, $2, $3, $4, 'record_missing', $5, $6, $7, $7, 'tablet-a', $8, now()) returning id`,
+        [
+          tenant.id,
+          newId(),
+          entity,
+          recordId,
+          Object.keys(wanted),
+          JSON.stringify(wanted),
+          JSON.stringify(Object.fromEntries(Object.keys(wanted).map((field) => [field, null]))),
+          userId,
+        ],
       )
 
       await admin.query('update sync_conflicts set sight_marks = $2 where id = $1', [
@@ -6057,6 +6066,7 @@ describe('the conflicts about a version of a document never made, from before 01
       return rows[0]?.id as string
     }
     const unseen = ['out_of_sight']
+    const file = { fileName: 'frau-huber-tuer.jpg', sha256: 'ab'.repeat(32), sizeBytes: 640_000 }
     /** A document and its version, both refused; what the one about the version keeps is asked. */
     const photo = async (
       place: string | null,
@@ -6077,7 +6087,7 @@ describe('the conflicts about a version of a document never made, from before 01
       return conflict(
         'attachment_versions',
         newId(),
-        { attachmentId: document, fileName: 'frau-huber-tuer.jpg' },
+        { attachmentId: document, ...file },
         ofVersion,
         whose.version,
       )
@@ -6111,27 +6121,30 @@ describe('the conflicts about a version of a document never made, from before 01
 
     const now = async (id: string) =>
       (
-        await admin.query<{ keeps: boolean; sight_marks: string[] | null }>(
-          `select (wanted ->> 'fileName') is not null as keeps, sight_marks from sync_conflicts where id = $1`,
+        await admin.query<{ sight_marks: string[] | null }>(
+          'select fields, wanted, seen, found, sight_marks from sync_conflicts where id = $1',
           [id],
         )
       ).rows[0]
+    const none = { fields: [], wanted: {}, seen: {}, found: {} }
+    const unasked = { attachmentId: null, fileName: null, sha256: null, sizeBytes: null }
+    const whole = { fields: Object.keys(unasked), wanted: file, seen: unasked, found: unasked }
 
     for (const [name, id] of Object.entries(gone)) {
-      expect(await now(id), name).toMatchObject({ keeps: false })
+      expect({ ...(await now(id)), sight_marks: undefined }, name).toEqual(none)
     }
 
     for (const [name, id] of Object.entries(followed)) {
-      expect(await now(id), name).toEqual({ keeps: true, sight_marks: at(untouched) })
+      expect(await now(id), name).toMatchObject({ ...whole, sight_marks: at(untouched) })
     }
 
-    expect(await now(atDefect)).toEqual({
-      keeps: true,
+    expect(await now(atDefect)).toMatchObject({
+      ...whole,
       sight_marks: ['held', `parent:defects:${defect}`],
     })
 
     for (const [name, id] of Object.entries(left)) {
-      expect(await now(id), name).toEqual({ keeps: true, sight_marks: unseen })
+      expect(await now(id), name).toMatchObject({ ...whole, sight_marks: unseen })
     }
   })
 })
