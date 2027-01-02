@@ -1209,6 +1209,14 @@ describe('the conflicts of the sync of what goes after its retention', () => {
     // Another person who names the document of the first learns nothing by it.
     const named = gone[0]?.document ?? ''
     const ofAnother = await refused('u-south', 'attachment_versions', newId(), file(named))
+    // Nor where theirs came before the document of the first.
+    const later = newId()
+    const ofAnotherFirst = await refused('u-south', 'attachment_versions', newId(), file(later))
+
+    await refused('u-site', 'attachments', later, {
+      title: 'Foto bei Frau Huber',
+      activityId: emptied,
+    })
 
     for (const each of [...gone, ...kept]) {
       expect(await keptOf(each.ofVersion)).toMatchObject({ wanted: file(each.document) })
@@ -1230,6 +1238,7 @@ describe('the conflicts of the sync of what goes after its retention', () => {
     }
 
     expect(await keptOf(ofAnother)).toMatchObject({ wanted: file(named) })
+    expect(await keptOf(ofAnotherFirst)).toMatchObject({ wanted: file(later) })
   })
 
   it('keep what they hold when somebody who sees another area confirms an emptying', async () => {
