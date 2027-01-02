@@ -452,7 +452,8 @@ UPDATE "sync_conflicts" c
          WHERE (d."fields" <> '{}' OR d."wanted" <> '{}'::jsonb OR d."seen" <> '{}'::jsonb OR d."found" <> '{}'::jsonb)
            AND public.emptied_after_retention_kind(d."entity")
            AND d."entity" NOT IN ('activities', 'defects', 'tasks', 'meter_readings', 'stock_movements')
-           AND NOT public.logged_as_made(d."tenant_id", d."entity", d."record_id")) p
+           AND (d."sight_marks"[2] LIKE 'parent:%'
+                OR NOT public.logged_as_made(d."tenant_id", d."entity", d."record_id"))) p
  WHERE c."id" = p."id"
    AND (public.marked_parent_emptied(p."tenant_id", p."sight_marks")
         OR ((p."sight_marks" IS NULL OR 'out_of_sight' = ANY (p."sight_marks"))

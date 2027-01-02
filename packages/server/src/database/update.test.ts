@@ -6283,9 +6283,19 @@ describe('the conflicts about a record never made, from before 0145', () => {
       unseen,
     )
 
+    // And one about a record that is there, by what its person named for it,
+    // which was emptied in between.
+    const { rows: made } = await admin.query<{ id: string }>(
+      `insert into activity_answers (tenant_id, property_id, area_id, activity_id, field_key, result)
+       values ($1, $2, $3, $4, 'door', 'ok') returning id`,
+      [tenant.id, property?.id, property?.area_id, untouched],
+    )
+    const hidden = await conflict('activity_answers', made[0]?.id as string, remark, at(emptied))
+
     await runMigrations(ownerDatabaseUrl(), kept(migrationsFolderUpTo(before + 1)))
 
-    expect((await marks()).filter((row) => row.id !== between)).toEqual(afterwards)
+    expect({ ...(await now(hidden)), sight_marks: undefined }).toEqual(none)
+    expect((await marks()).filter((row) => ![between, hidden].includes(row.id))).toEqual(afterwards)
     expect(await now(between)).toMatchObject({
       ...whole,
       sight_marks: [...at(untouched), 'before'],
